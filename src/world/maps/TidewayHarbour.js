@@ -507,7 +507,7 @@ function hull(d) {
     d.box(a, SCUPPER_Y, ZC + b + 0.004, 0.26, 0.09, 0.008, 0x050506, 'metal', 0.02, yaw);
     d.box(a, SCUPPER_Y - 0.055, ZC + b + 0.02, 0.3, 0.02, 0.04, 0x2a2b2c, 'metal', 0, yaw);
   }
-  // Half-round weld seams along the strakes, and plate butts every 9.6 m.
+  // Half-round weld seams along the strakes, with plate butts every 7.2 m.
   for (const y of [0.95, 3.2]) {
     const pts = [];
     for (let a = -33; a <= 30.01; a += 0.9) pts.push([a, y, ZC + halfBreadth(a, y) - dish(a, y, sheer(a)) + 0.002]);

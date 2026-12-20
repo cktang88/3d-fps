@@ -27,6 +27,9 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] First release through `1f174f6`. The archived game tree passed all 858 tests and the production build. Confirmed the GitHub main branch after push.
 - [x] Second release through `05d646d`. The 24 focused checks and build passed. The full pass found 27 scope tests using an incomplete lighting fixture. Corrected it in `1236099`.
 - [x] Third release through `1ff07d2`. Integrated the new FastRender default. The clean archive passed 895 tests and the production build. Verified GitHub main.
+- [x] Fourth release through `f3c228d`. The archived office, vineyard, station, market, shipyard and plant changes passed 938 tests and a production build. Verified GitHub main.
+- [x] Check the revised newsstand stock at shelf height, reconcile the status of 83 lockers with their payment station and find the seven construction details responsible for 38 coplanar overlaps near service counters. Recheck the revised hall at 204 eye positions.
+- [ ] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
 - [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
 
 ### Site checks

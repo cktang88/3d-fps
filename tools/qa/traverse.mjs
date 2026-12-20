@@ -2,11 +2,14 @@
 // then use look changes and normal gameplay inputs for the full take.
 // node tools/qa/traverse.mjs checkin --stride=12
 // node tools/qa/traverse.mjs range --width=1280 --quality=2
+// node tools/qa/traverse.mjs range --width=960 --height=320 --frames=8,20,23,24,60
+// node tools/qa/traverse.mjs breach --fsr=balanced --vm=output --optic=holo
 // node tools/qa/traverse.mjs breach --trace
 // node tools/qa/traverse.mjs sunlight --time=day --weather=clear --trace
 // node tools/qa/traverse.mjs myWalk --file=./walk.json --trace
 // ffmpeg -framerate 24 -i tools/qa/results/<id>/%04d.png -pix_fmt yuv420p take.mp4
 import { execFileSync } from 'node:child_process';
+import { ATTACHMENTS, WEAPONS } from '../../src/game/weapons/WeaponDefs.js';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -184,7 +187,11 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather, s
       if (remaining || cursor!==queue.length) throw Error('Incomplete traversal');
       g.update=update;
       g.effects.impact=impact;
-      return {fps,trace,impacts,conditions:g.level.conditions ?? 'preview',sunDir:g.level.sunDir.toArray()};
+      const r=g.renderer;
+      return {fps,trace,impacts,conditions:g.level.conditions ?? 'preview',sunDir:g.level.sunDir.toArray(),
+        camera:{response:r.grade.uniforms.get('cameraResponse').value.toArray(),
+          fsr:r.fsrPass.enabled, output:!!(r.fsrPass.enabled&&r.fsrPass.viewmodel&&!r.viewPass.enabled),
+          size:[r.renderer.domElement.width,r.renderer.domElement.height]}};
     },
   };
 }
@@ -194,23 +201,39 @@ const options = Object.fromEntries(args.map(k=>k.slice(2).split('=')));
 if (!/^[a-z][\w-]*$/i.test(name || '')) throw Error('Name the route');
 const route = options.file ? JSON.parse(readFileSync(options.file, 'utf8')) : Object.hasOwn(routes,name) && routes[name];
 if (!route) throw Error('Choose one of '+Object.keys(routes)+' or supply --file=walk.json');
-if (!route.map || route.start?.length !== 5 || !route.start.every(Number.isFinite) ||
+// The gallery has its own start. Other shots declare a five-value pose.
+const validStart = route.start == null ? route.mode==='range' :
+  Array.isArray(route.start) && route.start.length===5 && route.start.every(Number.isFinite);
+if (!route.map || !validStart ||
     !route.path?.length || !route.path.every(([n,y,p,...keys]) => Number.isInteger(n) && n > 0 &&
       Number.isFinite(y) && Number.isFinite(p) && keys.every(k => typeof k === 'string'))) {
   throw Error('Each route needs a map, [x,y,z,yaw,pitch] start and [frames,yaw,pitch,...keys] path steps');
 }
-const {stride='1',quality='1',width='960',fsr='off',time='day',weather='clear'}=options;
+const {stride='1',quality='1',width='960',height=Math.round(+width*9/16),fsr='off',time='day',weather='clear',vm='internal',optic}=options;
 const trace = args.includes('--trace');
 if (!Number.isInteger(+stride) || +stride<1) throw Error('Stride must be positive');
+if (!['off','quality','balanced','performance'].includes(fsr) || !['output','internal'].includes(vm))
+  throw Error('Choose a fixed upscaling mode and internal or output viewmodel');
+if (![+width,+height].every(n=>Number.isInteger(n)&&n>0)) throw Error('Invalid capture dimensions');
+if (optic && (!WEAPONS.m4.attachments.includes(optic)||ATTACHMENTS[optic]?.slot!=='optic'))
+  throw Error('Expected an M4 optic');
 const count=route.path.reduce((n,[steps])=>n+steps,0);
-const job={map:route.map,match:false,w:+width,h:Math.round(+width*9/16),tag:name+'Walk',
+const job={map:route.map,match:false,w:+width,h:+height,tag:name+'Walk',
   bootSettings:{quality:+quality,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
-    upscaling:fsr,upscalingAuto:false},
+    upscaling:fsr,upscalingAuto:false,fsrViewmodel:vm,
+    loadout:{primary:'m4',secondary:'p226',attachments:optic?{m4:{optic}}:{}}},
   setup:'('+setup+')('+[route,fps,time,weather,'time' in options || 'weather' in options].map(x=>JSON.stringify(x)).join(',')+')',
   views:[],script:trace?'window.take.run()':'window.take.finish()'};
-for(let frame=0;!trace && frame<count;frame+= +stride) {
-  const frames=Math.min(+stride,count-frame);
-  job.views.push({name:String(frame+frames).padStart(4,'0'),frames,eval:'window.take.advance('+frames+')'});
+const ends=options.frames?.split(',').map(Number) ?? [];
+if (ends.length && ends.some((n,i)=>!Number.isInteger(n)||n<1||n>count||(i>0&&n<=ends[i-1])))
+  throw Error('Use increasing frame numbers between 1 and '+count);
+if (!ends.length) for(let end=+stride;end<count;end+=+stride) ends.push(end);
+if (ends.at(-1)!==count) ends.push(count);
+let cursor=0;
+if (!trace) for (const end of ends) {
+  const frames=end-cursor;
+  job.views.push({name:String(end).padStart(4,'0'),frames,eval:'window.take.advance('+frames+')'});
+  cursor=end;
 }
 const dir=mkdtempSync(join(tmpdir(),'ironline-route-'));
 try {

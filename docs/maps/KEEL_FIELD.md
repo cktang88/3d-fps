@@ -15,8 +15,8 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Check both ends of the dry freight boxes from the yard.
 - [ ] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
-- [ ] Read the relocated signs from the three incoming aisles.
-- [ ] Revisit the snow edge, ice fracture and return rail after the last contact bake.
+- [x] Read the relocated signs from the three incoming aisles.
+- [x] Revisit the snow edge, ice fracture and return rail after the last contact bake.
 - [ ] Walk past the west drive, descend into shelter and inspect moving footage.
 - [x] Check the stairs, workshop and refrigeration plant in rain at low quality.
 - [ ] Compare the low-quality snow on the treads and in the shelter after the material update.
@@ -118,6 +118,9 @@ The port crew leave the west doors looking east. The starboard crew leave lookin
 2. In `eastSide` and `westSide`, snow ended abruptly along the sides of the centre slab. The slab is 42 × 16 m and stands 7 mm above the surrounding grade. Projected the edges at x = ±21 m onto image rows 500–569. The median absolute luma change from 3 px inside to 3 px outside was 48.1 east and 73.4 west.
 3. The slipway and snow materials now share one band of windblown slush at the joint. A field test fires a ray through the actual edge, composes both materials and checks the terms for colour, normal, metalness and roughness. All 12 field tests passed. In a separate OpenGL ES test with different starting colours, metalness and surface normals, the final eight channels agreed to the last bit in two 8-bit RGBA targets at 5,120 paired positions within 8 cm of the seam on both Low and Full. These samples isolate material response. The two meshes can still have different lighting.
 4. The first 204-frame player trace, `1797736651926_graphics_keeldriveWalk`, reached the west drive at frame 23, passed north of it, stepped onto the exposed lip of the deck and remained on top. At the stop, the controller was still grounded at (0.59, 3.30, −25.17). Extended the slow walk by eight frames and aimed higher during the return turn.
+5. All six retakes in `1797737615361_maps_keelField` matched their earlier settings, positions and viewing directions. They installed all 81 contact charts, with 64–87 draws. The snow along `shelf` now tapers to the ground. In `upperRib`, the foot of the support has its full shape down to the base. In `landing` and `walk`, snow banks stop at the treads and the solid drive casing. The covered grille is marked R-404A.
+6. Examined the problem triangle in `fissure` at 3× magnification. Across the middle 52% of each of its three edges, sampled 109 pairs of pixels at ±3 px normal to the edge. Median absolute luma difference fell from 34.2 to 8.2. The median over 473 interior pixels at least 3 px from each edge rose from 48.4 to 76.4. The tip of the former black wedge now reads as a shallow break in the ice.
+7. Read the signs at all three new cameras in `1797738287093_maps_keelField`. The western plate reads `STOP / CHECK OVERHEAD CLEARANCE`. The eastern plate reads `MILL 08 / MACHINE HALL`. Both lower lines clear the canopy. The small paired markers beneath each lintel face sit at 4.13 m. The working light comes from the larger canopy and shop fixtures. The central turn from the ice shows `RIBS 07 / SHIPWAY` above the pipe hangers. Approaching the refrigerated panel on the far side, go around either end to the rib yard.
 
 ### Repeat the inspection
 
@@ -150,6 +153,8 @@ For a retake, supply the same view names in the same order. Run `node tools/qa/c
 | Detail triangles in four batches | 138,012 | 149,450 |
 
 The extra 376,832 canvas pixels are part of the same shipyard sheet. The atlas is 1,024 × 1,520. The detail batches use two-byte indices and have 189,510 vertices and zero invalid normals. At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
+
+After the final bakes, the normal route sets passed the strict camera check against their starting sets on the same SwiftShader device. The eight 1088 × 612 views in `1797737690606_maps_keelPhoto` retained a median of 101 draws. Their maximum dropped from 133 to 123. In the four 832 × 468 views in `1797737690833_maps_keelJoins`, the median rose from 94 to 102 and the maximum fell from 137 to 117. The largest increases were eight draws at the crew and deck entry angles. These totals include changes to other rendering code in the same builds.
 
 `node tools/qa/spawn_sightlines.mjs 0.5 2 keel --ffa` sampled 12,999 positions on the connected mesh, 786 of them elevated. All 16 team pads stayed covered beyond 45 m over 931,177 position pairs with nine offsets per pad. No team pair was exposed in the 5,184 jitter combinations tested in both directions. The tool reported no separate free-for-all pad pairs.
 
