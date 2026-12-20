@@ -30,7 +30,7 @@ test('static pages preserve every column across seams, oversized parts and reord
     const p = packPages(attributes, index, ends);
     const reference = checkPages(attributes, index, ends, p);
     const arena = pageArena([{pages:p}], mod);
-    const cpu = {...p, floats:new Float32Array(p.values.buffer)};
+    const cpu = {...p, floats:new Float32Array(p.values.buffer, p.values.byteOffset, p.values.length)};
     const xyz = new Float32Array(3);
     for (let i=0; i<reference.length; i+=7) {
       readPosition(cpu,reference[i],xyz);
@@ -45,7 +45,7 @@ test('static pages preserve every column across seams, oversized parts and reord
       assert.equal(out[12], 0xffffffff);
       assert.equal(out[13 + to-from], 0xffffffff);
       arena.output.fill(0xffffffff, 0, out.length);
-      arena.expand(p.spans.byteOffset, p.spans.length/3-1, p.local.byteOffset, 13*4, from, to);
+      arena.expand(p.spans.byteOffset, p.spans.length/3-1, p.local.byteOffset, arena.output.byteOffset + 13*4, from, to);
       assert.deepEqual(arena.output.subarray(0,out.length),out);
     }
   }

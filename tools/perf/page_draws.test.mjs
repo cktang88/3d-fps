@@ -55,7 +55,7 @@ function harness() {
   const flags = installTriangleFilter(r,{pixelCenters:true, rigid:()=>true});
   Object.assign(flags, {batch:true, batchPacks:0, batchReuses:0, runsMerged:0, culledTriangles:0});
   const draw = drawBatchRuns(r.renderBufferDirect,flags);
-  return { flags, chunks, materials, render(o,m=o.material) {
+  return { flags, chunks, materials, camera, render(o,m=o.material) {
     chunks.length = 0;
     materials.length = 0;
     draw.call(r,camera,null,o.geometry,m,o,null);
@@ -134,4 +134,37 @@ test('an interrupted streamed draw restores the geometry and range', async () =>
   assert.throws(()=>draw(null,null,g,a.o.material,a.o,null),/interrupted/);
   assert.equal(g.index,null);
   assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+});
+
+test('SIMD projection agrees with full precision positions across cameras, winding and near-plane crossings', async () => {
+  const a = level(30000);
+  const {o, g, ends} = a;
+  const h = harness();
+  let seed = 17203;
+  const random = () => (seed = seed*16807 % 2147483647)/2147483647;
+  const xyz = g.attributes.position;
+  for (let i=0; i<xyz.count; i++) xyz.setXYZ(i, 24*random()-12, 10*random()-5, 16*random()-12);
+  for (let i=0; i<g.index.count; i++) g.index.setX(i, Math.floor(random()*xyz.count));
+  // A fifth of triangles are always outside the top plane. This keeps
+  // the reference path below its 90% cutoff for skipping a new upload.
+  xyz.setXYZ(0,0,100,0);
+  for (let i=0; i<g.index.count; i+=15) g.index.array.fill(0,i,i+3);
+  // Each page has one vertex, so successive page IDs differ by 128.
+  const module = await WebAssembly.compile(await readFile(new URL('../../src/render/PageIndices.wasm', import.meta.url)));
+  const job = await queuePages(a, factory);
+  assert.equal(ends.length,xyz.count);
+  assert.equal(installPages(job, module).meshes,1);
+  const compressed = o.geometry;
+  for (let k=0; k<21; k++) {
+    h.camera.fov = 17+random()*73;
+    h.camera.updateProjectionMatrix();
+    o.material.side = [T.FrontSide,T.BackSide,T.DoubleSide][k%3];
+    o.matrixWorld.makeScale(k%2 ? -1 : 1,1,1);
+    o.modelViewMatrix.makeRotationY(random()*6.28).multiply(o.matrixWorld).setPosition(0,0,-2);
+    o.geometry = g;
+    const expected = h.render(o);
+    assert(expected.length > 0 && expected.length < g.index.count * .9);
+    o.geometry = compressed;
+    assert.deepEqual(h.render(o).map(id => id/128), expected);
+  }
 });

@@ -111,7 +111,7 @@ function install(mesh, {original, pages, boxes, step, sphere}) {
     bounds.expandByPoint(point.fromArray(boxes, i));
     bounds.expandByPoint(point.fromArray(boxes, i + 3));
   }
-  g.pages = { ...pages, floats:new Float32Array(pages.values.buffer),
+  g.pages = { ...pages, floats:new Float32Array(pages.values.buffer, pages.values.byteOffset, pages.values.length),
     textures, count:original.index.count, boxes, bounds:bounds.expandByScalar(.003), step, list:[] };
   readPages(mesh.material, textures);
   g.addEventListener('dispose', () => {

@@ -282,7 +282,8 @@ Use `?map=tideway&meshpages=0` to compare ordinary buffers. Under
 `__game.level.pageStats`, `source` counts the replaced streams,
 `tables` the two integer textures, `topology` the CPU index patterns
 and `bounds` the culling boxes, all in bytes. The optional SIMD
-`arena` **includes** the topology and the draw buffer plus alignment.
+`arena` **includes** the tables, topology, draw buffer, projection
+cache and alignment.
 Count it once. A cold Chromium run including the local font outlines
 used 92,540,976 source bytes, 11,091,968 table bytes, 1,877,899
 topology bytes and 515,304 bytes of bounds. This reduces storage after
@@ -290,9 +291,24 @@ loading. The worker still needs the source mesh during construction.
 
 If the page worker is unavailable the original draw path remains valid.
 Without WebAssembly SIMD the same data expands in JavaScript. Rebuild
-the optional module with the command in `src/render/PageIndices.wat`.
+the checked-in module from the repository root with Zig 0.14.1.
+The module imports a fixed memory from the renderer. It expands four
+local indices at a time. With optional per-triangle filtering it projects
+only the positions it needs and compacts that same output in place.
+All clip and winding tests keep double precision. The 4,096-entry cache
+checks both vertex identity and draw identity. Stale entries are harmless
+even if three corners of a triangle all choose the same slot.
+
+```sh
+zig cc -target wasm32-freestanding -nostdlib -O3 -ffp-contract=off -msimd128 \
+  -Wl,--no-entry,--import-memory,-z,stack-size=8192 -Wl,--export=expand,--export=filter \
+  -Wl,--strip-all -Wall -Werror src/render/PageIndices.c -o src/render/PageIndices.wasm
+```
+
 The tests exercise both decoders, cuts through the middle of a span,
-clipping, shader overrides, buffer reuse and interrupted draws.
+clipping, shader overrides, buffer reuse and interrupted draws. The
+reference filter skips an extra upload if over 90% of the faces survive.
+Pages stream on every draw so can omit those invisible faces too.
 
 ```sh
 node --test tools/perf/static_pages.test.mjs tools/perf/page_draws.test.mjs
@@ -502,12 +518,12 @@ work and browser overhead. Times are main-thread CPU per step.
 | --- | ---: | ---: |
 | Original arrays | 0.538 ms | 24.403 ms |
 | Static pages, JavaScript | 2.802 ms | 34.119 ms |
-| Static pages, SIMD | 0.500 ms | 31.352 ms |
+| Static pages, SIMD indices | 0.500 ms | 31.352 ms |
+| SIMD indices and in-place triangle filter | 0.551 ms | 16.696 ms |
 
-The default submitted an average of 388,025 triangles with all three
-representations. Streaming needed 19 calls instead of 18. The optional
-filter submitted 159,101 triangles. The difference between 0.500 and
-0.538 ms is within run-to-run variation here. The filter still incurs
+The default submitted an average of 388,025 triangles in all four runs. Streaming needed 19 calls instead of 18. The optional
+filter submitted 159,101 triangles. The default results between 0.500
+and 0.551 ms are within run-to-run variation here. The filter still incurs
 a substantial CPU cost. Leave it off unless the graphics benchmark on
 the device shows a net benefit.
 

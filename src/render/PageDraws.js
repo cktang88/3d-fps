@@ -53,7 +53,7 @@ export function pageDraws(direct) {
           const to = Math.min(end, from + stream.count - n);
           if (pages.arena) {
             const {spans, local} = pages;
-            pages.arena.expand(spans.byteOffset, spans.length / 3 - 1, local.byteOffset, n * 4, from, to);
+            pages.arena.expand(spans.byteOffset, spans.length / 3 - 1, local.byteOffset, stream.array.byteOffset + n * 4, from, to);
           } else expandIndices(pages, stream.array, n, from, to);
           n += to - from;
           from = to;

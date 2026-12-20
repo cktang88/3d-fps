@@ -29,7 +29,9 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Measure the first physics step](PERF.md#first-physics-step). Test a cached worker and an uncached server. Check the number of transfers.
 - [x] Recheck cold and cached loads and rendered play after staging the display shaders. Compare all eight reflection cells and the live program count.
 - [x] [Audit Tideway geometry](PERF.md#tideway-geometry-storage) by mesh and stream. Include lighting coordinates, identify shared buffers and separate texture storage.
-- [ ] Reduce repeated shapes, vertex streams and index storage. Compare the full triangle order, surface attributes, near and far views, rain cover, reflections and window interactions. Include any lookup tables and measure draw scratch separately.
+- [x] Replace twelve large, immutable Tideway detail buffers with [shared vertex and triangle patterns](PERF.md#tideway-geometry-storage). Check the full near and far index order, every attribute bit, rain cover and cold and restored reflections. Include the integer textures and report draw scratch separately.
+- [x] Profile the default and optional FastRender paths over 21 moving views. Compare CPU visibility for different fields of view, mirrored objects, both windings, cache conflicts and crossings behind the camera.
+- [ ] Check the remaining Tideway building, platform and vehicle buffers, including any retained copies. Verify native and zoomed pixels, all reflection cells and window interactions again after compression.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
@@ -37,7 +39,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check the [Keel recording](gameplay/keel-iceway.mp4) at the bend and both impacts. Verify all 100 decoded frames and player footing.
 - [x] Check the new [tank and grain bins](maps/DEPOT_FIELD.md#the-view-beyond-the-yard) from the lane, at the wall and from the bridge. Refresh the Depot and Tideway 1080p views and map picker.
 - [x] Check the Tideway and Keel revision 087a111 on main. All 1,216 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
-- [ ] Repeat the full suite, build, lighting checks and WebGL stages after the loading and frame-time changes, then confirm the published revision on main.
+- [x] Check revision 051edc1 after the loading changes. All 1,246 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
+- [ ] Repeat these checks after the geometry and frame-time changes and confirm the published revision on main.
 
 The remaining close-up items below are a deferred backlog. Wide views, movement and the size of the built environment take priority.
 

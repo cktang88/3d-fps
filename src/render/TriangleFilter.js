@@ -95,6 +95,27 @@ export function installTriangleFilter(renderer, { minTriangles = 800, rigid, pix
     if (start < 0 || !Number.isInteger(start) || end - start < minTriangles * 3 || (end - start) % 3 || !eligible(o, m, g, rigid))
       return original.apply(this, arguments);
 
+    const target = renderer.getRenderTarget();
+    if (pixelCenters && !(target ? target.samples : msaa)) renderer.getCurrentViewport(viewport);
+    else viewport.set(0, 0, 0, 0);
+    matrix.multiplyMatrices(camera.projectionMatrix, o.modelViewMatrix);
+    const sign = o.matrixWorld.determinant() < 0 ? -1 : 1;
+    const side = m.side === DoubleSide ? 0 : m.side === BackSide ? -sign : sign;
+    // The stream is rewritten before every draw. Compact it in place,
+    // avoiding a second GPU buffer and a second copy of the vertex pool.
+    const arena = g.pages?.arena;
+    if (arena && !start && ix.array === arena.output) {
+      const n = arena.filter(g.pages, end, matrix.elements, side, viewport.z, viewport.w);
+      stats.tested += end / 3;
+      stats.removed += (end - n) / 3;
+      if (!n) return;
+      ix.clearUpdateRanges();
+      ix.addUpdateRange(0, n);
+      range.count = n;
+      try { return original.apply(this, arguments); }
+      finally { range.count = count; }
+    }
+
     const slots = g.pages ? CACHE + 2 : pos.count;
     let s = states.get(ix);
     if (!s || s.stamp.length < slots || s.tick === 0xffffffff) {
@@ -103,12 +124,6 @@ export function installTriangleFilter(renderer, { minTriangles = 800, rigid, pix
         stamp: new Uint32Array(slots), output: ix.clone().setUsage(StreamDrawUsage) };
       states.set(ix, s);
     }
-    const target = renderer.getRenderTarget();
-    if (pixelCenters && !(target ? target.samples : msaa)) renderer.getCurrentViewport(viewport);
-    else viewport.set(0, 0, 0, 0);
-    matrix.multiplyMatrices(camera.projectionMatrix, o.modelViewMatrix);
-    const sign = o.matrixWorld.determinant() < 0 ? -1 : 1;
-    const side = m.side === DoubleSide ? 0 : m.side === BackSide ? -sign : sign;
     const reuse = s.pos === pos && s.pv === pos.version && s.iv === ix.version &&
       s.start === start && s.end === end && s.side === side && s.matrix.equals(matrix) && s.viewport.equals(viewport);
     if (!reuse) {
@@ -119,7 +134,8 @@ export function installTriangleFilter(renderer, { minTriangles = 800, rigid, pix
     } else stats.reused++;
     const n = s.n;
     stats.tested += (end - start) / 3;
-    if (n > (end - start) * 0.9) return original.apply(this, arguments);
+    // Page draws upload the stream even when almost every face survives.
+    if (!g.pages && n > (end - start) * 0.9) return original.apply(this, arguments);
     stats.removed += (end - start - n) / 3;
     if (n === 0) return;
     const out = s.output;
