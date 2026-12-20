@@ -1,3 +1,4 @@
+import { stationAngles } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands, tramAds } from './TidewayFinish.js';
@@ -575,7 +576,11 @@ function lettering(text, font, h, dep, bevel = 0.003) {
     s.holes = holes.map(hl => new THREE.Path(hl.map(v)));
     return s;
   });
-  return { ...builtUp(shapes, dep, bevel), width: width * h };
+  const letters = builtUp(shapes, dep, bevel);
+  // Browser font outlines differ across platforms. Keep them at the end
+  // of each finish so the wall beneath retains the baked coordinates.
+  letters.face.userData.localGlyph = letters.sides.userData.localGlyph = true;
+  return { ...letters, width: width * h };
 }
 // Shapes extruded out of the wall by dep, split into the face and the
 // returns (the painted sides of a built-up letter or logo).
@@ -795,7 +800,10 @@ function streetAtlas() {
       for (let r = 0; r < 9; r++) rect(x + 8, 54 + r * 10, 60 + rnd() * 66, 4, '#8a8f95');
     }
     disc(940, 70, 34, '#fbfaf5'); ctx.strokeStyle = '#222'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(940, 70, 34, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(940, 70); ctx.lineTo(940, 46); ctx.moveTo(940, 70); ctx.lineTo(958, 78); ctx.stroke();
+    const [,minute,hour] = stationAngles(0);
+    for (const [a,r] of [[minute,26],[hour,18]]) {
+      ctx.beginPath(); ctx.moveTo(940,70); ctx.lineTo(940+r*Math.sin(a),70-r*Math.cos(a)); ctx.stroke();
+    }
     // Clerk's desk: a monitor glow, a printer and papers on the worktop.
     rect(0, 172, w, 8, '#8f8678');
     rect(420, 120, 90, 56, '#11161b'); rect(426, 126, 78, 44, '#5d8fc4'); glow(465, 148, 60, 'rgba(120,170,230,0.35)');

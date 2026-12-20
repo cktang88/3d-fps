@@ -2,6 +2,7 @@
 // activation. Reuse the filtered environment and all precipitation buffers.
 import { Color, Vector3 } from 'three';
 import { fitMapSun } from './MapSun.js';
+import { setDaylight } from '../render/Daylight.js';
 import { Materials } from './Materials.js';
 import { probeUniforms } from '../render/SceneProbes.js';
 import { skySpecGain } from './LevelEnv.js';
@@ -153,6 +154,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
+    setDaylight(sun, level.mapId, current.time, sky.cloud);
     Materials.unify.uWet.value = sky.wet;
     gradeSkyReflection(level, local, sky.cloud);
     g.ambience?.weather?.setPrecipitation(current.weather === 'rain');

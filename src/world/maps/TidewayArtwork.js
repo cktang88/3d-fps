@@ -748,7 +748,7 @@ const flag = (k, x, y, w, h, kind) => {
 };
 
 // The touch screen's ticket menu, in a 280 x 203 frame scaled to w x h.
-export function drawTicketScreen(ctx, x, y, w, h, { time = '19:42' } = {}) {
+export function drawTicketScreen(ctx, x, y, w, h, { time = 'Online' } = {}) {
   ctx.save(); ctx.translate(x, y); ctx.scale(w / 280, h / 203);
   ctx.beginPath(); ctx.rect(0, 0, 280, 203); ctx.clip();
   const k = kit(ctx, null, 203);

@@ -1,3 +1,4 @@
+import { stableSunFilter } from './SunFilter.js';
 import { cameraGrade } from './CameraGrade.js';
 import * as THREE from 'three';
 import {
@@ -211,13 +212,10 @@ export function nextAdaptiveLevel(features, settings) {
 /** Upscaling modes → internal scale of the output (FSR 1 presets; 'dynamic' = dynamic resolution, 0.5–1). */
 export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0.5, dynamic: 1 };
 
-// PCF "lite" (Low preset / adaptive): one hardware-filtered (2x2 bilinear compare) tap instead of five when
-// shadow.radius < 0.5. Uniform branch, so no extra program variants.
 {
   const k = 'shadowmap_pars_fragment', src = THREE.ShaderChunk[k];
-  const from = '\t\t\t\tshadow = (\n\t\t\t\t\ttexture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( 0, 5, phi )';
-  if (src.includes(from)) THREE.ShaderChunk[k] = src.replace(from, '\t\t\t\tif ( shadowRadius < 0.5 ) shadow = texture( shadowMap, shadowCoord.xyz ); else\n' + from);
-  else console.info('[render] PCF-lite patch skipped (three shadow chunk changed)');
+  THREE.ShaderChunk[k] = stableSunFilter(src);
+  if (THREE.ShaderChunk[k] === src) console.info('[render] Sun filter skipped (three shadow chunk changed)');
 }
 
 // FastRender's skipDarkLights (js/three-programs.js) checks the uniform RGB before doing any light math.
@@ -514,7 +512,7 @@ export class Renderer {
     this.aoPass = new WorldAOPass(this.scene, this.camera, 1, 1);
     this.aoPass.canRenderR16F = r.extensions.has('EXT_color_buffer_float');
     Object.assign(this.aoPass.configuration, {
-      aoRadius: 1.1, distanceFalloff: 0.35, intensity: 2.6, halfRes: true, depthAwareUpsampling: true,
+      aoRadius: .58, distanceFalloff: 1.85, intensity: 2.1, halfRes: true, depthAwareUpsampling: true,
       gammaCorrection: false, color: new THREE.Color(0x0d0a08),
     });
     this.aoPass.setQualityMode('Medium');

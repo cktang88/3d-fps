@@ -640,7 +640,10 @@ export function consolidateStaticShadows(root) {
     // texel is ~4 cm at 4096): sandbags, cylinders and trim lose triangles, boxes stay boxes.
     const ext = merged.boundingSphere.radius * 2;
     const simp = simplifiedGeometry(merged, Math.round(triCount(merged) * 0.25), Math.min(0.01, 0.03 / Math.max(1, ext)));
-    const m0 = list[0].material, mat = shadowOnlyMaterial(m0.side, m0.shadowSide ?? null);
+    // A wall's sun-facing side must occlude right down to the floor.
+    // Back-face depth alone lets the filter see sky below its inner edge.
+    const m0 = list[0].material;
+    const mat = shadowOnlyMaterial(m0.side, m0.shadowSide ?? THREE.DoubleSide);
     const caster = new THREE.Mesh(simp, mat);
     caster.name = 'staticShadowCaster';
     caster.layers.set(STATIC_SHADOW_LAYER);

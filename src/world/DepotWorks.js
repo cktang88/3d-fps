@@ -1,3 +1,4 @@
+import { forms } from './DepotOffice.js';
 import * as THREE from 'three';
 import { shutter } from './DepotShutters.js';
 
@@ -49,7 +50,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
           }
         }
       }
-      plate(repair ? 7 : 5, end + side * 0.22, 4.6, mid, 3.05, side * Math.PI / 2);
+      plate(repair ? 7 : 5, end + side * 0.22, 4.49, mid, 2.12, side * Math.PI / 2);
       // A folded drip edge and a protected strip lamp hang from the
       // shutter head. Both end brackets return to the original jambs.
       const edge = end + side * 0.367;
@@ -113,7 +114,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
     shutter(layer, work, 0.88, face - dir * 0.075, span - 0.77, 1.87, dir > 0 ? Math.PI : 0, accent);
     steel(work, 0.82, face, span - 0.32, 0.12, 0.38, accent);
     mark(repair ? 'st07' : 'leak2', at(x - dir * 0.265, 1.92, divider), at(-dir, 0, 0), 2.8, 1.225);
-    if (!repair) plate(5, x + 0.325, 1.92, divider, 2.52, Math.PI / 2);
+    if (!repair) plate(5, x + 0.325, 1.92, divider, 1.59, Math.PI / 2);
     // Both doors face the divider. Paint chevrons towards the clear end
     // so the turn is visible before stepping through either entrance.
     for (const side of [-1, 1]) {
@@ -180,9 +181,9 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
         layer.rod(place(board+k*0.204,2.389,0.098),place(board+k*0.204,2.91,0.098),0.036,zinc,'metal',7);
       }
     } else {
-      inset(...place(board,2.08,0.159),0.871,0.467,0,808,396,212,Math.PI/2);
+      inset(...place(board,2.08,0.159),0.871,0.467,0,1478,396,212,Math.PI/2,0,false);
       for(const k of [-1,0,1])
-        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,401,808,154,212,Math.PI/2);
+        inset(...place(board+k*0.242,1.651,0.162),0.208,0.29,...forms[[0,5,2][k+1]],154,212,Math.PI/2);
     }
 
     const roof = box('corrugated', x, h + 0.12, z, w + 1.36, 0.24, d + 0.96, overhead);
@@ -205,7 +206,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       layer.rod([drain, 0.08, face], [drain, h, face], 0.105, zinc);
       for (const y of [0.36, 2.25, h - 0.35]) steel(drain, y, face, 0.31, 0.08, 0.35, rust);
     }
-    plate(repair ? 3 : 1, x, 2.52, front + dir * 0.22, 3.6, repair ? 0 : Math.PI);
+    plate(repair ? 3 : 1, x, 2.52, front + dir * 0.22, 2.38, repair ? 0 : Math.PI);
     level.patrolPoints.push(at(x, 0, repair ? -38.1 : 39));
   }
   workshop(true);
@@ -272,7 +273,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       if (d > 2.3) mark(side > 0 ? 'leak3' : 'leak0', at(u, 2, z), at(side, 0, 0), 1.65, 3.5);
     }
     if (sign !== undefined) {
-      const width = Math.min(3.12, w / count - 0.8);
+      const width = Math.min(1.86, w / count - 0.8);
       plate(sign, a + w / (2 * count), 2, face + front * 0.05, width, front > 0 ? 0 : Math.PI);
     }
   }

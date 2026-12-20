@@ -11,6 +11,9 @@ import { watchPreparation } from '../render/FrameStalls.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
 import { bakeCacheSave } from '../render/BakeCache.js';
 import { lampBakeLoad } from '../world/LampBake.js';
+import { lightingData } from '../render/LightingData.js';
+import { decodeContacts, installContacts } from '../render/ContactAtlas.js';
+import { loadDaylight } from '../render/Daylight.js';
 import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
@@ -165,6 +168,7 @@ export class Game {
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
       this.assets.hdri(levelHDRI(this.level.mapId)),
+      lightingData('contacts',this.level.mapId,decodeContacts),
       this.materials.load(),
       this.level.loadProps(this.assets),
       // FP rigs: only the player's loadout before the menu; the rest stream in after init (see below).
@@ -174,17 +178,22 @@ export class Game {
       lodReady,
       lodCacheLoad(),
       lampBakeLoad(this.mapId), // the stored lamp bake (world/LampBake.js), checked against the built level
+      loadDaylight(this.level.mapId),
     ]);
     // Samples populate the live audio bank as they arrive. A missing or slow
     // optional sound should never stall the menu once the scene is ready.
     this.loadSounds().catch((e) => console.warn('Sound preload failed', e));
-    const [hdr] = await visuals;
+    const [hdr, contacts] = await visuals;
     this.assets.onProgress = null;
     this.perf.mark('assets loaded');
     onProgress?.(0.92, 'Building level');
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
+    this.level.contactInfo = installContacts(this.level.group, contacts);
+    if (this.level.contactInfo?.installed) {
+      for (const light of this.level.interiorLights) light.userData.contactShadow = true;
+    }
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     this.level.setupEnvironment(hdr);
     // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).

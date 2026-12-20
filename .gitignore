@@ -7,3 +7,5 @@ tools/qa/results
 tools/qa/build
 tools/qa/running
 __pycache__/
+/tools/lighting/contact
+/tools/lighting/transport

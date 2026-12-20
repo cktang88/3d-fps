@@ -1,7 +1,11 @@
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
+import { contacts } from '../render/ContactAtlas.js';
+import { dayMeter } from '../render/DayMeter.js';
+import { daylight as daylightUniforms, setDaylight } from '../render/Daylight.js';
 import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
+import { officeDesks, officeDoors, officeFiles } from './DepotOffice.js';
 import { dressDepot } from './DepotDetail.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
@@ -1146,13 +1150,14 @@ export class Level {
     this.mesh(this.mats.mats.lightPanel, g, { cast: false });
   }
 
-  /** Small backlit EXIT box (emissive canvas texture) over a doorway; ry = facing yaw. */
-  exitSign(x, y, z, ry = 0, wallT = 0) {
+  // Surface mounted on the escape side of the lintel. Keep the green
+  // letters at about 15 cm high and out of sight of arriving drivers.
+  exitSign(x, y, z, ry, wallT) {
     if (!this.mats.mats.exitSign) {
       const c = document.createElement('canvas'); c.width = 128; c.height = 48;
       const g = c.getContext('2d');
       g.fillStyle = '#0a2a12'; g.fillRect(0, 0, 128, 48);
-      g.fillStyle = '#7dffa0'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#7dffa0'; g.font = 'bold 37px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('EXIT', 64, 26);
       g.strokeStyle = '#3c9e58'; g.lineWidth = 3; g.strokeRect(3, 3, 122, 42);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -1160,14 +1165,12 @@ export class Level {
       m.name = 'exitSign'; m.userData.noUnify = true;
       this.mats.mats.exitSign = m;
     }
-    const dep = wallT + 0.1;
-    this.box('metalDark', x, y, z, 0.42, 0.18, dep, { rot: ry, map: false, nav: false, collide: false, cast: false });
-    const g = new THREE.PlaneGeometry(0.38, 0.14);
-    for (const side of [1, -1]) {
-      const gg = g.clone();
-      gg.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z).add(V(Math.sin(ry), 0, Math.cos(ry)).multiplyScalar(side * (dep / 2 + 0.002))), new THREE.Quaternion().setFromAxisAngle(UP, ry + (side < 0 ? Math.PI : 0)), V(1, 1, 1)));
-      this.mesh(this.mats.mats.exitSign, gg, { cast: false });
-    }
+    const n = V(Math.sin(ry), 0, Math.cos(ry));
+    const p = V(x,y,z).addScaledVector(n,wallT / 2 + 0.045);
+    this.box('metalDark', p.x, y, p.z, 0.76, 0.30, 0.09, { rot: ry, map: false, nav: false, collide: false, cast: false });
+    p.addScaledVector(n,0.046);
+    const g = new THREE.PlaneGeometry(0.72, 0.27);
+    this.mesh(this.mats.mats.exitSign, g.rotateY(ry).translate(p.x,y,p.z), { cast: false });
   }
 
   interiorLight(x, y, z, color = 0xffe2b0, intensity = 40, dist = 26, flicker = false) {
@@ -1227,9 +1230,6 @@ export class Level {
     // Floor band between storeys (detail).
     this.box('concrete', -2, F, z0 - 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F, z1 + 0.02, 24.6, 0.25, 0.42, { map: false, nav: false, collide: false });
-    // Entrance canopy over the main door.
-    const awning = this.box('concrete', -2.4, 2.75, z0 - 0.7, 3.2, 0.14, 1.4, { map: false, nav: false, collide: false });
-    this.rainShelter(awning);
     // Two linked loops on each floor. The spine meets a brick pier at both ends.
     // Upstairs the cross walls stop short of the west window and the stair gallery.
     const partition = (x, z, endX, endZ, base, doors) => {
@@ -1255,77 +1255,30 @@ export class Level {
     this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
     this.decalA('tape', V(8, F, 40.37), UP, 2.14, 0.15);
     this.decalA('tape', V(8, tile, 32.93), UP, 2.14, 0.15);
-    // Dispatch desks and the paired check-in counter. The open chair bay faces north.
-    const desk = (x, z, y, counter = false) => {
-      const h = counter ? 0.99 : 0.78;
-      this.box('woodDark', x, y + h - 0.035, z, 1.6, 0.07, 0.8, detail);
-      this.box('metalPainted', x, y + h / 2, z + 0.33, 1.5, h - 0.1, 0.05, detail);
-      this.box('metalPainted', x + 0.5, y + (h - 0.07) / 2, z, 0.46, h - 0.07, 0.65, detail);
-      for (const dz of [-0.31, 0.31]) this.box('steel', x - 0.73, y + (h - 0.07) / 2, z + dz, 0.05, h - 0.07, 0.05, detail);
-      for (const dy of [0.19, 0.42, 0.62]) this.box('steel', x + 0.5, y + dy, z - 0.333, 0.14, 0.022, 0.025, detail);
+    // The two counter positions face the driver entrance. The same
+    // centerline locates the seated operator and all of their equipment.
+    for (const { x, z, base:y, height:h } of officeDesks) {
       this.game.physics.addStaticBox(V(x, y + h / 2, z), V(0.8, h / 2, 0.4), null, { surface: 'wood' });
       const pg = new THREE.BoxGeometry(1.6, h, 0.8);
       pg.translate(x, y + h / 2, z);
       this.navGeos.push(pg);
       this.blob(x, z, 2, 1.2, 0, y + 0.012, 0.5);
-      // Tucked chairs leave the through routes clear and do not add foot-level colliders.
-      if (!counter) {
-        const cx = x - 0.25, cz = z - 0.39;
-        this.box('woodDark', cx, y + 0.45, cz, 0.44, 0.035, 0.42, detail);
-        this.box('woodDark', cx, y + 0.76, cz - 0.2, 0.44, 0.25, 0.035, detail);
-        for (const dx of [-0.19, 0.19]) for (const dz of [-0.18, 0.18]) {
-          this.cyl('steel', V(cx + dx, y, cz + dz), V(cx + dx, y + (dz < 0 ? 0.88 : 0.44), cz + dz), 0.014, 6);
-        }
-      }
-    };
-    // Filing banks have one solid hull apiece. Recessed dark seams, drawer pulls and index tabs face the aisle.
-    const files = (x, z, y, columns, facing, rows = 4) => {
-      const w = columns * 0.55, h = rows * 0.44 + 0.09;
-      this.box('metalPainted', x, y + h / 2, z, w, h, 0.64, { map: false, uv: 1 });
-      const face = z + facing * 0.32;
-      for (let i = 0; i < columns; i++) {
-        const xx = x - w / 2 + i * 0.55 + 0.275;
-        for (let j = 0; j < rows; j++) {
-          const yy = y + 0.28 + j * 0.44;
-          this.box('metalDark', xx, yy, face, 0.525, 0.418, 0.022, detail);
-          this.box('steel', xx, yy + 0.035, face + facing * 0.025, 0.175, 0.035, 0.045, detail);
-          this.box('plasterWhite', xx, yy + 0.125, face + facing * 0.013, 0.13, 0.05, 0.008, detail);
-        }
-      }
-      this.blob(x, z, w + 0.5, 1.1, 0, y + 0.012, 0.5);
-    };
-    // Downstairs: dispatch and records in the west, check-in and shipping in the east.
-    desk(-9, 34.3, tile);
-    desk(-11.6, 40.7, tile);
-    desk(0.45, 35.4, tile, true);
-    desk(2.07, 35.4, tile, true);
-    desk(1.2, 41.1, tile);
-    files(-12.5, 37.55, tile, 3, -1);
-    files(-6.5, 42.95, tile, 3, -1);
-    files(1.2, 38.45, tile, 4, 1, 2);
-    files(6.05, 40.75, tile, 2, -1);
-    // Upstairs: keep the north and south window galleries unobstructed.
-    desk(-9, 35.25, F);
-    desk(-9.65, 40.95, F);
-    desk(0.8, 35.6, F);
-    desk(2.42, 35.6, F);
-    desk(1.05, 41.15, F);
-    files(-5.36, 37.55, F, 3, -1);
-    files(-12.35, 43.42, F, 3, -1, 2);
-    files(1.55, 38.45, F, 3, 1);
-    files(3.1, 43.42, F, 3, -1, 2);
-    // Packing slips, archived cartons and a service box on the shipping wall.
-    for (const [x, z, y] of [[-8.58, 34.3, tile + 0.78], [2.37, 35.4, tile + 0.99],
-      [0.55, 38.45, tile + 0.97], [3.4, 43.42, F + 0.97], [-9.2, 40.95, F + 0.78]]) {
-      this.prop('cardboard', x, z, 0.06, { y, mount: true });
     }
+    for (const [x,z,y,columns,,rows=4] of officeFiles) {
+      const w = columns * .55, h = rows * .44 + .09;
+      this.box('metalPainted', x, y+h/2, z, w,h,.64, { map:false, render:false });
+      this.blob(x,z,w+.5,1.1,0,y+.012,.5);
+    }
+    // Leave the working surfaces free for the equipment. Only the parcel
+    // at collection and the archive boxes on top of low filing units remain.
+    for (const [x, z, y] of [[2.54, 35.4, tile + 0.99], [0.55, 38.45, tile + 0.97],
+      [3.4, 43.42, F + 0.97]]) this.prop('cardboard', x, z, 0.06, { y, mount: true });
     this.prop('utilityBox', 9.59, 40.58, -Math.PI / 2, { y: 0.85, mount: true });
     this.box('metalDark', 9.823, 1.41, 40.58, 0.058, 1, 0.42, detail); // mounting plate
     this.prop('trashbag', -13.48, 43.4, 1.8, { y: tile, mount: true });
-    this.prop('wetSign', 2.76, 37.55, -0.25, { y: tile, mount: true });
     // One atlas for the two floors' room plates and framed rail diagrams.
     const atlas = document.createElement('canvas');
-    atlas.width = 1024; atlas.height = 896;
+    atlas.width = 1024; atlas.height = 1456;
     const ctx = atlas.getContext('2d');
     ctx.fillStyle = '#23333a'; ctx.fillRect(0, 0, 1024, 896);
     ctx.textBaseline = 'middle';
@@ -1368,6 +1321,10 @@ export class Level {
     ctx.fillStyle='#534638'; ctx.fillRect(29,817,955,2);
     ctx.font='bold 16px monospace';
     ctx.fillText('TRACK OFFICE    •    SHEET 1 / 2        NOT TO SCALE',38,852);
+    // Duplicate the clean diagram for Briefing before the handwritten
+    // annotations. Only the dispatch copy carries the handover slip.
+    ctx.drawImage(atlas,0,448,1024,448,0,896,1024,448);
+    ageSign(ctx,6,902,1012,436,686,'paper');
     ctx.strokeStyle='#873827'; ctx.lineWidth=3;
     ctx.beginPath(); ctx.ellipse(467,666,59,44,-0.24,0,2*Math.PI); ctx.stroke();
     ctx.save(); ctx.translate(786,744); ctx.rotate(-0.12);
@@ -1375,23 +1332,32 @@ export class Level {
     ctx.fillStyle='#e7d382'; ctx.fillRect(0,0,155,113);
     ctx.fillStyle='#f2eac0ad'; ctx.fillRect(38,-12,74,22);
     ctx.fillStyle='#372f24'; ctx.font='italic 22px serif';
-    ctx.fillText('Check 203',14,34); ctx.fillText('before 06:10',14,63);
+    ctx.fillText('Check 203',14,34); ctx.fillText('at handoff',14,63);
     ctx.fillText('– N.C.',67,91); ctx.restore();
     for(const x of [354,671]) {
       ctx.fillStyle='#241b1430'; ctx.fillRect(x,454,3,436);
       ctx.fillStyle='#ffffe453'; ctx.fillRect(x+3,454,2,436);
     }
     ageSign(ctx,6,454,1012,436,345,'paper');
+    // Two doors from Check-in lead to Shipping. The one behind the
+    // counter serves the clerks and the staff stair.
+    ctx.fillStyle='#23333a'; ctx.fillRect(0,1344,512,112);
+    ctx.fillStyle='#efa64f'; ctx.fillRect(8,1352,100,96);
+    ctx.fillStyle='#202830'; ctx.font='bold 62px sans-serif'; ctx.fillText('04',15,1402);
+    ctx.fillStyle='#f6eedb'; ctx.font='bold 48px sans-serif'; ctx.fillText('SHIPPING',130,1383,356);
+    ctx.fillStyle='#efa64f'; ctx.font='bold 25px sans-serif'; ctx.fillText('STAFF ACCESS',131,1429);
+    ageSign(ctx,0,1344,512,112,613);
     const signs = new THREE.CanvasTexture(atlas);
     signs.colorSpace = THREE.SRGBColorSpace;
     signs.anisotropy = 4;
     const plate = new THREE.MeshStandardMaterial({ map: signs, roughness: 0.66, emissiveMap: signs, emissive: 0x515151 });
     plate.name = 'officeSigns';
-    const plaque = (id, x, z, base, yaw) => {
-      const plan = id === -1, w = plan ? 2.55 : 1.52, h = plan ? 1.1 : 0.33;
-      const u = plan ? 0 : (id % 2) * 512, v = plan ? 448 : Math.floor(id / 2) * 112;
+    const plaque = (id, x, z, base, yaw, width = 1.14, offset = .094) => {
+      const plan = id === -1, w = plan ? 2.55 : width, h = plan ? 1.1 : w * 112 / 512;
+      const u = plan ? 0 : (id % 2) * 512;
+      const v = plan ? (base ? 896 : 448) : id===8 ? 1344 : Math.floor(id / 2) * 112;
       const y = base + (plan ? 1.72 : 2.68), normal = V(Math.sin(yaw), 0, Math.cos(yaw));
-      const p = V(x, y, z).addScaledVector(normal, 0.094);
+      const p = V(x, y, z).addScaledVector(normal, offset);
       this.box('metalDark', p.x, p.y, p.z, w + 0.055, h + 0.055, 0.038, { ...detail, rot: yaw });
       const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 3 + uv.getX(i) * (plan ? 1018 : 506)) / atlas.width,
@@ -1408,24 +1374,44 @@ export class Level {
       plaque(i + 1, base ? -7.35 : -8.65, 38, base, Math.PI);
       plaque(i + 2, -1.55, 38, base, 0);
     }
+    // Both sides of the internal doors name the room being entered.
+    plaque(0, -8.65, 38, 0, 0);
+    plaque(4, -7.35, 38, F, 0);
+    plaque(3, -1.55, 38, 0, Math.PI);
+    plaque(7, -1.55, 38, F, Math.PI);
+    plaque(8, 4.1, 38, 0, Math.PI);
+    plaque(2, 4.1, 38, 0, 0);
+    for (const {x, z, room, outside, canopy} of officeDoors) {
+      if (canopy) plaque(room, x, z, .57, outside, 1.67, 2.663);
+      else plaque(room, x, z, 0, outside, 1.25, .169);
+      this.exitSign(x, 2.745, z, outside + Math.PI, t);
+    }
     plaque(-1, 1.25, 38, 0, Math.PI);
     plaque(-1, -9.9, 38, F, 0);
 
     // Cool ceiling fluorescents. The fitting by shipping flickers.
-    for (const [x, z] of [[-10, 35], [-10, 41], [-1, 35], [-1, 41], [4, 41]]) this.fluoroLamp(x, z, 0, F - 0.285);
-    for (const [x, z] of [[-9, 35], [-6.3, 41.9], [2, 35], [2, 41], [5.1, 37.8]]) this.fluoroLamp(x, z, Math.PI / 2, 2 * F - 0.045);
-    this.interiorLight(-1, F - 0.8, 41, 0xdbe8ff, 18, 15, true);
+    for (const [x, z] of [[-9.4, 34.8], [-11, 40.7], [.4, 35.9], [-1, 41], [4, 41]]) {
+      this.fluoroLamp(x, z, 0, F - .285);
+      // Keep each task light in register with its diffuser. A short throw
+      // limits spill through the floor and into the stairwell.
+      const flicker = x === -1;
+      this.interiorLight(x, F - .43, z, 0xdbe8ff, flicker ? 10 : 8.5, 5.3, flicker);
+    }
+    for (const [x, z] of [[-9, 35], [2, 35], [2, 41], [8, 36.8]]) this.fluoroLamp(x, z, Math.PI / 2, 2 * F - 0.045);
     // Upper floor: cool fluorescent wash in the east rooms, a warm work lamp hanging in the west room (warm/cool
     // split leads the eye down the corridor), plus the sun pouring through the south windows (shafts below).
-    this.interiorLight(1.5, 2 * F - 0.55, 35.6, 0xdbe8ff, 28, 15);
+    this.interiorLight(2, 2 * F - .22, 35, 0xdbe8ff, 12, 6);
+    this.interiorLight(-9, 2 * F - .22, 35, 0xdbe8ff, 10, 5.3);
+    this.interiorLight(2, 2 * F - .22, 41, 0xdbe8ff, 9, 5.3);
+    // One fitting over the open flight. The briefing table already has
+    // a pendant. Keep its warm pool inside that room.
+    this.interiorLight(8, 2*F-.24, 36.8, 0xe4f1ff, 22, 7.5);
     this.prop('hangLamp', -9.5, 40.95, 0.4, { y: 2 * F - 1.35, mount: true });
-    this.interiorLight(-9.5, 2 * F - 1.55, 40.95, 0xffad62, 16, 10);
-    // Emissive exit signs over the doorways (practicals that read in bloom, no light cost).
-    for (const [x, y, z, ry, wt] of [[-2.4, 2.57, z0, Math.PI, t], [-9.5, 2.62, z1, 0, t], [x0, 2.62, 35.5, Math.PI / 2, t], [x1, 2.62, 42, Math.PI / 2, t]]) this.exitSign(x, y, z, ry, wt);
+    this.interiorLight(-9.5, 2 * F - 1.55, 40.95, 0xffcf92, 8.4, 5.4);
     // Sun shafts through the south (sun-side) windows of both floors, short so they stop at the floor.
     for (const x of [6, -2]) this.shaftOpenings.push({ center: V(x, 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
     for (const x of [6, -2, -9]) this.shaftOpenings.push({ center: V(x, F + 1.65, z1), w: 1.4, h: 1.1, normal: V(0, 0, -1), length: 5.6 });
-    // Exterior: AC units on the roof and wall, lamps over doors, downpipes, leak streaks.
+    // Exterior AC equipment, downpipes and brick staining.
     this.prop('aircon', -9, z1 - 2.5, 0.0, { y: 2 * F + 0.3 }); this.prop('aircon', -5.4, z1 - 2.5, 0.0, { y: 2 * F + 0.3 });
     this.prop('aircon2', 3.5, z1 - 2.2, Math.PI, { y: 2 * F + 0.3 });
     this.prop('aircon', -4.5, z1 + 0.42, 0, { y: F + 1.0, mount: true });
@@ -1434,8 +1420,6 @@ export class Level {
       this.box('steel', x, F + 0.975, z1 + 0.37, 0.095, 0.055, 0.4, detail);
     }
     this.cyl('steel', V(-11, 2 * F + 0.3, 40), V(-11, 2 * F + 1.6, 40), 0.18, 12);
-    this.prop('wallLamp', -3.6, z0 - 0.17, Math.PI, { y: 2.05, mount: true });
-    this.prop('wallLamp', 5.7, z0 - 0.17, Math.PI, { y: 2.6, mount: true });
     for (const [x, z] of [[x0 - 0.25, z0 - 0.25], [x1 + 0.25, z0 - 0.25], [x0 - 0.25, z1 + 0.25], [x1 + 0.25, z1 + 0.25]]) this.cyl('metalDark', V(x, 0.1, z), V(x, 2 * F + 1.2, z), 0.06, 8);
     // Limit the streaks to the brick between the floor band and the upstairs sills.
     for (const at of [3, 7, 15.5]) this.decal('leakDecal', V(x0 + at, F + 0.48, z0 - 0.156), V(0, 0, -1), 1.5, 0.66);
@@ -2044,7 +2028,7 @@ export class Level {
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
     // Reflection occlusion for wet and polished floors (render/OccField.js), from the colliders.
     this.occFieldInfo = buildOccField(g.physics);
-    this.lighting = { probes: probeUniforms, bake: bakeUniforms, rainGlass, occ: occUniforms, occAt: occFieldAt }; // QA handles
+    this.lighting = { probes: probeUniforms, bake: bakeUniforms, daylight: daylightUniforms, contacts, rainGlass, occ: occUniforms, occAt: occFieldAt }; // QA handles
     // A probe in a room (the hall, a lobby, a tram) follows the room's lamps:
     // its light is scaled by the bake here against the room's typical bake,
     // the median over its box (the probe point itself can sit by a lamp).
@@ -2147,12 +2131,15 @@ export class Level {
     const sms = [1024, 2048, 4096, 4096][q] ?? 4096; // keep in sync with Renderer.applySettings (perf)
     sun.shadow.mapSize.set(sms, sms);
     fitMapSun(sun.shadow, sunDir, this.mapId);
-    sun.shadow.bias = -0.00025;
-    sun.shadow.normalBias = 0.045;
+    // The receiver-plane term in SunFilter accounts for slope. Keep
+    // just 9 mm of depth tolerance across the 300 m shadow projection.
+    sun.shadow.bias = -.00003;
+    sun.shadow.normalBias = .014;
     sun.shadow.radius = 2.5;
     sun.shadow.blurSamples = 12;
     scene.add(sun, sun.target);
     this.sun = sun;
+    setDaylight(sun, this.mapId, daylight || mountain ? 'day' : 'dawn', .2);
     // Cool sky fill from above (IBL does most of it), warm bounce from the ground.
     const hemi = new THREE.HemisphereLight(0x8fa2bd, 0x4a3a2c, 0.18);
     if (!this.isDepot) hemi.intensity = dusk ? 0.5 : 0.62;
@@ -2177,8 +2164,10 @@ export class Level {
     const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
     if (dust) this.group.add(dust);
     this.beginConditions = matchConditions(this, info, hemi, shafts, dust, skyParams);
-    // Night toe (Renderer.nightToe): shadow detail under a stopped-down meter.
-    g.renderer.nightToe?.(dusk ? {} : null);
+    // A light daylight toe keeps texture in dark wood and painted steel.
+    const grid = daylightUniforms.uDayGrid.value;
+    g.renderer.nightToe?.(dusk ? {} : grid ? { gain:.66, knee:.005, black:.00265 } : null);
+    if (grid && !dusk) this.meter = dayMeter(g.renderer,daylightUniforms);
     if (dusk) {
       // Rainy night port (Conditions.applyNight), also for the menu preview.
       applyNight(this, hemi);
@@ -2287,7 +2276,7 @@ export class Level {
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);
       // Probes hold absolute radiance; cancel the panorama's scale (envMapIntensity carries it).
       probeUniforms.uProbeGain.value = 1 / Math.max(1e-3, scene.environmentIntensity);
-      if (this.meter && camera === g.renderer.camera) this.meter(camera);
+      if (this.meter && camera === g.renderer.camera) this.meter(camera,t);
       if (shafts) shafts.material.uniforms.uTime.value = t;
       if (dust) dust.material.uniforms.uTime.value = t;
       for (const f of this.flicker) {

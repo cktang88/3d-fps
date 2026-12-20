@@ -4,6 +4,8 @@ import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
 import { applyProbes } from '../render/SceneProbes.js';
 import { bakeActive, bakeUniforms } from './LampBake.js';
 import { OCC_GLSL, occUniforms } from '../render/OccField.js';
+import { contacts } from '../render/ContactAtlas.js';
+import { daylight, DAYLIGHT_PARS, DAYLIGHT_LIGHT } from '../render/Daylight.js';
 
 /**
  * Material library + the scene-wide COHESION PIPELINE ("unify" shader patch).
@@ -388,10 +390,20 @@ const REPAINT_FRAG = /* glsl */`
 // Pool copies of baked lamps carry a negative cutoff (LightPool): they add
 // their specular only, as the bake already holds their diffuse light.
 const POINT_HEAD = 'pointLight = pointLights[ i ];';
+// The tag is on pool slots only. Decode it before unpacking the optional
+// radius. A muzzle flash and other dynamic effects keep their full power.
+const CONTACT_DECODE = `
+    if (pointLight.decay < 0.) {
+      pointLight.decay = -pointLight.decay;
+      #ifdef IRON_CONTACT
+        pointLight.color *= 1. - .83 * localBlock.g;
+      #endif
+    }
+`;
 // Every other lit material (glass, unify opt-outs) decodes those pool lights
 // back to an ordinary lamp: the true cutoff, and the decay without the radius
 // packed above it. Unified materials replace this chunk with bakedLightsChunk().
-export const POOL_DECODE = ' if ( pointLight.distance < 0.0 ) { pointLight.distance = - pointLight.distance; pointLight.decay -= 4.0 * floor( pointLight.decay * 0.25 ); }';
+export const POOL_DECODE = CONTACT_DECODE + ' if ( pointLight.distance < 0.0 ) { pointLight.distance = - pointLight.distance; pointLight.decay -= 4.0 * floor( pointLight.decay * 0.25 ); }';
 {
   const src = THREE.ShaderChunk.lights_fragment_begin;
   if (src.includes(POINT_HEAD) && !src.includes(POOL_DECODE)) THREE.ShaderChunk.lights_fragment_begin = src.replace(POINT_HEAD, POINT_HEAD + POOL_DECODE);
@@ -422,7 +434,7 @@ export function bakedLightsChunk() {
     #endif
     `;
   src = src.slice(0, re) + widen + src.slice(re, end + 1) + restore + ' reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, diffuseBefore, bakedOnly );' + src.slice(end + 1);
-  src = src.replace(head, head + ` bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;
+  src = src.replace(head, head + CONTACT_DECODE + ` bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;
     lampR = 0.0;
     if ( bakedOnly > 0.5 ) { float steps = floor( pointLight.decay * 0.25 ); lampR = steps * 0.05; pointLight.decay -= 4.0 * steps; }`)
     .replace('PointLight pointLight;', 'PointLight pointLight; float bakedOnly; vec3 diffuseBefore; float lampR; float roughBefore;');
@@ -602,11 +614,29 @@ export class Materials {
     const wear = p.wear && this.wear;
     const uPaint = p.paint !== undefined ? { value: new THREE.Color(p.paint) } : null;
     const uRibs = p.ribs && mat.normalMap ? { value: new THREE.Vector3(...p.ribs) } : null;
+    const hasContacts = () => mat.userData.hasContacts && contacts.uContactMap.value !== null;
+    const hasDaylight = () => daylight.uDayGrid.value !== null && p !== Materials.PRESETS.viewmodel;
     const prev = mat.onBeforeCompile;
     const prevKey = mat.customProgramCacheKey?.bind(mat);
     mat.onBeforeCompile = (sh, r) => {
       prev?.call(mat, sh, r);
       Object.assign(sh.uniforms, Materials.unify, occUniforms, { uUni, uUni2 });
+      if (hasContacts()) {
+        Object.assign(sh.uniforms, contacts);
+        sh.vertexShader = 'attribute vec2 ironContact; varying vec2 vContact;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vContact = ironContact;');
+        sh.fragmentShader = `#define IRON_CONTACT
+          varying vec2 vContact;
+          uniform sampler2D uContactMap;
+          uniform float uContactGain;
+          ` + sh.fragmentShader.replace('#include <lights_fragment_begin>', `
+            vec2 localBlock = texture2D(uContactMap, vContact).rg * (uUnifyMode < 1.5 ? uContactGain : 0.);
+            #include <lights_fragment_begin>`);
+      }
+      if (hasDaylight()) {
+        Object.assign(sh.uniforms, daylight);
+        sh.fragmentShader = '#define IRON_DAYLIGHT\n' + DAYLIGHT_PARS + sh.fragmentShader;
+      }
       if (p.occ === false) sh.fragmentShader = '#define IRON_NOOCC\n' + sh.fragmentShader;
       if (bakeActive()) {
         Object.assign(sh.uniforms, bakeUniforms);
@@ -648,12 +678,16 @@ export class Materials {
               float rY = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y;
               reflectedLight.indirectSpecular *= mix(mix(uSkySpec, uSkySpecHi, smoothstep(0.12, 0.45, rY)), vec3(1.0), probeK);
             }
+            ${DAYLIGHT_LIGHT}
             reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
             reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
             #ifdef IRON_BAKE
               vec3 bakeE = bakeIrradiance(vUWP, transformDirectionByInverseViewMatrix(normal, viewMatrix));
+              #ifdef IRON_CONTACT
+                bakeE *= 1. - .59 * localBlock.g;
+              #endif
               reflectedLight.indirectDiffuse += bakeE * BRDF_Lambert(material.diffuseColor);
             #else
               vec3 bakeE = vec3(0.0);
@@ -685,9 +719,16 @@ export class Materials {
               }
             }
             #endif
+            #ifdef IRON_CONTACT
+              // Short-range diffuse visibility. The directional light and
+              // dynamic flashes retain their own shadow and distance tests.
+              float open = max(.11, 1. - 1.2 * localBlock.r);
+              reflectedLight.indirectDiffuse *= open;
+              reflectedLight.indirectSpecular *= mix(1., open, .83);
+            #endif
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (p.occ === false ? 'N' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (hasContacts() ? 'C' : '') + (hasDaylight() ? 'D' : '') + (p.occ === false ? 'N' : '');
     mat.needsUpdate = true;
     applyProbes(mat);
   }

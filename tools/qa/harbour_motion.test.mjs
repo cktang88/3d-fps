@@ -63,15 +63,31 @@ test('Tideway moving parts stay on their mounts', async t => {
   });
 
   await t.test('both faces of the two clocks advance clockwise by one second', () => {
-    assert.equal(arms.count,12);
+    assert.equal(arms.count,20);
     update(1);
-    for (let i=8; i<arms.count; i++) {
+    for (let i=8; i<12; i++) {
       arms.getMatrixAt(i,matrix);
       pivot.setFromMatrixPosition(matrix);
       const side = Math.sign(pivot.x-15*Math.sign(pivot.x));
       point.set(0,1,0).transformDirection(matrix);
       assert(Math.abs(point.z+side*Math.sin(Math.PI/30))<1e-6);
       assert(Math.abs(point.y-Math.cos(Math.PI/30))<1e-6);
+    }
+  });
+
+  await t.test('both minute and hour hands show the bulletin time and then advance', () => {
+    for (const t of [0,60,180,607]) {
+      update(t);
+      const minutes=12+t/60;
+      for (let i=12;i<20;i++) {
+        arms.getMatrixAt(i,matrix);
+        pivot.setFromMatrixPosition(matrix);
+        const side=Math.sign(pivot.x-15*Math.sign(pivot.x));
+        point.set(0,1,0).transformDirection(matrix);
+        const angle=i<16 ? minutes*Math.PI/30 : (8+minutes/60)*Math.PI/6;
+        assert(Math.abs(point.y-Math.cos(angle))<1e-6);
+        assert(Math.abs(point.z+side*Math.sin(angle))<1e-6);
+      }
     }
   });
 

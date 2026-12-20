@@ -1,3 +1,4 @@
+import { dressOffice, officeCanopies } from './DepotOffice.js';
 import { buildDepotWorks } from './DepotWorks.js';
 import { dressApproaches } from './DepotApproaches.js';
 import { dressFreight } from './DepotFreight.js';
@@ -24,16 +25,17 @@ function tint(g, color) {
 // The freight skid and workshop buildings affect navigation. Keep trim,
 // floor inlays and services out of the collision, nav and PVS inputs.
 export function dressDepot(level) {
-  const solid = new DetailLayer(level), illuminated = [];
+  const solid = new DetailLayer(level), illuminated = [], printed = [];
   function finish(g, color, lit = false) {
     if (!lit) return solid.add(g, color);
     tint(g, color);
     if (lit === true) {
       // White patch of the signage atlas, tinted by vertex color.
       const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.94, 0.02);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, .94, 1 - 1004 / sheet.height);
     }
-    illuminated.push(g);
+    if (lit === 'print') printed.push(g);
+    else illuminated.push(g);
   }
   function box(color, x, y, z, w, h, d, yaw = 0, lit = false) {
     finish(new THREE.BoxGeometry(w,h,d).rotateY(yaw).translate(x,y,z), color, lit);
@@ -44,12 +46,12 @@ export function dressDepot(level) {
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v(0,1,0), dir.normalize()));
     finish(g.translate(...start.lerp(end,0.5).toArray()), color);
   }
-  const signs = ['07  RECEIVING', '04  DISPATCH', '02  SERVICE', 'WEST  YARD',
+  const signs = ['07  RECEIVING', 'OUTBOUND', '02  SERVICE', 'WEST  YARD',
     'B  TRANSFER', '06  PARCELS', 'SECTOR  12', 'MAINTENANCE', 'KEEP CLEAR', 'POWER  03'];
   const sheet = document.createElement('canvas');
-  sheet.width = sheet.height = 1024;
+  sheet.width = 1024; sheet.height = 1872;
   const c = sheet.getContext('2d');
-  c.fillStyle = '#fff'; c.fillRect(0,0,1024,1024);
+  c.fillStyle = '#fff'; c.fillRect(0,0,sheet.width,sheet.height);
   for (let id = 0; id < signs.length; id++) {
     const accent = ['#ecb257','#77b6b3','#d88355'][id % 3];
     const x = id % 2 * 512, y = Math.floor(id / 2) * 160;
@@ -57,7 +59,7 @@ export function dressDepot(level) {
     c.fillStyle = accent; c.fillRect(x+22,y+13,468,4);
     c.fillRect(x+15,y+25,5,107);
     c.font = 'bold 17px sans-serif';
-    c.fillText(['FREIGHT  /  INBOUND','OFFICE  /  LEVEL 01','WORKSHOP  /  EAST','FREIGHT  /  WEST',
+    c.fillText(['FREIGHT  /  INBOUND','PARCELS  /  COLLECTION','WORKSHOP  /  EAST','FREIGHT  /  WEST',
       'YARD  /  CROSSING','OUTBOUND  /  SORT','PLATFORM  /  EAST','TRACK  /  ACCESS',
       'LOADING  /  NO PARKING','SUBSTATION  /  EAST'][id],x+32,y+39,335);
     c.fillStyle = '#eee3c8'; c.font = 'bold 65px sans-serif';
@@ -82,8 +84,8 @@ export function dressDepot(level) {
     const g = new THREE.PlaneGeometry(width,h);
     const { uv } = g.attributes;
     for (let j=0;j<4;j++) uv.setXY(j,(id%2*512+3+506*uv.getX(j))/1024,
-      1-(Math.floor(id/2)*160+157-154*uv.getY(j))/1024);
-    finish(g.rotateY(yaw).translate(x+Math.sin(yaw)*0.056,y,z+Math.cos(yaw)*0.056),0xffffff,'plate');
+      1-(Math.floor(id/2)*160+157-154*uv.getY(j))/sheet.height);
+    finish(g.rotateY(yaw).translate(x+Math.sin(yaw)*0.056,y,z+Math.cos(yaw)*0.056),0xffffff,'print');
     // Folded edge and a run-off lip break up the box outline at grazing angles.
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
     box(steel,x+0.06*nx,y+h/2+0.024,z+0.06*nz,width+0.15,0.021,0.15,yaw);
@@ -104,21 +106,7 @@ export function dressDepot(level) {
     }
     for (let i=0;i<w-1.4;i++) box(yellow,x-w/2+0.74+i,0.009,z,0.21,0.01,d*1.12,0.53);
   }
-  // Dispatch doors and service awnings. The cantilever braces land on
-  // the wall between openings, leaving both rows of windows clear.
-  for (const [x,z,s] of [[-9.5,44,1],[-2.4,32,-1],[5.7,32,-1]]) {
-    box(teal,x,3.41,z+s*1.28,4.64,0.14,2.59);
-    box(dark,x,3.28,z+s*2.57,4.72,0.18,0.14);
-    for (const k of sides) {
-      const u=x+k*2.05;
-      box(dark,u,2.89,z+s*0.22,0.16,1.23,0.2);
-      member(steel,v(u,2.4,z+s*0.25),v(u,3.34,z+s*2.42),0.12,true);
-      box(orange,u,3.28,z+s*1.42,0.17,0.17,2.37);
-      box(0xffc578,u,3.21,z+s*2.656,0.44,0.07,0.05,0,true);
-    }
-    plate(s>0?5:1,x,3.12,z+s*2.67,2.67,s>0?0:pi);
-    box(0xffdbac,x,3.29,z+s*1.76,1.8,0.06,0.17,0,true);
-  }
+  officeCanopies(level,solid,box);
   // Gate motors and roof services facing the office yard.
   for (const [x,id] of [[-17,8],[-5,2],[7,7],[19,5]]) {
     box(dark,x,1.87,57.67,5.01,3.68,0.19);
@@ -285,21 +273,11 @@ export function dressDepot(level) {
     member(dark,v(x+0.23,2.6,z+d*0.44),v(x+0.23,0.27,z+d*0.44),0.025);
     box(teal,x+0.24,1.3,z+d*0.44,0.158,0.72,0.42);
   }
-  // Pack local paperwork, a shift monitor and aisle markers in the blank
-  // foot of the existing signage atlas. Leave the white light swatch clear.
+  // The lower atlas packs warehouse documents, keys and office terminals.
   function print(u,v,w,h,word,color,sz) {
     c.fillStyle=color;
     c.font='bold '+sz+'px sans-serif';
     c.fillText(word,u,v+h*0.8,w);
-  }
-  c.fillStyle='#13232b'; c.fillRect(0,808,396,212);
-  print(12,818,368,26,'DISPATCH   /   NORTH  YARD','#9edee4',22);
-  for (let j=0;j<6;j++) {
-    const y=854+j*26;
-    c.fillStyle=j===2?'#89542d':j%2?'#213f4a':'#294958';
-    c.fillRect(7,y,381,23);
-    print(14,y,365,21,['016','911','024','165','933','365'][j]+'     '+['Steel coils','Coal hoppers','Transfer','Brass fittings','Fuel pumps','Coolant'][j], '#c9eceb',17);
-    print(286,y,90,21,['05:30','05:45','HOLD','06:10','06:35','08:15'][j],j===2?'#fff7b8':'#77ebba',17);
   }
   c.fillStyle='#ddd5b9'; c.fillRect(401,808,154,212);
   print(411,817,126,24,'WAYBILL','#142532',22);
@@ -320,46 +298,14 @@ export function dressDepot(level) {
     print(u+10,w+7,84,81,(j<3?'A':'B')+(1+j%3),'#fff2cd',65);
     ageSign(c,u,w,104,101,940+j);
   }
-  function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0) {
+  function inset(x,y,z,w,h,u,v,du,dv,yaw=0,pitch=0,print=true) {
     const g = new THREE.PlaneGeometry(w,h), uv=g.attributes.uv;
     for(let j=0;j<4;j++) uv.setXY(j,(u+2+(du-4)*uv.getX(j))/1024,
-      1-(v+2+(dv-4)*(1-uv.getY(j)))/1024);
-    finish(g.rotateX(pitch).rotateY(yaw).translate(x,y,z),0xffffff,'plate');
+      1-(v+2+(dv-4)*(1-uv.getY(j)))/sheet.height);
+    finish(g.rotateX(pitch).rotateY(yaw).translate(x,y,z),0xffffff,print?'print':'plate');
   }
-  // The two standing counters share a monitor and a sorting tray. The other
-  // terminals sit on the existing 78 cm desks. Keep the aisle edge clear.
-  for (const [x,y,z] of [[0.45,1.05,35.4],[-9,0.84,34.3],[1.2,0.84,41.1],[-9.65,4.18,40.95],[0.8,4.18,35.6]]) {
-    box(ink,x,y+0.015,z+0.18,0.27,0.03,0.19);
-    box(dark,x,y+0.16,z+0.2,0.068,0.28,0.05);
-    box(ink,x,y+0.29,z+0.15,0.565,0.325,0.07);
-    inset(x,y+0.293,z+0.113,0.535,0.285,0,808,396,212,pi);
-    box(0x6ff4cc,x-0.24,y+0.136,z+0.112,0.018,0.005,0.006,0,true);
-    box(dark,x,y+0.012,z-0.18,0.419,0.024,0.153);
-    for(let k=0;k<5;k++) box(ink,x,y+0.027,z-0.23+k*0.026,0.404,0.012,0.021);
-    box(ink,x-0.293,y+0.018,z-0.16,0.062,0.036,0.104);
-    box(0xa8824e,x+0.522,y+0.015,z-0.069,0.276,0.03,0.343,0.17);
-    inset(x+0.522,y+0.047,z-0.069,0.235,0.301,401,808,154,212,pi+0.17,-pi/2);
-    for(let j=0;j<4;j++) box(j===2?red:chalk,x+0.522,y+0.032+j*0.004,z-0.069,0.239,0.004,0.31,0.17+0.036*j);
-    // Ceramic cup with rolled lip and dark inset.
-    const mx=x-0.465,mz=z+0.021;
-    member(teal,v(mx,y,mz),v(mx,y+0.121,mz),0.055);
-    member(chalk,v(mx,y+0.117,mz),v(mx,y+0.124,mz),0.057);
-    member(ink,v(mx,y+0.124,mz),v(mx,y+0.125,mz),0.05);
-    finish(new THREE.TorusGeometry(0.036,0.008,5,12).translate(mx-0.055,y+0.063,mz),teal);
-  }
-  for(let i=0;i<5;i++) {
-    const x=1.64+i*0.119;
-    box([teal,red,yellow,dark,steel][i],x,1.22,35.57,0.112,0.34,0.26);
-    box(chalk,x,1.27,35.435,0.086,0.124,0.014);
-    box(ink,x,1.134,35.435,0.044,0.037,0.014);
-  }
-  // Pinboard, overhead conduits and a shaded strip above the yard plan.
-  box(0x805b3c,5.89,1.76,37.882,1.47,1.22,0.089);
-  for(let j=0;j<8;j++) {
-    const x=5.38+(j%4)*0.336, y=2.01-Math.floor(j/4)*0.5;
-    inset(x,y,37.83,0.301,0.411,401,808,154,212,pi);
-    box(j%2?red:teal,x,y+0.171,37.82,0.033,0.032,0.024);
-  }
+  dressOffice(solid, box, inset, c);
+  // Conduit and reading light over the route sheet.
   for(const dz of [0.16,0.32]) member(steel,v(-3.92,3,38-dz),v(6.9,3,38-dz),0.035);
   for(const x of [-2.68,0.28,2.22,5.5]) box(dark,x,3.069,37.76,0.065,0.16,0.41);
   box(dark,1.25,2.57,37.783,2.31,0.094,0.3);
@@ -618,6 +564,12 @@ export function dressDepot(level) {
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
+  // Printed paper and keyboard legends share the atlas. Their faces
+  // receive room light, unlike the self-lit displays.
+  const stationery=new THREE.MeshStandardMaterial({ map,roughness:.79 });
+  stationery.name='depotPrint';
+  level.mats.applyUnify(stationery,{grime:0,contact:0,streaks:0,wet:0,sat:1});
+  for (const g of printed) level.mesh(stationery,g,{cast:false});
   const backlit=new THREE.MeshBasicMaterial({ map,vertexColors:true });
   const mesh = new THREE.Mesh(mergeGeometries(illuminated, false), backlit);
   mesh.name = backlit.name = 'depotSigns';

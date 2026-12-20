@@ -171,10 +171,11 @@ export function combineDetail(parts, kind) {
   const tile = { metal: 0.86, wire: 0.86, paint: 1.34, enamel: 2.1, stone: 2.35, wood: 1.72, stainless: 0.12, oak: 0.6, flute: 0.288 }[kind];
   const charts = tile ? new Uint8Array(elements / 3) : null;
   const ids = new Uint32Array(vertices * (tile ? 3 : 1));
-  let base = 0, offset = 0, count = 0;
+  let base = 0, offset = 0, count = 0, fixedVertices;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const part of parts) {
     const g = part.geometry, p = g.attributes.position;
+    if (g.userData.localGlyph) fixedVertices ??= count;
     if (!g.attributes.normal) g.computeVertexNormals();
     g.computeBoundingBox();
     part.boundingBox = g.boundingBox;
@@ -235,6 +236,7 @@ export function combineDetail(parts, kind) {
     }
   }
   const merged = new THREE.BufferGeometry();
+  if (fixedVertices !== undefined) merged.userData.fixedVertices = fixedVertices;
   merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
   merged.setAttribute('color', color);
@@ -330,6 +332,10 @@ export class DetailLayer {
 
   finish() {
     for (const [kind, parts] of this.batches) {
+      // Local glyphs follow all geometry with fixed vertex order. One
+      // material and one draw serve both portions of the buffer.
+      if (parts.some(p=>p.geometry.userData.localGlyph))
+        parts.sort((a,b) => Number(!!a.geometry.userData.localGlyph)-Number(!!b.geometry.userData.localGlyph));
       const mesh = new THREE.Mesh(combineDetail(parts, kind), detailMaterial(this.level, kind));
       mesh.name = mesh.material.name = 'detail-' + kind;
       mesh.matrixAutoUpdate = false;

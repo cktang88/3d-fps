@@ -21,8 +21,11 @@ export function copyToSlot(L, src, scale = 1) {
   L.color.copy(src.color);
   L.intensity = src.intensity * scale;
   L.distance = src.userData.baked ? -(src.distance || 1e4) : src.distance;
+  // Tag permanent fixtures only. All lit materials restore the positive
+  // exponent, and mapped surfaces also apply the soft lamp visibility.
   L.decay = src.decay;
   if (src.userData.baked && src.decay < 4) L.decay += 4 * Math.min(60, Math.round((src.userData.lampRadius || 0) / 0.05));
+  if (src.userData.contactShadow) L.decay = -L.decay;
 }
 
 export class LightPool {

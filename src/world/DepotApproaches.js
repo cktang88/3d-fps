@@ -9,7 +9,7 @@ const sides=[-1,1];
 // stay within the 35 cm shoulder of the existing plinth. Break the conduits
 // at returns and gaps so they never pass through an open route.
 export function dressApproaches(level,layer,box,plate,inset) {
-  transferBays(layer,box,plate,inset);
+  transferBays(level,layer,box,plate,inset);
   serviceLane(level,layer,box);
   lightFeed(level,layer,box);
   precastFinish(level.mats.get('concrete'),false);
@@ -101,7 +101,7 @@ const amber=0xeeb64a, teal=0x377579, frame=0x384247, rust=0xa64f30;
 
 // Bolt the perpendicular walls to the panel runs. The folded corner
 // guards stop short of both the route signs and their striped reveals.
-function transferBays(layer,box,plate,inset) {
+function transferBays(level,layer,box,plate,inset) {
   const half=Math.PI/2;
   for(const [left,right,z,open,lane] of depotReturns) {
     const w=right-left, middle=(left+right)/2;
@@ -216,6 +216,9 @@ function transferBays(layer,box,plate,inset) {
     box(0xffd68d,57.193,2.661,z,0.117,0.085,1.528,0,true);
     inset(57.556,1.712,z,0.761,0.732,562+number*108,913,104,101,-half);
     const control=z-2.476;
+    // Leave room for the call buttons, housing and conduit at each shutter.
+    // The recesses also break up the long nav edge across the B1 exit.
+    level.navGeos.push(new THREE.BoxGeometry(.25,2.39,.31).translate(57.49,1.195,control));
     box(0x856438,57.509,1.298,control,0.212,0.681,0.31);
     inset(57.397,1.372,control,0.256,0.327,894,808,124,157,-half);
     for (const [i,col] of [0x66bb7b,amber,0xd13320].entries()) {

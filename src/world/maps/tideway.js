@@ -1,3 +1,4 @@
+import { bulletin, sailings } from './TidewayService.js';
 import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -125,7 +126,7 @@ function makeSigns(level) {
     ageSign(ctx,0,0,512,128,713+i,'lightbox');
   }));
   tile('board', 0, 384, 1024, 512, () => {
-    type('DEPARTURES', 28, 62, 49, '#edf3eb'); type('20:12', 825, 62, 49, mint);
+    type('DEPARTURES', 28, 62, 49, '#edf3eb'); type('UPDATED', 666, 56, 22, '#b0c7c8'); type(bulletin, 825, 62, 49, mint);
     rect(24,76,976,3,mint);
     for(const [title,x] of [['TIME',39],['DESTINATION',192],['VESSEL',455],['PIER',616],['STATUS',703]])
       type(title,x,101,17,'#b0c7c8');
@@ -150,12 +151,11 @@ function makeSigns(level) {
     // At 20:12: the 19:50 has sailed, the 20:25's gate has shut, and the
     // wind has delayed one sailing and cancelled another; the reason runs
     // along the matrix line under the flaps.
-    [['19:50', 'Lumen Island', 'AURORA', '06', 'DEPARTED', '#9fb1b4'],
-     ['20:15', 'Dune Pier', 'SHUTTLE', '06', 'DELAYED 20:40', rose],
-     ['20:25', 'Westport', 'PETREL', '04', 'GATE CLOSED', sand],
-     ['20:30', 'Petrel Bay', 'HALCYON', '02', 'CHECK-IN CLOSED', sand],
-     ['21:30', 'Bay Central', 'SKERRY', '05', 'CANCELLED', rose],
-     ['22:20', 'North Light', 'GANNET', '06', 'ON TIME', '#e2f3ee']].forEach(([time, place, ship, pier, status, col], i) => {
+    sailings.slice(0,6).forEach(([time,place,vessel,pier,note],i) => {
+      const ship = vessel.replace(/^(MS|MV) /,'').toUpperCase();
+      const status = note.toUpperCase();
+      const col = /^(DELAYED|CANCELLED)/.test(status) ? rose : status.includes('CLOSED') ? sand
+        : status==='DEPARTED' ? '#9fb1b4' : '#e2f3ee';
       const y = 109 + i * 60;
       flap(time,29,y,148,sand,5);
       // Keep a blank drum between even the longest name and the vessel.
@@ -172,7 +172,7 @@ function makeSigns(level) {
     rect(24, 289, 976, 55, 'rgba(0,0,0,0.08)');
     // Amber dot-matrix message line along the foot.
     rect(24, 468, 976, 36, '#060c10');
-    type('21:30 BAY CENTRAL CANCELLED DUE TO HIGH WINDS  \u00b7  PLEASE ASK AT TICKETS FOR TRAVEL ADVICE', 38, 494, 20, '#ffb547', 948);
+    type('21:30 BAY CENTRAL CANCELLED DUE TO HIGH WINDS  \u00b7  USE A HELP POINT FOR TRAVEL ADVICE', 38, 494, 20, '#ffb547', 948);
     for (let u = 25; u < 1000; u += 3) rect(u, 469, 0.8, 34, '#060c10aa');
     for (let v = 470; v < 504; v += 3) rect(24, v, 976, 0.8, '#060c10aa');
   });
@@ -879,7 +879,8 @@ export function build(level) {
   slab(-16.66,-3.31,6.3,0.34,4.54,hallNavy);
   slab(-13.36,-6.47,0.3,6.66,4.54,hallNavy);
   slab(-12.545,-7.1,1.33,5.4,4.33,graphite);
-  lightbox('A',-16.66,2.23,-3.126,4.34,1.1);
+  // The arch identifies Arrivals. A live service board on the blind
+  // wall faces people waiting for the ferry (TidewayHall).
   lightbox('E',-19.798,4.15,-6.4,3.32,0.83,halfPi);
   sign('i',-20.202,4.15,-6.4,3.32,0.83,-halfPi);
   lightbox('Q',-15.6,4.24,-9.788,3.6,0.9);

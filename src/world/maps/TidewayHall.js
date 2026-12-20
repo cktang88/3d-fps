@@ -1,3 +1,4 @@
+import { arrivals, bulletin, sailings } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -764,14 +765,15 @@ function hallAtlas() {
   };
   // Departures, tram, boarding and arrivals: portrait 9:16 screens.
   const navyScreen = '#0b1d31', bar = '#163a5c', amber = '#ffc046', mint = '#55e6d2', grey = '#9fb1c2';
-  // Relative times ("14 min") need a wider time column than clock times.
+  // Each board is stamped with the time of the service bulletin.
   const screen = (id, x, title, rows, foot, dest = 62) => cell(id, x, 0, 256, 448, (w) => {
     rect(0, 0, w, 448, navyScreen);
     rect(0, 0, w, 54, bar);
     text(title, 12, 34, 23, '#ffffff', 'left', 'bold', 170);
-    text('20:12', w - 10, 34, 20, amber, 'right');
+    text('Updated', w - 11, 15, 10, grey, 'right');
+    text(bulletin, w - 10, 39, 20, amber, 'right');
     rect(0, 54, w, 2, mint);
-    text('TIME', 12, 74, 10, grey); text('DESTINATION', dest, 74, 10, grey); text('GATE', w - 12, 74, 10, grey, 'right');
+    text('TIME', 12, 74, 10, grey); text(id==='arrive' ? 'FROM' : 'DESTINATION', dest, 74, 10, grey); text(id==='tram' ? 'STOP' : 'PIER', w - 12, 74, 10, grey, 'right');
     rows.forEach(([time, place, note, gate, status], i) => {
       const y = 84 + i * 50;
       if (i % 2 === 0) rect(0, y, w, 50, '#0f2740');
@@ -785,22 +787,13 @@ function hallAtlas() {
     rect(0, 448 - 40, w, 40, '#081523');
     text(foot, 12, 448 - 15, 12, '#d5e2ea', 'left', 'normal', w - 24);
   });
-  screen('depart', 0, 'Departures', [
-    // At 20:12 the 19:50 has gone; as on the main board (tideway.js).
-    ['20:15', 'Dune Pier', 'Shuttle', '06', 'Delayed 20:40'], ['20:25', 'Westport', 'MS Petrel', '04', 'Gate closed'],
-    ['20:30', 'Petrel Bay', 'MS Halcyon', '02', 'Check-in closed'], ['21:30', 'Bay Central', 'MV Skerry', '05', 'Cancelled'],
-    ['22:20', 'North Light', 'MV Gannet', '06', 'On time'], ['22:50', 'Lumen Island', 'MS Aurora', '06', 'On time'],
-  ], 'Check-in closes 20 min before sailing');
+  screen('depart', 0, 'Departures', sailings.slice(1), 'Check-in closes 20 min before sailing');
   screen('tram', 256, 'Tram  03', [
-    ['2 min', 'Junction', 'Night Line', 'A', 'Boarding'], ['9 min', 'Old Port', 'Night Line', 'B', 'On time'],
-    ['14 min', 'Victoria', 'Night Line', 'A', 'On time'], ['22 min', 'Junction', 'Night Line', 'A', 'On time'],
-    ['31 min', 'Old Port', 'Night Line', 'B', 'On time'], ['44 min', 'Palace', 'Depot', 'A', 'Delayed'],
-  ], 'Tram stop: through the south doors', 82);
-  screen('arrive', 768, 'Arrivals', [
-    ['19:35', 'Westport', 'MS Petrel', '04', 'Landed'], ['19:58', 'Lumen Island', 'Shuttle', '02', 'Landed'],
-    ['20:40', 'North Light', 'MV Gannet', '06', 'On time'], ['21:05', 'Dune Pier', 'Shuttle', '02', 'Delayed'],
-    ['21:55', 'Bay Central', 'MV Skerry', '05', 'Cancelled'], ['22:45', 'Petrel Bay', 'MS Halcyon', '02', 'On time'],
-  ], 'Baggage reclaim: east hall');
+    ['20:14', 'Junction', 'Night Line', 'A', 'Boarding'], ['20:21', 'Old Port', 'Night Line', 'B', 'On time'],
+    ['20:26', 'Victoria', 'Night Line', 'A', 'On time'], ['20:34', 'Junction', 'Night Line', 'A', 'On time'],
+    ['20:43', 'Old Port', 'Night Line', 'B', 'On time'], ['20:56', 'Palace', 'Depot', 'A', 'Delayed'],
+  ], 'Tram stop through the south doors');
+  screen('arrive', 768, 'Arrivals', arrivals, 'Baggage reclaim in the east hall');
   cell('board', 512, 0, 256, 448, (w) => {
     rect(0, 0, w, 448, navyScreen);
     rect(0, 0, w, 54, bar);
@@ -814,7 +807,7 @@ function hallAtlas() {
     rect(18, 282, w - 36, 46, '#7a2a24');
     text('DELAYED  20:40', w / 2, 314, 24, '#ffe9e4', 'center');
     rect(18, 346, w - 36, 10, '#18324c');
-    text('Gate opens 20:20', 18, 384, 14, '#d5e2ea');
+    text('Wait for boarding call', 18, 384, 13, '#d5e2ea');
     for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i * 7 + j * 3) % 5 < 3) rect(w - 70 + i * 9, 360 + j * 9, 8, 8, '#e6eef4');
   });
   // Pier 06 gate banner over the sliding doors.
@@ -5227,6 +5220,9 @@ export function hallDetail(level, d, put) {
   wallWashers(d);
   kioskLights(d);
   wayfinding(d, quad);
+  // West waiting area. Screen at eye level with its feed behind the
+  // lining. A second large ARRIVALS legend here duplicated the arch.
+  display(d,quad,'arrive',-16.66,1.81,-3.127,0);
   fireCabinets(d, level, quad);
   cctv(d, quad);
   domes(d);

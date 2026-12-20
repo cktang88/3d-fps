@@ -1,3 +1,4 @@
+import { stationAngles } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
@@ -906,12 +907,13 @@ function rotatingArms(level,wipers,hands,clock) {
   d.box(0,0.3,0,0.024,0.6,0.03,0xffffff,'metal');
   d.box(0,(bladeStart+bladeEnd)/2,0.012,0.032,bladeEnd-bladeStart,0.026,0x9aa0a6,'metal');
   const g = combineDetail(d.batches.get('metal'),'metal');
-  const arms = new THREE.InstancedMesh(g,detailMaterial(level,'metal'),wipers.length+hands.length);
+  const arms = new THREE.InstancedMesh(g,detailMaterial(level,'metal'),wipers.length+3*hands.length);
   arms.name = 'tideway-wipers-and-clocks';
   arms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const color = new THREE.Color();
-  for (let i=0;i<arms.count;i++) arms.setColorAt(i,color.setHex(i<wipers.length?0x2a2e33:0xff341a));
+  for (let i=0;i<arms.count;i++) arms.setColorAt(i,color.setHex(i<wipers.length ? 0x2a2e33 : i<wipers.length+hands.length ? 0xff341a : ink));
   const pivot = new THREE.Object3D();
+  const angles = [], length = [.406,.384,.264], depth = [.078,.052,.029], width = [.42,1.08,1.48];
   const update = time => {
     const wet = (level.conditions?.weather ?? 'rain') === 'rain';
     clock.value = wet ? time : -1;
@@ -928,14 +930,18 @@ function rotatingArms(level,wipers,hands,clock) {
       pivot.updateMatrix();
       arms.setMatrixAt(i,pivot.matrix);
     }
-    const second = Math.floor(time)+THREE.MathUtils.smoothstep(time%1,0.92,1);
-    pivot.scale.setScalar(0.406);
-    for (let i=0;i<hands.length;i++) {
-      const hand = hands[i];
-      pivot.position.copy(hand);
-      pivot.rotation.set(-hand.side*second*Math.PI/30,0,0,'XYZ');
-      pivot.updateMatrix();
-      arms.setMatrixAt(wipers.length+i,pivot.matrix);
+    // Second, minute and hour hands share a draw. Each clock has
+    // two faces and their clockwise axes point in opposite directions.
+    stationAngles(time,angles);
+    for (let j=0;j<3;j++) {
+      pivot.scale.set(j === 0 ? .406 : .37, length[j], width[j]);
+      for (let i=0;i<hands.length;i++) {
+        const hand = hands[i];
+        pivot.position.set(hand.x+depth[j]*hand.side,hand.y,0);
+        pivot.rotation.set(-hand.side*angles[j],0,0,'XYZ');
+        pivot.updateMatrix();
+        arms.setMatrixAt(wipers.length+j*hands.length+i,pivot.matrix);
+      }
     }
     arms.instanceMatrix.needsUpdate = true;
   };
@@ -961,18 +967,15 @@ function terminal(d, put, wipers) {
     d.rod([x-0.168,y,0],[x+0.168,y,0],0.71,black,'metal',32);
     for (const k of sides) {
       const ux = x+k*0.184;
-      d.rod([x,y,0],[ux,y,0],0.611,cream,'light',32);
+      d.rod([x,y,0],[ux,y,0],0.611,0xbaaf98,'light',48);
       const bezel = new THREE.TorusGeometry(0.659,0.062,7,32);
       d.add(bezel.rotateY(halfPi).translate(ux,y,0),brass,'metal');
       for (let i=0;i<12;i++) {
         const a=i*Math.PI/6;
         d.box(ux+k*0.01,y+Math.cos(a)*0.518,Math.sin(a)*0.518,0.015,0.118,0.052,ink,'paint',0,0,a);
       }
-      for(const [a,r,depth] of [[42*Math.PI/30,0.434,0.05],[7.7*Math.PI/6,0.3,0.017]]) {
-        d.rod([ux+k*depth,y,0],[ux+k*depth,y+Math.cos(a)*r,-k*Math.sin(a)*r],0.016,black,'paint',6);
-      }
       d.rod([ux,y,0],[ux+0.084*k,y,0],0.054,orange,'paint',10);
-      hands.push({ x:ux+0.078*k, y, z:0, side:k });
+      hands.push({ x:ux, y, side:k });
     }
   }
   rotatingArms(d.level,wipers,hands,put.clock);
