@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { inputFixture } from './input_fixture.mjs';
 
-const { g, p, camera, equip, move, mouse, key, lock } = await inputFixture(['m4', 'awm']);
+const { g, p, camera, equip, move, mouse, key, lock, events } = await inputFixture(['m4', 'awm']);
 const { settings, viewmodel } = g;
 const deg = Math.PI / 180;
+const referenceSensitivity = 3.2; // The original hip sway at this sensitivity sets the visual weight.
 const close = (actual, expected, eps, label) =>
   assert(Math.abs(actual - expected) <= eps, `${label}: got ${actual}, expected ${expected} ±${eps}`);
 
@@ -37,8 +38,8 @@ for (const hz of [30, 60, 120, 240]) {
   }
   close(p.yaw / deg, -960 * 0.022, 1e-6, `${hz} Hz yaw`);
   close(p.pitch / deg, -480 * 0.022, 1e-6, `${hz} Hz pitch`);
-  close(viewmodel.swayRot.x.y, -16 * 0.0016 * 0.36, 0.0001, `${hz} Hz yaw sway`);
-  close(viewmodel.swayPos.x.y, 8 * 0.0003 * 0.36, 0.00001, `${hz} Hz vertical sway`);
+  close(viewmodel.swayRot.x.y, -16 / referenceSensitivity * 0.0016 * 0.36, 0.0001, `${hz} Hz yaw sway`);
+  close(viewmodel.swayPos.x.y, 8 / referenceSensitivity * 0.0003 * 0.36, 0.00001, `${hz} Hz vertical sway`);
 
   key('KeyW', true); key('ShiftLeft', true); tick(hz / 2);
   assert(p.sprinting);
@@ -71,6 +72,10 @@ for (const hz of [30, 60, 120, 240]) {
       }
       assert.equal(w.adsT, +aim);
       close(yaw / (8 * 0.022), aim ? mult / w.zoom() : 1, 0.001, `${hz} Hz settled sensitivity`);
+      // Use the actual turn before scope drift, including zoom and the user's ADS multiplier.
+      const turn = yaw / (referenceSensitivity * 0.022) * hz / 60;
+      const weight = (slot ? 0.19 : 0.36) * (aim ? 0.06 : 1);
+      close(viewmodel.swayRot.target.y, -turn * 0.0016 * weight, 1e-9, `${hz} Hz ${w.id} settled sway`);
     }
   }
   console.log(`${hz} Hz passed mouse accumulation, sway, resume and zoom. Peak screen response error ${maxError.toFixed(6)}.`);
@@ -160,3 +165,47 @@ move(10); key('KeyW', true);
 for (let i = 0; i < 30; i++) g.update(1 / 60);
 assert(Number.isFinite(p.yaw) && p.yaw < 0 && Number.isFinite(p.velocity.z) && p.position.z < -0.5);
 console.log('Invalid saved inputs recovered before the first turn and forward movement.');
+
+// Same 0.5 s diagonal turn at both slider limits and at the original calibration.
+// Compare a single event with 128 small events per frame, below the sway cap.
+for (const [sensitivity, invertY, polls] of [[0.2, false, 128], [3.2, false, 1], [3.2, true, 128], [24, true, 1]]) {
+  Object.assign(settings, { sensitivity, invertY });
+  equip(0);
+  g.fpcam.resetForSpawn();
+  settle();
+  const scale = referenceSensitivity / sensitivity / polls;
+  for (let i = 0; i < 30; i++) {
+    for (let j = 0; j < polls; j++) move(16 * scale, (invertY ? -8 : 8) * scale);
+    g.update(1 / 60);
+  }
+  close(p.yaw / deg, -33.792, 1e-6, 'equal yaw');
+  close(p.pitch / deg, -16.896, 1e-6, 'equal pitch');
+  close(viewmodel.swayRot.x.y, -16 * 0.0016 * 0.36, 0.0001, 'equal yaw sway');
+  close(viewmodel.swayPos.x.y, 8 * 0.0003 * 0.36, 0.00001, 'equal vertical sway');
+}
+
+Object.assign(settings, { sensitivity: referenceSensitivity, invertY: false });
+for (const sign of [-1, 1]) {
+  p.pitch = -sign * 88.9 * deg;
+  move(0, sign * 16); g.update(1 / 60);
+  close(p.pitch / deg, -sign * 89, 1e-6, 'pitch limit');
+  const accepted = sign * 0.1 / (referenceSensitivity * 0.022);
+  close(viewmodel.swayPos.target.y, accepted * 0.0003 * 0.36, 1e-9, 'partial pitch turn');
+  move(0, sign * 16); g.update(1 / 60);
+  close(viewmodel.swayPos.target.y, 0, 1e-9, 'pushing past pitch limit');
+}
+
+// A shot turns the player's aim. It already has its own spring on the gun.
+p.pitch = 0;
+const shots = events.actions;
+mouse(0, true);
+let peakPitch = 0;
+for (let i = 0; i < 30; i++) {
+  if (i === 1) mouse(0, false);
+  g.update(1 / 60);
+  peakPitch = Math.max(peakPitch, p.pitch);
+  close(viewmodel.swayRot.target.x, 0, 1e-9, 'pitch kick leaked into turn sway');
+  close(viewmodel.swayRot.target.y, 0, 1e-9, 'yaw kick leaked into turn sway');
+}
+assert(events.actions === shots + 1 && peakPitch > 0.1 * deg, 'expected a live shot with recoil');
+console.log('Turn sway follows accepted angles through sensitivity, inversion, pitch limits and recoil.');

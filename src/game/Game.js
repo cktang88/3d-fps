@@ -55,6 +55,8 @@ import { isProtected, mayFire } from './SpawnProtect.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 const SLOT_ACTIONS = ['slot1', 'slot2'];
+// Keep the original hip sway at sensitivity 3.2. The rig is tuned in counts per 60 Hz frame.
+const SWAY_RAD_PER_COUNT = 3.2 * 0.022 * DEG;
 const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
 const _metalProbe = new THREE.Vector3();
 
@@ -131,6 +133,7 @@ export class Game {
     this.started = false;
     this.breath = 1;
     this.aimRecoil = new AimRecoil(); // real aim recoil (pull-down, partial settle); visual kick is fpcam/viewmodel
+    this._swayMouse = new THREE.Vector2();
     this.frame = 0;
     this.matchStats = Game.freshStats();
     this.mode = { teams: true, name: 'TEAM DEATHMATCH', score: [0, 0], timeLeft: 600, scoreLimit: 50, friendlyFire: false };
@@ -1239,6 +1242,7 @@ export class Game {
     const timing = this.perf?.timing;
     const live = !this.paused && this.started;
     const m = inp.consumeMouse();
+    const swayMouse = this._swayMouse.set(0, 0);
     if (!live || !p.alive) {
       inp.sprintTap = false;
       inp.returnAction = null;
@@ -1325,8 +1329,11 @@ export class Game {
         const sens = s.sensitivity * gain * (1 + (s.adsSensMult - 1) * w.adsT);
         const pitchBefore = p.pitch, yawBefore = p.yaw;
         p.look(m.x, s.invertY ? -m.y : m.y, sens);
+        // Follow the turn accepted after zoom, inversion and pitch limits. Scope drift and kick come later.
+        const pitchDelta = p.pitch - pitchBefore, yawDelta = p.yaw - yawBefore;
+        swayMouse.set(-yawDelta / SWAY_RAD_PER_COUNT, -pitchDelta / SWAY_RAD_PER_COUNT);
         // Player pulling against recoil reduces the part that would settle back by itself.
-        this.aimRecoil.look(p.pitch - pitchBefore, p.yaw - yawBefore);
+        this.aimRecoil.look(pitchDelta, yawDelta);
 
         // Sniper scope sway + hold breath.
         if (w.stats.overlay && w.adsT > 0.8) {
@@ -1494,7 +1501,7 @@ export class Game {
     timing?.stage('cameraAndVisibility');
     const scene = this.renderer.scene;
     if (scene) scene._botDrawFrame = this.frame;
-    try { this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam }); }
+    try { this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: swayMouse, fpcam: this.fpcam }); }
     finally { if (scene) scene._botDrawFrame = undefined; }
     this.viewmodel.holder.visible = !!this.currentWeapon && p.alive && this.started;
     timing?.stage('hands');
