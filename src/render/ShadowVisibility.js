@@ -54,8 +54,9 @@ export class ShadowVisibility {
     this.range = true;
   }
 
-  begin(camera, shadow, scope) {
-    this.tested = this.offscreen = this.distant = 0;
+  begin(camera, shadow, scope, cover) {
+    this.tested = this.offscreen = this.distant = this.covered = 0;
+    this.cover = cover;
     const light = shadow.camera;
     if (!camera?.isPerspectiveCamera || camera.isArrayCamera || camera.reversedDepth ||
         !light.isOrthographicCamera || light.reversedDepth) return null;
@@ -90,7 +91,11 @@ export class ShadowVisibility {
     this.tested++;
     let hit = this.main.test(x0, x1, y0, y1, z0, this.scale, actor && this.range);
     if (hit !== 2 && this.scoped) hit = Math.max(hit, this.scope.test(x0, x1, y0, y1, z0, this.scale, false));
-    if (hit === 2) return true;
+    if (hit === 2) {
+      if (!this.cover?.hides(box)) return true;
+      this.covered++;
+      return false;
+    }
     if (hit === 1) this.distant++;
     else this.offscreen++;
     return false;

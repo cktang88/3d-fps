@@ -12,7 +12,8 @@ import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
 import { yieldTask } from '../core/TaskBudget.js';
-import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
+import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer } from '../render/Lod.js';
+import { prepareBuildings } from '../render/ShadowSetup.js';
 import { bakeCacheSave } from '../render/BakeCache.js';
 import { lampBakeLoad } from '../world/LampBake.js';
 import { lightingData } from '../render/LightingData.js';
@@ -152,6 +153,7 @@ export class Game {
     // Perf: cached static sun shadow (render/ShadowCache.js); must wrap shadowMap.render before the proxy layer.
     this.shadowCache = new StaticShadowCache(this.renderer.renderer, this.renderer.scene);
     this.shadowCache.viewer = this.renderer.camera;
+    this.shadowCache.hasActors = () => !!this.bots?.length;
     this.shadowCache.scope = () => this.viewmodel?._scopeFresh ? this.viewmodel.scopeCam : null;
     installShadowProxyLayer(this.renderer.renderer);
     this.perf.mark('renderer');
@@ -207,6 +209,7 @@ export class Game {
     await yieldTask();
     this.level.placeProps();
     await yieldTask();
+    const buildings = this.level.sunShadows ? prepareBuildings(this.level.group) : null;
     this.level.contactInfo = installContacts(this.level.group, contacts);
     if (this.level.contactInfo?.installed) {
       for (const light of this.level.interiorLights) light.userData.contactShadow = true;
@@ -218,7 +221,7 @@ export class Game {
     this.lampHalos = installLampHalos(this);
     if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();
     await yieldTask();
-    if (this.level.sunShadows) consolidateStaticShadows(this.level.group);
+    if (buildings) this.level.shadowBuild = (await buildings)();
     await yieldTask();
     this.level.prepareDrawRanges();
     // Lighting, navigation and glass still see the unmodified level.

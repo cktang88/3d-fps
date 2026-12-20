@@ -622,13 +622,13 @@ const posOnly = (src, matrix) => {
 /**
  * Static shadow consolidation (perf, docs/PERF.md). The sun's shadow pass used to issue one draw per level material
  * batch (~33) and one per prop part (~35). Here every static caster is folded into a few shadow-only casters on
- * SHADOW_PROXY_LAYER, so the shadow pass is a handful of draws:
+ * STATIC_SHADOW_LAYER, so the bake is a handful of draws:
  *  - meshes named /^lvl_/ (Level's static per-material batches) → one merged position-only Mesh per shadow side
  *  - prop BatchedMeshes (userData.shadowGeo = shadow LOD) → one multi-geometry BatchedMesh per shadow side,
  *    still culled per instance against the shadow camera.
  * Fences and grates keep their original UVs and cutout material in the static pass.
  */
-export function consolidateStaticShadows(root) {
+export function staticShadowGroups(root) {
   root.updateMatrixWorld(true);
   const sideKey = (m) => m.side + '|' + (m.shadowSide ?? 'null');
   const meshes = new Map(), batches = new Map(), cutouts = [];
@@ -648,6 +648,52 @@ export function consolidateStaticShadows(root) {
     if (o.isInstancedMesh || o.isSkinnedMesh || !/^lvl_/.test(o.name)) return;
     (meshes.get(key) || meshes.set(key, []).get(key)).push(o);
   });
+  return {meshes, batches, cutouts, inv:new THREE.Matrix4().copy(root.matrixWorld).invert()};
+}
+
+// Never retain the full mesh through simplifiedGeometry's shared positions
+// or userData.lodOf. Pack only referenced vertices, then weld coincident
+// seams. Both steps preserve the triangle order and exact position bits.
+function packSolid(source) {
+  const index = new Uint32Array(source.index.array);
+  const src = source.attributes.position;
+  const remap = new Uint32Array(src.count);
+  let count = 0;
+  for (let i = 0; i < index.length; i++) {
+    const old = index[i];
+    if (!remap[old]) remap[old] = ++count;
+    index[i] = remap[old] - 1;
+  }
+  const xyz = new Float32Array(3*count);
+  for (let i = 0; i < remap.length; i++) {
+    if (!remap[i]) continue;
+    const to = (remap[i]-1)*3;
+    for (let j=0; j<3; j++) xyz[to+j] = src.array[3*i+j];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  compactVertices(g);
+  if (g.attributes.position.count < 65536) g.setIndex(new THREE.BufferAttribute(new Uint16Array(index), 1));
+  g.boundingSphere = source.boundingSphere;
+  g.name = source.name;
+  return g;
+}
+
+export function solidShadowGeometry(list, inv) {
+  const merged = mergeGeometries(list.map(m =>
+    posOnly(m.geometry, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))), false);
+  if (!merged) return null;
+  merged.computeBoundingSphere();
+  // Keep the original 3 cm absolute tolerance. Only the storage after
+  // simplification changes, including for hard edges and negative scales.
+  const ext = merged.boundingSphere.radius * 2;
+  const simp = simplifiedGeometry(merged, Math.round(triCount(merged)*.25), Math.min(.01,.03/Math.max(1,ext)));
+  return packSolid(simp);
+}
+
+export function consolidateStaticShadows(root, groups = staticShadowGroups(root), ready) {
+  const {meshes, batches, cutouts, inv} = groups;
   const out = [];
   for (const o of cutouts) {
     // The visible mesh changes its draw range per camera. Keep a complete immutable
@@ -662,15 +708,9 @@ export function consolidateStaticShadows(root) {
     o.castShadow = false;
     out.push(caster);
   }
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   for (const [key, list] of meshes) {
-    const merged = mergeGeometries(list.map((m) => posOnly(m.geometry, new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))), false);
-    if (!merged) continue;
-    merged.computeBoundingSphere();
-    // Simplify to an absolute 3 cm tolerance (meshopt's error is relative to the mesh extent; the sun's shadow
-    // texel is ~4 cm at 4096): sandbags, cylinders and trim lose triangles, boxes stay boxes.
-    const ext = merged.boundingSphere.radius * 2;
-    const simp = simplifiedGeometry(merged, Math.round(triCount(merged) * 0.25), Math.min(0.01, 0.03 / Math.max(1, ext)));
+    const simp = ready?.get(key) ?? solidShadowGeometry(list, inv);
+    if (!simp) continue;
     // A wall's sun-facing side must occlude right down to the floor.
     // Back-face depth alone lets the filter see sky below its inner edge.
     const m0 = list[0].material;

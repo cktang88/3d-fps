@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { inspection } from '../qa/map_inspection.mjs';
 import { cameraPose, views } from '../../src/world/MapViews.js';
 
 const { values } = parseArgs({options:{
@@ -18,7 +19,9 @@ assert(points.length && points.every((n,i)=>Number.isInteger(n)&&n>=1&&n<=900&&(
 const width=Number(values.width),quality=Number(values.quality);
 assert(width>=320 && width<=3840 && Number.isInteger(width*9/16));
 assert([0,1,2,3].includes(quality));
-const pose=cameraPose(views[values.map][0]);
+const poses=views[values.map]??inspection[values.map];
+assert(poses?.length, 'Unknown map');
+const pose=cameraPose(poses[0]);
 const server=await preview({build:{outDir:values.dist},preview:{host:'127.0.0.1',port:5198}});
 let browser;
 try{
@@ -132,7 +135,7 @@ try{
           }
           const {tested,offscreen,distant,covered}=cache.visibility;
           views[mode]={...count,changed,peak,restored:cache.restoredPixels,bakes:cache.bakes,gl:gl.getError(),
-            ...(cache.cull?{tested,offscreen,distant,covered}:{})};
+            ...(cache.cull?{tested,offscreen,distant,covered,grid:cache.cover?.data?cache.cover.size:0}:{})};
         }
         return views;
       }finally{
@@ -173,7 +176,7 @@ try{
     g.paused=true;
     message.port1.close();message.port2.close();
     return {samples,map:g.mapId,features:R.features.name,shadow:R.features.shadow,bots:g.bots.length,
-      fast:R.fastRender.enabled,uses:g.charTemplate.actorShadows?.used,active:g.level.sun.castShadow};
+      fast:R.fastRender.enabled,build:g.level.shadowBuild,uses:g.charTemplate.actorShadows?.used,active:g.level.sun.castShadow};
   },{pose,points,shadows:values.shadows,submissions:values.submissions,moving:values.moving});
   const {samples,...settings}=result;
   console.log(settings);

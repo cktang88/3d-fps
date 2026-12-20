@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { STATIC_SHADOW_LAYER } from './Lod.js';
 import { ShadowVisibility } from './ShadowVisibility.js';
+import { ShadowCover } from './ShadowCover.js';
 
 export { STATIC_SHADOW_LAYER };
 
@@ -160,6 +161,8 @@ export class StaticShadowCache {
     this.restoredPixels = 0;
     this.writes = new ShadowWrites();
     this.visibility = new ShadowVisibility();
+    this.cover = new ShadowCover();
+    this.occlusion = true;
     this.cull = true;
     this._sun = new THREE.Matrix4();
     this._target = new THREE.Matrix4();
@@ -240,6 +243,7 @@ export class StaticShadowCache {
       this._projection.copy(camera.projectionMatrix);
       this._up.copy(camera.up);
       this.writes.reset(); // Freshly baked map is already complete. No copy back on this frame.
+      this.cover.invalidate();
       this.dirty = false;
       this.bakes++;
     } finally {
@@ -294,8 +298,10 @@ export class StaticShadowCache {
             camera.layers.disable(STATIC_SHADOW_LAYER);
             self.writes.reset();
             // Reflection probes and unrelated cameras require a full map.
-            const visibility = self.cull && self.viewer === camera
-              ? self.visibility.begin(camera, shadow, self.scope?.()) : null;
+            const active = self.cull && self.viewer === camera;
+            const cover = active && self.occlusion && self.hasActors?.() ? self.cover : null;
+            cover?.request(r, self.rt);
+            const visibility = active ? self.visibility.begin(camera, shadow, self.scope?.(), cover) : null;
             r.renderBufferDirect = function (cam, sc, geo, mat, obj, group) {
               if (self.writes.add(cam, geo, mat, obj, visibility) === false) return;
               return draw.call(this, cam, sc, geo, mat, obj, group);

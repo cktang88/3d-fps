@@ -39,7 +39,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Trace Keel over three minutes of combat](PERF.md#bot-matches-over-time) at the Apple desktop Auto Medium feature settings. Separate the late increase in submitted work from retained textures and programs.
 - [x] Fit the animated tactical body and seven weapons to 200 shadow triangles **each** on Low and Medium. Compare ten poses and 157 weapon projections, verify live preset changes, skinning, clone ownership and retained visible geometry.
 - [x] [Check building cache reuse and moving shadows](PERF.md#shadow-visibility). Keep a hidden caster throwing a shadow around a corner. Exercise distance and scope changes.
-- [ ] Detect moving shadows fully covered by static geometry in sunlight. Move heavy static preparation off the loading thread.
+- [x] [Detect moving shadows fully covered by static geometry in sunlight](PERF.md#buildings-and-covered-actors), test a one-texel gap and move static building preparation to a worker. Match expanded positions on all maps.
 - [ ] Reduce late-match work on covered actors and character uploads. Check visible movement, aiming, falls, shadows and respawns.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.

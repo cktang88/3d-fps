@@ -286,8 +286,7 @@ driver copies. The table alone cannot predict a frame rate.
 A material uses one pair of tables across all its meshes. A sunlit
 configuration can share vertices between the tram bodies and their
 shadow casters. At night the renderer skips building those casters.
-The audit checks each range
-against its original draw and counts the shared columns once.
+The audit checks each range against its original draw and counts the shared columns once.
 The rib masks on the freight containers and the full float normals
 on painted shells retain every bit. Keep the original smooth ferry
 hull, which occupied 0.500 MiB as ordinary arrays and 0.630 MiB in
@@ -625,6 +624,50 @@ The Apple switch selects the desktop Auto settings. The submissions
 option runs the renderer between checkpoints with raster commands
 suppressed. Only use it for workload counts. The shadow comparison
 forces fresh world renders and reads pixels in the test harness only.
+
+#### Buildings and covered actors
+
+After each static bake in a bot match, reduce the private depth copy
+to 256² (Low) or 512² (Medium and above). Each cell stores its **farthest**
+depth rounded up. An asynchronous GPU transfer reads the small table once.
+Until ready, keep drawing possible shadows. Reject a caster only when
+every cell overlapping its padded light-space bounds lies in front of
+its nearest point. No hardware queries or pixel reads run per frame.
+The table expires on the next bake. This catches actors behind walls
+or under roofs with no direct sunlight. A gap or an uncertain depth
+keeps the draw. The camera and sun have different lines of sight.
+
+At seven checkpoints from 1 to 180 seconds in a new Medium Keel match,
+including the cover check, 14 forward and reverse tests gave these
+totals. Use `--checkpoints=1,5,20,60,90,130,180` with the command above.
+The match includes movement, combat, falls and respawns, so counts
+can vary. The GPU stage test checks a one-texel hole at every resolution.
+
+| Dynamic sun pass | Draws | Triangles | Depth pixels restored | Changed world channels |
+| --- | ---: | ---: | ---: | ---: |
+| All casters | 372 | 75,864 | 6,831,794 | 0 |
+| Visible and uncovered | 35 | 5,732 | 981,323 | 0 |
+| Also limit actor distance | 23 | 3,336 | 799,307 | 0 |
+
+`ShadowSetup` sends only building positions, transforms and indices to
+a worker while the sky loads. The scene keeps its original objects until
+the worker finishes. Static cutout fences keep the full alpha mask.
+Drop unreferenced vertices, weld bit-identical positions and release
+the original unsimplified mesh. Expanding every index produced identical
+position bits and order for all solid building shadows on all six maps.
+Tideway needs none. The table excludes cutout and instanced props.
+
+| Level | Triangles per bake | Previous bytes | Packed bytes |
+| --- | ---: | ---: | ---: |
+| Depot | 153,034 | 4,944,828 | 3,160,800 |
+| Keel | 25,206 | 713,028 | 318,648 |
+| Caldera | 26,399 | 766,890 | 332,166 |
+| Saffron | 26,868 | 1,444,080 | 380,592 |
+| Orchard | 12,284 | 509,112 | 161,280 |
+
+Run `node tools/qa/shadow_cover_gl.mjs` for the depth reduction and
+`node --test tools/perf/shadow*.test.mjs` for worker fallback, frustum
+tests, context changes, filtering, distance and camera turns.
 
 ### Compare on a graphics card
 
