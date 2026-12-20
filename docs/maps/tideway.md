@@ -147,18 +147,16 @@ was written for this engine and runs before the first frame.
   0.9 in the hall and lobbies.
 - **Tone curve** ([Level.js](../../src/world/Level.js), the grade in
   [CameraGrade.js](../../src/render/CameraGrade.js),
-  [Renderer.js](../../src/render/Renderer.js)). At night the meter's exposure is
-  applied before ACES (`renderer.hdrExposure`, the tone mapper's exposure), not
-  after it. A grade after ACES can never go above its own exposure, so before this
-  change no lamp reached white. The grade's exposure (1.22) is now the white point:
-  an ACES output of 0.82 or more shows as white, so lamp glass and tubes clip as
-  they do in a night photograph. There is no lift, so black is black, and a light
-  toe (gamma 1.06) with contrast 0.42 keeps shadow detail in lit areas.
-  Saturation is 1.0 instead of 0.83. Once the probes have captured, the lamp glass
+  [Renderer.js](../../src/render/Renderer.js)). The night profile multiplies
+  the meter's scene exposure by 8.5 before developing the linear image.
+  The white scale is 1.105. The response leaves black at zero and compresses
+  the color vector near the display limit to retain detail in saturated
+  paint and signs. See [the measurements and LUT](../CAMERA_COLOR.md).
+  Once the probes have captured, the lamp glass
   and tubes (`detail-light`) show at 2.5 times their level value, since in a night
   photograph they sit far above the lit walls. The bake, the halos and the probes
-  keep the level's own values. Bloom takes only radiance over 1.0 (lamp glass and
-  tubes), at strength 0.35 and radius 0.5, so the glow stays tight and lays no
+  keep the level's own values. Bloom takes only radiance over 1.6 (lamp glass and
+  tubes), at strength 0.3 and radius 0.45, so the glow stays tight and lays no
   veil over the dark.
 - **Sky and haze** ([Level.js](../../src/world/Level.js) `NIGHT_SKY`,
   [Conditions.js](../../src/world/Conditions.js) `NIGHT`,

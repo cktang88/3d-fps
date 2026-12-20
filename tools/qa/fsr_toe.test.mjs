@@ -1,27 +1,74 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector4 } from 'three';
+import { PerspectiveCamera, Scene, Texture } from 'three';
+import { EffectPass } from 'postprocessing';
+import { cameraGrade, dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
+import { FsrPass } from '../../src/render/Fsr.js';
 
 globalThis.window ??= {};
-const { Renderer } = await import('../../src/render/Renderer.js');
-const { FsrPass } = await import('../../src/render/Fsr.js');
+const { GradeEffect, Renderer } = await import('../../src/render/Renderer.js');
 
-// With FSR drawing the viewmodel at output resolution, the foreground skips the
-// composer's tone-mapping pass. It must get the same night toe before ACES.
-test('the output-resolution viewmodel uses the same night toe as the composer', () => {
-  const stub = { toneMap: { defines: new Map(), setChanged() {} } };
-  Renderer.prototype.nightToe.call(stub);
-  const t = stub.toeParams;
-  assert.deepEqual(t, { gain: 2.5, knee: 0.004, black: 0.00325 });
+test('Tideway can configure its lamp halos independently of the camera response', () => {
+  const bloom = {luminanceMaterial: {}, mipmapBlurPass: {}};
+  Renderer.prototype.nightBloom.call({bloom});
+  assert.equal(bloom.luminanceMaterial.threshold, 1.6);
+  assert.equal(bloom.intensity, .3);
+  assert.equal(bloom.mipmapBlurPass.radius, .45);
+});
+
+test('the camera effect reads the current frame meter, including cuts between night and day', () => {
+  const grade = new GradeEffect();
+  const renderer = { toneMappingExposure: 1 };
+  const pass = new EffectPass(new PerspectiveCamera(), grade);
+  pass.recompile();
+  const shader = pass.fullscreenMaterial.fragmentShader;
+  assert.match(shader, /e0Grade\(inputColor\.rgb\)/);
+  assert.match(shader, /uniform vec3 e0CameraResponse/);
+  assert.doesNotMatch(shader, /ACESFilmicToneMapping/);
+  for (const night of [false, true, false]) for (const health of [0, 0.8, 1]) {
+    grade.setNight(night);
+    grade.lowHealth = health;
+    for (const exposure of [0.4, 1, 2.6]) {
+      renderer.toneMappingExposure = exposure;
+      grade.update(renderer);
+      const value = grade.uniforms.get('cameraResponse').value;
+      const profile = night ? nightResponse : dayResponse;
+      assert.equal(value.x, exposure * profile.scale);
+      assert.equal(value.y, profile.white);
+      assert.ok(Math.abs(value.z - (1 - 0.49 * health / (night ? 1 : 0.83))) < 1e-9);
+    }
+  }
+  pass.dispose();
+});
+
+test('the output-resolution FSR viewmodel shares the complete camera response', () => {
   const fsr = new FsrPass();
-  const u = fsr.rcasMat.uniforms;
-  assert.ok(u.toe.value instanceof Vector4);
-  assert.match(fsr.rcasMat.fragmentShader, /aces\(toeCurve\(vm\.rgb \* hdrExposure\)\)/);
-  // The two curves in JS, before the ACES fit: composer (define in nightToe)
-  // and FSR (toeCurve, then aces' 1 / 0.6), for a few exposures and levels.
-  const composer = (x, E) => { const c = Math.max(x, 0) * E / 0.6; return (Math.max(x, 0) + (t.black + t.gain * t.knee * c / (c + t.knee)) * (0.6 / E)) * E / 0.6; };
-  const fsrPre = (x, E) => { const c = Math.max(x * E, 0) / 0.6; return (c + t.black + t.gain * t.knee * c / (c + t.knee)) * 0.6 / 0.6; };
-  for (const E of [0.4, 1, 2.6]) for (const x of [0, 1e-4, 0.003, 0.05, 1, 8]) assert.ok(Math.abs(composer(x, E) - fsrPre(x, E)) < 1e-9, `${x} at ${E}`);
-  Renderer.prototype.nightToe.call(stub, null);
-  assert.equal(stub.toeParams, null);
+  const grade = new GradeEffect();
+  const renderer = {
+    toneMappingExposure: 1, shadowMap: {}, getClearColor: c => c,
+    getClearAlpha: () => 1, setClearColor() {}, clear() {}, setRenderTarget() {}, render() {},
+  };
+  const input = { texture: new Texture(), width: 160, height: 90 };
+  fsr.setOutputSize(320, 180);
+  fsr.viewmodel = { scene: new Scene(), camera: new PerspectiveCamera(), grade, vignette: { offset: 0.38, darkness: 0.45 } };
+  assert.ok(fsr.rcasMat.fragmentShader.includes(cameraGrade));
+  assert.match(fsr.rcasMat.fragmentShader, /vec3 g = grade\(vm\.rgb\)/);
+  assert.doesNotMatch(fsr.rcasMat.fragmentShader, /RRTAndODTFit/);
+  for (const night of [false, true]) for (const exposure of [0.4, 1.7]) {
+    grade.setNight(night);
+    grade.lowHealth = 0.6;
+    renderer.toneMappingExposure = exposure;
+    grade.update(renderer);
+    fsr.render(renderer, input);
+    const uniforms = fsr.rcasMat.uniforms;
+    assert.equal(uniforms.vmOn.value, 1);
+    assert.deepEqual(uniforms.cameraResponse.value, grade.uniforms.get('cameraResponse').value);
+    assert.equal(uniforms.vigDarkness.value, 0.45);
+  }
+  fsr.viewmodel = null;
+  fsr.render(renderer, input);
+  assert.equal(fsr.rcasMat.uniforms.vmOn.value, 0);
+  fsr.dispose();
+  grade.dispose();
+  input.texture.dispose();
 });

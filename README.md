@@ -240,7 +240,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   with breath bar, death card with killer health and killer cam, optional FPS counter (shows internal render scale).
 - **Graphics**: four quality presets (Low / Medium / High / Ultra), **FSR 1 upscaling** (EASU + RCAS; Quality /
   Balanced / Performance / Dynamic), **CAS sharpening** when upscaling is off, **dynamic resolution**, adaptive quality,
-  built-in benchmark, N8AO, god rays, bloom, lens dirt, ACES + colour grade, SMAA, height fog, wet-surface puddles.
+  built-in benchmark, N8AO, god rays, bloom, lens dirt, [day and night camera response](docs/CAMERA_COLOR.md), SMAA, height fog, wet-surface puddles.
   Performance work: precomputed visibility (**PVS**, `Pvs.js`), cached static sun shadows (`ShadowCache.js`), point-light
   pool (`LightPool.js`), bot occlusion culling (`Occlusion.js`), runtime mesh LODs with an IndexedDB cache (`Lod.js`),
   baked navmesh, per-pass GPU timers (`GpuTimer.js`).

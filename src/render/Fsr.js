@@ -17,7 +17,7 @@ export const PRESET_UPSCALING = ['performance', 'balanced', 'quality', 'off'];
  * sRGB for the canvas.
  *
  * Optional `viewmodel` mode 'output': the viewmodel scene is rendered at output resolution after EASU and composited
- * (ACES + the shared grade + vignette) in the RCAS pass, instead of going through the internal-res chain.
+ * with the shared camera response and vignette in the RCAS pass.
  */
 
 const VERT = /* glsl */`
@@ -151,10 +151,6 @@ uniform float sharp;       // exp2(-stops)
 uniform float perceptual;  // 1: input is gamma 2 (from EASU); 0: input is linear (no upscale)
 uniform float vmOn;
 uniform sampler2D tVm;
-uniform vec3 lift; uniform vec3 gammaV; uniform vec3 gain;
-uniform vec3 shadowTint; uniform vec3 highTint;
-uniform float contrast; uniform float saturation; uniform float exposure; uniform float hdrExposure;
-uniform vec4 toe;          // night toe (Renderer.nightToe): gain * knee, knee, black, on
 uniform float vigOffset; uniform float vigDarkness;
 in vec2 vUv;
 out vec4 outColor;
@@ -166,26 +162,6 @@ vec3 fetch(ivec2 p) {
 }
 vec3 sRGB(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 
-vec3 RRTAndODTFit(vec3 v) {
-  vec3 a = v * (v + 0.0245786) - 0.000090537;
-  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
-  return a / b;
-}
-vec3 aces(vec3 color) {
-  const mat3 inM = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
-  const mat3 outM = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
-  color *= 1.0 / 0.6;
-  color = inM * color;
-  color = RRTAndODTFit(color);
-  return clamp(outM * color, 0.0, 1.0);
-}
-// The composer's night toe, so the foreground keeps the same shadow lift at any
-// resolution. x is the exposed colour, before aces() divides by 0.6.
-vec3 toeCurve(vec3 x) {
-  if (toe.w < 0.5) return x;
-  vec3 c = max(x, vec3(0.0)) / 0.6;
-  return (c + toe.z + toe.x * c / (c + toe.y)) * 0.6;
-}
 ${cameraGrade}
 
 #define FSR_RCAS_LIMIT (0.25 - (1.0 / 16.0))
@@ -216,7 +192,7 @@ void main() {
   if (vmOn > 0.5) {
     vec4 vm = texelFetch(tVm, sp, 0);
     if (vm.a > 0.0) {
-      vec3 g = grade(aces(toeCurve(vm.rgb * hdrExposure)));
+      vec3 g = grade(vm.rgb);
       vec2 uv = (vec2(sp) + 0.5) / size;
       float dv = distance(uv, vec2(0.5));
       g *= smoothstep(0.8, vigOffset * 0.799, dv * (vigDarkness + vigOffset));
@@ -243,9 +219,7 @@ export class FsrPass extends Pass {
     this.rcasMat = raw(RCAS_FRAG, {
       tInput: { value: null }, size: { value: new THREE.Vector2(1, 1) }, sharp: { value: 1 }, perceptual: { value: 1 },
       vmOn: { value: 0 }, tVm: { value: null },
-      lift: { value: new THREE.Vector3() }, gammaV: { value: new THREE.Vector3(1, 1, 1) }, gain: { value: new THREE.Vector3(1, 1, 1) },
-      shadowTint: { value: new THREE.Vector3() }, highTint: { value: new THREE.Vector3() },
-      contrast: { value: 0 }, saturation: { value: 1 }, exposure: { value: 1 }, hdrExposure: { value: 1 }, toe: { value: new THREE.Vector4() }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
+      cameraResponse: { value: new THREE.Vector3() }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
     });
     this.fullscreenMaterial = this.easuMat;
     // EASU output, perceptual (gamma 2) values: 8 bits are enough and halve the bandwidth of the RCAS read.
@@ -303,12 +277,7 @@ export class FsrPass extends Pass {
       sm.autoUpdate = au; sm.needsUpdate = nu;
       r.autoClear = ac; r.setClearColor(cc, ca); vm.scene.background = bg;
       ru.tVm.value = rt.texture; ru.vmOn.value = 1;
-      const gu = vm.grade.uniforms;
-      for (const k of ['lift', 'gammaV', 'gain', 'shadowTint', 'highTint']) ru[k].value.copy(gu.get(k).value);
-      for (const k of ['contrast', 'saturation', 'exposure']) ru[k].value = gu.get(k).value;
-      ru.hdrExposure.value = vm.hdr?.() ?? 1;
-      const t = vm.toe?.();
-      if (t) ru.toe.value.set(t.gain * t.knee, t.knee, t.black, 1); else ru.toe.value.set(0, 1, 0, 0);
+      ru.cameraResponse.value.copy(vm.grade.uniforms.get('cameraResponse').value);
       ru.vigOffset.value = vm.vignette.offset; ru.vigDarkness.value = vm.vignette.darkness;
     } else ru.vmOn.value = 0;
     ru.tInput.value = src;

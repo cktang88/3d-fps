@@ -1,9 +1,9 @@
 import { stableSunFilter } from './SunFilter.js';
-import { cameraGrade } from './CameraGrade.js';
+import { cameraGrade, dayResponse, nightResponse } from './CameraGrade.js';
 import * as THREE from 'three';
 import {
-  EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset, ToneMappingEffect,
-  ToneMappingMode, VignetteEffect, ChromaticAberrationEffect, NoiseEffect, BlendFunction, GodRaysEffect,
+  EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, SMAAPreset,
+  VignetteEffect, ChromaticAberrationEffect, NoiseEffect, BlendFunction, GodRaysEffect,
   Effect, EffectAttribute, KernelSize,
 } from 'postprocessing';
 import { DepthType, N8AOPostPass } from 'n8ao';
@@ -47,29 +47,32 @@ class SharpenEffect extends Effect {
   }
 }
 
-/** Final display-space grade, shared with the full-resolution composite. */
-class GradeEffect extends Effect {
+/** One scene-to-display response shared with the full-resolution composite. */
+export class GradeEffect extends Effect {
   constructor() {
     super('GradeEffect', /* glsl */`
-      uniform vec3 lift; uniform vec3 gammaV; uniform vec3 gain;
-      uniform vec3 shadowTint; uniform vec3 highTint;
-      uniform float contrast; uniform float saturation; uniform float exposure;
       ${cameraGrade}
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         outputColor = vec4(grade(inputColor.rgb), inputColor.a);
       }`, {
       blendFunction: BlendFunction.NORMAL,
-      uniforms: new Map([
-        ['lift', new THREE.Uniform(new THREE.Vector3(0.014, 0.016, 0.018))],
-        ['gammaV', new THREE.Uniform(new THREE.Vector3(1.0, 1.0, 1.0))],
-        ['gain', new THREE.Uniform(new THREE.Vector3(1.012, 1.0, 0.978))],
-        ['shadowTint', new THREE.Uniform(new THREE.Vector3(-0.004, 0.001, 0.006))],
-        ['highTint', new THREE.Uniform(new THREE.Vector3(0.009, 0.004, -0.006))],
-        ['contrast', new THREE.Uniform(0.245)],
-        ['saturation', new THREE.Uniform(0.83)],
-        ['exposure', new THREE.Uniform(0.9)],
-      ]),
+      uniforms: new Map([['cameraResponse', new THREE.Uniform(new THREE.Vector3(dayResponse.scale, dayResponse.white, 1))]]),
     });
+    this.profile = dayResponse;
+    this.lowHealth = 0;
+  }
+
+  setNight(active) {
+    this.profile = active ? nightResponse : dayResponse;
+  }
+
+  update(renderer) {
+    // The meter updates inside the sky draw. Sample it here, after the
+    // world pass, so the foreground and world use the same frame.
+    const { scale, white, fade } = this.profile;
+    this.uniforms.get('cameraResponse').value.set(
+      renderer.toneMappingExposure * scale, white, 1 - this.lowHealth * fade,
+    );
   }
 }
 
@@ -455,7 +458,7 @@ export class WorldAOPass extends N8AOPostPass {
 /**
  * Owns the WebGL renderer + post stack.
  * Pipeline (all at the internal resolution): world RenderPass -> N8AO -> [HDR] god rays + bloom + lens (need world
- *   depth) -> viewmodel RenderPass (world depth, own FOV) -> [tonemap] ACES + grade + vignette + CA + optional grain -> SMAA
+ *   depth) -> viewmodel RenderPass (world depth, own FOV) -> camera response + vignette + CA + optional grain -> SMAA
  *   -> CAS (upscaling Off only) -> FSR 1 (EASU to the output size + RCAS; render/Fsr.js) -> canvas.
  * With upscaling Off and no dynamic-res drop, internal == output and the FSR pass is skipped entirely.
  * Grain is available when the FSR pass is skipped.
@@ -550,19 +553,14 @@ export class Renderer {
     this.hdrPass = new EffectPass(this.camera, this.godRays, this.bloom, this.lens);
 
     // ---- display stage
-    this.toneMap = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     this.grade = new GradeEffect();
-    // Scene exposure ahead of ACES (toneMappingExposure), so a bright lamp
-    // still reaches white; the grade's exposure scales the display image.
-    // The rainy night (Tideway) meters into this one; other maps keep 1.
-    this.hdrExposure = 1;
-    this.baseSaturation = 0.83;
+    this.hdrExposure = 1; // updated by the incident meter during the scene draw
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.45 });
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.02;
     this.noise._blendOn = this.noise.blendMode.blendFunction;
-    this.gradePass = new EffectPass(this.camera, this.toneMap, this.grade, this.vignette, this.chroma, this.noise);
+    this.gradePass = new EffectPass(this.camera, this.grade, this.vignette, this.chroma, this.noise);
     this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
     this.aaPass = new EffectPass(this.camera, this.smaa);
     this.sharpen = new SharpenEffect(0.55);
@@ -647,37 +645,12 @@ export class Renderer {
     if (s.upscalingAuto !== false) s.upscaling = PRESET_UPSCALING[s.quality];
   }
 
-  /**
-   * Rainy night (Tideway): only lamp glass and tubes bloom (they sit well over
-   * 1 in scene radiance, lit walls below it), in a tight glow round each, so
-   * no veil spreads over the dark. The threshold sits over the halos'
-   * glow too (LampHalos.js): bloom on top of a halo doubled it into a disc
-   * that washed out the signs round the lamp.
-   */
+  // Keep the glow close to lamp glass. The street already draws its own
+  // halos. Blooming a second copy of each halo obscures nearby signs.
   nightBloom() {
     this.bloom.luminanceMaterial.threshold = 1.6;
     this.bloom.intensity = 0.3;
     this.bloom.mipmapBlurPass.radius = 0.45;
-  }
-
-  /**
-   * Rainy night (Tideway): ACES's fitted toe flattens everything under about
-   * 0.003 (after exposure) to black, and the meter puts unlit walls there
-   * whenever it stops down for a lamp. This toe sets ACES's black point at
-   * zero and raises the slope of the deepest shadows up to (1 + gain) times,
-   * fading out above the knee: black stays black, and mid-tones and lamps
-   * are unchanged. nightToe(null) restores plain ACES (other maps).
-   */
-  nightToe(opts = {}) {
-    const { gain = 2.5, knee = 0.004, black = 0.00325 } = opts ?? {};
-    // The FSR output-resolution viewmodel applies the same curve (Fsr.js toeCurve).
-    this.toeParams = opts === null ? null : { gain, knee, black };
-    const f = (v) => v.toFixed(5), c = '(max(texel, vec3(0.0)) * (toneMappingExposure / 0.6))';
-    const want = opts === null ? 'ACESFilmicToneMapping(texel)'
-      : `ACESFilmicToneMapping(max(texel, vec3(0.0)) + (vec3(${f(black)}) + ${f(gain * knee)} * ${c} / (${c} + vec3(${f(knee)}))) * (0.6 / toneMappingExposure))`;
-    if (this.toneMap.defines.get('toneMapping(texel)') === want) return;
-    this.toneMap.defines.set('toneMapping(texel)', want);
-    this.toneMap.setChanged();
   }
 
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
@@ -834,7 +807,7 @@ export class Renderer {
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;
-    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette, hdr: () => this.hdrExposure, toe: () => this.toeParams };
+    if (vmOut) fsr.viewmodel ??= { scene: this.viewScene, camera: this.viewCamera, grade: this.grade, vignette: this.vignette };
     else fsr.viewmodel = null;
     this._route();
     this.camera.aspect = w / h;
@@ -1035,7 +1008,7 @@ export class Renderer {
     const adsT = this.camera.fov < 60 ? 1 : 0;
     this.ads += (adsT - this.ads) * Math.min(1, dt * 8);
     this.vignette.darkness = 0.3 + this.ads * 0.12 + lowHealth * 0.35 + this.damagePulse * 0.25;
-    this.grade.uniforms.get('saturation').value = this.baseSaturation - lowHealth * 0.49;
+    this.grade.lowHealth = lowHealth;
     this.renderer.toneMappingExposure = this.hdrExposure;
     this._updateSun();
     // Refresh world shadows once per frame in the world pass. With autoUpdate every

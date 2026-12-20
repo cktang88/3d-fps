@@ -57,9 +57,8 @@ const NIGHT_SKY = `
               // the harbour as much as over the street, a shade more over the
               // town (+z). Orange-grey and brightest at the horizon, where the
               // eye looks through the most lit haze, grey-brown overhead.
-              // Linear values that the night grade shows at about (45, 32, 26)
-              // at the horizon and (15, 12, 12) overhead, wherever the meter
-              // stands (uSkyExp cancels the camera's exposure).
+              // Cancel the camera meter so the sky stays stable across
+              // the quay and the brighter indoor spaces.
               float town = smoothstep(-0.8, 0.8, d.z);
               vec3 hor = vec3(0.043, 0.0296, 0.024) * (0.95 + 0.1 * town);
               vec3 zen = vec3(0.0165, 0.0134, 0.013);
@@ -2139,24 +2138,12 @@ export class Level {
     const dust = this.isDepot && buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
     if (dust) this.group.add(dust);
     this.beginConditions = matchConditions(this, info, hemi, shafts, dust, skyParams);
-    // A light daylight toe keeps texture in dark wood and painted steel.
+    g.renderer.grade?.setNight?.(dusk);
     const grid = daylightUniforms.uDayGrid.value;
-    g.renderer.nightToe?.(dusk ? {} : grid ? { gain:.66, knee:.005, black:.00265 } : null);
     if (grid && !dusk) this.meter = dayMeter(g.renderer,daylightUniforms);
     if (dusk) {
       // Rainy night port (Conditions.applyNight), also for the menu preview.
       applyNight(this, hemi);
-      const grade = g.renderer.grade?.uniforms;
-      // The meter sets the scene exposure ahead of ACES (renderer.hdrExposure),
-      // so lamp glass and tubes reach white and clip as in a night photograph.
-      // The grade's exposure is the white point: ACES 0.82 and up is white.
-      // No lift: black is black; a light toe keeps shadow detail in lit areas.
-      grade?.get('exposure') && (grade.get('exposure').value = 1.22);
-      grade?.get('lift')?.value.set(0, 0, 0);
-      grade?.get('gammaV')?.value.setScalar(1.06);
-      grade?.get('contrast') && (grade.get('contrast').value = 0.42);
-      // Wet night colour: sodium, LED and warm interiors keep their hue.
-      g.renderer.baseSaturation = 1.0;
       Materials.unify.indoorAmount.value = 0.85;
       // With no key light, contact occlusion carries the grounding at night:
       // a wider, stronger N8AO (cars, kiosks, benches no longer float).
@@ -2166,9 +2153,9 @@ export class Level {
       // camera sets the exposure, so the lit hall and the dark quay both hold
       // detail, the hall still reading brighter (partial compensation).
       const rr = g.renderer, last = new THREE.Vector3(1e9, 0, 0);
-      const ex = grade && {
+      const ex = rr.grade && {
         get value() { return rr.hdrExposure; },
-        // Also straight into ACES: the meter runs inside this frame's draw.
+        // The grade reads the new exposure after the sky draw.
         set value(v) { rr.hdrExposure = v; if (rr.renderer) rr.renderer.toneMappingExposure = v; },
       };
       let t = 0;

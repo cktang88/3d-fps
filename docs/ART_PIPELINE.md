@@ -49,14 +49,15 @@ Presets: `level`, `prop`, `character`, `viewmodel` (`Materials.PRESETS`), or pas
   Keep the number of real PointLights small (each one costs every lit fragment); fake the rest with emissive.
 - Fake volumetrics: crossed additive cards through sunlit openings + dust motes (`LevelEnv.buildLightShafts/buildDust`).
 
-## 5. Post (Renderer.js) — the final glue
-HDR (before the viewmodel pass, which clears depth): god rays from the sun (masked by depth) → bloom (threshold > 1, wide mip blur, low intensity: only genuinely
-bright things glow) → lens (dirt lit by bloom; sun glare only when the sun disc is on screen and unoccluded).
-Display: ACES filmic tonemap → grade (split toning: teal shadows / warm highlights, lift/gamma/gain, filmic S-curve,
-saturation) → vignette (barely there at rest, deepens with damage/low health/ADS) → chromatic aberration (edges,
-damage only) → fine grain 2% → SMAA on the display-referred image → CAS sharpening (upscaling off) or FSR 1
-EASU + RCAS (upscaling on, `render/Fsr.js`).
-Each effect can be disabled from settings keys: `fxBloom`, `fxGodRays`, `fxLens`, `fxCA`, `fxGrain`.
+## 5. Postprocessing
+
+[Renderer.js](../src/render/Renderer.js) keeps the scene in linear HDR through the depth-masked sun shafts, highlight bloom and lens pass. Dirt responds to bloom. Glare requires an unoccluded sun disc in the frame.
+
+The [camera response](CAMERA_COLOR.md) uses the current exposure to render the world and the weapon. It rolls off bright channels together, keeps neutral grays neutral and reduces color when health is low. For offline comparisons export a LUT with [export_camera.mjs](../tools/lighting/export_camera.mjs) and apply it to a linear scene capture before display encoding. The runtime evaluates the same response directly.
+
+Vignetting darkens the edges on damage or aim. The display pass adds optional chromatic aberration and fine grain, then SMAA. Native resolution uses CAS sharpening. Upscaled frames use FSR 1 EASU and RCAS in [Fsr.js](../src/render/Fsr.js). If the weapon renders at output resolution, RCAS composites it with the same camera response and vignette.
+
+The optional effects have settings `fxBloom`, `fxGodRays`, `fxLens`, `fxCA` and `fxGrain`.
 
 ## 6. Performance rules
 - Static level boxes merge per material and zone; props are one `BatchedMesh` per material part (per-instance
