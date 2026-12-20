@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { wireAA, wireUniforms } from '../../src/render/WireAA.js';
+import { DetailLayer, combineDetail } from '../../src/world/DetailLayer.js';
 
 const compile = (material) => {
   const sh = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
@@ -52,4 +53,33 @@ test('the widened radius covers the minimum width and keeps the energy', () => {
     assert.ok(Math.abs(2 * R * cover - 2 * r) < 1e-12);
     if (depth === 1) assert.equal(cover, 1);
   }
+});
+
+test('a mixed draw preserves physical radius across chart seams at all resolutions', () => {
+  const m = wireAA(new THREE.MeshStandardMaterial(), null), sh = compile(m);
+  assert.match(sh.vertexShader, /attribute float wireRadius;/);
+  assert.match(sh.vertexShader, /float uWireR = wireRadius;/);
+  assert.ok(!sh.uniforms.uWireR);
+  assert.notEqual(m.customProgramCacheKey(), wireAA(new THREE.MeshStandardMaterial()).customProgramCacheKey());
+  const layer = new DetailLayer();
+  for (const r of [.001, .0055, .012]) layer.rod([0,0,0],[1,2,3],r,0xffffff,'wire',6);
+  layer.pipe([[0,0,0],[1,1,1],[2,1,1]],.003,0xffffff,'wire',6,12);
+  const parts = layer.batches.get('wire'), mesh = combineDetail(parts, 'wire');
+  const attr = mesh.attributes.wireRadius;
+  assert.equal(attr.count, mesh.attributes.position.count);
+  let index = 0;
+  for (const [i,r] of [.001,.0055,.012,.003].entries()) {
+    for (let k=0; k<parts[i].index.count; k++) {
+      const packed = attr.getX(mesh.index.getX(index++));
+      assert.ok(Math.abs(packed / r - 1) < .001);
+    }
+    for (const height of [360,612,1080,2160]) for (const depth of [.5,2,4,10,40]) {
+      const px = 2*depth*Math.tan(35*Math.PI/180)/height;
+      const widened = Math.max(r, .4*px), coverage = r/widened;
+      assert.ok(2*widened/px >= .8-1e-7);
+      assert.ok(Math.abs(coverage*2*widened-2*r) < 1e-8);
+    }
+  }
+  assert.equal(index, mesh.index.count);
+  assert.equal(combineDetail(parts,'metal').attributes.wireRadius, undefined);
 });

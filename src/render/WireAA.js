@@ -6,7 +6,8 @@
  * a distant wire draws as a continuous faint line.
  *
  * Meant for meshes that hold only wires: smooth tubes whose normals point
- * away from the centre line, with a radius near `radius`.
+ * away from the centre line. Pass null to use the physical radius carried
+ * by each vertex of a mixed batch, in metres.
  */
 export const wireUniforms = {
   // Height of the world render target in pixels (Renderer.resize).
@@ -18,16 +19,19 @@ export function wireAA(material, radius = 0.005, minPx = 0.8) {
   material.userData.wireAA = true;
   material.transparent = true;
   material.depthWrite = true;
-  const uWireR = { value: radius }, uWireMin = { value: minPx };
+  const mixed = radius === null, uWireMin = { value: minPx };
   const prev = material.onBeforeCompile;
   const prevKey = material.customProgramCacheKey?.bind(material);
   material.onBeforeCompile = (sh, r) => {
     prev?.call(material, sh, r);
-    Object.assign(sh.uniforms, wireUniforms, { uWireR, uWireMin });
+    Object.assign(sh.uniforms, wireUniforms, { uWireMin });
+    if (!mixed) sh.uniforms.uWireR = { value: radius };
+    const source = mixed ? 'attribute float wireRadius;' : 'uniform float uWireR;';
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWireH; uniform float uWireR; uniform float uWireMin; varying float vWireCover;')
+      .replace('#include <common>', `#include <common>\nuniform float uWireH; ${source} uniform float uWireMin; varying float vWireCover;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
+          ${mixed ? 'float uWireR = wireRadius;' : ''}
           // Metres per pixel at this vertex's depth (the projection carries
           // the zoom); never thinner than uWireMin pixels.
           float wireDepth = max(-(modelViewMatrix * vec4(transformed, 1.0)).z, 1e-3);
@@ -40,7 +44,7 @@ export function wireAA(material, radius = 0.005, minPx = 0.8) {
       .replace('#include <common>', '#include <common>\nvarying float vWireCover;')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= vWireCover;');
   };
-  material.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|wireAA';
+  material.customProgramCacheKey = () => (prevKey ? prevKey() : '') + (mixed ? '|wireAA-mixed' : '|wireAA');
   material.needsUpdate = true;
   return material;
 }

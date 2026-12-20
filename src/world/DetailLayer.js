@@ -155,7 +155,7 @@ export function detailMaterial(level, kind) {
     wear: kind === 'metal' || kind === 'paint',
     grime: 0.39, wet: 0.7, rmin, sat: 0.94, contact: 0.8, streaks: 0.59, scanMean: mean,
   });
-  if (kind === 'wire') wireAA(material);
+  if (kind === 'wire') wireAA(material, null);
   return material;
 }
 
@@ -208,11 +208,17 @@ export function combineDetail(parts, kind) {
   // retain linear dark tones and HDR tints. Keep positions and tiled UVs
   // full precision to avoid snapping small parts at the map edges.
   const color = new THREE.Float16BufferAttribute(count * 3, 3);
+  // Keep cables, overhead lines and spokes in one draw. A single assumed
+  // radius can leave thin conductors dashed and inflate thicker cables.
+  const radii = kind === 'wire' ? new THREE.Float16BufferAttribute(count, 1) : null;
   const uv = tile ? new Float32Array(count * 2) : null;
   base = offset = 0;
   for (const { geometry: g, tint, index: range } of parts) {
     const { position: p, normal: n, color: col } = g.attributes;
     const localUV = g.userData.detailUV && g.attributes.uv;
+    const profile = radii && g.parameters;
+    const radius = radii && (g.userData.wireRadius ?? profile?.tube ??
+      profile?.radius ?? profile?.radiusBottom ?? .005);
     for (let j = 0; j < range.count; j++) {
       const axis = charts ? charts[Math.floor(offset / 3)] : 0;
       index[offset++] = ids[axis * vertices + base + (g.index ? g.index.getX(j) : j)] - 1;
@@ -221,6 +227,7 @@ export function combineDetail(parts, kind) {
       for (let axis = 0; axis < (tile ? 3 : 1); axis++) {
         const v = ids[axis * vertices + base] - 1;
         if (v < 0) continue;
+        if (radii) radii.setX(v, radius);
         const k = 3*v, x = p.getX(j), y = p.getY(j), z = p.getZ(j);
         position[k] = x; position[k+1] = y; position[k+2] = z;
         normal[k] = Math.round(n.getX(j) * 32767);
@@ -240,6 +247,7 @@ export function combineDetail(parts, kind) {
   merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
   merged.setAttribute('color', color);
+  if (radii) merged.setAttribute('wireRadius', radii);
   if (uv) merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   merged.setIndex(new THREE.BufferAttribute(index, 1));
   return merged;
