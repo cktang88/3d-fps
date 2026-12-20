@@ -136,6 +136,12 @@ The following is a controlled replay of 42 earlier 640 × 360 linear inputs with
 
 Among seven night views, the strongest tested contrast variant put 31.8% of the pixels below 16. Action reduced that to 15.77%. Mirrorless measured 10.75%. Check the dark railings and wet platforms while moving. Bright lamps, signs and the sky alone can make a dark view score well on a contrast metric.
 
+### Focus across the frame
+
+Across 58 native High views at 1920 × 1080, slanted edges took a median 0.58 pixels to pass from 20% to 80% contrast. Twenty architectural photographs from the [camera study](CAMERA_STUDY.md) measured 0.79 pixels at the same long-side resolution. For edges matched by brightness, contrast and angle, the median width rose by 0.08 pixels from centre to corner in 28 photos and fell by 0.02 in 49 game views.
+
+Action’s native sharpening pass blends 11–22% of the four neighbouring samples at normal settings, easing off below 900 lines and near zero sharpness. FSR skips this blend. The 1080p estimate of the resulting 0.72 pixel transition is an offline simulation. The separate live shader check measures a 0.049 increase in loss of peak intensity between two field positions on a one-pixel test stripe, with integrated light within 0.00007 of the input.
+
 ### Turning and aiming
 
 **Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. The nominal interval is 1/110 second by day and 1/72 second in the terminal. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. There is no history texture to smear across a cut. This does not blur the HUD, sight or hands and does not simulate independently moving subjects or camera translation.
@@ -153,4 +159,6 @@ node tools/lighting/export_camera.mjs --action /tmp/ironline-action
 node tools/lighting/export_camera.mjs --check --action /tmp/ironline-action
 ```
 
-The action tables include only the global daylight and night transformations. The spatial field, motion integration, sharpness and simulation are separate. Use the same input shaper and linear output convention as above. For a matched historical shot, explicitly select `--camera=mirrorless`. Keep the pose, weather, resolution and quality unchanged.
+The Action tables cover the global full-health response. The spatial field, motion integration, sharpness and simulation are separate. Use the same input shaper and linear output convention as above. For a matched historical shot, explicitly select `--camera=mirrorless`. Keep the pose, weather, resolution and quality unchanged.
+
+The live shader agreed with the exporter’s curve within 0.000002 linear RGB over 384 day and night patches. Across 42 HDR replays (9,676,800 pixels), the 65³ tables’ 95th-percentile maximum channel error against the shader was 0.371 by day and 0.386 at night on the 0–255 sRGB scale. The 33³ pair measured 1.467 and 1.512.
