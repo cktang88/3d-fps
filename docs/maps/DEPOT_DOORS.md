@@ -1,0 +1,101 @@
+# Depot freight door hardware
+
+## Checklist
+
+- [x] Inventory the loaded boxes and check how the end frames, door hinges and print are oriented.
+- [x] Compare the two closed-door photographs and the open containers. Inspect the individual hardware shapes.
+- [x] Seat the gear on the actual pressed panels and connect the hinge straps to the fixed posts.
+- [x] Separate the cam on the rod from the keeper on the frame. Check both positions of each leaf.
+- [x] Check the handles, straps, bearings and clearances at player height.
+- [x] Recess the fittings behind the casting plane and test the sweep of both the gear and the hinges.
+- [x] Verify the stencil clearances, run the freight tests and measure draw cost.
+- [ ] Review fresh lit views after the lighting update.
+
+## Reference measurements
+
+I compared the `seal`, `cargoEnd` and `inside` views from `1797757727171_maps_depotPhoto1080` with the [white WTPU freight box](https://commons.wikimedia.org/wiki/File:Container_%E3%80%90_22G1_%E3%80%91_WTPU_010097%281%29---No%2C1_%E3%80%90_Pictures_taken_in_Japan_%E3%80%91.jpg), the [red LSCU container](https://commons.wikimedia.org/wiki/File:Container_01_KMJ.jpg) and the [open ends in Copenhagen](https://commons.wikimedia.org/wiki/File:Containers_ContainerCare_Copenhagen.JPG). The outside of each door carries its own rods and handles even when it swings to the side. The steel receiver on the sill stays on the frame. A bare hinge pin beside a separate flat strap leaves a conspicuous break at an oblique angle.
+
+I rectified the door end in each closed photograph to a nominal 2,438 × 2,590 mm rectangle. Starting at the upper left and working clockwise, my image corners in pixels were (137,271), (885,176), (915,1503), (158,1411) in the 2,560 × 1,748 WTPU picture and (61,73), (504,45), (506,617), (68,566) in the 854 × 654 LSCU photograph. Each measurement is approximate. The source images are soft and the hardware sits forward of the plane used for rectification.
+
+| Feature | WTPU | LSCU | Earlier Depot | Revised Depot |
+| --- | ---: | ---: | ---: | ---: |
+| Hinge spacing down one side | 696–700 mm | 693–713 mm | 690, 530, 670 mm | 663, 662, 663 mm |
+| Height of handle section | 28 mm | 25 mm | 34 mm bar and 42 mm grip | 23–26 mm grip, 29 mm root |
+| Height of retainer at handle | 119 mm | 113 mm | 82 mm | 116 mm |
+| Height of short bearing | 45 mm | 32 mm | 57 mm | 38 mm |
+| Rod centres within a leaf | 410 mm | 454–458 mm | 642 mm | 450 mm |
+| Handle height above the base | 561–570 mm | 444–654 mm | 848 and 1,006 mm | 504 mm |
+
+The [dry box parts photographs](https://containerparts.co.uk/dry-box-parts-for-shipping-containers/) show the longer pressed straps at the ends, a short saddle with two feet, a forged offset handle, a forked cam and a separate receiver. The [Hapag-Lloyd example](https://www.hapag-lloyd.com/en/services-information/cargo-fleet/container/20-standard.html) gives a clear opening 2,340 mm wide by 2,292 mm high. All geometry is original.
+
+## What changed
+
+The loaded map has 38 closed and six open units. On the closed end, the observer faces the container's local −X axis. The right leaf carries the serial and weights. The left leaf has the approval plate. In both poses the hinge centres sit at local X 3.012 m and Z ±1.180 m. The barrels and paired welded lugs stay on the corner posts. The painted straps step over each post before tapering down onto the pressed panel. Their spacing is a little tighter than in the photographs to keep all four feet on flat steel.
+
+The six open units used to shorten the rods and carry the keeper blocks away with the leaves. Now the same 32 mm rods, bearings, handles and forked cams travel with each leaf. Four receiver fingers stay at the head and four at the sill. Closed forks straddle those fingers. Two fasteners hold each short middle saddle and four hold each long end saddle.
+
+The first revision left 36 mm of hardware projecting beyond the corner castings. Moving the whole leaf inward would have shifted the hinges and the open door. Instead, I kept the pin centres and the 31 mm press depth, set the outside flats 12 mm forward of the door datum and carried the reverse folds through to the inside of each open leaf. The exposed skin is 2 mm thick. The transverse head and sill retain their inboard seats. The first narrow jamb exposed a hole at grazing incidence, so the final L section includes a backing leg. All closed gear now sits at least 0.5 mm inside the 3.030 m casting plane.
+
+The two rods on each leaf are 159 and 609 mm from the seam. I used the white WTPU arrangement of two levers pointing outboard together. The bent grip is 6.5 mm thick with 35 mm of hand clearance. The outboard serial occupies 344 × 274 mm, retaining its earlier height and bringing the aspect ratio close to the 116 × 92 source rectangle. The 340 × 228 mm weight table also moves outboard. The same 289 × 201 mm approval plate sits one pressing higher so it clears the working handles. The printed text is unchanged.
+
+## Checks
+
+- All 18 tests in the door, freight and corner suites passed. The door tests cast rays through the actual triangles with the frame rotated and raised one container. Both door states, end beams, panel seats, fork gaps, grip thickness and pins are covered. For each triangle in the three door and two side markings a ray from the centre measured the expected 1.8 mm spacing from the steel.
+- A one-degree sweep checks the mechanism from locked to released and then opens the leaf through 90°. This is a geometric check of two static poses. No gameplay, colliders, navigation, animation or interaction changed.
+- All 54 Depot lane runs at 60 Hz passed over 174,139 frames. Navigation remained `e01af329`. The visibility target set after shadow consolidation and draw preparation stayed at 380 entries with hash `787418d6`.
+- I checked both shapes in untextured 1920 × 1080 projections. At 265 mm along the outer handle on the left, the projected height of its front face dropped from 25.0 to 10.6 px in `seal`, 12.7 to 7.0 px in `cargoEnd` and 62.0 to 19.9 px in `doorGrip`. Moving the handle lower and farther outboard also changes its angle to the camera. The final lit views still need review.
+- The first threshold camera overlapped a collider. The corrected `doorSill` faces down at the four fingers on the frame. All twelve camera positions below pass `Player.canStand()`. Separately, a 525-position sweep around the old `cargo` camera found a stable position at (36.4, 0, 11.64) with the same aim point. All 25 samples in a 200 × 200 mm square passed the standing check.
+
+| Sweep measurement | Smallest sampled margin |
+| --- | ---: |
+| Strap engaged with barrel | 0.395 mm overlap |
+| Strap clear of fixed post | 0.5 mm |
+| Catch lifted past lower cradle | 0.96 mm |
+| Rotating clevis clear of panel | 2.48 mm |
+| Cam clear of header | 1.31 mm |
+| Cam hub clear of receiver | 2.31 mm |
+| Released fork clear of receiver during swing | 6.59 mm |
+
+| Geometry or workload | Earlier | Revised |
+| --- | ---: | ---: |
+| Hardware triangles per closed / open box | 1,472 / 1,472 | 1,952 / 2,000 |
+| Hardware triangles over all boxes | 64,768 | 86,176 |
+| Static level triangles | 592,917 | 616,221 |
+| Static geometry bytes | 32,437,266 | 34,188,594 |
+| Detail material batches | 8 | 8 |
+| Prepared detail draw ranges over 20 views | 309 | 309 |
+| Detail triangles over those prepared ranges | 1,186,041 | 1,243,797 |
+| Single-range fallback triangles over 20 views | 2,623,686 | 2,806,742 |
+
+The first pass used 2,392 triangles per unit. Simplifying the castings and fasteners and dropping buried faces saved 19,072 triangles over that version. The final change adds 3.93% to the static level and 4.87% to submitted detail triangles in the prepared sample. The level still has 172 meshes. `map_detail` found no bad normals, collapsed UVs on visible triangles or lost geometry. The prepared sample uses `consolidateStaticShadows` and `prepareDrawRanges` on the loaded Depot. For the standard map and inspection cameras at 66° and 19° vertical fields of view it sums the lengths returned by `drawRuns` for in-frustum detail meshes. These counters describe geometry only. Frame timings depend on the renderer and hardware.
+
+## Reproduction
+
+```sh
+node --test tools/qa/depot_door.test.mjs tools/qa/depot_freight.test.mjs tools/qa/depot_corners.test.mjs
+node tools/qa/map_detail.mjs --profile depot
+node tools/qa/depot_lanes.mjs
+```
+
+For a fresh native capture, save the following camera list as `/tmp/depot-doors.json`. The final field in each row is the horizontal field of view in degrees. The standard `seal` and `cargoEnd` views are built into `map_photo`.
+
+```json
+{"depot":[
+  ["doorGrip",36.85,0,15.56,36.02,0.54,15.59,54],
+  ["doorSide",36.53,0,16.82,36.01,1.5,15.96,55],
+  ["doorOpen",24.02,0,-13.35,24.78,0.94,-13.68,80],
+  ["doorSill",26.03,0,-13.93,26.05,0.14,-13.02,77],
+  ["doorFront",38.61,0,15,36,1.29,15,94],
+  ["doorPin",24.17,0,-13.56,24.81,1.634,-13.07,39],
+  ["doorFace",36.64,0,16.01,36.02,1.63,16.09,45],
+  ["doorCam",36.68,0,15.50,36.03,0.13,15.53,46],
+  ["doorSeal",36.75,0,14.46,36,1.91,14.31,69],
+  ["doorBack",25.56,0,-13.93,24.85,1.43,-13.47,79]
+]}
+```
+
+```sh
+node tools/qa/map_photo.mjs depot seal cargoEnd doorGrip doorSide doorOpen doorSill doorFront doorPin doorFace doorCam doorSeal doorBack --poses=/tmp/depot-doors.json --native=1080 --camera=mirrorless
+```
+
+Compare the closed hinge in `doorFace` to the swung one in `doorPin`. Look for a sliver of daylight where the strap meets the pin, clipping over the post in `doorSide`, and shadows stranded at old fastener positions. Compare the rod spacing and the lettering in `doorFront` and `doorSeal`. At `doorGrip` and `doorCam`, look under the levers at the catch and the cams around the receiver fingers. Confirm that `doorOpen` and `doorBack` show the two sides of a single sheet, then check the four exposed fingers at `doorSill`.

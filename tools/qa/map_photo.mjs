@@ -33,7 +33,7 @@ if(surveyFile)cameras.unshift(...JSON.parse(readFileSync(surveyFile,'utf8'))[map
 const defaults=study?studies[map]:walls?joins[map].map(v=>v[0]):['westSpawn','eastSpawn',...routes[map]];
 if(map==='tideway')cameras.push(['ferryStep',-19.55,0,-15,0,5,-37]);
 if(map==='depot')cameras.push(['cartons',3.5,0,-33.9,1.75,1.77,-32],
-  ['cargo',36.1,0,11.74,35.62,1.9,14.1],['cargoEnd',38.51,0,14.18,36,1.33,15],
+  ['cargo',36.4,0,11.64,35.62,1.9,14.1],['cargoEnd',38.51,0,14.18,36,1.33,15],
   ['seal',37.16,0,15.5,36,1.01,15.4],['inside',26,0,-13.96,26.4,1.59,-9.15],
   ['control',54.49,0,-1.01,57.47,1.42,-1.46],['westPanel',-55.06,0,-0.33,-53.61,1.46,-2.06],
   ['handover',-8.14,0,35.36,-9,1.11,34.52]);

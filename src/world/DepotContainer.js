@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { worldBox } from './Geo.js';
 import { drySide, imprint, pressFinish, smoothRail } from './ContainerSkin.js';
 
 const sides = [-1,1], right = Math.PI/2;
@@ -14,15 +13,27 @@ export function leafFrame(side, open) {
     new THREE.Matrix4().makeRotationY(right).setPosition(2.970, sill, side*.584);
 }
 
-// Steel plate with five horizontal pressings. Between them the knockout
-// depth is zero, so all four locking bars can clear the folded ribs.
+// The 31 mm pressings sit behind the gear. Return to the end rails at
+// zero and carry the same folds through to the back of an open leaf.
+export const doorFace=.012;
 const leafProfile = [[-opening/2,0]];
 for (let i=0;i<5;i++) {
   const y=(i-2)*.44;
-  for (const [dy,z] of [[-.203,0],[-.194,.002],[-.155,.029],[-.147,.031],
-    [.147,.031],[.155,.029],[.194,.002],[.203,0]]) leafProfile.push([y+dy,z]);
+  const a=i===0 ? 0 : doorFace-.031, b=i===4 ? 0 : doorFace-.031;
+  for (const [dy,z] of [[-.203,a],[-.194,a+.002],[-.155,doorFace-.002],[-.147,doorFace],
+    [.147,doorFace],[.155,doorFace-.002],[.194,b+.002],[.203,b]]) leafProfile.push([y+dy,z]);
 }
 leafProfile.push([opening/2,0]);
+
+function inside(g) {
+  const {index,attributes:{normal}}=g;
+  for (let i=0;i<index.count;i+=3) {
+    const a=index.getX(i);
+    index.setX(i,index.getX(i+2)); index.setX(i+2,a);
+  }
+  for (let i=0;i<normal.count;i++) normal.setXYZ(i,-normal.getX(i),-normal.getY(i),-normal.getZ(i));
+  return g;
+}
 
 function backPanel(seed) {
   const profile = [[-1.12,0]];
@@ -73,13 +84,18 @@ export function depotContainer(level, x, z, rot, color, y, open) {
       // Corner fittings are part of the cast steel batch. The ends of
       // the narrow stiles are closed by returns at the sill and head.
       beam(e*2.936,1.295,k*1.191,.172,2.354,.047);
-      beam(e*2.987,1.295,k*1.144,.066,2.354,.050);
-      beam(e*2.933,.139,k*1.111,.176,.044,.119);
-      beam(e*2.933,2.462,k*1.111,.176,.022,.119);
+      // An L-shaped jamb backs the door without crossing the hinge swing.
+      if (e>0) {
+        beam(2.912,1.295,k*1.144,.066,2.354,.050);
+        beam(2.981,1.295,k*1.1635,.078,2.354,.011);
+      } else beam(-2.987,1.295,k*1.144,.066,2.354,.050);
+      beam(e*2.933,e<0 ? .139 : .1385,k*1.111,.176,e<0 ? .044 : .043,.119);
+      beam(e*2.933,e<0 ? 2.462 : 2.4625,k*1.111,.176,e<0 ? .022 : .021,.119);
     }
-    // Transverse thresholds and header at the two ends.
-    beam(k*2.941,.086,0,.151,.148,2.116);
-    beam(k*2.941,2.518,0,.150,.132,2.116);
+    // Leave room for the turning cams on the locking end. The inboard
+    // edge remains under the floorboards and the cap at the roof.
+    beam(k<0 ? -2.941 : 2.9225,.086,0,k<0 ? .151 : .114,.148,2.116);
+    beam(k<0 ? -2.941 : 2.923,2.518,0,k<0 ? .150 : .114,.132,2.116);
   }
   const roof=level.box(skin,...at(0,2.56,0),6.06,.06,2.44,{...collider,nav:false});
   if (open) level.rainShelter(roof,Math.abs(c*s)>1e-6 ? new THREE.Vector4(c,-s,3.03,1.22) : null);
@@ -91,68 +107,143 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   level.box('woodDark',...at(0,.146,0),5.76,.028,2.35,{...nc,uv:2});
   level.box(skin,...at(-3,1.295,0),.06,dryHeight,2.44,collider);
   panel(backPanel(seed).rotateY(-right).translate(-2.975,sill+opening/2,0));
-  if (open) {
-    const liner=backPanel(seed);
-    const {index,attributes:{normal}}=liner;
-    for (let i=0;i<index.count;i+=3) {
-      const a=index.getX(i);
-      index.setX(i,index.getX(i+2)); index.setX(i+2,a);
-    }
-    for (let i=0;i<normal.count;i++) normal.setXYZ(i,-normal.getX(i),0,-normal.getZ(i));
-    panel(liner.rotateY(-right).translate(-2.973,sill+opening/2,0),'containerWhite');
-  }
+  if (open) panel(inside(backPanel(seed)).rotateY(-right).translate(-2.973,sill+opening/2,0),'containerWhite');
   else level.box(skin,...at(3,1.295,0),.06,2.39,2.24,collider);
   for (const k of sides) {
     if (open) level.box(skin,...at(3.608,sill+opening/2,k*1.155),1.17,opening,.05,collider);
     const transform=world.clone().multiply(leafFrame(k,open));
     const blank=pressFinish(imprint(opening,1.108,leafProfile),.44,stock%8,stock*.57%1);
     const leaf=blank.rotateZ(right).translate(0,opening/2,0);
+    if (open) level.mesh('containerWhite',inside(leaf.clone()).translate(0,0,-.002).applyMatrix4(transform));
     level.mesh(skin,leaf.applyMatrix4(transform));
     // Pressings terminate behind two boxed stiles and the EPDM weather lip.
     for (const e of sides) {
-      const rail=smoothRail(.058,opening-.018,.038,stock++);
-      level.mesh(skin,rail.translate(e*.543,opening/2,.013).applyMatrix4(transform));
+      const rail=smoothRail(.058,opening-.018,.055,stock++);
+      level.mesh(skin,rail.translate(e*.543,opening/2,.0045).applyMatrix4(transform));
     }
-    if (open) level.mesh('containerWhite',worldBox(1.138,opening-.018,.009,2.44)
-      .translate(0,opening/2,-.005).applyMatrix4(transform));
   }
   if (y<.1) level.blob(x,z,7.26,3.64,rot);
   level.minimapShapes.push({x,z,w:6.06,d:2.44,rot,fill:y>0?'rgba(170,120,100,0.0)':'rgba(190,150,120,0.55)'});
 }
 
-// Four rods, independent keeper straps and a pivoting handle on each cam.
-// The front of the pressed steel is at 31 mm. Bearings touch that surface
-// and wrap around the lock rod instead of sinking through its axis.
-export function locks(layer, {world,open}) {
-  const zinc = 0xb4b0a5, worn=0x837564, gasket=0x252625, keeper=0x73736d;
+// Dimensions in mm on the leaf. The cam travels with the bar. Its
+// keeper and the two ends of each hinge stay welded to the end frame.
+export function locks(layer, {world,open,enamel=0x797d76}) {
+  const hingePaint=new THREE.Color(enamel).multiplyScalar(.78);
+  const zinc=0xb5b5ab, nickel=0x939993, forged=0x777568;
+  function mesh(xyz,index) {
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    return g;
+  }
+  // A section extruded normal to the page. All outlines run CCW.
+  // Omit the buried wall when it sits against the panel or post.
+  function cast(points,depth,buried=false) {
+    const xyz=[],index=[],n=points.length;
+    const tris=THREE.ShapeUtils.triangulateShape(points.map(([x,y])=>new THREE.Vector2(x,y)),[]);
+    for (const s of sides) {
+      for (const p of points) xyz.push(...p,s*depth/2);
+      for (const [a,b,c] of tris) {
+        if (s<0) index.push(a,c,b);
+        else index.push(a+n,b+n,c+n);
+      }
+    }
+    for (let j=buried?1:0;j<n;j++) {
+      const p=points[j],q=points[(j+1)%n],v=xyz.length/3;
+      xyz.push(...p,-depth/2,...q,-depth/2,...q,depth/2,...p,depth/2);
+      index.push(v,v+1,v+2,v,v+2,v+3);
+    }
+    return mesh(xyz,index);
+  }
+  const saddle=cast([[-48,11.5],[48,11.5],[48,16],[22,16],[21.5,35],[15.2,50.2],
+    [0,56.5],[-15.2,50.2],[-21.5,35],[-22,16],[-48,16]],1,true).rotateX(right);
+  const cam=cast([[-17,-22],[48,-17],[48,-12],[17,-10],[17,10],[48,12],[48,17],[-17,22]],33);
+  const finger=cast([[-10,8.5],[10,8.5],[8,45],[-8,45]],18,true).rotateX(right);
+  const ear=cast([[-20,49],[20,49],[11,59.5],[-11,59.5]],20,true).rotateX(right);
   for (const k of sides) {
     const frame=world.clone().multiply(leafFrame(k,open));
-    const part=(g,col,kind='metal')=>layer.add(g.applyMatrix4(frame),col,kind);
-    const box=(x,y,z,w,h,d,col,kind)=>part(new THREE.BoxGeometry(w,h,d).translate(x,y,z),col,kind);
-    const tube=(x,y,z,h,r,col,n=8)=>part(new THREE.CylinderGeometry(r,r,h,n).translate(x,y,z),col);
-    for (const i of sides) {
-      box(.575*i,opening/2,.010,.015,opening,.035,gasket,'paint');
-      box(0,opening/2+i*(opening/2-.006),.019,1.145,.012,.025,gasket,'paint');
-      const u=.321*i, y=.767-.079*i;
-      tube(u,opening/2,.052,open?2.254:2.348,.016,zinc);
-      for (const h of [.258,1.143,2.026]) {
-        // Formed strip and the two narrow feet welded to the pressing.
-        box(u,h,.044,.091,.057,.028,keeper);
-        tube(u,h,.052,.06,.0215,zinc);
+    const fixed=open ? world.clone().multiply(leafFrame(k,false)) : frame;
+    const add=(g,col,m=frame,finish='metal')=>layer.add(g.scale(.001,.001,.001).applyMatrix4(m),col,finish);
+    const gasket=(x,y,z,w,h,d)=>add(new THREE.BoxGeometry(w,h,d).translate(x,y,z),0x252625,frame,'paint');
+    const rivet=(x,y,z,r,col=forged,n=4)=>add(new THREE.ConeGeometry(r,3.5,n,1,true,Math.PI/4)
+      .rotateX(right).translate(x,y,z+1.5),col);
+
+    // Each station gives distance along the fitting, width and depth
+    // of both faces. Shift the back of a tight bend along its tangent.
+    function fold(x,y,angle,stations,col,back=true) {
+      const xyz=[],index=[];
+      function quad(a,b,c,d) {
+        const i=xyz.length/3;
+        xyz.push(...a,...b,...c,...d);
+        index.push(i,i+1,i+2,i,i+2,i+3);
       }
-      for (const e of sides) {
-        box(u,opening/2+e*(open?1.106:1.177),.047,.090,.058,.058,worn);
+      let prev;
+      for (const [u,w,lo,hi,v=u] of stations) {
+        const next=[[v,-w/2,lo],[v,w/2,lo],[u,w/2,hi],[u,-w/2,hi]];
+        if (prev) {
+          for (let j=back?0:1;j<4;j++) quad(prev[j],prev[(j+1)%4],next[(j+1)%4],next[j]);
+        } else quad(...next.slice().reverse());
+        prev=next;
       }
-      // Bent straps turn in opposite directions toward the middle.
-      tube(u,y,.052,.068,.025,worn);
-      box(u-.177*i,y,.079,.378,.034,.011,zinc);
-      box(u-.274*i,y,.08,.144,.042,.018,keeper);
-      box(u-.205*i,y,.056,.031,.082,.067,worn);
+      quad(...prev);
+      add(mesh(xyz,index).rotateZ(angle).translate(x,y,0),col);
     }
-    for (const y of [.20,.89,1.42,2.09]) {
-      const hinge= -.596*k;
-      box(hinge+.082*k,y,.035,.158,.055,.016,keeper);
-      tube(hinge,y,.042,.092,.021,worn);
+
+    for (const i of sides) {
+      if (i===-k) gasket(566*i,1146,28,12,2292,15);
+      else gasket(575*i,1146,10,15,2292,35);
+      gasket(0,1146+i*1140,5,1145,12,18);
+      // From the centre seam the two shafts are 159 and 609 mm away.
+      // Both forks turn outwards with the handles on their leaf.
+      const u=200*k+225*i, y=344, turn=k<0 ? 0 : Math.PI;
+      add(new THREE.CylinderGeometry(16,16,2376,8,1,true).translate(u,1146,35),zinc);
+      // The flanges bed 0.5 mm into the flats. Four fasteners hold
+      // each long bearing, two hold the shorter middle guide.
+      for (const h of [195,1105,2097]) {
+        const w=h===1105?38:118;
+        add(saddle.clone().scale(1,w,1).translate(u,h,0),nickel);
+        for (const s of sides) for (const t of (w>40?[-44,44]:[0]))
+          rivet(u+34*s,h+t,16,6.5);
+      }
+
+      for (const e of sides) {
+        const h=1146+1200*e;
+        // Fork around a cast finger on the sill or header.
+        add(finger.clone().translate(u-36*k,h,0),forged,fixed);
+        add(cam.clone().rotateZ(turn).translate(u,h,35),zinc);
+      }
+
+      // A pinned clevis carries a forged lever with a short offset.
+      // A rotating catch closes over the lower cradle.
+      fold(u,y,turn,[[-14,44,20,52],[24,44,20,53],[37,31,25,53]],forged);
+      fold(u,y,turn,[
+        [18,29,41,49],[59,29,41,49],[97,23,47,53.5],[345,26,47,53.5],[354,18,47,53.5],
+      ],zinc);
+      rivet(u-25*k,y,53,8.5,zinc,6);
+      const catchX=u-190*k;
+      fold(catchX,y,right,[
+        [-58,33,11.5,16],[-37,33,11.5,16,-33],[-18,29,55,59.5],
+      ],forged);
+      fold(catchX,y,right,[
+        [-16,23,55,59.5],[21,23,55,59.5,19],[37,33,11.5,16,33],[58,33,11.5,16],
+      ],nickel);
+      rivet(catchX,y+47,16,8.5);
+      rivet(catchX,y-47,16,7.5,nickel);
+    }
+
+    // Reach over the fixed post first, then land on a pressed panel.
+    // Only the outer half of the barrel clears the post. The back of
+    // the strap is exposed when the leaf is open.
+    const hinge=-596*k;
+    for (const y of [152,815,1477,2140]) {
+      for (const e of sides) add(ear.clone().translate(hinge,y+46*e,0),forged,fixed);
+      add(new THREE.CylinderGeometry(16.5,16.5,74,4,1,true,-right,Math.PI)
+        .translate(hinge,y,42),nickel,fixed);
+      fold(hinge,y,k<0?Math.PI:0,[
+        [10.5,68,52.5,59.5],[67,68,52.5,59.5],[101,64,11.5,20.5],[157,41,11.5,20.5],
+      ],hingePaint,open);
     }
   }
 }

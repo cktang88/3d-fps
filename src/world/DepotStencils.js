@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { drySideProfile, imprint } from './ContainerSkin.js';
-import { leafFrame } from './DepotContainer.js';
+import { doorFace, leafFrame } from './DepotContainer.js';
 
 // ISO 6346 letter values skip 11 and its multiples. Use six serial
 // digits and print the final digit separately in its customary box.
@@ -75,10 +75,10 @@ export function markFreight(sheet,units,plates) {
       paint(side.translate(2.115,2.208,.0018).rotateY(k<0 ? Math.PI:0));
     }
     // The right panel has a serial above the weight table. Each print
-    // stays inside one pressing so none of the paint spans thin air.
-    const door=(k,y,g)=>paint(g.translate(0,y,.0328).applyMatrix4(leafFrame(k,open)));
-    door(-1,2.026,stamp(new THREE.PlaneGeometry(.53,.274),u+186,v,116,92,tint));
-    door(-1,1.586,stamp(new THREE.PlaneGeometry(.413,.257),6,266,251,168,tint));
-    door(1,.266,stamp(new THREE.PlaneGeometry(.289,.201),276,270,216,150));
+    // stays outboard of both rods and clear of the taper on the hinge.
+    const door=(k,y,g)=>paint(g.translate(-.255*k,y,doorFace+.0018).applyMatrix4(leafFrame(k,open)));
+    door(-1,2.026,stamp(new THREE.PlaneGeometry(.344,.274),u+186,v,116,92,tint));
+    door(-1,1.586,stamp(new THREE.PlaneGeometry(.340,.228),6,266,251,168,tint));
+    door(1,.706,stamp(new THREE.PlaneGeometry(.289,.201),276,270,216,150));
   }
 }
