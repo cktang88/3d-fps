@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FOG, syncFog } from './glsl.js';
 import { rand } from '../../core/MathUtil.js';
 import { MAX_INDOOR_VOLUMES as MAXBOX } from '../LevelEnv.js';
-import { rainLamps, physicsReady } from '../../render/LampHalos.js';
+import { runNow, runSliced, yieldTask } from '../../core/TaskBudget.js';
+import { lampRaySteps, rainLamps, physicsReady } from '../../render/LampHalos.js';
 import { rainGlassUniforms } from '../../render/RainGlass.js';
 import { bakeActive, bakeUniforms } from '../LampBake.js';
 import { G } from '../../core/Physics.js';
@@ -266,11 +267,16 @@ function dropTo(physics, x, y, z, reach) {
   return null;
 }
 export function groundMap(level, physics) {
+  return runNow(groundSteps(level, physics));
+}
+
+function* groundSteps(level, physics) {
   const b = level?.lampBake, cell = 0.5;
   if (!b || !physics) return null;
   const nx = Math.ceil((b.max[0] - b.min[0]) / cell) + 1, nz = Math.ceil((b.max[2] - b.min[2]) / cell) + 1;
   const data = new Float32Array(nx * nz), top = b.max[1];
   for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+    if (i === 0) yield;
     const fall = dropTo(physics, b.min[0] + i * cell, top, b.min[2] + k * cell, top - b.min[1]);
     // No ground, or the sea far below the quay: no splash there.
     data[i + nx * k] = fall === null || top - fall < -0.5 ? -100 : top - fall;
@@ -290,6 +296,10 @@ export function groundMap(level, physics) {
  * counts only where a drop falls clear to the ground.
  */
 export function dripPoints(level, physics, max, rnd) {
+  return runNow(dripSteps(level, physics, max, rnd));
+}
+
+function* dripSteps(level, physics, max, rnd) {
   if (!physics || !max) return [];
   const lines = [...(level.dripLines ?? [])];
   for (const b of level.rainShelters ?? []) {
@@ -307,6 +317,7 @@ export function dripPoints(level, physics, max, rnd) {
   const roofs = [...(level.indoorVolumes ?? []), ...(level.rainShelters ?? [])];
   const pts = [], q = new THREE.Vector3();
   for (const [x0, z0, x1, z1, y] of lines) {
+    yield;
     const len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 0.2) continue;
     // Outward from the canopy: away from the middle of its own shelter.
@@ -380,7 +391,7 @@ export class Weather {
       this.slots = Array.from({ length: LAMP_SLOTS }, () => ({ lamp: null, fade: 0 }));
       this._want = [];
       // The ground under the rain and the drip points need rays, which see
-      // nothing before the first physics step: filled in by _afterStep.
+      // nothing before the first physics step. Prepare both on the loader.
       this.groundU = {
         uGround: { value: new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType) },
         uGroundBox: { value: new THREE.Vector4(-1e5, -1e5, 5e-6, 5e-6) },
@@ -986,32 +997,41 @@ export class Weather {
   }
 
   /** Once the physics world has stepped: the lamps' ray tests, the ground under the rain and the drip points. */
-  _afterStep() {
+  async prepareRain() {
     const level = this.game.level, physics = this.game.physics;
-    if (!physicsReady(physics)) return;
-    this._rayed = true;
+    if (!this.lamps || this._rayed || !physicsReady(physics)) return;
+    await runSliced(lampRaySteps(level, physics));
     this.lamps = rainLamps(level, physics);
     for (const l of this.lamps) l.rainOpen ??= openSky(this.rainMask, l);
-    const g = groundMap(level, physics);
+    await yieldTask();
+    const g = await runSliced(groundSteps(level, physics));
     if (g) {
       this.groundU.uGround.value.dispose();
       this.groundU.uGround.value = g.uGround.value;
       this.groundU.uGroundBox.value.copy(g.uGroundBox.value);
     }
+    const rnd = lcg(0x5d17);
+    const points = await runSliced(dripSteps(level, physics, PARTICLES.at(-1).drips, rnd));
+    this._setDrips(points, rnd);
+    this.quality = -1;
+    this._syncQuality();
+    this._rayed = true;
+  }
+
+  // The depth pass uses the static world buffers. Wait for them to be
+  // warm, and keep the draw and its first-use driver work out of update().
+  prepareRoof() {
+    if (!this._rayed || this.roofTarget) return;
     let roof = null;
     try { roof = roofMap(this.game); } catch (e) { console.warn('Rain cover map failed', e); }
     if (roof) {
-      this.roofTarget?.dispose();
       this.roofTarget = roof.target;
       this.groundU.uRoof.value.dispose?.();
       this.groundU.uRoof.value = roof.uRoof.value;
       this.groundU.uRoofBox.value.copy(roof.uRoofBox.value);
       this.groundU.uRoofH.value.copy(roof.uRoofH.value);
     }
-    const rnd = lcg(0x5d17);
-    this._setDrips(dripPoints(level, physics, PARTICLES.at(-1).drips, rnd), rnd);
-    this.quality = -1;
-    this._syncQuality();
+    return !!roof;
   }
 
   _buildLightning() {
@@ -1135,7 +1155,6 @@ export class Weather {
     this.rainAmount += (this._rainTarget - this.rainAmount) * Math.min(1, dt * 0.15);
     rainGlassUniforms.uGlassRain.value = this.dry ? 0 : Math.min(1, 0.3 + this.rainAmount);
     rainGlassUniforms.uGlassTime.value = t;
-    if (this.lamps && !this._rayed) this._afterStep();
     if (this.lamps) {
       const cut = this._lampAt.distanceToSquared(cam) > 9;
       if (cut || (this._lampT -= dt) <= 0) {

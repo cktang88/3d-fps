@@ -83,6 +83,19 @@ before inferring a change in frame rate.
 node --test tools/perf/lamp_bake.test.mjs tools/perf/minimap.test.mjs tools/qa/emitter*.test.mjs
 ```
 
+### Rain at the terminal
+
+The static physics step now runs before play. The loader checks each lamp,
+samples the ground in 177 × 165 half-metre cells and locates the drips along
+each canopy. A four-metre wall query also supplies its 1.2 m test. The
+ground loop can yield at every row. The overhead depth camera draws after
+the world buffers are warm, with the visibility filter temporarily disabled.
+The resulting depth texture shelters the rain throughout the match. The
+weather update no longer builds textures or submits that pass.
+
+Run `node --test tools/qa/map_conditions.test.mjs` for the one-draw test,
+the visible glass roof and the transparent light proxies that let rain through.
+
 ## FastRender in WebGL
 
 **Settings → Video → FastRender** is on by default at every quality level,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AdditiveBlending, DirectionalLight, FogExp2, Group, HemisphereLight, Mesh, MeshBasicMaterial, Scene, Vector3, Vector4 } from 'three';
+import { AdditiveBlending, Color, PerspectiveCamera, DirectionalLight, FogExp2, Group, HemisphereLight, Mesh, MeshBasicMaterial, Scene, Vector3, Vector4 } from 'three';
 import { chooseConditions, matchConditions } from '../../src/world/Conditions.js';
 import { Materials } from '../../src/world/Materials.js';
 import { roofMap, Weather } from '../../src/world/ambience/Weather.js';
@@ -63,6 +63,45 @@ test('Rain reaches pavement under light proxies but stops at lamp heads and glas
   const {x,y,z,w}=bake.uRoofBox.value;
   assert(Math.abs((3.05-x)*z-1)<1e-7 && Math.abs((-1.5-y)*w-1)<1e-7);
   bake.target.dispose();
+});
+
+test('rain cover and the ground grid finish on the loader and stay out of live updates', async () => {
+  let rays = 0, renders = 0;
+  const scene = new Scene(), group = new Group(), camera = new PerspectiveCamera();
+  scene.add(group);
+  const physics = {stepsTotal:0, _dirty:true, raycast(p,d,far) {
+    rays++;
+    if (d.y !== -1 || p.y > far) return null;
+    return {distance:p.y, point:new Vector3(p.x,0,p.z)};
+  }};
+  const level = {
+    group, lampBake:{min:[-4,-1,-3], max:[4,8,3]}, indoorVolumes:[],
+    lamps:[{pos:new Vector3(0,5,0), indoor:false, power:1, size:.5, color:new Color()}],
+    dripLines:[[-2,2,2,2,3]],
+  };
+  const renderer = {isWebGLRenderer:true, getRenderTarget:()=>null, setRenderTarget(){}, clear(){}, render(){renders++;}};
+  const game = {level,physics,renderer:{renderer,scene,camera},settings:{quality:1}};
+  const weather = new Weather({game,scene});
+  await weather.prepareRain();
+  assert.equal(rays,0);
+  physics.stepsTotal = 1;
+  physics._dirty = false;
+  await weather.prepareRain();
+  assert(level._lampSet.rayed);
+  const count = rays;
+  assert(count >= 17*13);
+  assert.equal(weather.groundU.uGround.value.image.data.length,17*13);
+  assert(weather.groundU.uGround.value.image.data.every(y => y === 0));
+  assert.equal(renders,0);
+  assert(weather.prepareRoof());
+  assert.equal(weather.groundU.uRoof.value,weather.roofTarget.depthTexture);
+  await weather.prepareRain();
+  weather.prepareRoof();
+  const ctx = {camera, wind:new Vector3(), light:{sunDir:new Vector3(0,1,0), sun:new Color(), ambient:new Color()}};
+  for (let i=0; i<120; i++) weather.update(1/60,ctx);
+  assert.equal(rays,count);
+  assert.equal(renders,1);
+  weather.roofTarget.dispose();
 });
 
 test('random matches vary both conditions and recover from unrecognized saved settings', () => {

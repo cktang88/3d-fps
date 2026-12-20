@@ -265,6 +265,18 @@ export class Game {
     // Overlap roster downloads with the shader jobs. Solo practice and
     // the main menu never wait for unused models or a full roster.
     this._prepareRigs();
+    // Populate the static broad phase before the first movement query.
+    // Zero dt inserts fixed colliders without advancing any moving body.
+    await yieldTask();
+    this.physics.step(0);
+    await yieldTask();
+    const weather = this.ambience.weather;
+    if (weather?.lamps) {
+      onProgress?.(0.98, 'Checking rain cover');
+      await weather.prepareRain();
+      this.lampHalos?.prepare();
+      await yieldTask();
+    }
     // Let the software lighting convolution drain without blocking on a
     // subsequent extension query in the world shader compiler.
     if (this.renderer.gpuInfo?.software) await waitForUploads(this.renderer.renderer.getContext());
@@ -302,6 +314,10 @@ export class Game {
     }
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
+    if (weather?.prepareRoof()) {
+      const gl = this.renderer.renderer.getContext();
+      await waitForUploads(gl, 10000, () => !this.recovery?.blocked && !gl.isContextLost());
+    }
     this.perf.mark('first frame ready');
     this.assets.releaseDecoded(); // decoded copies no upload took (core/Assets.js)
     // A restore's warm-up runs behind the menu; a fresh capture is stored from it (render/ProbeCache.js).

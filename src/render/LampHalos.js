@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runNow } from '../core/TaskBudget.js';
 import { G, groups } from '../core/Physics.js';
 
 /**
@@ -64,7 +65,7 @@ export function physicsReady(physics) {
 }
 export function lampSet(level, physics) {
   const set = level._lampSet ??= mergeLamps(level);
-  if (!set.rayed && physicsReady(physics)) testLamps(set, level, physics);
+  if (!set.rayed && physicsReady(physics)) runNow(lampRaySteps(level, physics));
   return set;
 }
 function mergeLamps(level) {
@@ -105,8 +106,9 @@ function mergeLamps(level) {
   lamps.rayed = false;
   return lamps;
 }
-function testLamps(lamps, level, physics) {
-  lamps.rayed = true;
+export function* lampRaySteps(level, physics) {
+  const lamps = level._lampSet ??= mergeLamps(level);
+  if (lamps.rayed || !physicsReady(physics)) return;
   // Rays only within the playable bounds: the skyline lamps stand alone.
   // The quay's 13.5 m flood masts stand over the bake's top but count.
   const b = level.lampBake, inside = p => !b || (p.x > b.min[0] && p.x < b.max[0] && p.z > b.min[2] && p.z < b.max[2] && p.y < b.max[1] + 4);
@@ -116,11 +118,17 @@ function testLamps(lamps, level, physics) {
     return h && h.distance > 0.03 ? h.distance : Infinity;
   };
   for (const m of lamps) {
+    yield;
     m.outside = !inside(m.pos);
     if (m.outside) continue;
     DIRS.forEach((d, i) => { if (ray(m.pos, d, 0.5) < 0.5) m.walled |= 1 << i; });
-    const round = AROUND.filter(d => ray(m.pos, d, 4) < 4).length;
-    const near = AROUND.filter(d => ray(m.pos, d, 1.2) < 1.2).length;
+    // The nearest contact on a four-metre ray also answers the short test.
+    let round = 0, near = 0;
+    for (const d of AROUND) {
+      const distance = ray(m.pos, d, 4);
+      if (distance < 4) round++;
+      if (distance < 1.2) near++;
+    }
     m.drop = Math.min(20, ray(m.pos, DOWN, 20));
     m.enclosed ||= !m.indoor && round >= 7 && ray(m.pos, UP, 2) < 2;
     m.sheltered = !m.indoor && underRoof(level, m.pos);
@@ -132,6 +140,7 @@ function testLamps(lamps, level, physics) {
       && (m.flood || (m.drop > 2.5 && m.drop < 19.5));
     if (m.flood && m.cone) m.beam = Math.min(14, ray(m.pos, m.dir, 20) - 0.3);
   }
+  lamps.rayed = true;
 }
 /** Under one of the level's rain shelters (an angled one by its footprint). */
 function underRoof(level, p) {
@@ -381,12 +390,15 @@ export class LampHalos {
     return !ph.world.castRay(this._ray, len - 0.05, true, undefined, groups(0xffff, G.WORLD), undefined, undefined, this._notGlass);
   }
 
-  update(dt) {
+  prepare() {
     if (!this.rayed && physicsReady(this.game.physics)) {
       this.mesh.geometry.dispose();
       this.mesh.geometry = this._geometry();
       this.last.set(1e9, 0, 0);
     }
+  }
+
+  update(dt) {
     const g = this.game, n = this.items.length, cam = g.renderer.camera.position;
     if (!n) return;
     const fog = g.renderer.scene.fog?.density ?? 0;
