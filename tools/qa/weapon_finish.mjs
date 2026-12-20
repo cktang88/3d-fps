@@ -15,8 +15,11 @@ function inspectSetup(indoor) {
     // pistol → rifle sequence that can strand the readiness check on
     // the pistol forever. Request the missing model, then holster.
     const slot = Number(secondary);
-    if (g.inventory[slot]?.id !== id)
-      await q.loadoutReady(secondary ? g.inventory[0].id : id, secondary ? id : g.inventory[1].id);
+    if (g.inventory[slot]?.id !== id) {
+      g.settings.loadout[secondary ? 'secondary' : 'primary'] = id;
+      await g.applyLoadoutChange();
+      if (g.inventory[slot]?.id !== id) throw Error('Failed to equip ' + id);
+    }
     if (g.slot !== slot) g.switchSlot(slot);
     if (indoor) q.place([-2.4, 0.02, 30.8], Math.PI, -0.06);
     else q.place([31.5, 0.06, 3.5], 1.57, 0.12);
