@@ -1,0 +1,171 @@
+// node --test tools/perf/probe_capture.test.mjs
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import * as THREE from 'three';
+import { mergeFlatTransparent, stableShaderSource } from '../../src/render/BootCompile.js';
+import { probeCapture, setupProbes, probeUniforms } from '../../src/render/SceneProbes.js';
+import { probeCacheKey } from '../../src/render/ProbeCache.js';
+
+globalThis.window ??= {};
+const hooks = registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
+  ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
+const { Game } = await import('../../src/game/Game.js');
+hooks.deregister();
+
+const glass = (extra = {}) => new THREE.MeshPhysicalMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, ...extra });
+
+test('only single-facing transparent meshes drop the back-face pass unless the map opts in', () => {
+  const scene = new THREE.Scene();
+  const panes = glass(), slab = glass(), box = glass(), solid = glass({ depthWrite: true }), instanced = glass(), turned = glass();
+  // Two parallel panes in separate meshes, each a single plane.
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), panes);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), panes);
+  b.position.z = -3;
+  b.rotation.y = Math.PI; // facing the other way is fine: each object draws on its own
+  // A pane modelled with both faces needs back-then-front ordering.
+  const front = new THREE.PlaneGeometry(1, 1), back = new THREE.PlaneGeometry(1, 1).rotateY(Math.PI).translate(0, 0, -0.01);
+  const two = new THREE.BufferGeometry().copy(front);
+  two.setIndex([...front.index.array, ...back.index.array.map(i => i + 4)]);
+  two.setAttribute('position', new THREE.Float32BufferAttribute([...front.attributes.position.array, ...back.attributes.position.array], 3));
+  const c = new THREE.Mesh(two, slab);
+  const d = new THREE.Mesh(new THREE.BoxGeometry(), box);
+  const e = new THREE.Mesh(new THREE.BoxGeometry(), solid);
+  // Instances that turn the plane have several facings in one draw.
+  const f = new THREE.InstancedMesh(new THREE.PlaneGeometry(), instanced, 2);
+  f.setMatrixAt(1, new THREE.Matrix4().makeTranslation(0, 0, 4));
+  const g = new THREE.InstancedMesh(new THREE.PlaneGeometry(), turned, 2);
+  g.setMatrixAt(1, new THREE.Matrix4().makeRotationY(Math.PI / 2));
+  scene.add(a, b, c, d, e, f, g);
+  assert.deepEqual(mergeFlatTransparent(scene), [panes, instanced]);
+  assert.ok(panes.forceSinglePass && !slab.forceSinglePass && !box.forceSinglePass && !turned.forceSinglePass);
+  assert.deepEqual(mergeFlatTransparent(scene, true), [slab, box, turned]);
+  assert.equal(solid.forceSinglePass, false, 'a depth-writing material keeps its back faces');
+});
+
+test('the capture job stops at a pass boundary, slices between frames and leaves the pool as it was', () => {
+  setupProbes([{ pos: [0, 1, 0], min: [-5, -1, -5], max: [5, 4, 5] }, { pos: [8, 1, 0], min: [5, -1, -5], max: [12, 4, 5] }], 16);
+  const scene = new THREE.Scene();
+  const level = { group: new THREE.Group(), sky: null, motions: [] };
+  scene.add(level.group);
+  const actor = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(actor);
+  const slot = { light: new THREE.PointLight(0x123456, 3, 7, 2), src: 'lamp', fade: 0.5, fading: true };
+  slot.light.position.set(1, 2, 3);
+  const pool = { logical: [], slots: [slot], _visibleChain: () => true };
+  const renders = [], seen = [];
+  let target = null, now = 0;
+  const r = {
+    coordinateSystem: THREE.WebGLCoordinateSystem, xr: { enabled: false }, autoClear: true,
+    info: { autoReset: true, render: { calls: 0 } }, shadowMap: { enabled: false },
+    getRenderTarget: () => target, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    setRenderTarget(t) { target = t; }, clear() {},
+    render(s) {
+      renders.push(s === scene ? 'face' : 'blit');
+      seen.push(actor.visible);
+      pvs.during.push(pvs.enabled);
+      this.info.render.calls++;
+      now += 10;
+    },
+  };
+  const pvs = { enabled: true, during: [], disable() { this.enabled = false; }, enable() { this.enabled = true; } };
+  const game = { renderer: { renderer: r, scene }, level, lightPool: pool, pvs };
+  // PMREM needs a GL context; stand in for it with a texture.
+  const pmrem = THREE.PMREMGenerator.prototype;
+  const original = pmrem.fromCubemap;
+  pmrem.fromCubemap = () => { renders.push('pmrem'); return { texture: new THREE.Texture(), dispose() {} }; };
+  const realNow = performance.now;
+  performance.now = () => now;
+  try {
+    probeUniforms.uProbeOn.value = 0;
+    const job = probeCapture(game);
+    assert.equal(job.passSteps, 14);
+    assert.equal(job.step(Infinity, job.passSteps), false);
+    assert.equal(probeUniforms.uProbeOn.value, 1, 'the first pass is published');
+    assert.equal(renders.filter(x => x === 'face').length, 12);
+    assert.ok(seen.every(v => v === false), 'only the level draws into a probe');
+    assert.ok(actor.visible);
+    assert.equal(r.autoClear, true);
+    assert.deepEqual([slot.src, slot.fade, slot.fading, slot.light.intensity, slot.light.distance], ['lamp', 0.5, true, 3, 7]);
+    assert.deepEqual(slot.light.position.toArray(), [1, 2, 3]);
+    assert.ok(!pvs.during.includes(true), 'a probe draws the whole level');
+    assert.equal(pvs.enabled, true, 'visibility is back on between slices');
+    // A budget smaller than one face still renders one step per call.
+    const before = renders.length;
+    assert.equal(job.step(0), false);
+    assert.equal(renders.length, before + 1);
+    let steps = 1;
+    while (!job.step(0)) steps++;
+    assert.equal(steps + 1, 14);
+    assert.equal(job.result.passes, 2);
+    assert.equal(job.step(0), true, 'a finished job stays finished');
+    // After a restore: one pass of faces only, no prefilter, the atlas kept.
+    const atlas = probeUniforms.uProbeAtlas.value;
+    renders.length = 0;
+    const warm = probeCapture(game, { warm: true, size: 16 });
+    assert.equal(warm.passSteps, 6, 'one cube reaches the whole map');
+    assert.equal(warm.step(Infinity), true);
+    assert.deepEqual([...new Set(renders)], ['face']);
+    assert.equal(renders.length, 6);
+    assert.equal(probeUniforms.uProbeAtlas.value, atlas);
+    assert.equal(warm.result.warm, true);
+  } finally {
+    pmrem.fromCubemap = original;
+    performance.now = realNow;
+    setupProbes(null);
+  }
+});
+
+test('a program sent to the driver carries no material name', () => {
+  const sent = [];
+  const gl = { shaderSource(shader, text) { sent.push([this, shader, text]); } };
+  stableShaderSource(gl);
+  stableShaderSource(gl); // idempotent
+  const body = '#define STANDARD\nvoid main() {}\n';
+  for (const name of ['Barrel_02', 'military_crate_m_01', ''])
+    gl.shaderSource('s', `#version 300 es\n#define SHADER_TYPE MeshStandardMaterial\n#define SHADER_NAME ${name}\n` + body);
+  assert.equal(new Set(sent.map(s => s[2])).size, 1);
+  assert.equal(sent[0][2], '#version 300 es\n#define SHADER_TYPE MeshStandardMaterial\n' + body);
+  assert.equal(sent[0][0], gl);
+  assert.equal(sent[0][1], 's');
+});
+
+test('no cache key without a build stamp', () => {
+  setupProbes([{ pos: [0, 1, 0], min: [-1, -1, -1], max: [1, 1, 1] }], 16);
+  try { assert.equal(probeCacheKey({ mapId: 'tideway', renderer: {} }), null); } finally { setupProbes(null); }
+});
+
+test('Play waits for a restored load\'s probe warm-up and an update outside the lobby finishes it', async () => {
+  globalThis.document ??= Object.assign(new EventTarget(), { hidden: false });
+  const game = new Game(new EventTarget(), {});
+  let finish;
+  game._probeJob = {};
+  game._probeWork = new Promise(resolve => { finish = resolve; });
+  const starts = [];
+  game._beginMatch = key => starts.push(key);
+  game.match = { state: 'idle' };
+  game._rigsReady = true;
+  const pending = game.startMatch('range');
+  await new Promise(setImmediate);
+  assert.deepEqual(starts, []);
+  assert.equal(game._probeWaiters, 1);
+  game._probeJob = null;
+  finish();
+  await pending;
+  assert.deepEqual(starts, ['range']);
+  assert.equal(game._probeWaiters, 0);
+
+  let finished = 0;
+  game._probeJob = {};
+  game.finishProbes = () => { finished++; game._probeJob = null; };
+  game.menu = { isOpen: true };
+  game.input = { consumeMouse() { throw new Error('stop'); } };
+  game.renderer = { renderer: { info: { reset() {} } } };
+  window.__qaSkipRender = true;
+  assert.throws(() => game.update(0.016), /stop/);
+  assert.equal(finished, 0, 'the lobby keeps warming up in slices');
+  game.menu.isOpen = false;
+  assert.throws(() => game.update(0.016), /stop/);
+  assert.equal(finished, 1);
+  delete window.__qaSkipRender;
+});

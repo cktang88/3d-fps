@@ -66,7 +66,7 @@ for (const hz of [60, 30, 120, 240]) for (const slot of [0, 1]) {
     assert(!view.holstering && !view.reloading && start !== g.player.yaw, label + ' camera or return stalled');
     const check = () => {
       camera.updateMatrixWorld(true);
-      const home = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+      const home = rig.fp.homeL.p.clone().add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
       assert(rig.root.worldToLocal(ik.ctrl.getWorldPosition(new Vector3())).distanceTo(home) < 0.0001, label);
       assert(rig.magazine.position.distanceTo(rig.magHome.p) < 0.0001, label);
     };

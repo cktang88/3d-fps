@@ -79,3 +79,18 @@ export class AimRecoil {
     return { dp, dy };
   }
 }
+
+// Visual camera punch for guns with a `cam` profile (WeaponDefs; the AK). FPCamera.addKick feeds a critically damped
+// spring (omega = 25 /s), so a velocity v peaks at v / (omega e) after 40 ms; the 240 Hz integration measures ~20% under
+// that. Returns the spring velocities [pitch, yaw, roll] (rad/s): a pitch snap (cam.aimed of it kept fully aimed) and a
+// random yaw / roll shake leaning toward the shot's drift side (side < 0 = the kick went right). Never moves the aim.
+const CAM_OMEGA = 25;
+export function rifleCamKick(cam, adsT, side, reduceMotion = false, rnd = Math.random) {
+  const v = (deg) => (deg * Math.PI) / 180 * CAM_OMEGA * Math.E;
+  const k = (1 - adsT * (1 - cam.aimed)) * (reduceMotion ? 0.25 : 1);
+  return [
+    v(cam.pitch) * k,
+    v(cam.yaw) * k * (rnd() * 2 - 1 + side * 0.5),
+    v(cam.roll) * k * (rnd() * 2 - 1 - side * 0.5),
+  ];
+}

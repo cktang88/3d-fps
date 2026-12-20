@@ -408,8 +408,10 @@ async function poseMatrices() {
     nodes.forEach((node, n) => pose[n].copy(node.matrixWorld));
     ch.root.updateMatrixWorld(true);
     nodes.forEach((node, n) => assert(pose[n].equals(node.matrixWorld), node.name + ' stale on frame ' + i));
-    if (ch.mag.visible && !ch.mag.position.equals(ch.magHome.p)) {
-      // In-hand offset moves the authored grab point to the current palm.
+    const engaged = ch.magWell && ch.mag.position.distanceTo(ch.magHome.p) < ch.magWell.reach + ch.magWell.band;
+    if (ch.mag.visible && !ch.mag.position.equals(ch.magHome.p) && !engaged) {
+      // In-hand offset moves the authored grab point to the current palm (in and near the well the magazine
+      // follows the well instead: tools/qa/mag_fit.test.mjs).
       const offset = V().subVectors(ch.mag.position, ch.magHome.p);
       offset.applyMatrix3(new THREE.Matrix3().setFromMatrix4(ch.mag.parent.matrixWorld));
       const grab = ch.magGrabLocal.clone().applyMatrix4(ch.weaponObj.matrixWorld).add(offset);

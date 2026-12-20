@@ -88,7 +88,7 @@ export function fitSMGGrip(rig, att) {
 export function prepareSMGTransfer(rig, p, q, t) {
   const { homeL, variant } = rig.fp;
   const mp5 = rig.stats.id === 'mp5';
-  const k = 4 * t * 0.001 / rig.scale;
+  const k = 4 * t * 0.001 * (rig.gunScale ?? 1) / rig.scale; // gun mm (gunScale)
   const drop = variant ? (mp5 ? 160 : 155) : 125;
   const outward = variant ? (mp5 ? 18 : 11) : 0;
   const forward = (mp5 ? 45 : 35) - (variant ? 5 : 0);
@@ -101,7 +101,7 @@ export function prepareSMGTransfer(rig, p, q, t) {
 
 // On the empty clip, bring the index up from below the vertical grip.
 export function returnToVerticalGrip(rig, p, back) {
-  const arc = 4 * back * back * (1 - back) * 0.001 / rig.scale;
+  const arc = 4 * back * back * (1 - back) * 0.001 * (rig.gunScale ?? 1) / rig.scale;
   p.x += 35 * arc;
   p.y -= 34 * arc;
   p.z -= 27 * arc;

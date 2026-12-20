@@ -36,8 +36,9 @@ test('dynamic effect buffers upload only the latest live instances', t => {
   const ambient = new AmbParticles(scene, { max: 64, sort: true });
   const pools = [fx.smoke, fx.dust, fx.sparks, fx.flashes, fx.debris, fx.blood, fx.fire, ambient];
   const sources = pools.map(p => [p.geo.attributes.iPos, () => p.geo.instanceCount]);
-  // Six ordinary effects, stretched sparks, and ambient smoke with emissive.
-  const bytesPerInstance = 6 * 40 + 52 + 52 + 2 * 64;
+  // Four ordinary effects, two puff pools with a soft contact plane, stretched
+  // sparks, and ambient smoke with emissive.
+  const bytesPerInstance = 4 * 40 + 2 * 56 + 52 + 52 + 2 * 64;
   for (const mesh of [fx.tracerMesh, fx.shells.mesh]) sources.push([mesh.instanceMatrix, () => mesh.count]);
   const update = (dt = 1 / 60) => {
     fx.update(dt, camera);

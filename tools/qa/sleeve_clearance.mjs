@@ -36,6 +36,7 @@ const cache = new WeakMap();
 let frames = 0;
 for (const [secondary, hz] of [['p226', 120], ['m1911', 60]]) {
   const { g, p, equip, key, tap, mouse, move } = await inputFixture(['m4', secondary]);
+  g.settings.leanMode = 'hold';
   const view = g.viewmodel, camera = view.viewCam;
   view.models.tplAnims = clips;
   Object.assign(g.settings, { fov: 120, viewmodelFov: 70 });

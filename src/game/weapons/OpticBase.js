@@ -1,4 +1,5 @@
-import { ExtrudeGeometry, Mesh, Shape, Vector2 } from 'three';
+import { BoxGeometry, ExtrudeGeometry, Mesh, Shape, Vector2 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M } from './GunModels.js';
 
 // The lowest vertices of the optional GLBs sit off to the side, leaving
@@ -17,9 +18,9 @@ const geometry = new ExtrudeGeometry(profile, {
 // Values are in the optional artwork's unscaled local coordinates.
 const clearance = {
   m4a1: { reddot: 0.040, holo: 0.020 },
-  scarl: { reddot: 0.070, holo: 0.050 },
+  scarl: { reddot: 0.020 },
   mp5a5: { reddot: 0.010 },
-  shotgun: { reddot: 0.015 },
+  shotgun: { reddot: 0.025, holo: 0.01 },
 };
 
 export function opticBase(id, contact, model) {
@@ -32,4 +33,26 @@ export function opticBase(id, contact, model) {
   // Offset along the model to follow each mesh's asymmetric footprint.
   base.position.set(0, -contact - lift / 2, id === 'acog' ? -0.052 : id === 'holo' ? -0.016 : 0);
   return { base, lift };
+}
+
+// A picatinny section for receivers without an authored rail (gun units, 2x
+// real size): a body sunk into the receiver and 10 mm-pitch cross teeth whose
+// tops are the optic contact plane. One merged mesh, shared by every rig.
+const rails = new Map();
+export function railSection([front, rear], top) {
+  const key = [front, rear, top].join();
+  let geometry = rails.get(key);
+  if (!geometry) {
+    const length = rear - front, parts = [];
+    parts.push(new BoxGeometry(0.042, 0.016, length).translate(0, top - 0.013, front + length / 2));
+    for (let z = front + 0.008; z < rear - 0.008; z += 0.02) {
+      parts.push(new BoxGeometry(0.042, 0.006, 0.0094).translate(0, top - 0.003, z + 0.0047));
+    }
+    geometry = mergeGeometries(parts.map(g => g.toNonIndexed()));
+    for (const g of parts) g.dispose();
+    rails.set(key, geometry);
+  }
+  const rail = new Mesh(geometry, M('darkSteel'));
+  rail.name = 'OpticRailSection';
+  return rail;
 }

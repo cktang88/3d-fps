@@ -200,6 +200,9 @@ export class Flyover {
     this.scene.remove(this.heli.group);
     this.scene.add(group);
     this.heli = { group, disc, tdisc, blades: blades2, navR, navG, beacon, strobe };
+    // The model usually arrives after the world shaders compiled. Its first
+    // flight would otherwise link its programs and upload its textures.
+    await this.amb.game?.prepareLateModel?.(group);
   }
 
   /** Smooth path across the compound: P0 far out → over the map → far out the other side. */

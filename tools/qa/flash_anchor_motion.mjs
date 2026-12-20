@@ -11,6 +11,7 @@ import { ATTACHMENTS, PRIMARY_LIST, SECONDARY_LIST, WEAPONS } from '../../src/ga
 
 const ids = [...PRIMARY_LIST, ...SECONDARY_LIST];
 const { g, equip, mouse, key } = await inputFixture(ids);
+g.settings.leanMode = 'hold'; // Each assembly holds one key down without releasing the last.
 const vm = g.viewmodel, flash = vm.flash, models = new GunModels({});
 for (const [id, mesh] of Object.entries(vm.models.src)) models._prepGun(id, mesh);
 const point = new Vector3(), matrix = new Matrix4();

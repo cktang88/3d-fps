@@ -1,27 +1,33 @@
 import * as THREE from 'three';
 import { mapIdFrom } from '../world/Maps.js';
-import { bootCompile } from '../render/BootCompile.js';
+import { bootCompile, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
-import { assembleRoster, prepareFrame, prepareLoadout, prepareRoster, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
+import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
 import { watchPreparation } from '../render/FrameStalls.js';
 import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolidateStaticShadows } from '../render/Lod.js';
+import { bakeCacheSave } from '../render/BakeCache.js';
+import { lampBakeLoad } from '../world/LampBake.js';
 import { BotOcclusion } from '../render/Occlusion.js';
 import { LightPool } from '../render/LightPool.js';
 import { StaticShadowCache } from '../render/ShadowCache.js';
 import { Pvs } from '../render/Pvs.js';
+import { probeCapture, probeLayout } from '../render/SceneProbes.js';
+import { probeCacheLoad, probeCacheSave, queueProbeSave, restoreProbes } from '../render/ProbeCache.js';
+import { installLampHalos } from '../render/LampHalos.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
 import { Input } from '../core/Input.js';
 import { SquadCalls } from './SquadCalls.js';
-import { Audio } from '../core/Audio.js';
+import { Audio, metalWeight, ricochetChance, ricochetPropensity } from '../core/Audio.js';
 import { Assets } from '../core/Assets.js';
 import { Materials } from '../world/Materials.js';
 import { Level, levelHDRI } from '../world/Level.js';
 import { Ambience } from '../world/Ambience.js';
+import { GlassBreak } from '../world/GlassBreak.js';
 import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { withPausedSleeves } from './weapons/FPSleeves.js';
@@ -29,6 +35,7 @@ import { Weapon, lensBlend } from './weapons/Weapon.js';
 import { SLOTS, WEAPONS } from './weapons/WeaponDefs.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
+import { FOLEY_REVERB, foleyFiles, reloadCues, stepCues } from './weapons/ReloadCues.js';
 import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot } from './bots/Bot.js';
 import { notifyAllyLoss } from './bots/Witness.js';
@@ -38,15 +45,24 @@ import { SmokeClouds } from './Smoke.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
-import { AimRecoil } from './weapons/Recoil.js';
+import { AimRecoil, rifleCamKick } from './weapons/Recoil.js';
+import { CAM as SIDEARM_CAM, FLASH as SIDEARM_FLASH, SMOKE as SIDEARM_SMOKE, camImpulse } from './weapons/SidearmKick.js';
+import { isProtected, mayFire } from './SpawnProtect.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 const SLOT_ACTIONS = ['slot1', 'slot2'];
 const STATIC_MENU_PAGES = new Set(['settings', 'controls', 'gunsmith', 'credits']);
+const _metalProbe = new THREE.Vector3();
 
 const needsBots = key => key !== 'range' && key !== 'explore';
 
-function movementCommand(inp, allowSprint, aim) {
+// Let a new loading label reach the screen before a long synchronous step.
+const paintYield = () => new Promise(resolve => {
+  const timer = setTimeout(resolve, 50);
+  globalThis.requestAnimationFrame?.(() => { clearTimeout(timer); setTimeout(resolve, 0); });
+});
+
+function movementCommand(inp, allowSprint, aim, lean) {
   return {
     moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
     moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
@@ -60,10 +76,27 @@ function movementCommand(inp, allowSprint, aim) {
     jumpHeld: inp.is('jump'),
     aim,
     walk: inp.down.has('AltLeft'),
-    leanLeft: inp.is('leanLeft'),
-    leanRight: inp.is('leanRight'),
+    leanLeft: lean < 0,
+    leanRight: lean > 0,
   };
 }
+
+// Q and E latch a lean in Toggle mode (the default): the same key returns
+// upright and the other key switches sides. Hold mode follows the keys.
+export function leanInput(inp, state, hold) {
+  if (hold) return (inp.is('leanRight') ? 1 : 0) - (inp.is('leanLeft') ? 1 : 0);
+  const left = inp.justPressed('leanLeft'), right = inp.justPressed('leanRight');
+  if (!left && !right) return state;
+  // Both in one frame: the later press wins.
+  const side = left && right ? (inp.lastPressedIndex(['leanLeft', 'leanRight']) === 1 ? 1 : -1) : right ? 1 : -1;
+  return state === side ? 0 : side;
+}
+
+// As in Siege and Tarkov, a latched lean ends with anything that takes the
+// player out of a planted stance. Crouching, aiming, firing, reloading,
+// walking and a wall in the way keep it: the wall only limits how far it goes.
+const endsLean = (p) => !p.alive || p.sprinting || p.sliding || p.prone || !!p.mantle
+  || p.lastJumpTime === p.time || p.airTime > 0.25;
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -89,6 +122,7 @@ export class Game {
     this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
     this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
     this.uavTime = 0;
+    this._leanToggle = 0; // Latched lean in Toggle mode, see _lean().
     this.paused = true;
     this.started = false;
     this.breath = 1;
@@ -101,11 +135,15 @@ export class Game {
   async init(onProgress) {
     const s = this.settings;
     this.renderer = new Renderer(this.canvas, s);
+    // Byte-stable shaders, so the browser's program cache can hit (render/BootCompile.js).
+    stableShaderSource(this.renderer.renderer?.getContext?.());
     this.perf = new Perf(this); window.__perf = this.perf;
     // Perf: cached static sun shadow (render/ShadowCache.js); must wrap shadowMap.render before the proxy layer.
     this.shadowCache = new StaticShadowCache(this.renderer.renderer, this.renderer.scene);
     installShadowProxyLayer(this.renderer.renderer);
     this.perf.mark('renderer');
+    // The last reflection capture of this map, read while the assets load (render/ProbeCache.js).
+    const probeCache = probeCacheLoad(this.mapId);
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
     this.squadCalls = new SquadCalls(this);
@@ -135,6 +173,7 @@ export class Game {
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
       lodReady,
       lodCacheLoad(),
+      lampBakeLoad(this.mapId), // the stored lamp bake (world/LampBake.js), checked against the built level
     ]);
     // Samples populate the live audio bank as they arrive. A missing or slow
     // optional sound should never stall the menu once the scene is ready.
@@ -146,7 +185,11 @@ export class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
+    this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     this.level.setupEnvironment(hdr);
+    // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
+    this.lampHalos = installLampHalos(this);
+    if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.level.prepareDrawRanges();
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
@@ -168,6 +211,8 @@ export class Game {
 
     this.effects = new Effects(this);
     this.ballistics = new Ballistics(this);
+    // Every pane on the map can be shot through and shattered (world/GlassBreak.js).
+    this.glass = new GlassBreak(this);
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
@@ -204,14 +249,47 @@ export class Game {
     // Let the software lighting convolution drain without blocking on a
     // subsequent extension query in the world shader compiler.
     if (this.renderer.gpuInfo?.software) await waitForUploads(this.renderer.renderer.getContext());
+    // One program instead of two for double-sided glass (render/BootCompile.js).
+    this._mergedGlass = mergeFlatTransparent(this.renderer.scene, this.level.singlePassGlass).length;
     onProgress?.(0.99, 'Compiling shaders');
     await new Promise((r) => setTimeout(r, 0));
     if (!await this._compileScenes()) return false;
     this.perf.mark('shaders compiled');
+    // Reflection probes of the lit level (render/SceneProbes.js), now that its programs exist.
+    // A warm load restores the stored capture of the same build and settings instead.
+    let warm = null, captured = false;
+    if (probeLayout()) {
+      await probeCache;
+      if (restoreProbes(this)) {
+        this.perf.mark('probes restored');
+        // The capture was also the first draw of every program the probes
+        // see. Keep that, small and behind the menu.
+        warm = probeCapture(this, { warm: true, size: 16 });
+      } else {
+        // Both passes stay on the loader: no frame has metered the view or
+        // raised the lamps yet (Level.js), so the capture sees the scene as
+        // one uninterrupted capture would. Slices keep the loader painting.
+        onProgress?.(0.993, 'Capturing reflections');
+        await paintYield();
+        const job = probeCapture(this), gl = this.renderer.renderer.getContext();
+        while (!job.step(500)) {
+          onProgress?.(0.993 + 0.002 * job.progress, 'Capturing reflections');
+          await paintYield();
+          if (gl.isContextLost?.() || this.recovery?.blocked) { job.cancel(); break; }
+        }
+        captured = job.done;
+        if (captured) this.perf.mark('probes captured');
+      }
+    }
     onProgress?.(0.995, 'Preparing first frame');
     await prepareFrame(this, Bot.modelKeys);
     this.perf.mark('first frame ready');
-    setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
+    this.assets.releaseDecoded(); // decoded copies no upload took (core/Assets.js)
+    // A restore's warm-up runs behind the menu; a fresh capture is stored from it (render/ProbeCache.js).
+    if (warm) this._warmProbes(warm);
+    if (captured) queueProbeSave(this);
+    // Persist newly computed LODs in the background, from the menu only (perf).
+    setInterval(() => this.saveMenuCache(), 10000);
     onProgress?.(1, 'Ready');
   }
 
@@ -241,6 +319,8 @@ export class Game {
       flash.initTextures(rr);
       if (!await bootCompile(rr, () => {
         rr.compile(R.scene, R.camera);
+        // Models added to the scene from here on compile on arrival.
+        this._worldCompiled = true;
         this.smoke.prepare(rr, R.camera, R.scene);
         warmView();
         R.compileGodRays();
@@ -256,6 +336,73 @@ export class Game {
       vmSun.castShadow = shadows;
       if (current()) rr.setRenderTarget(target, face, mip);
     }
+  }
+
+  /**
+   * IndexedDB clones each LOD record on the main thread. Write them from the
+   * lobby or the results screen only. A pause can end at any moment, so a
+   * match, a launch or a benchmark defers the backlog to the next menu.
+   * Adapted from Ling Mo's saveMenuCache (fork MoLing14725/Magdump).
+   */
+  saveMenuCache() {
+    const allowed = () => !this.started && !this._benchRunning && !this._rosterWaiters &&
+      !this.menu?.el?.inert && (this.match?.state === 'idle' || this.match?.state === 'ended');
+    lodCacheSave(allowed);
+    probeCacheSave(allowed);
+    bakeCacheSave(allowed);
+  }
+
+  /**
+   * Run a restored load's probe warm-up (SceneProbes.probeCapture `warm`) in
+   * slices between menu frames. Nothing leaves the menu with it unfinished:
+   * startMatch waits for `_probeWork`, and an update outside the lobby (a
+   * closed menu, a running match) completes it at once (finishProbes).
+   */
+  _warmProbes(job) {
+    const r = this.renderer.renderer, epoch = r.info;
+    let settle;
+    this._probeJob = job;
+    this._probeWork = new Promise(resolve => { settle = resolve; });
+    const done = complete => {
+      if (this._probeJob !== job) return;
+      this._probeJob = null;
+      if (complete) this.perf.mark('probes warmed');
+      else job.cancel();
+      settle();
+    };
+    const step = budget => {
+      if (this._probeJob !== job) return true;
+      if (r.info !== epoch || this.recovery?.blocked || r.getContext().isContextLost?.()) { done(false); return true; }
+      try {
+        if (job.step(budget)) { done(true); return true; }
+      } catch (e) {
+        console.warn('Reflection capture failed', e);
+        done(false);
+        return true;
+      }
+      return false;
+    };
+    this.finishProbes = () => step(Infinity);
+    // One cube face per slice on a software rasterizer (each takes ~0.1 s),
+    // a few milliseconds a frame otherwise; more once Play is waiting.
+    const budget = () => this._probeWaiters ? 50 : this.renderer.gpuInfo?.software ? 0 : 4;
+    const tick = () => {
+      let timer, id;
+      const run = () => {
+        clearTimeout(timer);
+        if (id != null) cancelAnimationFrame(id);
+        if (!step(budget())) tick();
+      };
+      // A hidden tab withholds animation frames. Keep going slowly on a timer.
+      timer = setTimeout(run, 100);
+      if (typeof requestAnimationFrame === 'function') id = requestAnimationFrame(run);
+    };
+    tick();
+  }
+
+  /** Compile and upload a model added after the world compile (see prepareLateModel). */
+  prepareLateModel(root) {
+    if (this._worldCompiled) return prepareLateModel(this, root);
   }
 
   _prepareRigs() {
@@ -298,21 +445,19 @@ export class Game {
     for (const g of SAMPLE_SETS) {
       jobs.push(a.load(`${g}_near`, `./assets/audio/guns/${g}_player_near.ogg`));
     }
-    for (const f of ['ak_magin', 'ak_magout', 'ak_rack', 'bolt_back', 'bolt_fwd', 'pistol_dry', 'pistol_magin', 'pistol_magout', 'pistol_slide', 'rifle_boltdrop', 'rifle_dry', 'rifle_magin', 'rifle_magout', 'rifle_rack', 'shotgun_pump', 'shotgun_shell', 'switch']) {
+    for (const f of ['pistol_dry', 'rifle_dry', 'switch']) {
       jobs.push(a.load(f, `./assets/audio/foley/${f}.ogg`));
     }
+    // Reload and action foley: three takes per family and event (ReloadCues).
+    for (const [name, url] of foleyFiles()) jobs.push(a.load(name, url));
     for (let i = 0; i < 5; i++) {
       jobs.push(a.load('step_concrete', `./assets/audio/steps/footstep_concrete_00${i}.ogg`));
       jobs.push(a.load('step_wood', `./assets/audio/steps/footstep_wood_00${i}.ogg`));
       jobs.push(a.load('step_dirt', `./assets/audio/steps/footstep_grass_00${i}.ogg`));
       jobs.push(a.load('step_metal', `./assets/audio/steps/footstep_metal_00${i}.ogg`));
-      jobs.push(a.load('imp_metal', `./assets/audio/impacts/impact_metal_light_00${i}.ogg`));
-      jobs.push(a.load('imp_wood', `./assets/audio/impacts/impact_wood_light_00${i}.ogg`));
-      jobs.push(a.load('imp_concrete', `./assets/audio/impacts/impact_generic_light_00${i}.ogg`));
-      jobs.push(a.load('imp_dirt', `./assets/audio/impacts/impact_soft_medium_00${i}.ogg`));
-      jobs.push(a.load('imp_flesh', `./assets/audio/impacts/impact_punch_medium_00${i}.ogg`));
-      jobs.push(a.load('imp_glass', `./assets/audio/impacts/impact_glass_light_00${i}.ogg`));
     }
+    // Bullet impact banks: the common takes now, the rest on first use.
+    jobs.push(a.loadImpacts('./assets/audio/impacts/'));
     // UI / feedback layer (Kenney, CC0).
     const ui = { ui_tick: ['tick_001', 'tick_002'], ui_hover: ['select_001', 'select_002'], ui_click: ['click_001'], ui_medal: ['confirmation_001'], ui_streak: ['confirmation_003'] };
     for (const [k, files] of Object.entries(ui)) for (const f of files) jobs.push(a.load(k, `./assets/audio/ui/${f}.ogg`));
@@ -320,7 +465,6 @@ export class Game {
       jobs.push(a.load('kill_thud', `./assets/audio/impacts/impact_punch_heavy_00${i}.ogg`));
       jobs.push(a.load('expl_crunch', `./assets/audio/explosion/explosionCrunch_00${i}.ogg`));
     }
-    for (let i = 0; i < 3; i++) jobs.push(a.load('imp_metal_heavy', `./assets/audio/impacts/impact_metal_heavy_00${i}.ogg`));
     for (let i = 0; i < 2; i++) jobs.push(a.load('expl_low', `./assets/audio/explosion/lowFrequency_explosion_00${i}.ogg`));
     await Promise.all(jobs);
   }
@@ -442,25 +586,30 @@ export class Game {
 
   _wireWeapon(w) {
     const a = this.audio;
-    const cue = (name, volume, when) => {
-      const state = w.state;
-      a.play(name, { volume, when, actionActive: () =>
-        this.match.state !== 'ended' && this.player.alive && this.currentWeapon === w && w.state === state });
+    // Foley lands on the animation's frames (ReloadCues). A pending cue plays only while the action that
+    // scheduled it still runs: a cancel, a new step, a death, a weapon switch or the end of the match drops it.
+    let action = 0;
+    const schedule = (cues) => {
+      const state = w.state, token = ++action;
+      const live = () => token === action && this.match.state !== 'ended' && this.player.alive && this.currentWeapon === w && w.state === state;
+      for (const c of cues) a.play(c.name, { volume: c.volume, when: c.when, pitchVar: 0.02, reverb: FOLEY_REVERB, actionActive: live });
     };
-    const fam = () => (w.stats.pistol ? 'pistol' : w.stats.pose === 'ak74' ? 'ak' : 'rifle');
     w.on('reloadStart', (type) => {
-      if (type === 'shell') return;
-      const f = fam();
-      const dur = type === 'empty' ? w.stats.emptyReload : w.stats.tacReload;
-      cue(`${f}_magout`, 0.6, dur * 0.18);
-      cue(`${f}_magin`, 0.7, dur * 0.68);
-      if (type === 'empty') cue(f === 'pistol' ? 'pistol_slide' : f === 'ak' ? 'ak_rack' : 'rifle_boltdrop', 0.7, dur * 0.86);
+      if (type === 'shell') schedule(stepCues(w.stats, 'shell', w.stateDur));
+      else {
+        // The live rig decides the choreography: pistol or rifle, and which bolt action an empty reload shows.
+        const rig = this.viewmodel?.rig?.weapon === w ? this.viewmodel.rig : null;
+        const opts = rig ? { sidearm: !!rig.sidearm, action: rig.sidearm ? null : this.viewmodel._emptyAction(rig) } : undefined;
+        schedule(reloadCues(w.stats, type, w.stateDur, opts));
+      }
       a.click('cloth', null, 0.5);
       this.alertBots(this.player, 10, 'handling');
     });
-    w.on('shellIn', () => { a.play('shotgun_shell', { volume: 0.6 }); this.viewmodel.shellInsert(); });
-    w.on('pump', () => { cue('shotgun_pump', 0.7, 0.08); this._ejectShell(true, 0.18); });
-    w.on('bolt', () => { cue('bolt_back', 0.6, 0.1); cue('bolt_fwd', 0.6, w.stats.boltTime * 0.5); this._ejectShell(false, w.stats.boltTime * 0.35); });
+    w.on('shellStart', () => schedule(stepCues(w.stats, 'shell', w.stateDur)));
+    w.on('reloadEnd', () => { action++; });
+    w.on('shellIn', () => this.viewmodel.shellInsert());
+    w.on('pump', () => { schedule(stepCues(w.stats, 'pump', w.stateDur)); this._ejectShell(true, 0.18); });
+    w.on('bolt', () => { schedule(stepCues(w.stats, 'bolt', w.stateDur)); this._ejectShell(false, w.stats.boltTime * 0.35); });
     w.on('dry', () => a.play(w.stats.pistol ? 'pistol_dry' : 'rifle_dry', { volume: 0.6 }));
     w.on('modeChange', () => a.play('switch', { volume: 0.5 }));
     w.on('equip', () => a.click('equip', null, 0.5));
@@ -503,6 +652,10 @@ export class Game {
       signal?.addEventListener('abort', abort, { once: true });
     });
     try {
+      if (this._probeJob) {
+        this._probeWaiters = (this._probeWaiters ?? 0) + 1;
+        try { await Promise.race([this._probeWork, stop]); } finally { this._probeWaiters--; }
+      }
       if (needsBots(modeKey)) {
         if (!this._rigsReady) {
           this._rosterWaiters++;
@@ -535,7 +688,7 @@ export class Game {
     signal?.throwIfAborted();
     if (this.match.state === 'preparing') throw new DOMException('Match already preparing', 'InvalidStateError');
     const needsRoster = needsBots(modeKey) && (!this._rigsReady || this.pendingPropKeys?.length);
-    if (needsRoster || this._loadoutRequest) return this._startWhenReady(modeKey, signal, deadline);
+    if (needsRoster || this._loadoutRequest || this._probeJob) return this._startWhenReady(modeKey, signal, deadline);
     return this._beginMatch(modeKey, signal, deadline);
   }
 
@@ -548,6 +701,7 @@ export class Game {
     this.smoke?.clear();
     this._pendingShells.length = 0;
     this.effects?.reset?.();
+    this.glass?.reset();
     // Check synchronous work too. A deadline timer cannot run during assembly.
     const check = () => {
       signal?.throwIfAborted();
@@ -570,12 +724,20 @@ export class Game {
       // The benchmark and direct simulation calls use synchronous assembly.
       const schedule = signal && needsBots(modeKey) && this.paused && !this.started && !this._benchRunning
         ? steps => assembleRoster(this, steps, signal, deadline) : undefined;
+      const conditions = !this._benchRunning && modeKey !== 'range';
       const upload = () => {
         check();
-        return prepareRoster(this, signal, deadline);
+        const ready = prepareRoster(this, signal, deadline);
+        if (!conditions) return ready;
+        // After the roster textures, so this draw never uploads them in one task.
+        const spawn = () => {
+          check();
+          prepareSpawnView(this);
+        };
+        return ready ? ready.then(spawn) : spawn();
       };
       const uploads = watchPreparation(this, 'rosterSetup', () => {
-        if (!this._benchRunning && modeKey !== 'range') this.level?.beginConditions?.();
+        if (conditions) this.level?.beginConditions?.();
         const pending = this.match.start(modeKey, schedule);
         return pending?.then ? pending.then(() => watchPreparation(this, 'rosterSetup', upload)) : upload();
       });
@@ -612,6 +774,7 @@ export class Game {
     this.audio?.cancelPendingActions?.();
     this.renderer.damagePulse = this.renderer.ads = 0;
     this.player.spawn(sp.pos, sp.yaw);
+    this._leanToggle = 0;
     for (const w of this.inventory) w.resetForSpawn();
     this.breath = 1;
     const explore = this.mode.key === 'explore';
@@ -666,6 +829,7 @@ export class Game {
     if (!sp) { bot.respawnTimer = 0.25; return; }
     const p = this.nav.closest(sp.pos) ?? sp.pos;
     if (!bot.agent) bot.agent = this.nav.addAgent(p);
+    bot.agent.queryFilterType = this.nav.teamFilter?.(bot.team, this.mode.teams) ?? 0;
     bot.spawn(p, sp.yaw);
     bot.model.attachWeapon(bot);
   }
@@ -680,19 +844,36 @@ export class Game {
 
   // ------------------------------------------------------------------ combat hooks
   onBulletImpact(point, normal, surface, dir, bullet, exit = false) {
-    this.effects.impact(point, normal, surface, dir);
-    const d = point.distanceTo(this.player.position);
-    if (d < 40 && !exit) {
-      const key = 'imp_' + (surface === 'plaster' || surface === 'brick' ? 'concrete' : surface === 'fabric' ? 'dirt' : surface);
-      if (this.audio.has(key)) this.audio.play(key, { pos: point, volume: 0.45, ref: 2, rolloff: 1.5 });
-      else this.audio.impact(point, surface);
-    }
+    const own = bullet?.owner === this.player;
+    // Metal looks and sounds by its weight: sheet is holed, plate dents.
+    const weight = surface === 'metal' && dir ? this._metalWeight(point, dir) : undefined;
+    // One roll decides a ricochet for both its whine and its spark streak.
+    const ricochet = !exit && !!dir && !!normal && Math.random() < ricochetChance(ricochetPropensity(surface), dir.dot(normal), own);
+    this.effects.impact(point, normal, surface, dir, { weight, ricochet, exit });
+    if (exit || point.distanceTo(this.player.position) > 46) return;
+    const audio = this.audio;
+    if (!audio.bulletImpact) return audio.impact?.(point, surface);
+    audio.bulletImpact(point, surface, { normal, dir, own, weight, ricochet });
+  }
+
+  // How heavy a metal surface sounds: a collider's own `weight` tag if it
+  // has one, otherwise judged from the box collider at the hit.
+  _metalWeight(point, dir) {
+    const hit = this.physics.raycast?.(_metalProbe.copy(point).addScaledVector(dir, -0.05), dir, 0.1, G.WORLD);
+    return hit?.data?.weight ?? metalWeight(hit?.collider?.halfExtents?.());
   }
 
   onActorHit(actor, dmg, attacker, info) {
     if (!actor.alive) return;
     if (this.mode.teams && attacker && actor !== attacker && attacker.team === actor.team && !this.mode.friendlyFire) return;
     const dealt = actor.takeDamage(dmg, attacker, info);
+    if (attacker === this.player && !(dealt > 0) && actor !== this.player && isProtected(actor)) {
+      // The hit landed on a fresh spawn. Say so once per frame, without a hit's score or sound.
+      if (this._lastShieldFrame !== this.frame) this.audio.ui('shield');
+      this._lastShieldFrame = this.frame;
+      this.hud.hitmarker('shield');
+      return;
+    }
     if (attacker === this.player && dealt > 0 && actor !== this.player) {
       const kill = !actor.alive;
       const ms = this.matchStats;
@@ -801,7 +982,11 @@ export class Game {
       const step = g.vel.clone().multiplyScalar(dt);
       const len = step.length();
       if (len > 1e-5) {
-        const hit = this.physics.raycast(g.mesh.position, step.clone().divideScalar(len), len + 0.05, G.WORLD);
+        const dir = step.clone().divideScalar(len);
+        // A thrown grenade goes through a window, breaking it.
+        this.glass?.pierce(g.mesh.position, dir, len + 0.05);
+        let hit = this.physics.raycast(g.mesh.position, dir, len + 0.05, G.WORLD);
+        if (hit && this.glass?.passable(hit.data)) hit = null;
         if (hit) {
           g.mesh.position.copy(hit.point).addScaledVector(hit.normal, 0.06);
           const vn = hit.normal.clone().multiplyScalar(g.vel.dot(hit.normal));
@@ -823,6 +1008,7 @@ export class Game {
 
   explode(pos, owner) {
     this.effects.explosion(pos);
+    this.glass?.explosion(pos);
     this.audio.explosion(pos);
     const pd = pos.distanceTo(this.player.position);
     const near = clamp(1 - pd / 25, 0, 1);
@@ -858,7 +1044,9 @@ export class Game {
     const cam = this.renderer.camera;
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    const v = right.multiplyScalar(rand(2.2, 3.4)).addScaledVector(up, rand(1.2, 2.2)).add(this.player.velocity);
+    // Handguns throw their brass up and to the right, over the shooter's shoulder, so it arcs through the frame.
+    const pistol = this.currentWeapon?.stats.pistol;
+    const v = right.multiplyScalar(pistol ? rand(1.6, 2.4) : rand(2.2, 3.4)).addScaledVector(up, pistol ? rand(2.2, 3.0) : rand(1.2, 2.2)).add(this.player.velocity);
     this.effects.shells.spawn(p, v, big);
   }
 
@@ -880,6 +1068,24 @@ export class Game {
     const origin = this.player.eyePosition.clone();
     this.player.constrainEye(origin);
     return origin;
+  }
+
+  // Every handgun shot leaves a small puff at the muzzle and a wisp from the ejection port (rifles only smoke
+  // after sustained fire, below). Same lit world smoke pool, so no new draw state.
+  _sidearmSmoke(muzzle, fwd, suppressed) {
+    const smoke = this.effects.smoke, m = SIDEARM_SMOKE.muzzle, w = SIDEARM_SMOKE.port;
+    const vel = this.player.velocity;
+    const push = rand(m.forward[0], m.forward[1]) * (suppressed ? 0.4 : 1);
+    smoke.spawn({
+      x: muzzle.x + fwd.x * 0.05, y: muzzle.y + fwd.y * 0.05, z: muzzle.z + fwd.z * 0.05,
+      vx: vel.x + fwd.x * push + rand(-0.08, 0.08), vy: rand(m.vy[0], m.vy[1]) + fwd.y * push, vz: vel.z + fwd.z * push + rand(-0.08, 0.08),
+      life: rand(m.life[0], m.life[1]), size0: m.size0, size1: m.size1, alpha: m.alpha * (suppressed ? 0.7 : 1), drag: m.drag, color: [0.88, 0.88, 0.86],
+    });
+    const port = this.viewmodel.rig && this.viewmodel.worldPoint(this.viewmodel.rig.eject);
+    if (port) smoke.spawn({
+      x: port.x, y: port.y, z: port.z, vx: vel.x + rand(-0.05, 0.05), vy: rand(w.vy[0], w.vy[1]), vz: vel.z + rand(-0.05, 0.05),
+      life: rand(w.life[0], w.life[1]), size0: w.size0, size1: w.size1, alpha: w.alpha, drag: w.drag, color: [0.85, 0.85, 0.84],
+    });
   }
 
   _playerFire(shot) {
@@ -911,7 +1117,14 @@ export class Game {
     const pitchSpeed = this.settings.reduceMotion ? 0.047 * kickScale
       : Math.min(0.34, 0.24 * Math.sqrt(s.kick)) * (s.overlay ? 1 - w.adsT * 0.6 : 1);
     const side = shot.yaw / Math.max(1e-4, Math.abs(shot.pitch) + Math.abs(shot.yaw));
-    this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
+    if (s.pistol) {
+      // Handguns: a short, sharp head punch with a roll accent (SidearmKick.CAM), back within ~200 ms.
+      // Purely visual, like the rest of the spring: bullets and AimRecoil are unchanged.
+      const k = Math.sqrt(s.kick) * (1 - w.adsT * (1 - SIDEARM_CAM.aimed)) * (this.settings.reduceMotion ? 0.2 : 1);
+      this.fpcam.addKick(camImpulse(SIDEARM_CAM.pitch) * k, side * 0.01 * kickScale,
+        camImpulse(SIDEARM_CAM.roll) * k * rand(-0.5, 1) - side * 0.014 * kickScale);
+    } else if (s.cam) this.fpcam.addKick(...rifleCamKick(s.cam, w.adsT, side, this.settings.reduceMotion)); // per-gun punch (AK)
+    else this.fpcam.addKick(pitchSpeed, side * 0.01 * kickScale, -side * 0.014 * kickScale);
     this.viewmodel.onFire(shot);
     // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
     const key = s.sample + '_near';
@@ -921,9 +1134,13 @@ export class Game {
       if (sup) this.audio.gunshot({ ...s.sound, volume: 0.6 }, null);
       else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
     } else this.audio.gunshot(s.sound, null);
-    // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18 * flashProfile(s.att.muzzle).light, 0.05, { worldOnly: true });
+    // World muzzle light (lights up the surroundings). A handgun's is a shorter, harder pop.
+    if (!s.suppressed) {
+      const pop = s.pistol ? SIDEARM_FLASH : null;
+      this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), (pop?.world ?? 18) * flashProfile(s.att.muzzle).light, pop?.worldDur ?? 0.05, { worldOnly: true });
+    }
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
+    if (s.pistol) this._sidearmSmoke(muzzleW, fwd, s.suppressed);
     p.lastFiredTime = this.time - (shot.age ?? 0);
     this.alertBots(p, s.suppressed ? 18 : 80);
     // Muzzle smoke after sustained fire.
@@ -950,6 +1167,18 @@ export class Game {
     }
     const hit = this.physics.raycast(origin, fwd, 2, G.WORLD);
     if (hit) { this.effects.impact(hit.point, hit.normal, hit.data.surface || 'concrete', fwd); this.audio.impact(hit.point, hit.data.surface); this.fpcam.addTrauma(0.1); }
+  }
+
+  /** Lean direction for this tick: -1 left, 0 upright, 1 right. */
+  _lean(inp) {
+    const hold = this.settings.leanMode === 'hold';
+    this._leanToggle = hold ? 0 : leanInput(inp, this._leanToggle ?? 0, false);
+    return hold ? leanInput(inp, 0, true) : this._leanToggle;
+  }
+
+  // Runs after the movement tick, so a lean tapped while sprinting is dropped too.
+  _settleLean() {
+    if (this._leanToggle && endsLean(this.player)) this._leanToggle = 0;
   }
 
   requestInspect() {
@@ -991,6 +1220,8 @@ export class Game {
   // ------------------------------------------------------------------ main loop
   update(dt) {
     if (!(dt > 0)) dt = 0; // never step backwards (slow first frame / clock skew)
+    // Only the lobby may draw while the probe warm-up is still running.
+    if (this._probeJob && (this.started || !this.paused || !this.menu?.isOpen)) this.finishProbes();
     // The scope and lighting probe can draw during viewmodel.update, before the composer runs.
     if (!window.__qaSkipRender) this.renderer.renderer.info.reset();
     const inp = this.input, p = this.player, s = this.settings;
@@ -1001,6 +1232,8 @@ export class Game {
       inp.sprintTap = false;
       inp.returnAction = null;
     }
+    // The menu, focus loss and death all release a latched lean.
+    if (!live || !p.alive || inp.wasCleared) this._leanToggle = 0;
     // Focus loss releases held keys without a deliberate throw, even across a quick relock.
     if (inp.wasCleared && this.cook != null) {
       this.cook = null;
@@ -1066,7 +1299,8 @@ export class Game {
           p.settleSpawn();
         }
         p.look(m.x, s.invertY ? -m.y : m.y, s.sensitivity);
-        p.update(dt, movementCommand(inp, true, false), null);
+        p.update(dt, movementCommand(inp, true, false, this._lean(inp)), null);
+        this._settleLean();
       } else if (p.alive) {
         // Match centre-screen travel per mouse count to the displayed view.
         // A picture-in-picture lens has its own projection. Blend to its
@@ -1109,8 +1343,9 @@ export class Game {
         else if (pressed) inp.sprintTap = true;
         // Movement command.
         const allowSprint = !pressed && !firing && !inp.sprintTap && !(w.stats.overlay && w.adsT > 0.5);
-        const cmd = movementCommand(inp, allowSprint, s.toggleAds ? this._adsToggle : inp.is('aim'));
+        const cmd = movementCommand(inp, allowSprint, s.toggleAds ? this._adsToggle : inp.is('aim'), this._lean(inp));
         p.update(dt, cmd, w);
+        this._settleLean();
         p.regen(dt);
         if (p.health < 35) {
           this._hb = (this._hb ?? 0) - dt;
@@ -1121,9 +1356,9 @@ export class Game {
         // Resolve the final request before a transient switch can cancel another action.
         const slot = m.wheel ? 1 - this.slot : inp.lastPressedIndex(SLOT_ACTIONS);
         if (slot !== -1) this.switchSlot(slot);
-        if (this.viewmodel.returningToSlot && !p.mantle && (clicked || reload)) {
-          inp.returnAction = clicked ? 'fire' : 'reload';
-        }
+        // The reversal replays this click itself. Don't also latch it in the weapon.
+        const deferred = this.viewmodel.returningToSlot && !p.mantle && (clicked || reload);
+        if (deferred) inp.returnAction = clicked ? 'fire' : 'reload';
         if (inp.justPressed('fireMode')) w.cycleMode();
         const interrupt = inp.justPressed('melee') || inp.justPressed('grenade') || inp.justPressed('smoke') || this.cook != null;
         if (interrupt) w.cancelInspect();
@@ -1136,7 +1371,7 @@ export class Game {
           }
         }
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
-        if (inp.justPressed('melee') && w.melee()) p.spawnProtect = 0;
+        if (inp.justPressed('melee')) w.melee();
         // Contact follows the live animation clock, so a pause freezes it and a switch cancels it.
         if (w.state === 'melee' && w.stateTime < 0.16 && w.stateTime + dt >= 0.16) this._meleeHit();
         const smoke = inp.justPressed('smoke') && this.smokes > 0 && this.cook == null &&
@@ -1146,7 +1381,6 @@ export class Game {
           from.y -= 0.1;
           this.throwSmoke(p, from);
           this.viewmodel.releaseThrow();
-          p.spawnProtect = 0;
         }
         // Frag: press pulls the pin, holding cooks it, release throws (fuse keeps counting).
         if (inp.justPressed('grenade') && this.grenades > 0 && w.state !== 'melee' && this.cook == null) {
@@ -1158,7 +1392,6 @@ export class Game {
           const left = Game.FUSE - this.cook;
           if (!inp.is('grenade') || left <= 0.05) {
             this.grenades--;
-            p.spawnProtect = 0;
             const from = this._actionOrigin();
             from.y -= 0.1;
             this.throwGrenade(p, from, null, Math.max(0.05, left));
@@ -1176,14 +1409,15 @@ export class Game {
         // Keep the toggle intact so aiming returns as we step away.
         const atWall = this.viewmodel.checkWall?.(p);
         const winput = {
-          fire: firing, firePressed: pressed || (releaseTap && !p.mantle && w.state === 'idle'),
+          fire: firing, firePressed: (pressed && !deferred) || (releaseTap && !p.mantle && w.state === 'idle'),
+          // Two complete clicks can land in one long frame. Each is a shot.
+          firePresses: clicked ? inp.presses('fire') : 1,
           fireReleased: inp.justReleased('fire'), aim: cmd.aim && !p.mantle && !atWall,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: reload || pending === 'reload', mantling: !!p.mantle,
-          canFire: !smoke && !p.mantle && p.spawnProtect <= 1.3,
+          canFire: !smoke && !p.mantle && mayFire(p),
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         const shots = w.update(dt, winput);
-        if (shots.length) p.spawnProtect = 0;
         // Advance aim up to each scheduled shot, then through the rest of
         // this frame. Even two shots delivered together have time between them.
         let remaining = dt;
@@ -1258,7 +1492,9 @@ export class Game {
     if (timing) timing.phase = 'effects';
     if (live && this._pendingShells.length) this._updateShells();
     this.effects.update(dt, this.renderer.camera);
+    this.glass?.update(dt);
     this.ambience?.update(dt);
+    this.lampHalos?.update(dt);
     this.lightPool?.update(dt);
     timing?.stage('effects');
     if (this.started) this.hud.update(live ? dt : 0); // HUD timers freeze while paused

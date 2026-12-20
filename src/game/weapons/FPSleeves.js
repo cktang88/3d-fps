@@ -191,7 +191,7 @@ function clothRotation(out, view, bone, bind, swing) {
 
 // The gloves are independently animated. Solve from each fixed wrist back
 // towards the shoulder, leaving the hand controls and finger poses intact.
-function poseArm(fp, side, camera, weight, wideReach = 0, unwind = false) {
+function poseArm(fp, side, camera, weight, wideReach = 0, unwind = false, fade = 0) {
   const ik = fp.ik[side], top = ik.up.parent, view = camera.matrixWorldInverse;
   top.updateWorldMatrix(top.parent !== fp.ik.L.up.parent.parent, true);
   socket.setFromMatrixPosition(top.matrixWorld).applyMatrix4(view);
@@ -272,7 +272,8 @@ function poseArm(fp, side, camera, weight, wideReach = 0, unwind = false) {
     // Let the upper sleeve follow the raised glove around its own axis.
     // Match the residual twist at the elbow during the high part of the
     // reach. A reversal can turn the cuff back in the opposite direction.
-    const roll = (fp.variant ? 65 : 125) * THREE.MathUtils.DEG2RAD;
+    // An interrupted return (fade) unwinds less of it: the shoulder follows the larger gun's reach (gunScale).
+    const roll = (fp.variant ? 65 : 125 - 40 * THREE.MathUtils.smoothstep(fade, 0, 1)) * THREE.MathUtils.DEG2RAD;
     upperSwing.premultiply(local.setFromAxisAngle(reach, -wideReach * roll));
     const gain = 0.83 * THREE.MathUtils.smoothstep(wideReach, 0.37, 1);
     if (gain && ik.upperBind && ik.cuffBind) {
@@ -316,7 +317,7 @@ export function fitSleeves(rig, camera, pose, weight, contact = 0) {
   const wideReach = contact > 0 && rig.stats.id === 'rpk'
     ? THREE.MathUtils.smoothstep(1 / camera.projectionMatrix.elements[0], 1.25, 1.42) *
       THREE.MathUtils.smoothstep(contact, 0, 0.80) : 0;
-  poseArm(fp, 'L', camera, weight, wideReach, rig.contactPose?.arm?.unwind);
+  poseArm(fp, 'L', camera, weight, wideReach, rig.contactPose?.arm?.unwind, rig.contactPose?.arm?.fade);
   poseArm(fp, 'R', camera, weight);
   fitSleeve(fp.ik.L, camera, 'L');
   fitSleeve(fp.ik.R, camera, 'R');

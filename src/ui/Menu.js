@@ -13,7 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export const DEFAULT_SETTINGS = {
   timeOfDay: 'random', weather: 'random',
   sensitivity: 3.2, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
-  volume: 0.8, squadCalls: true, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
+  volume: 0.8, squadCalls: true, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, leanMode: 'toggle', reduceMotion: false,
   botDifficulty: 'regular', botCount: 6, godMode: false,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
   // Render: FSR 1 upscaling ('off' | 'quality' | 'balanced' | 'performance' | 'dynamic'), picked by GPU tier until the
@@ -53,6 +53,7 @@ export function loadSettings() {
       for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'squadCalls']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
+      if (!['toggle', 'hold'].includes(merged.leanMode)) merged.leanMode = DEFAULT_SETTINGS.leanMode;
       if (!['random','clear','mist','rain'].includes(merged.weather)) merged.weather = 'random';
       if (!['random','dawn','day','dusk'].includes(merged.timeOfDay)) merged.timeOfDay = 'random';
       if (!PRIMARY_LIST.includes(merged.loadout.primary)) merged.loadout.primary = DEFAULT_SETTINGS.loadout.primary;
@@ -217,6 +218,8 @@ export class Menu {
   }
 
   _enter() {
+    // Write the LOD cache backlog while the lobby or results screen is up.
+    this.game.saveMenuCache?.();
     // Both pause and the end-of-match menu are safe places to apply a late edit.
     if (this._deferredSelection) {
       this._deferredSelection = false;
@@ -456,18 +459,22 @@ export class Menu {
       </div></div>`;
   }
 
+  leanLabel() {
+    return this.s.leanMode === 'hold' ? 'Hold to lean left / right' : 'Lean left / right · tap again to stand';
+  }
+
   controlsHtml() {
     const k = (key, label) => `<div class="krow"><span class="keys">${key.split(' ').map((x) => x === '/' ? 'or' : `<kbd>${x}</kbd>`).join('')}</span><span>${label}</span></div>`;
     if (this.exploring) return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('Shift', 'Sprint · double-tap to sprint faster')}
       ${k('Space', 'Jump · vault · mantle')}${k('C / Ctrl', 'Crouch · slide while sprinting')}${k('Z', 'Go prone / get up')}</div>
-      <div>${k('L-Alt', 'Walk')}${k('Q E', 'Hold to lean left / right')}${k('M', 'Hold for the route map')}
+      <div>${k('L-Alt', 'Walk')}${k('Q E', this.leanLabel())}${k('M', 'Hold for the route map')}
       ${k('F', 'Return to entry')}${k('Esc', 'Pause')}</div>
     </div></div>`;
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
-      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', 'Hold to lean left / right')}</div>
+      ${k('C / Ctrl', 'Crouch · Slide while sprinting')}${k('Z', 'Go prone / get up')}${k('L-Alt', 'Walk quietly')}${k('Q E', this.leanLabel())}</div>
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('H', 'Smoke grenade')}${k('I', 'Inspect weapon · tap again to lower')}${k('L', 'Toggle laser')}
       ${k('M', 'Hold for the route map')}${k('Tab', 'Scoreboard or range stats')}
@@ -509,6 +516,7 @@ export class Menu {
     return `<div class="card"><h3>Mouse</h3><div class="opts">
       ${range('sensitivity', 'Sensitivity', 0.2, 24, 0.05)}${exploring ? '' : range('adsSensMult', 'ADS sens multiplier', 0.3, 4, 0.05)}
       ${check('invertY', 'Invert Y')}${exploring ? '' : check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
+      ${sel('leanMode', 'Lean (Q / E)', [['toggle', 'Toggle'], ['hold', 'Hold']])}
     </div></div>
     <div class="card"><h3>Conditions <span>${exploring ? 'Next visit' : 'Next match'}</span></h3><div class="opts">
       ${sel('timeOfDay', 'Time', [['random','Random'],['dawn','Dawn'],['day','Day'],['dusk','Dusk']])}
@@ -594,7 +602,7 @@ export class Menu {
         ${bar(st.tube ? 'Per shell' : 'Tac reload', st.tacReload || st.shellReload, base.tacReload || base.shellReload, 6, true, seconds)}
         ${st.tube ? '' : bar('Empty reload', st.emptyReload, base.emptyReload, 6, true, seconds)}
         ${bar(st.pellets > 1 ? 'Pellet spread' : 'Hip spread', st.hipSpread, base.hipSpread, 7, true, (x) => x.toFixed(1) + '°')}
-        ${bar('ADS spread', st.adsSpread, base.adsSpread, st.pellets > 1 ? 7 : 1, true, (x) => x.toFixed(2) + '°')}
+        ${bar('ADS spread', st.adsSpread, base.adsSpread, st.pellets > 1 ? 7 : 1.6, true, (x) => x.toFixed(2) + '°')}
       </div><div class="ttk">
         <div class="ttk-label"><span>Ideal body TTK · 100 HP · ${st.modes[0]}${st.pellets > 1 ? ' · all pellets' : ''}</span>
           ${st.modes.length > 1 ? `<span>Also ${st.modes.slice(1).join(' / ')}</span>` : ''}${st.suppressed ? '<span class="sup">Suppressed</span>' : ''}</div>

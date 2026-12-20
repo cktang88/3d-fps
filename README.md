@@ -194,15 +194,18 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   ideal body hits and time to kill at 8, 25 and 50 m in the default fire mode. It includes burst pauses and
   assumes every shot lands. The range gives you a place to try the same setup against moving targets.
 - **First-person presentation**: per-weapon rigs (gloved arms skinned to each gun, built offline in Blender, see
-  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. Sprint motion
-  follows footfalls. Short impulses drive the firing animation. Timed hand poses and inverse kinematics
-  keep the support hand aligned with moving props during reloads.
+  [`docs/FP_FRAMING.md`](docs/FP_FRAMING.md)) use authored clips for idle, walk, equip, holster and reload. A sprint
+  tucks the gun against the chest. It dips and sways with each footfall. Short impulses drive the firing animation.
+  Timed hand poses and inverse kinematics keep the support hand aligned with moving props during reloads.
 - **Ballistics**: projectile bullets with drop and travel time, damage falloff, headshot/limb multipliers, wall
   penetration through wood / plaster / thin metal, tracers, near-miss whiz and suppression.
 - **Effects**: muzzle flashes with dynamic light, surface-specific impacts (sparks, dust, chips, blood), bullet-hole
   decals with normal maps, physical brass, explosions and smoke (Unity Labs flipbooks).
 - **Squad voices** follow nearby speakers in team modes. Hits, sightings, objective changes and encouragement share one 19–30 second cooldown. Toggle them in Settings → Audio. [Hear the stereo comparison](docs/spatial.mp3) or [review the measurements](docs/SPATIAL_REVIEW.md).
-- **Bots** turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
+- **Bots** see clearly in a 100° cone ahead. Out to 75° either side they notice only fast movement or gunfire
+  within 25 m. Behind them, a crouched or slow-walking player goes unseen and unheard until within arm's reach.
+  Bots turn toward nearby shots, close passes, footsteps and downed teammates. Walls muffle sound.
+  Bots read a change in your movement late, so their aim trails a strafe. Their aim also loosens with range.
   A bot can check the last area a teammate saw, but needs its own visual contact to track a player.
   In team modes, bots can [split an investigation, take a side route or check behind a teammate](docs/maps/teamwork.md).
   Bots follow the navigation mesh, avoid crowds and can glance away while moving to an objective.
@@ -211,7 +214,7 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   current pose and carries the bot's momentum into the fall. [Watch a hit and fall in Depot](docs/gameplay/bot-fall.mp4).
   Four difficulties and team sizes from 1v1 to 8v8 are available.
 - **Grenades** reset on respawn. The player gets two frags and one smoke. Each bot gets one of each.
-  [Smoke](docs/maps/conditions/cover.webp) obscures sight in both directions and
+  [Smoke](docs/maps/conditions/cover.webp) blocks sight in both directions, bots included, and
   [clears](docs/maps/conditions/clear.webp) after ten seconds. Bots can still hear nearby activity.
   Squadmates stagger their smoke use.
 - **[Shooting Range](docs/screenshots/range.webp)** is an untimed solo session on the west road.
@@ -223,8 +226,10 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   with a fresh loadout and a cleared score. On tall screens, the unzoomed range camera widens
   to fit both tracks without changing your field-of-view setting. Choose **Esc → Leave Match** to exit.
 - Competitive modes include Team Deathmatch (first to 50), Free-for-All (Depot only, first to 25), and Control (first team to hold the
-  marked zone for 45 uncontested seconds). Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak
-  at 4, scoreboard, XP and levels, and an end-of-match summary.
+  marked zone for 45 uncontested seconds). In team modes, neither players nor bots can enter the other team's spawn
+  room. For three seconds after spawning, other players can't hurt you, but you can fire back at once.
+  Line-of-sight-aware spawns, kill feed, score tally, medals, UAV killstreak at 4, scoreboard, XP and levels, and an
+  end-of-match summary.
 - **[Rotating Control](docs/maps/rotation.md)** moves the zone every 45 seconds.
   Earn 100 uncontested seconds to win, or lead after six minutes. Hold **M** to
   [see the next site and countdown](docs/maps/conditions/chart.webp).
@@ -253,7 +258,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 | Z | Toggle prone · C rises to a crouch, Space or forward sprint gets up when clear |
 | W + Space near an open window | Vault over the sill in either direction |
 | Alt | Slow walk (grounded steps are silent to bots) |
-| Q / E | Hold to lean left / right while standing or crouched. Release to center. Works while aiming. |
+| Q / E | Lean left / right while standing or crouched. Works while aiming, moving and firing. Default *Toggle*: tap again (or the other key) to center or switch; sprinting, sliding, prone, jumping, vaulting, death and the menu end it. *Settings › Mouse › Lean* switches to *Hold*. |
 | R | Reload |
 | B | Cycle fire mode |
 | 1 / 2 / mouse wheel | Primary / secondary |
@@ -388,7 +393,9 @@ rig, the legacy arms still load at boot):
   retargeted. UAL2 head motion is also baked into the camera curves (`CamCurves.js`).
 - Bot locomotion mocap: walk/jog/crouch cycles (Swat and Crouched styles) from the **100STYLE** dataset by Ian Mason,
   Sebastian Starke and Taku Komura — CC BY 4.0 (https://zenodo.org/records/8127870); cycles extracted, loop-closed and
-  retargeted (`mocap_*` clips in `soldier.glb`, built by `tools/bots_mocap/`).
+  retargeted (`mocap_*` clips in `soldier.glb`, built by `tools/bots_mocap/`). At load each cycle is averaged with its
+  mirror image half a stride later (sidesteps with the opposite sidestep), as gait labs do with single trials, so the
+  bots' legs share one symmetric gait; `tools/qa/gait_symmetry.test.mjs` fails on any left/right limp.
 
 **World**:
 
@@ -397,6 +404,10 @@ rig, the legacy arms still load at boot):
 - [Blue Metal Plate](https://polyhaven.com/a/blue_metal_plate) by Rob Tuytel for Poly Haven, CC0.
   Tideway uses the [Super Shot packed texture](https://github.com/cktang88/super-shot/blob/f311312f3ef49bd9c01f3293ad11dccc538d7304/docs/textures.md)
   in `textures/BlueMetalPlate/packed.webp`.
+- Tideway's advert photographs (`textures/TidewayAds/photos.webp`): 16 crops of Poly Haven backplates, CC0, from
+  the_sky_is_on_fire, umhlanga_sunrise, secluded_beach, christmas_photo_studio_05, tucker_wreck, venice_sunrise,
+  kiara_8_sunset, simons_town_harbour, sunflowers, comfy_cafe, blue_lagoon_night, railway_bridges and white_cliff_top
+  (https://polyhaven.com/a/<asset>). The slot list is in `docs/ASSET_SOURCES.md` §10.
 - [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, CC0 (`hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr`).
 - HDRI: Poly Haven "Bambanani Sunset" (Dimitrios Savva, Jarod Guest) — CC0 (`hdr/bambanani_sunset_2k.hdr`).
 - Props (`models/props/`): Poly Haven — CC0: old_military_crate, concrete_road_barrier(_02), Barrel_01/02, barrel_03,
@@ -429,7 +440,12 @@ rig, the legacy arms still load at boot):
 
 - Gunshots & firearm foley: The Free Firearm Sound Library — CC0
   (https://github.com/buddingmonkey/FreeFirearmsSFXLibrary), plus edits from operation-steel-tide.
+  The reload foley bank (`audio/foley/reload/`, built by `tools/reload_foley.py`) is cut from its AR-15, AK-47, Carl
+  Gustav, SKS, Tikka, Savage, Walther PPQ, 1911 and Nova takes ([docs/ASSET_SOURCES.md §5c](docs/ASSET_SOURCES.md)).
+- Magazine pouch cloth: [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) by artisticdude — CC0 (OpenGameArt).
 - Footsteps, impacts, UI, explosions: Kenney Impact Sounds, Interface Sounds and Sci-Fi Sounds — CC0 (https://kenney.nl).
+- Bullet impacts on metal and wood: rubberduck "100 CC0 metal and wood SFX" and BMacZero "Metal Impact Sounds" — CC0 (OpenGameArt).
+- Breaking glass: [Glass Break](https://opengameart.org/content/glass-break) by Till Behrend and [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck — CC0 (OpenGameArt). Folded to mono and levelled.
 
 **Fonts**: Rajdhani, Barlow Condensed — SIL OFL, via Fontsource.
 

@@ -48,7 +48,9 @@ export class SquadCalls {
   }
 
   stop() {
-    this.active?.source.stop();
+    // A short fade, not a cut mid-word (which clicks).
+    const source = this.active?.source;
+    if (source && !this.game.audio?.fadeOut?.(source)) source.stop();
     this.active = null;
   }
 

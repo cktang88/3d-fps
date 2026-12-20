@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { surfaceNoise } from './SurfaceNoise.js';
 import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
+import { applyProbes } from '../render/SceneProbes.js';
+import { bakeActive, bakeUniforms } from './LampBake.js';
+import { OCC_GLSL, occUniforms } from '../render/OccField.js';
 
 /**
  * Material library + the scene-wide COHESION PIPELINE ("unify" shader patch).
@@ -80,6 +83,27 @@ const RIB_FILTER = /* glsl */`
  * Decal atlas (public/assets/textures/DecalAtlas, built by the level art pass from CC0 sources + our own procedural
  * cells): pixel rects [x, y, w, h] in the 2048² atlas. All decals share ONE material → one draw call.
  */
+/**
+ * Glass reflects at full strength while it lets most light through. Alpha
+ * blending scales a transparent pane's whole output by its opacity, so its
+ * specular is divided back out here: the blended result is diffuse * a +
+ * specular + background * (1 - a). Night panes then mirror the lamps.
+ */
+export function applyGlassSpecular(mat) {
+  if (!mat?.isMeshStandardMaterial || !mat.transparent || mat.userData.glassSpec) return;
+  mat.userData.glassSpec = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
+        'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance; vec3 glassSpec = totalSpecular;')
+      .replace('#include <opaque_fragment>', 'outgoingLight += glassSpec * ( 1.0 / max( diffuseColor.a, 0.08 ) - 1.0 );\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|glassSpec';
+  mat.needsUpdate = true;
+}
+
 export const DECAL_ATLAS = {
   size: 2048,
   rects: {
@@ -146,6 +170,7 @@ const UNIFY_VERT = /* glsl */`
 const UNIFY_FRAG_PARS = /* glsl */`
 varying vec3 vUWP; varying vec3 vUWN;
 uniform sampler2D uNoise; uniform float uWet; uniform float uRain; uniform float uTime;
+uniform vec3 uSkySpec; uniform vec3 uSkySpecHi;
 uniform float uUnifyMode; // render owner: 0 full, 1 lite (no streaks / puddles / ripples: Low preset), 2 off (benchmark)
 uniform vec4 uUni; uniform vec4 uUni2;
 uniform vec3 indoorMin[${MAX_INDOOR_VOLUMES}]; uniform vec3 indoorMax[${MAX_INDOOR_VOLUMES}];
@@ -166,14 +191,29 @@ float indoorFactor(vec3 p) {
   }
   return k;
 }
+#ifdef IRON_BAKE
+// Baked lamp irradiance (LampBake.js): L1, sampled half a cell out along the
+// normal so a face reads the air in front of it, not the wall behind.
+uniform highp sampler3D uBakeA; uniform highp sampler3D uBakeB;
+uniform vec3 uBakeScale; uniform vec3 uBakeOffset; uniform float uBakeGain;
+vec3 bakeIrradiance(vec3 P, vec3 N) {
+  vec3 q = (P + N * vec3(0.45, 0.24, 0.45)) * uBakeScale + uBakeOffset;
+  vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+  float l = dot(a, vec3(0.2126, 0.7152, 0.0722));
+  return max(a + a * (dot(b, N) / max(l, 1e-4)), 0.0) * uBakeGain;
+}
+#endif
+${OCC_GLSL}
 float uHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // Expanding rain-ripple rings (returns xz normal offset).
 vec2 uRipple(vec2 p, float t, float footprint) {
   vec2 acc = vec2(0.0);
   for (int k = 0; k < 2; k++) {
-    float scale = k == 0 ? 2.3 : 3.7;
+    // Raindrop rings stay small (about 5 cm across before they fade) and
+    // dense, as on real puddles; two offset layers break up the grid.
+    float scale = k == 0 ? 7.3 : 10.1;
     // Fade the wave before its phase changes by half a cycle per pixel.
-    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 55.0);
+    float waveFilter = 1.0 - smoothstep(1.57, 3.14, footprint * scale * 40.0);
     if (waveFilter <= 0.0) break;
     vec2 q = p * scale + float(k) * 7.31;
     vec2 c = floor(q); vec2 f = fract(q);
@@ -181,8 +221,8 @@ vec2 uRipple(vec2 p, float t, float footprint) {
     vec2 o = vec2(uHash(c + 3.1), uHash(c + 7.7)) * 0.6 + 0.2;
     float ph = fract(t * 1.1 + h);
     vec2 d = f - o; float r = length(d);
-    float w = sin((r - ph * 0.45) * 55.0) * smoothstep(0.0, 0.08, ph * 0.45 - r + 0.08)
-      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * waveFilter;
+    float w = sin((r - ph * 0.45) * 40.0) * smoothstep(0.0, 0.1, ph * 0.45 - r + 0.1)
+      * (1.0 - smoothstep(0.0, 0.45, r)) * (1.0 - ph) * (1.0 - ph) * waveFilter;
     acc += (r > 1e-4 ? d / r : vec2(0.0)) * w;
   }
   return acc;
@@ -254,8 +294,9 @@ if (uUnifyMode < 1.5) {
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
   float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
   float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * baseWet, 0.0, 1.0);
-  wet *= mix(0.3, 1.0, smoothstep(0.3, 0.72, g));            // damp vs drying patches
-  float pud = 0.0;
+  // Damp vs drying patches; in steady rain the wet film is continuous.
+  wet *= mix(mix(0.3, 0.78, uRain), 1.0, smoothstep(0.3, 0.72, g));
+  float pud = 0.0, soak = 0.0;
   float rippleFootprint = 0.0;
   if (uUni.z > 0.0 && uWet > 0.15 && uUnifyMode < 0.5) {
     // Derivatives need neighboring fragments, so evaluate them before branching on the puddle mask.
@@ -264,17 +305,40 @@ if (uUnifyMode < 1.5) {
       rippleFootprint = sqrt(max(dot(dx, dx), dot(dy, dy)));
     }
     if (up > 0.5) {
-      float pf = texture2D(uNoise, P.xz * 0.0105 + 0.13).b * 0.75 + n1.r * 0.25 - P.y * 1.5;
-      float rim = smoothstep(0.46, 0.55, pf);
-      pud = smoothstep(0.55, 0.585, pf) * up * outside * uUni.z * uWet;
-      wet = max(wet, rim * up * outside * uWet);
+      // Standing water is the exception on a drained yard: low spots, ruts
+      // and gutters, about a tenth of open ground (the rest is a damp film).
+      // Puddles are a few metres across, in clusters where the yard sags:
+      // a broad wetness field (b, ~95 m) gathers a finer, rotated pattern
+      // (no visible tiling) into low districts.
+      vec2 rq = mat2(0.8, 0.6, -0.6, 0.8) * P.xz;
+      float pf = texture2D(uNoise, P.xz * 0.0105 + 0.13).b * 0.3 + texture2D(uNoise, rq * 0.047 + vec2(0.31, 0.57)).r * 0.4
+        + n2.g * 0.3 - P.y * 1.5;
+      // Ragged shores that follow the surface relief, not smooth blobs.
+      pf += (texture2D(uNoise, P.xz * 0.37 + 0.71).g - 0.5) * 0.06;
+      // Gutters: water collects where the ground meets a kerb or a wall
+      // foot. The occlusion field's mean height over about a metre rises
+      // next to a solid (render/OccField.js; -64 where there is no field).
+      float kerb = textureLod(uOccTex, (P.xz - uOccBox.xy) * uOccBox.zw, 2.0).r - P.y;
+      pf += 0.05 * smoothstep(0.02, 0.15, kerb) * uOccOn;
+      // A soaked ring (darker, glossier film) round each puddle.
+      soak = smoothstep(0.665, 0.715, pf) * up * outside * uWet;
+      pud = smoothstep(0.715, 0.737, pf) * up * outside * uUni.z * uWet;
+      wet = max(wet, soak);
     }
   }
   float porous = 1.0 - metalnessFactor * 0.7;
   diffuseColor.rgb *= mix(1.0, 0.58, wet * porous);
-  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.38 + 0.06, wet);
+  // A damp film on asphalt or concrete stays fairly rough (about 0.35 to
+  // 0.6): the aggregate pokes through it, so its sheen is soft and broken
+  // and shows mostly at grazing angles. It is thicker in the low texture
+  // and in the soaked ring round a puddle.
+  float film = smoothstep(0.3, 0.8, g * 0.55 + n2.a * 0.45);
+  float dampR = roughnessFactor * 0.5 + mix(0.13, 0.05, film);
+  dampR = mix(dampR, min(dampR, 0.2), soak);
+  roughnessFactor = mix(roughnessFactor, dampR, wet);
   if (pud > 0.0) {
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, pud);
+    // The bed under standing water is already saturated: it darkens little more than the damp film.
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.78, pud);
     roughnessFactor = mix(roughnessFactor, 0.025, pud);
     metalnessFactor = mix(metalnessFactor, 0.0, pud);
     vec3 nUp = vec3(0.0, 1.0, 0.0);
@@ -286,6 +350,13 @@ if (uUnifyMode < 1.5) {
     normal = normalize(mix(normal, vUp, pud * 0.97));
   }
   roughnessFactor = clamp(roughnessFactor, 0.02, 1.0);
+  // A water film fills the fine relief, and sub-pixel normal detail widens
+  // the highlight instead of glittering (geometric specular anti-aliasing).
+  normal = normalize(mix(normal, nonPerturbedNormal, (0.2 + 0.3 * soak) * wet * (1.0 - pud)));
+  {
+    vec3 dn = fwidth(normal);
+    roughnessFactor = sqrt(roughnessFactor * roughnessFactor + min(0.18, 2.0 * dot(dn, dn)));
+  }
   uIndoorK = ind;
   // Motivated bounce fill inside buildings (sunlit floors / practicals bouncing back): a little more on
   // down-facing surfaces (ceilings, undersides) which only see the floor.
@@ -314,6 +385,50 @@ const REPAINT_FRAG = /* glsl */`
   diffuseColor *= sampledDiffuseColor;
 #endif`;
 
+// Pool copies of baked lamps carry a negative cutoff (LightPool): they add
+// their specular only, as the bake already holds their diffuse light.
+const POINT_HEAD = 'pointLight = pointLights[ i ];';
+// Every other lit material (glass, unify opt-outs) decodes those pool lights
+// back to an ordinary lamp: the true cutoff, and the decay without the radius
+// packed above it. Unified materials replace this chunk with bakedLightsChunk().
+export const POOL_DECODE = ' if ( pointLight.distance < 0.0 ) { pointLight.distance = - pointLight.distance; pointLight.decay -= 4.0 * floor( pointLight.decay * 0.25 ); }';
+{
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  if (src.includes(POINT_HEAD) && !src.includes(POOL_DECODE)) THREE.ShaderChunk.lights_fragment_begin = src.replace(POINT_HEAD, POINT_HEAD + POOL_DECODE);
+  else console.info('[render] Pool light decoding skipped (three lighting chunk changed)');
+}
+let bakedChunk = null;
+export function bakedLightsChunk() {
+  if (bakedChunk) return bakedChunk;
+  // Built from the shared chunk (with the Renderer's patches), minus the plain
+  // decoding: the bake needs the sign of the cutoff to drop the lamp's diffuse.
+  let src = THREE.ShaderChunk.lights_fragment_begin.replace(POOL_DECODE, '');
+  const head = POINT_HEAD;
+  const at = src.indexOf(head), re = at < 0 ? -1 : src.indexOf('RE_Direct( directLight,', at);
+  const end = re < 0 ? -1 : src.indexOf(';', re);
+  if (end < 0 || !src.includes('PointLight pointLight;')) return (bakedChunk = '#include <lights_fragment_begin>');
+  // A fitting is not a point: its highlight spreads by its size (Karis 2013,
+  // sphere lights: alpha' = alpha + radius / 2d). LightPool packs the radius in
+  // 5 cm steps above the decay of baked lamps (decay + 4 * steps; decays < 4).
+  const widen = `
+    #ifdef STANDARD
+    roughBefore = material.roughness;
+    if ( lampR > 0.0 ) material.roughness = sqrt( min( 1.0, pow2( material.roughness ) + lampR / ( 2.0 * length( pointLight.position - geometryPosition ) ) ) );
+    #endif
+    `;
+  const restore = `
+    #ifdef STANDARD
+    material.roughness = roughBefore;
+    #endif
+    `;
+  src = src.slice(0, re) + widen + src.slice(re, end + 1) + restore + ' reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, diffuseBefore, bakedOnly );' + src.slice(end + 1);
+  src = src.replace(head, head + ` bakedOnly = step( pointLight.distance, -1e-6 ); pointLight.distance = abs( pointLight.distance ); diffuseBefore = reflectedLight.directDiffuse;
+    lampR = 0.0;
+    if ( bakedOnly > 0.5 ) { float steps = floor( pointLight.decay * 0.25 ); lampR = steps * 0.05; pointLight.decay -= 4.0 * steps; }`)
+    .replace('PointLight pointLight;', 'PointLight pointLight; float bakedOnly; vec3 diffuseBefore; float lampR; float roughBefore;');
+  return (bakedChunk = src);
+}
+
 export class Materials {
   /** Shared uniforms for the unify pass (other systems may animate uWet / uRain / uTime). */
   static unify = {
@@ -322,6 +437,13 @@ export class Materials {
     uWet: { value: 1 },
     uRain: { value: 0 },
     uTime: { value: 0 },
+    // Grade of the sky reflection (Conditions.js skySpecGain): the IBL is the
+    // raw panorama, while the sky drawn behind the level is graded for the
+    // weather (cloud deck, storm dimming, time-of-day tint). Reflections of
+    // the sky are scaled by the ratio so a wet road mirrors the sky it is
+    // under, not the sunny panorama. 1 where no grade applies.
+    uSkySpec: { value: new THREE.Vector3(1, 1, 1) }, // low sky (grazing reflections)
+    uSkySpecHi: { value: new THREE.Vector3(1, 1, 1) }, // upper sky
     indoorMin: { value: Array.from({ length: MAX_INDOOR_VOLUMES }, () => new THREE.Vector3()) },
     indoorMax: { value: Array.from({ length: MAX_INDOOR_VOLUMES }, () => new THREE.Vector3()) },
     indoorCount: { value: 0 },
@@ -334,8 +456,8 @@ export class Materials {
   static PRESETS = {
     level: { grime: 0.45, wet: 0.9, puddle: 0, rmin: 0.4, sat: 0.88, contact: 1, streaks: 1 },
     prop: { grime: 0.3, wet: 0.75, puddle: 0, rmin: 0.38, sat: 0.85, contact: 1, streaks: 0.5 },
-    character: { grime: 0.18, wet: 0.35, puddle: 0, rmin: 0.45, sat: 0.85, contact: 0.8, streaks: 0 },
-    viewmodel: { grime: 0.08, wet: 0, puddle: 0, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0 },
+    character: { grime: 0.18, wet: 0.35, puddle: 0, rmin: 0.45, sat: 0.85, contact: 0.8, streaks: 0, occ: false },
+    viewmodel: { grime: 0.08, wet: 0, puddle: 0, rmin: 0.3, sat: 0.9, contact: 0, streaks: 0, occ: false },
   };
 
   constructor(assets) {
@@ -484,7 +606,12 @@ export class Materials {
     const prevKey = mat.customProgramCacheKey?.bind(mat);
     mat.onBeforeCompile = (sh, r) => {
       prev?.call(mat, sh, r);
-      Object.assign(sh.uniforms, Materials.unify, { uUni, uUni2 });
+      Object.assign(sh.uniforms, Materials.unify, occUniforms, { uUni, uUni2 });
+      if (p.occ === false) sh.fragmentShader = '#define IRON_NOOCC\n' + sh.fragmentShader;
+      if (bakeActive()) {
+        Object.assign(sh.uniforms, bakeUniforms);
+        sh.fragmentShader = '#define IRON_BAKE\n' + sh.fragmentShader.replace('#include <lights_fragment_begin>', bakedLightsChunk());
+      }
       if (wear) {
         sh.uniforms.uWear = { value: wear };
         sh.fragmentShader = '#define IRON_WEAR\nuniform sampler2D uWear;\n' + sh.fragmentShader;
@@ -505,17 +632,64 @@ export class Materials {
         .replace('#include <emissivemap_fragment>', 'float uIndoorK = 0.0; vec3 uIndoorFillC = vec3(0.0);' + UNIFY_FRAG + '\n#include <emissivemap_fragment>')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
           {
-            float ik = 1.0 - uIndoorK * indoorAmount;
+            // A scene probe already holds the room's own light: keep its
+            // reflections and most of its irradiance, and less of the fill.
+            #ifdef IRON_PROBE
+              float probeK = probeCoverAt(vPrbW);
+            #else
+              float probeK = 0.0;
+            #endif
+            float ik = 1.0 - uIndoorK * indoorAmount * (1.0 - probeK);
+            float fillK = 1.0 - probeK;
             reflectedLight.indirectDiffuse *= ik;
             reflectedLight.indirectSpecular *= mix(ik, 1.0, 0.2);
-            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC;
+            // The environment's sky, graded to the sky on screen (a probe holds its own radiance).
+            {
+              float rY = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y;
+              reflectedLight.indirectSpecular *= mix(mix(uSkySpec, uSkySpecHi, smoothstep(0.12, 0.45, rY)), vec3(1.0), probeK);
+            }
+            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
-            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness);
+            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
+            #ifdef IRON_BAKE
+              vec3 bakeE = bakeIrradiance(vUWP, transformDirectionByInverseViewMatrix(normal, viewMatrix));
+              reflectedLight.indirectDiffuse += bakeE * BRDF_Lambert(material.diffuseColor);
+            #else
+              vec3 bakeE = vec3(0.0);
+            #endif
+            #ifndef IRON_NOOCC
+            // Reflection occlusion (render/OccField.js): where the mirrored
+            // ray meets a kerb, container, wall or ceiling, the floor shows
+            // that solid's own dim ambient radiance instead of open sky.
+            // Off on Low (lite materials) and on rough films, whose reflection is a
+            // dim, broad sheen: the march runs on puddles, wet rims and polished floors.
+            if (uOccOn > 0.5 && uOccSteps > 0.5 && vUWN.y > 0.55 && material.roughness < 0.5 && uUnifyMode < 0.5) {
+              // Trace along the lobe's axis: the fine relief of the film would
+              // otherwise dither the edge of each reflected solid per pixel.
+              vec3 Rw = inverseTransformDirection(reflect(-geometryViewDir, normalize(mix(normal, nonPerturbedNormal, 0.7))), viewMatrix);
+              // Mirror-like water takes every step; a damp film's blurred lobe
+              // three. Far floors (small on screen) take fewer.
+              float occSteps = material.roughness < 0.3 ? uOccSteps : 3.0;
+              occSteps = max(3.0, floor(occSteps * (1.0 - 0.5 * smoothstep(15.0, 45.0, length(vUWP - cameraPosition)))));
+              float occ = occReflect(vUWP + vec3(0.0, 0.02, 0.0), Rw, material.roughness, occSteps) * (1.0 - smoothstep(0.36, 0.5, material.roughness));
+              // A probe holds the room it was captured in (its ceiling and
+              // walls): keep the probe's view of the room overhead.
+              occ *= 1.0 - 0.6 * probeK * smoothstep(0.35, 0.7, Rw.y);
+              if (occ > 0.0) {
+                // Typical paint, concrete and steel reflect about a quarter
+                // of the ambient light they receive.
+                vec3 occL = 0.22 * ((irradiance + iblIrradiance) * RECIPROCAL_PI * ik + uIndoorFillC * fillK + bakeE * RECIPROCAL_PI);
+                vec3 occS = occL * EnvironmentBRDF(normal, geometryViewDir, material.specularColor, material.specularF90, material.roughness);
+                reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(occS, reflectedLight.indirectSpecular), occ);
+              }
+            }
+            #endif
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (p.occ === false ? 'N' : '');
     mat.needsUpdate = true;
+    applyProbes(mat);
   }
 
   surface(m) { return this.surfaceOf.get(m) || 'concrete'; }

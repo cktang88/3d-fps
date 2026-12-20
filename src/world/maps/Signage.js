@@ -49,6 +49,7 @@ function washer(ctx, x, y, r, brass, rand) {
 // Work in the caller's logical texels so that a double-density instrument face
 // can use the same hardware, edge chips and screw runs as a route sign.
 export function ageSign(ctx, x, y, w, h, seed, finish = 'enamel') {
+  if (finish === 'clean') return cleanLightbox(ctx, x, y, w, h);
   const rand = generator(seed);
   const salt = finish === 'salt', wood = finish === 'wood', box = finish === 'lightbox';
   const glass = finish === 'glass' || box;
@@ -137,6 +138,22 @@ export function ageSign(ctx, x, y, w, h, seed, finish = 'enamel') {
       washer(ctx,u,v,Math.min(4,3.45*scale),wood,rand);
     }
   }
+  ctx.restore();
+}
+
+// Opt-in finish for maintained indoor lightboxes: no wear, scratches or
+// fixings. The diffuser is a little brighter at the centre, and the glazing
+// carries one faint oblique sheen. The frame is geometry, not paint.
+function cleanLightbox(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.translate(x,y); ctx.beginPath(); ctx.rect(0,0,w,h); ctx.clip();
+  const lamp = ctx.createRadialGradient(w*0.5,h*0.5,0,w*0.5,h*0.5,Math.max(w,h)*0.6);
+  lamp?.addColorStop?.(0,'#ffffff0c'); lamp?.addColorStop?.(1,'#00000014');
+  if (lamp) { ctx.fillStyle = lamp; ctx.fillRect(0,0,w,h); }
+  const sheen = ctx.createLinearGradient(0,0,w,h*0.5);
+  for (const [at, col] of [[0,'#ffffff00'],[0.3,'#ffffff00'],[0.33,'#e8f4ff0d'],[0.4,'#ffffff00']])
+    sheen?.addColorStop?.(at,col);
+  if (sheen) { ctx.fillStyle = sheen; ctx.fillRect(0,0,w,h); }
   ctx.restore();
 }
 

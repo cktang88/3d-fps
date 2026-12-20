@@ -81,6 +81,28 @@ export const PISTOL_EMPTY = [
 /** Pistol phases: magazine out / gone / new one in hand / seated; hand path keys (offsets, see ViewModel). */
 export const PISTOL_PHASE = { drop: [0.11, 0.3], fetch: [0.14, 0.33], bring: [0.33, 0.47], insert: [0.47, 0.565], slap: [0.565, 0.6], home: [0.6, 0.76], slide: [0.712, 0.73] };
 
+/**
+ * Named visual events: the frames the reload sounds land on (ReloadCues.js). Rifle marks are template u
+ * (fp_rifle_anims.json Reload, frame / 95): strip = the magazine leaves the well (between frames 12 and 13, the first
+ * large step of the magazine track), pouch = its farthest point (23), tap = the new magazine's lip at the well, the
+ * closest point before the final push (52), seat = home (57, the gun jolt key 0.60). On an empty reload the template
+ * part runs compressed (emptyTplU). tools/qa/reload_cues.test.mjs re-derives them from the clip and measures every
+ * reload in the real ViewModel.
+ */
+export const TPL_MARKS = { strip: 12.5 / 95, pouch: 23 / 95, tap: 52 / 95, seat: 57 / 95 };
+export const emptyTplU = (u) => u * SEAT_E / TPL_SEAT;
+/** Bolt on an empty rifle reload: rack = handle at the rear stop, then home; release = bolt home. */
+export const BOLT_MARKS = {
+  rack: { rear: BOLT_PHASE.rack.pull[1], home: BOLT_PHASE.rack.snap[1] },
+  release: { home: BOLT_PHASE.release.snap[1] },
+};
+/** Pistol: magazine released, new one out of the pouch, seated, slide home. */
+export const PISTOL_MARKS = { release: PISTOL_PHASE.drop[0], pouch: PISTOL_PHASE.fetch[1], seat: PISTOL_PHASE.insert[1], slide: PISTOL_PHASE.slide[1] };
+/** Fractions of a weapon state animated in ViewModel: shell pushed into the tube, pump stops, bolt-action cycle. */
+export const SHELL_MARKS = { insert: 0.75 };
+export const PUMP_MARKS = { rear: 0.45, home: 0.9 };
+export const BOLT_CYCLE_MARKS = { up: 0.15, rear: 0.45, home: 0.7, down: 0.85 };
+
 const ease = (t) => t * t * (3 - 2 * t);
 
 /** Sample eased keys at u into out[0..5]. */

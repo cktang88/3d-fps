@@ -144,7 +144,7 @@ export function build(level) {
     level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:0.23, sat:0.95,
       wear: rusty || name==='hoist', paint: rusty ? color : undefined, ribs: rusty ? base.userData.unify?.ribs : undefined });
     if (!enamel) frostFinish(mat,name==='snow');
-    else if (rusty || name==='hoist') saltFinish(mat);
+    else if (rusty || name==='hoist') saltFinish(mat, rusty);
     return mat;
   };
   const snow = paint('snow',0xe5f9ff,0,0.95,'concreteFloor');
@@ -554,7 +554,12 @@ export function build(level) {
         level.decalA('tyre',V(x,y,z+0.94*s),up,7.25,0.9);
         level.decalA('crack',V(x+1.1*s,y,z+4.7*s),up,3.45,1.4,Math.sin(x));
       }
-      for (const x of [-15,-8,0,9]) level.decalA('patch',V(x,y,z+2.6*s),up,4.2,2.7,Math.cos(x));
+      // Saw-cut asphalt repairs on the yard. The dry-bay hall is a power-floated
+      // slab: it collects drips from the machines instead.
+      for (const x of [-15,-8,0,9]) {
+        if (z) level.decalA('oil'+(x<0?1:0),V(x,y,z+2.6*s),up,1.7,1.25,Math.cos(x));
+        else level.decalA('patch',V(x,y,z+2.6*s),up,4.2,2.7,Math.cos(x));
+      }
     }
     for (let k=0;k<21;k++) art(safety,-19+k*1.6,0.012,22+s*1.91,0.96,0.005,0.094);
     for (const x of [-19.4,13.4]) level.decalA('tape',V(x,0.016,22+s*1.18),up,2.29,0.38,half);

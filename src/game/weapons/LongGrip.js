@@ -168,7 +168,7 @@ const cuffInterval = [0.57, 1];
 // offsets in mm receive the other (1 - t) factor of the arc there.
 export function prepareLongTransfer(rig, p, q, t) {
   const { homeL, variant } = rig.fp;
-  const k = 4 * t * 0.001 / rig.scale;
+  const k = 4 * t * 0.001 * (rig.gunScale ?? 1) / rig.scale; // gun mm (gunScale)
   p.copy(homeL.p);
   q.copy(homeL.q);
   p.x -= k * (155 * t - (variant ? 15 : 0) * (1 - t));

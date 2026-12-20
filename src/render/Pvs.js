@@ -116,6 +116,7 @@ export class Pvs {
         throw new Error('invalid visibility grid');
       }
       const current = pvsTargets(this.game.level);
+      this.levelHash = current.hash; // also keys the stored probe capture (render/ProbeCache.js)
       targets = current.targets;
       if (data.hash !== current.hash || data.targets !== targets.length) throw new Error('level changed since bake');
       rowBytes = Math.ceil(targets.length / 8);

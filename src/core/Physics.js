@@ -25,8 +25,96 @@ export class Physics {
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
     this._sightDir = new THREE.Vector3();
+    // Solid for a bullet: not a clip barrier, and not breakable glass
+    // (world/GlassBreak.js traces panes itself and lets the round through).
+    this._solidOnly = (handle) => { const d = this.colliderData.get(handle); return !d?.clip && !d?.glass; };
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+    // Openings carved in solid boxes: broken glass set inside a façade or
+    // car body collider (world/GlassBreak.js). Ray queries (shots, sight,
+    // grenades, sound) pass through; the character controller does not.
+    // handle -> [{ c, u, v, n, hu, hv, lo, hi }], all THREE.Vector3 / numbers.
+    this.openings = new Map();
     this._initTrace();
+  }
+
+  /** Let rays through `region` of the cuboid collider `handle`. */
+  addOpening(handle, region) {
+    const list = this.openings.get(handle);
+    if (list) list.push(region); else this.openings.set(handle, [region]);
+  }
+
+  clearOpenings() { this.openings.clear(); }
+
+  _inOpening(list, x, y, z) { return !!this._openingAt(list, x, y, z); }
+
+  _openingAt(list, x, y, z) {
+    for (const r of list) {
+      const dx = x - r.c.x, dy = y - r.c.y, dz = z - r.c.z;
+      const s = dx * r.n.x + dy * r.n.y + dz * r.n.z;
+      if (s < r.lo || s > r.hi) continue;
+      if (Math.abs(dx * r.u.x + dy * r.u.y + dz * r.u.z) > r.hu) continue;
+      if (Math.abs(dx * r.v.x + dy * r.v.y + dz * r.v.z) > r.hv) continue;
+      return r;
+    }
+    return null;
+  }
+
+  // Distance from p (inside or on the box) along unit d to where it leaves
+  // the cuboid collider, and the outward normal of that face.
+  _boxExit(col, px, py, pz, d, normal) {
+    const t = col.translation(), r = col.rotation(), h = col.halfExtents();
+    const q = this._q ??= new THREE.Quaternion(), lp = this._lp ??= new THREE.Vector3(), ld = this._ld ??= new THREE.Vector3();
+    q.set(r.x, r.y, r.z, r.w).invert();
+    lp.set(px - t.x, py - t.y, pz - t.z).applyQuaternion(q);
+    ld.copy(d).applyQuaternion(q);
+    let best = Infinity, axis = 0;
+    const he = [h.x, h.y, h.z], P = [lp.x, lp.y, lp.z], D = [ld.x, ld.y, ld.z];
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(D[k]) < 1e-9) continue;
+      const tk = ((D[k] > 0 ? he[k] : -he[k]) - P[k]) / D[k];
+      if (tk < best) { best = tk; axis = k; }
+    }
+    if (normal) {
+      normal.set(0, 0, 0).setComponent(axis, D[axis] > 0 ? 1 : -1);
+      normal.applyQuaternion(q.invert());
+    }
+    return Math.max(0, best);
+  }
+
+  // First hit along the ray that is not inside an opening. `cast(o, len)`
+  // returns a Rapier hit or null. Returns { t, collider, normal, backstop }
+  // or null. An opening may carry the depth of the drawn room behind it
+  // (stopPos / stopNeg along its normal): a ray through it ends there if
+  // no collider stops it first.
+  _castOpen(origin, dir, maxDist, cast) {
+    const o = this._oo ??= new THREE.Vector3();
+    o.copy(origin);
+    let gone = 0, stopAt = Infinity, stopBy = null, stopN = null;
+    for (let i = 0; i < 8; i++) {
+      const lim = Math.min(maxDist, stopAt) - gone;
+      const hit = lim > 0 ? cast(o, lim) : null;
+      if (!hit) return stopAt < maxDist ? { t: stopAt, collider: stopBy, normal: stopN, backstop: true } : null;
+      const t = hit.timeOfImpact, list = this.openings.get(hit.collider.handle);
+      const px = o.x + dir.x * t, py = o.y + dir.y * t, pz = o.z + dir.z * t;
+      if (!list || !this._inOpening(list, px, py, pz)) return { t: gone + t, collider: hit.collider, normal: hit.normal };
+      // In through the opening; out through the far face of the box.
+      const n = new THREE.Vector3();
+      const exit = this._boxExit(hit.collider, px, py, pz, dir, n);
+      const ex = px + dir.x * exit, ey = py + dir.y * exit, ez = pz + dir.z * exit;
+      if (gone + t + exit >= Math.min(maxDist, stopAt)) return stopAt < maxDist ? { t: stopAt, collider: stopBy, normal: stopN, backstop: true } : null;
+      const r = this._openingAt(list, ex, ey, ez);
+      if (!r) return { t: gone + t + exit, collider: hit.collider, normal: n.negate() };
+      const dn = dir.x * r.n.x + dir.y * r.n.y + dir.z * r.n.z;
+      const stop = dn > 0 ? r.stopPos : r.stopNeg;
+      if (stop !== undefined && stop < Infinity && Math.abs(dn) > 1e-3) {
+        const sE = (ex - r.c.x) * r.n.x + (ey - r.c.y) * r.n.y + (ez - r.c.z) * r.n.z;
+        const ts = gone + t + exit + Math.max(0, ((dn > 0 ? stop : -stop) - sE) / dn);
+        if (ts < stopAt) { stopAt = ts; stopBy = hit.collider; stopN = new THREE.Vector3().copy(r.n).multiplyScalar(dn > 0 ? -1 : 1); }
+      }
+      gone += t + exit + 1e-3;
+      o.set(ex + dir.x * 1e-3, ey + dir.y * 1e-3, ez + dir.z * 1e-3);
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- hang forensics
@@ -289,21 +377,29 @@ export class Physics {
    * Raycast against world geometry. Returns { point, normal, distance, collider, data } or null.
    * mask selects which membership groups are hit.
    */
-  raycast(origin, dir, maxDist, mask = G.WORLD, exclude) {
+  raycast(origin, dir, maxDist, mask = G.WORLD, exclude, skipClips = false) {
     this._ray.origin = origin;
     this._ray.dir = dir;
-    // Apply mask and exclusion in Rapier without an unused JS predicate.
+    // Apply mask and exclusion in Rapier. Only a shot that ignores clip
+    // barriers pays for the JS predicate, and it skips every clip at once,
+    // so overlapping clips cannot hide the solid surface behind them.
     const w = this.world;
-    const hit = w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
-      this._ray, maxDist, true, undefined, groups(0xffff, mask), exclude?.handle);
+    const cast = (o, len) => {
+      this._ray.origin = o;
+      return w.broadPhase.castRayAndGetNormal(w.narrowPhase, w.bodies, w.colliders,
+        this._ray, len, true, undefined, groups(0xffff, mask), exclude?.handle, undefined,
+        skipClips ? this._solidOnly : undefined);
+    };
+    const hit = this.openings.size ? this._castOpen(origin, dir, maxDist, cast) : cast(origin, maxDist);
     if (!hit) return null;
-    const t = hit.timeOfImpact;
+    const t = hit.t ?? hit.timeOfImpact;
     return {
       point: new THREE.Vector3(origin.x + dir.x * t, origin.y + dir.y * t, origin.z + dir.z * t),
       normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
       distance: t,
       collider: hit.collider,
-      data: this.dataOf(hit.collider) || {},
+      // A drawn back wall with no collider of its own: it stops a round.
+      data: hit.backstop ? { ...this.dataOf(hit.collider), surface: 'concrete', backstop: true } : this.dataOf(hit.collider) || {},
     };
   }
 
@@ -319,6 +415,12 @@ export class Physics {
     // Bypass the World wrapper's per-call collider filter when only the
     // collision mask matters. BroadPhase accepts a missing predicate.
     const w = this.world;
+    if (this.openings.size) {
+      return !this._castOpen(a, d, len - 0.05, (o, l) => {
+        this._ray.origin = o;
+        return w.broadPhase.castRay(w.narrowPhase, w.bodies, w.colliders, this._ray, l, true, undefined, groups(0xffff, G.WORLD));
+      });
+    }
     return !w.broadPhase.castRay(w.narrowPhase, w.bodies, w.colliders, this._ray,
       len - 0.05, true, undefined, groups(0xffff, G.WORLD));
   }

@@ -401,3 +401,40 @@ test('practice bypasses pending bot programs and missing optional models cannot 
   assert.deepEqual(game.pendingPropKeys, []);
   assert.deepEqual(starts, ['range', 'tdm']);
 });
+
+test('a launch draws the world once from the spawn eye, after roster setup and before going live', deadline, () => {
+  const { game, starts } = fixture();
+  const log = [], hdr = {}, previous = {};
+  let bound = [previous, 0, 0];
+  game._rigsReady = true;
+  game.player = {};
+  game.match = { start: key => { starts.push(key); log.push('start'); } };
+  game.level = { beginConditions() { log.push('conditions'); } };
+  game.fpcam = { update(dt, player) { assert.ok(dt === 0 && player === game.player); log.push('eye'); } };
+  game.pvs = { update() { log.push('pvs'); } };
+  const renderer = {
+    info: {}, shadowMap: { needsUpdate: false },
+    getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
+    setRenderTarget(...params) { bound = params; },
+    clear() { assert.equal(bound[0], hdr); },
+    render(scene, camera) {
+      assert.ok(scene === game.renderer.scene && camera === game.renderer.camera && bound[0] === hdr);
+      assert.equal(renderer.shadowMap.needsUpdate, true, 'a moved sun re-bakes before play');
+      log.push('draw');
+    },
+  };
+  game.renderer = { renderer, scene: {}, camera: { updateMatrixWorld() {} }, composer: { inputBuffer: hdr } };
+  game.hud = { show: on => log.push(on ? 'live' : 'hidden') };
+  assert.equal(game.startMatch('tdm'), undefined);
+  assert.deepEqual(log, ['conditions', 'start', 'eye', 'pvs', 'draw', 'live']);
+  assert.ok(bound[0] === previous && renderer.shadowMap.needsUpdate === false);
+  // The range keeps the current sun and view. QA simulation frames skip GPU work.
+  for (const [key, skip, expected] of [['range', false, ['start', 'live']], ['ffa', true, ['conditions', 'start', 'live']]]) {
+    log.length = 0;
+    game.started = false;
+    window.__qaSkipRender = skip;
+    try { assert.equal(game.startMatch(key), undefined); } finally { delete window.__qaSkipRender; }
+    assert.deepEqual(log, expected);
+  }
+  assert.deepEqual(starts, ['tdm', 'range', 'ffa']);
+});

@@ -151,7 +151,9 @@ function medianStep(before, after, exiting = false) {
   // Near the bottom edge the shared sample disappears. The exit replay also
   // checks the change in visible vertex count so a one-frame wipe cannot pass.
   if (exiting && offsets.length <= 250) return 0;
-  if (!exiting) assert(offsets.length > 500, 'insufficient glove vertices in both frames');
+  // Sample floor. At gunScale 1.2 the aimed P226 sits 1.2x further out (relief scales with the gun) and the refit
+  // support palm seats lower on the grip, so about 230 of its glove vertices show at ADS (it was about 650).
+  if (!exiting) assert(offsets.length > 200, 'insufficient glove vertices in both frames');
   offsets.sort((a, b) => a - b);
   return offsets[offsets.length >> 1];
 }
@@ -228,7 +230,8 @@ for (const hz of [30, 60, 120]) for (const slot of [0, 1]) {
   }
   assert(g.slot === slot && !view.holstering && !view.returningToSlot && !view.reloading && w.state === 'idle');
   function checkGrip() {
-    const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).add(rig.fpLeft);
+    // homeL holds the arms' resting offset (FPArms.base: gunScale); object.position adds only the dynamic drop.
+    const grip = rig.fp.homeL.p.clone().add(rig.fp.object.position).sub(rig.fp.base).add(rig.fpLeft);
     const at = rig.root.worldToLocal(rig.fp.ik.L.ctrl.getWorldPosition(point));
     assert(at.distanceTo(grip) < 0.0001, label + ' missed the aimed grip');
     assert(rig.magazine.position.distanceTo(rig.magHome.p) < 0.0001);

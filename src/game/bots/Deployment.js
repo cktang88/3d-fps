@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 // Lane entrances beyond the home rooms, ordered like rotationSites:
 // centre, north, south. Each pair is [west, east]. These are waypoints,
 // never spawn positions. Detour owns the paths to and from the entrances.
-const entrances = {
+export const entrances = {
   depot:   [[[-38, 0], [43, 9]], [[-53, -30], [55, -30]], [[-53, 29.5], [55, 29.5]]],
   caldera: [[[-18, 0], [18, 0]], [[-23, -21], [23, -21]], [[-25, 20], [21, 20]]],
   orchard: [[[-15.7, 1.73], [15.7, -1.73]], [[-21, -13], [21, -13]], [[-18, 15], [19, 17]]],

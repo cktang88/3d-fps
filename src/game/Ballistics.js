@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { G } from '../core/Physics.js';
 import { rayCapsule, rayPointDistance, DEG } from '../core/MathUtil.js';
 import { damageAtDistance } from './weapons/WeaponDefs.js';
+import { isProtected } from './SpawnProtect.js';
 
 // Material penetration cost per metre of thickness (BF/CS style). Infinity = stops bullets.
 const PEN_COST = { wood: 10, plaster: 8, metal: 30, glass: 2, concrete: Infinity, dirt: Infinity, brick: Infinity, foliage: 0.5, fabric: 2 };
@@ -78,7 +79,7 @@ export class Ballistics {
     let origin = start;
     let guard = 0;
     while (remaining > 0 && guard++ < 4) {
-      const worldHit = this.game.physics.raycast(origin, dir, remaining, G.WORLD);
+      const worldHit = this._worldHit(origin, dir, remaining);
       const maxD = worldHit ? worldHit.distance : remaining;
       if (b.practice) {
         const session = this.game.mode.range;
@@ -92,6 +93,7 @@ export class Ballistics {
       }
       const actorHit = this._hitActors(b, origin, dir, maxD);
       this._whiz(b, origin, dir, actorHit?.distance ?? maxD, actorHit?.actor);
+      this._throughGlass(b, origin, dir, actorHit?.distance ?? maxD, actorHit ? null : worldHit);
       if (actorHit) {
         this._applyActorHit(b, actorHit, dir);
         b.dead = true;
@@ -136,8 +138,24 @@ export class Ballistics {
 
   _predictEnd(b) {
     const d = b.vel.clone().normalize();
-    const hit = this.game.physics.raycast(b.pos, d, 300, G.WORLD);
+    const hit = this._worldHit(b.pos, d, 300);
     return hit ? hit.point : b.pos.clone().addScaledVector(d, 300);
+  }
+
+  // Glass (world/GlassBreak.js) never stops a round. Every pane on the
+  // segment up to the first solid or body takes the hit, cracks or
+  // shatters, and the round flies on with a little less energy. The solid
+  // it stops in is passed on: glass set inside that solid still breaks.
+  _throughGlass(b, origin, dir, dist, wall) {
+    this.game.glass?.bullet(b, origin, dir, dist, damageAtDistance, wall);
+  }
+
+  // The first solid hit along the ray. Clip barriers only keep players
+  // out, so a shot passes through them without a mark. Glass colliders
+  // are skipped too: _throughGlass handles the panes.
+  _worldHit(origin, dir, dist) {
+    const hit = this.game.physics.raycast(origin, dir, dist, G.WORLD, undefined, true);
+    return hit && !hit.data?.clip ? hit : null;
   }
 
   _findExit(hit, dir, maxThick) {
@@ -153,8 +171,8 @@ export class Ballistics {
   _hitActors(b, origin, dir, maxD) {
     let best = null;
     for (const actor of this.game.actors) {
+      // Teammates stop a round like any body. Friendly fire only decides the damage.
       if (!actor.alive || actor === b.owner) continue;
-      if (this.game.mode.friendlyFire === false && b.owner && actor.team === b.owner.team && this.game.mode.teams) continue;
       // Broad phase: bounding sphere.
       const c = actor.center;
       const { dist, t } = rayPointDistance(origin, dir, c);
@@ -169,7 +187,21 @@ export class Ballistics {
     return best;
   }
 
+  // A teammate the round can't hurt. Matches the damage rule in Game.onActorHit.
+  _harmless(b, actor) {
+    const mode = this.game.mode;
+    return !!(mode?.teams && !mode.friendlyFire && b.owner && actor.team === b.owner.team);
+  }
+
   _applyActorHit(b, hit, dir) {
+    if (this._harmless(b, hit.actor)) {
+      // Show the body impact only: no damage, hitmarker, assist, kill feed or blood decal.
+      const g = this.game;
+      g.effects.impact(hit.point, dir.clone().negate(), isProtected(hit.actor) ? 'shield' : 'flesh', dir);
+      const p = g.player;
+      if (p && g.audio?.has?.('imp_flesh') && hit.point.distanceTo(p.position) < 30) g.audio.play('imp_flesh', { pos: hit.point, volume: 0.35 });
+      return;
+    }
     const s = b.stats;
     const dist = b.travelled + hit.distance;
     let dmg = damageAtDistance(s, dist);
@@ -178,7 +210,7 @@ export class Ballistics {
     else if (hit.hitbox.part === 'legs' || hit.hitbox.part === 'arms') mult = s.legMult ?? 0.85;
     dmg *= mult * b.dmgMul;
     dmg = Math.round(dmg);
-    this.game.effects.impact(hit.point, dir.clone().negate(), 'flesh', dir);
+    this.game.effects.impact(hit.point, dir.clone().negate(), isProtected(hit.actor) ? 'shield' : 'flesh', dir);
     this.game.onActorHit(hit.actor, dmg, b.owner, {
       part: hit.hitbox.part, point: hit.point, dir: dir.clone(), weapon: s.id, distance: dist, headshot: hit.hitbox.part === 'head',
     });

@@ -57,37 +57,63 @@ export function measureEffectOrigin(root, model, target, depth = 0.001) {
 export const FP_TUNE = {
   // Reload carry (procedural paths: pistols, shotgun shell loading): DOWN and inboard, muzzle low, 15-25 deg cant
   // so the support hand works in the lower part of the frame (rifles use the reshaped template clip).
-  default: { opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
-    // Sprint carry (rifle family, pivot = sight): cm right / up / back, pitch / yaw / roll deg (ViewModel._applyTemplate).
-    sprintPose: [1, -3, -2, -15, 22, 35] },
+  // gunScale: the gun is drawn this much larger than the arms, about the firing grip (ViewModel._buildRig). Gun and
+  // glove are both authored at true size (P226 19.6 cm, palm 9.2 cm across the knuckles), but at true size the
+  // hands read 1.3-2x too large next to the gun against CoD / BF / Insurgency / Tarkov / Delta Force frames
+  // (pistol hands 26% of the screen width vs 18-26%, median 20%; rifle receiver at the bottom edge 16-22% vs 25-40%).
+  // The arms keep their size and their place on the grip; the support hand follows its grip on the larger gun.
+  // Rifle hip (gunBack / hipAim per model, docs/FP_FRAMING.md): the receiver meets the bottom edge at 24-35% of
+  // the width (Tarkov, Sandstorm, Delta Force, Gray Zone, MWIII: 25-40%) with the glass / rear sight at x 58-66%,
+  // y 44-57%; the RPK (23%) and the M870's steep carry (12.5%) stay narrower.
+  // vgripShift (gun units along the bore): at gunScale the M4 vertical grip, and the support palm on it, sit further
+  // forward on the handguard (GripFitData), as the reference rifles are held: the glove reads 10% of the width, not 12%.
+  // gunBack: at the hip the sight stays on its authored view ray, this much further out, so the hip framing
+  // (glass at 65% / 56%, centreline into the bottom edge at 70-76%) holds: on screen the gun grows 1.2 / 1.1 = 1.09x
+  // and the hands shrink 1 / 1.1. Rifle irons / dots keep their ADS eye relief; handgun relief scales with gunScale.
+  // The true-size gloves would sink 3-10 mm into the larger grips and handguards: GripFit.js refits every hold.
+  default: { gunScale: 1.2, gunBack: 1.1, opticScale: 0.82, reloadPos: [-0.025, -0.05, -0.01], reloadRot: [-0.08, 0.08, -0.3],
+    // Sprint carry, turned about the firing hand: cm right / up / back, pitch / yaw / roll deg
+    // (ViewModel._updateRig). Low ready: muzzle down and left, canted to show the receiver's
+    // right side. ViewModel also draws the gun in toward the chest by its hip depth.
+    sprintPose: [-2, -6.5, 0, -23, 21, 40] },
   // Measured on the FP models (tools/blender/measure_sights.py, WeaponRoot-local = gun frame, K-space).
+  // rail: the optic rail's top and the reference station the ADS reliefs were tuned at. railZ: where each housing
+  // sits along it (optic origin, gun z). Optics ride the receiver, not the handguard: reflex sights over the
+  // ejection port / rear half of the receiver, magnified ones further back for eye relief (M4 / SCAR flat-top,
+  // AK railed dust cover, MP5 claw rail, M870 receiver rail, pistol slide cut ahead of the rear sight).
+  // railSection: [front z, rear z] of a procedural picatinny section for receivers without an authored rail.
+  // foldSights: fold the authored flip-up irons flat while an optic is mounted (SCAR).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
-  m4a1: { ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], gunTint: 0.42, hipPush: 1.12 },
+  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], railZ: { reddot: 0.085, holo: 0.085, acog: 0.15 }, gunTint: 0.42, hipPush: 1.12 },
   // AK: notch bottom of the rear leaf / post tip inside the front sight ears (zoomed side renders); the dust
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).
   // Empty reloads: 'rack' (charging handle, rackRoll = cant while racking, deg) or 'release' (bolt catch, default).
-  ak47: { ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08],
-    sprintPose: [1, -0.5, -2, -15, 22, 35] }, // low iron sights: carry pivot sits lower, so lift it
-  scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
+  ak47: { gunBack: 1.05, inspectBack: 1.18, ironRear: [0, 0.1005, -0.645], ironFront: [0, 0.1005, -1.375], rail: [0, 0.0956, -0.492], railZ: { reddot: -0.39, holo: -0.37, acog: -0.33 }, hipPush: 1.05, emptyAction: 'rack', rackRoll: 18, boltTravel: 0.13, boltHand: [0.05, -0.14, 0.08] },
+  scarl: { ironRear: [0, 0.2655, 0.2311], ironFront: [0, 0.2777, -0.514], rail: [0, 0.1879, -0.058], railZ: { reddot: 0.05, holo: 0.05, acog: 0.11 }, foldSights: true, hipPush: 1.15, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.06, -0.06, 0.08] },
   // MP5: diopter drum aperture centre / front post tip inside the hood.
-  mp5a5: { ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
+  mp5a5: { gunBack: 1.25, inspectBack: 1.15, ironRear: [0, 0.238, 0.0978], ironFront: [0, 0.254, -0.5722], rail: [0, 0.2286, -0.21], railZ: { reddot: -0.09, holo: -0.075, acog: -0.03 }, hipPush: 1.12, emptyAction: 'rack', rackRoll: -24, boltTravel: 0.12, boltHand: [-0.05, -0.06, 0.08] },
   // Remington: ghost ring on the receiver + the authored bead.
   // Shell loading: canted top-right so the loading port (receiver underside) faces the eye, barely lowered; the palm
   // brings each shell up under the port and thumbs it in (ViewModel._supportArmOffset).
-  shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], pumpStroke: 0.16,
-    shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3], sprintPose: [1, -0.5, -2, -15, 22, 35] },
-  // Pistols: longer eye relief at ADS (arms extended), so the two-hand grip stays compact under the sights.
+  shotgun: { shoulderOffset: [0, -0.22, -0.03], reloadPos: [-0.02, 0.006, -0.01], reloadRot: [0.09, 0.06, -0.48], ironRear: [0, 0.16, 0.0], ironFront: [0, 0.157, -0.984], rail: [0, 0.1314, 0.0], railZ: { reddot: 0.14, holo: 0.13, acog: 0.17 }, railSection: [-0.01, 0.27], pumpStroke: 0.16,
+    shellPort: [0.0, 0.0, 0.28], shellBelt: [-0.1, -0.5, 0.3] },
+  // Pistols: ADS eye relief (rear sight to eye, m). 0.5 read small next to BF6 / BF2042 / Insurgency handgun
+  // ADS at 16:9 (slide 3.0% of screen width vs 4.0-5.0%, median 4.6%; hands 16% vs 18-26%). ViewModel multiplies
+  // these by gunScale, which keeps the slide at 4.6% and moves the hands out with the gun: at gunScale 1.2 they
+  // shrink from 26% to ~20% of the width (refs 18-26%, median 20%) while the front sight stays on the crosshair.
+  // Red dots sit a little further out so the housing doesn't fill the window.
   // Keep the palms together throughout zoom. Lower the support shoulder so
   // the sleeve stays below the hands when the inspect animation turns them.
-  p226: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04] },
-  m1911: { ironRelief: 0.5, dotRelief: 0.5, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.3, supportFingers: [0.25, 0.25],
-    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [8, -4, 3, 20, -5, -15], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045] },
+  p226: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.004, -0.011, 0], rot: [0, 0, 0] }, hipPush: 1.15, supportFingers: [0.25, 0.25],
+    adsHandsDrop: [0, -0.025, 0.010], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1352, 0.1435], ironFront: [0, 0.1359, -0.1692], rail: [0, 0.131, 0.04], railZ: { reddot: 0.11 } },
+  m1911: { ironRelief: 0.32, dotRelief: 0.4, shoulderOffset: [0, -0.21, -0.02], supportGrip: { off: [-0.006, -0.052, 0.002], rot: [0, 0, 0] }, hipPush: 1.25, supportFingers: [0.25, 0.25],
+    adsHandsDrop: [0, -0.025, 0.016], sprintPose: [5.8, -2.9, 2.2, 14.4, -3.6, -10.8], reloadPos: [-0.02, -0.045, 0.0], reloadRot: [-0.05, 0.06, 0.3], ironRear: [0, 0.1297, 0.1299], ironFront: [0, 0.1287, -0.1954], rail: [0, 0.1281, 0.045], railZ: { reddot: 0.1 } },
   // Fixed-scope precision platforms: the authored scope glass defines the optical axis.
-  vss: { integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
-  m24: { integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12] },
-  awm: { integratedScope: true, hipPush: 1.25, hipPushWide: 1, shoulderOffset: [0, -0.22, -0.03] },
+  vss: { inspectBack: 1.02, integratedScope: true, hipPush: 1.52, hipPushWide: 1.2 },
+  m24: { gunBack: 1.05, integratedScope: true, hipPush: 1.16, hipPushWide: 1, shoulderOffset: [0, -0.34, -0.1], donorReach: [0, 0.46, 0.52, 0.12],
+    donorAdjust: { mid: [-4, 4, 0], late: [0, -3, 0] } },
+  awm: { gunBack: 0.9, hipAim: [66, 48], integratedScope: true, hipPush: 1.25, hipPushWide: 1, shoulderOffset: [0, -0.22, -0.03] },
 };
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -294,6 +320,12 @@ export class FPArms {
     }
     this.ik = { L: new ArmIK(root, 'L', shoulderOffset), R: new ArmIK(root, 'R') };
     this.homeL = null;
+    // WeaponRoot-space shift of the support hand from its authored hold, so it stays on its grip when the gun is
+    // drawn larger than the arms (ViewModel gunScale). Folded into homeL; null = authored hold.
+    this.bias = null;
+    // The arms' resting offset in WeaponRoot space (ViewModel gunScale: scaled down about the firing grip). homeL is
+    // stored in WeaponRoot space including it, so only the dynamic part of object.position (adsHandsDrop) is added.
+    this.base = new THREE.Vector3();
     // Finger chains (ccransh rig): index .005-.007, middle .009-.011, ring .013-.015, pinky .017-.019, thumb .021-.022.
     // Curl is mostly about each bone's local z (negative = curl in).
     this.fingers = {};
@@ -352,16 +384,17 @@ export class FPArms {
     const m = new THREE.Matrix4().multiplyMatrices(inv, ik.ctrl.matrixWorld);
     this.homeL = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
     m.decompose(this.homeL.p, this.homeL.q, this.homeL.s);
-    this.homeL.p.sub(this.object.position); // stored relative to the arms' own offset (ViewModel adsHandsDrop)
+    this.homeL.p.sub(this.object.position).add(this.base); // less the arms' dynamic offset (ViewModel adsHandsDrop)
+    if (this.bias) this.homeL.p.add(this.bias);
   }
 
   /** Left hand at home + offset (WeaponRoot space) with optional extra rotation; null = authored pose. */
   setLeft(weaponRoot, offset, rotQ = null, poleWorld = null, poleK = 0) {
     const ik = this.ik.L; if (!ik.ok) return;
-    if (!offset && !rotQ && !(poleWorld && poleK > 0)) { ik.reset(); return; }
+    if (!offset && !rotQ && !(poleWorld && poleK > 0) && !this.bias) { ik.reset(); return; }
     if (!this.homeL) this.captureHome(weaponRoot);
     weaponRoot.updateWorldMatrix(true, false);
-    const p = _targetP.copy(this.homeL.p).add(this.object.position); if (offset) p.add(offset);
+    const p = _targetP.copy(this.homeL.p).add(this.object.position).sub(this.base); if (offset) p.add(offset);
     const q = _targetQ.copy(this.homeL.q); if (rotQ) q.premultiply(rotQ);
     p.applyMatrix4(weaponRoot.matrixWorld);
     weaponRoot.matrixWorld.decompose(_v, _q, _v2);

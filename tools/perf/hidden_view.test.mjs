@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  BatchedMesh, BoxGeometry, DirectionalLight, Group, InstancedBufferGeometry, InstancedMesh, Matrix3, Matrix4, Mesh,
-  MeshBasicMaterial, Object3D, PerspectiveCamera, Points, Quaternion, Scene, Vector3, WebGLRenderTarget,
+  BatchedMesh, BoxGeometry, CircleGeometry, DirectionalLight, Group, InstancedBufferGeometry, InstancedMesh, Matrix3, Matrix4, Mesh,
+  MeshBasicMaterial, Object3D, PerspectiveCamera, Points, Quaternion, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget,
 } from 'three';
 import { ViewModel } from '../../src/game/weapons/ViewModel.js';
 
@@ -529,4 +529,91 @@ test('the zoom image uses stable screen buckets and skips invisible transition f
   assert.equal(vm.scopeRT.width, 128);
   r.features.pip = 0;
   assert.equal(frames(2).scope, 0);
+});
+
+// A magnified optic held at hip: real glass 30 cm ahead, facing the eye.
+function hipFixture(quality = 2) {
+  const f = fixture(quality);
+  const { vm, game } = f;
+  const lens = new Mesh(new CircleGeometry(0.02, 8));
+  lens.position.z = -0.3;
+  Object.assign(vm.scopeLensMat.uniforms, {
+    pupil: { value: new Vector4() }, crop: { value: new Vector2(1, 0) }, collimation: { value: new Vector3() },
+  });
+  vm.rig.aim = { lens, eyeRelief: 6 };
+  vm.rig.stats = { zoomLevel: 3.5, scope: true };
+  vm.rigs = new Map([['scoped', vm.rig]]);
+  game.renderer.outputSize = { w: 1280, h: 720 };
+  f.ctx.weapon.adsT = 0;
+  return { ...f, lens };
+}
+
+test('an unaimed scope shows a dim exit-pupil image from a smaller, slower draw', () => {
+  for (const [quality, every] of [[2, 2], [1, 4]]) {
+    const { vm, frames, ctx } = hipFixture(quality);
+    const u = vm.scopeLensMat.uniforms, rt = vm.scopeRT;
+    const n = 4 * every;
+    assert.equal(frames(n).scope, 1 + n / every, 'first image, then every ' + every + ' frames');
+    assert.equal(rt.viewport.z, 128, 'about one texel per lens pixel');
+    assert.equal(rt.scissorTest, true);
+    assert.equal(u.crop.value.x, 128 / rt.width);
+    assert.equal(u.fade.value, 0, 'the aimed picture stays hidden');
+    const [x, y, radius, light] = u.pupil.value.toArray();
+    assert(light > 0 && light < 1 && radius > 0 && radius < 1, 'dimmed lit disc');
+    assert(Math.hypot(x, y) < 1e-9, 'an eye on the axis centres the disc');
+    // Aiming takes the whole target at once and keeps the existing image.
+    ctx.weapon.adsT = 1;
+    assert.equal(frames(1).scope, 1);
+    assert.equal(rt.viewport.z, rt.width);
+    assert.equal(rt.scissorTest, false);
+    assert.equal(u.crop.value.x, 1);
+    assert.equal(u.fade.value, 1);
+    assert.equal(u.pupil.value.w, 0, 'no exit-pupil mask once aimed');
+  }
+});
+
+test('an eye off the axis moves the lit disc away from it', () => {
+  const { vm, frames, game } = hipFixture();
+  game.renderer.camera.position.y = 0; // the eye is the view camera
+  vm.viewCam.position.set(0.03, 0.02, 0);
+  vm.viewCam.updateMatrixWorld();
+  frames(1);
+  const c = vm.scopeLensMat.uniforms.collimation.value, p = vm.scopeLensMat.uniforms.pupil.value;
+  assert(c.x > 1 && c.y > 0.5, 'eye above and right of the axis');
+  assert(p.x < 0 && p.y < 0, 'disc shifted down and left');
+  assert(Math.hypot(p.x, p.y) + 0.9 * p.z <= 1 + 1e-9, 'disc kept on the glass');
+});
+
+test('hip glass skips its draw off screen, turned away, tiny, disabled or unmagnified', () => {
+  const cases = {
+    'off screen': ({ lens }) => lens.position.set(2, 0, -0.3),
+    'turned away': ({ lens }) => lens.rotation.set(0, Math.PI, 0),
+    tiny: ({ lens }) => lens.position.set(0, 0, -20),
+    disabled: ({ game }) => { game.renderer.features.pipHip = 0; },
+    'no PiP': ({ game }) => { game.renderer.features.pip = 0; },
+    unmagnified: ({ vm }) => { vm.rig.stats.scope = false; },
+  };
+  for (const [label, edit] of Object.entries(cases)) {
+    const f = hipFixture();
+    edit(f);
+    assert.equal(f.frames(4).scope, 0, label);
+    assert.equal(f.vm.scopeLensMat.uniforms.pupil.value.w, 0, label);
+  }
+});
+
+test('a scoped loadout allocates its zoom target before the first hip draw', () => {
+  const { vm, frames, game } = hipFixture();
+  const r = game.renderer.renderer, inits = [];
+  let resizes = 0;
+  vm.scopeRT.addEventListener('dispose', () => resizes++);
+  Object.assign(r, { getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, initRenderTarget: rt => inits.push(rt) });
+  assert.equal(vm.prepareScope(), true);
+  assert.deepEqual(inits, [vm.scopeRT]);
+  assert.equal(vm.scopeRT.width, vm.scopeSize());
+  assert.equal(r.getRenderTarget(), null);
+  resizes = 0;
+  assert.equal(frames(2).scope, 2);
+  assert.equal(resizes, 0, 'first draws reallocated the target');
+  vm.rigs = new Map();
+  assert.equal(vm.prepareScope(), false, 'nothing to prepare without magnified glass');
 });

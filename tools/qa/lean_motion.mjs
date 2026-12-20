@@ -7,6 +7,8 @@ import { Ballistics } from '../../src/game/Ballistics.js';
 import { inputFixture } from './input_fixture.mjs';
 
 const { g, p, key, tap, mouse, equip, camera, lock } = await inputFixture(['m4', 'p226', 'ak', 'scar']);
+// Hold mode first. The Toggle default is covered at the end.
+g.settings.leanMode = 'hold';
 const close = (a, b, eps = 1e-4) => assert(Math.abs(a - b) < eps, `${a} differs from ${b}`);
 const tick = (frames = 1, hz = 60) => { for (let i = 0; i < frames; i++) g.update(1 / hz); };
 const ready = (slot = 0, x = 0) => {
@@ -174,4 +176,92 @@ for (let frame = 0; frame < 120 && p.alive; frame++) {
 }
 assert(!p.alive);
 assert.equal(p.lean, 0);
+
+// Toggle mode, the default: a tap latches the lean. The same key returns
+// upright, the other key switches sides, and play continues while leaning.
+g.settings.leanMode = 'toggle';
+const leaning = (side, label) => assert(Math.abs(p.lean - side) < 0.01, `${label}: lean ${p.lean}`);
+const upright = (label) => { assert.equal(p.lean, 0, label); assert.equal(g._leanToggle, 0, label); };
+ready(0, -40);
+tap('KeyQ'); tick(40); leaning(-1, 'tap Q');
+tick(120); leaning(-1, 'latched lean released by itself');
+key('KeyD', true); mouse(2, true); tick(40);
+leaning(-1, 'strafing and aiming');
+assert(p.position.x > -39.5, 'did not move while leaning');
+mouse(0, true); tick(5); mouse(0, false); mouse(2, false); key('KeyD', false); tick(20);
+leaning(-1, 'firing');
+tap('KeyC'); tick(70); assert(p.crouching); leaning(-1, 'crouching');
+tap('KeyC'); tick(70); assert(!p.crouching);
+tap('KeyE'); tick(40); leaning(1, 'E switched sides');
+tap('KeyE'); tick(40); upright('E again returned upright');
+tap('KeyE'); tap('KeyQ'); tick(40); leaning(-1, 'the later of two taps in one frame');
+tap('KeyQ'); tick(40); upright('Q again returned upright');
+
+// Remapped keys keep working.
+g.input.bindings.leanLeft = ['KeyX'];
+tap('KeyQ'); tick(40); upright('old key after a remap');
+tap('KeyX'); tick(40); leaning(-1, 'remapped key');
+g.input.bindings.leanLeft = ['KeyQ'];
+tap('KeyQ'); tick(40); upright('restored key');
+
+// Hold mode drops a latched lean at once.
+tap('KeyE'); tick(40); leaning(1, 'before switching mode');
+g.settings.leanMode = 'hold'; tick(40); upright('hold mode kept a latch');
+g.settings.leanMode = 'toggle';
+
+// Leaving a planted stance ends the latch; it does not come back afterwards.
+for (const action of ['sprint', 'jump', 'prone', 'menu', 'death']) {
+  ready(0, -40);
+  tap('KeyE'); tick(40); leaning(1, action + ' setup');
+  if (action === 'sprint') { key('KeyW', true); key('ShiftLeft', true); tick(20); assert(p.sprinting); key('KeyW', false); key('ShiftLeft', false); }
+  else if (action === 'jump') { tap('Space'); tick(); assert(!p.grounded); }
+  else if (action === 'prone') { tap('KeyZ'); tick(40); assert(p.prone); tap('KeyZ'); tick(60); assert(!p.prone); }
+  else if (action === 'menu') { lock(false); tick(); lock(true); }
+  else {
+    p.takeDamage(1000, null, {}); tick(); assert(!p.alive);
+    p.spawn(new Vector3(-40, 0.03, 0), 0);
+  }
+  tick(60);
+  upright(action + ' kept the lean');
+}
+// A tap while sprinting is dropped rather than waiting for the sprint to end.
+ready(0, -40);
+key('KeyW', true); key('ShiftLeft', true); tick(20);
+tap('KeyQ'); tick(5); key('KeyW', false); key('ShiftLeft', false); tick(60);
+upright('tap during a sprint');
+// Vaults and climbs end it too.
+ready();
+tap('KeyQ'); tick(40); tap('Space'); tick();
+assert(p.mantle); upright('mantle');
+tick(60); upright('after the mantle');
+// A wall limits a latched lean without ending it. Clearing the wall restores the full lean.
+ready(0, 20);
+tap('KeyE'); tick(40);
+assert(p.lean > 0.3 && p.lean < 0.99, `wall did not limit the lean: ${p.lean}`);
+assert.equal(g._leanToggle, 1);
+p.position.x = 19; p._syncBody(); tick(40);
+leaning(1, 'after clearing the wall');
+
+// The setting is offered next to the other input options and persists.
+const { Menu, DEFAULT_SETTINGS, loadSettings, saveSettings } = await import('../../src/ui/Menu.js');
+assert.equal(DEFAULT_SETTINGS.leanMode, 'toggle');
+const menu = Object.assign(Object.create(Menu.prototype), { s: { ...DEFAULT_SETTINGS }, game: g });
+const page = menu.settingsHtml();
+for (const v of ['toggle', 'hold']) assert.match(page, new RegExp(`data-seg="leanMode" data-v="${v}"`));
+assert(page.indexOf('data-seg="leanMode"') > page.indexOf('data-set="holdCrouch"'), 'lean mode not with the other input options');
+assert(page.indexOf('data-seg="leanMode"') < page.indexOf('<h3>Conditions'), 'lean mode not in the Mouse card');
+assert.match(menu.controlsHtml(), /tap again/);
+menu.s.leanMode = 'hold';
+assert.match(menu.controlsHtml(), /Hold to lean/);
+let stored;
+globalThis.localStorage = { setItem: (_, data) => { stored = data; }, getItem: () => stored };
+saveSettings({ ...DEFAULT_SETTINGS, leanMode: 'hold' });
+assert.equal(loadSettings().leanMode, 'hold');
+saveSettings({ ...DEFAULT_SETTINGS, leanMode: 'toggle' });
+assert.equal(loadSettings().leanMode, 'toggle');
+for (const bad of ['sideways', 1, null]) {
+  stored = JSON.stringify({ leanMode: bad });
+  assert.equal(loadSettings().leanMode, 'toggle', `bad saved lean mode ${bad}`);
+}
 console.log('Q/E camera, input, clipping, cover visibility and body alignment passed at 30–240 Hz.');
+console.log('Toggle lean latched through movement, aim, fire and crouch, and ended on sprint, jump, prone, menu, death and vault.');

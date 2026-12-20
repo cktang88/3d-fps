@@ -1,6 +1,7 @@
 // Local finishes and fittings at the gallery and exposed cooling trench.
 import { coldPumps } from './CalderaBulkheads.js';
 import * as THREE from 'three';
+import { markGlass } from '../GlassBreak.js';
 
 const sides = [-1,1], iron = 0x414547, zinc = 0xb2b1a6, blue = 0x34717a;
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
@@ -110,6 +111,8 @@ export function plantFinishes(l) {
 export function clerestory(l) {
   const pane = new THREE.MeshBasicMaterial({map:l.ridgeAtlas, color:0xe7edef});
   pane.name = 'ridgeView';
+  // The clerestory lights break when shot (world/GlassBreak.js).
+  markGlass(pane, 'plate');
   if (l.ridgeAtlas) pane.onBeforeCompile = sh => {
     const varying = 'varying vec3 vRidgeRay;\n';
     sh.vertexShader = varying + sh.vertexShader.replace('#include <project_vertex>', `

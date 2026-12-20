@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Texture } from 'three';
-import { prepareFrame, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
+import { prepareFrame, prepareLateModel, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
   const token = {}, results = [2, 1];
@@ -32,6 +32,8 @@ test('polling yields and releases the GPU fence on completion, failure and timeo
 
 test('compile with world lighting, upload both player slots and defer unused bot textures', async () => {
   const map = new Texture({}), specular = new Texture({}), optional = new Texture({});
+  // Team armbands are added per character, outside the template scene.
+  const bands = [new MeshStandardMaterial({ name: 'enemyBand' }), new MeshStandardMaterial({ name: 'friendlyBand' })];
   const mesh = (name, texture) => new Mesh(undefined, new MeshStandardMaterial({ name, map: texture }));
   const source = mesh('uniform', null), skin = new MeshStandardMaterial({ map });
   const actor = new Group().add(source);
@@ -64,18 +66,26 @@ test('compile with world lighting, upload both player slots and defer unused bot
       assert.equal(gallery.material.map.image, null, 'do not allocate target art for other modes');
       assert.equal(gallery.geometry.getAttribute('position').count, 0);
       assert.equal(gallery.geometry.getAttribute('normal'), undefined);
+      for (const band of bands) {
+        const mesh = root.children.find(o => o.material === band);
+        assert.ok(mesh, `${band.name} links before play`);
+        assert.equal(mesh.geometry.getAttribute('position').count, 0);
+        assert.equal(mesh.geometry.getAttribute('normal').count, 0);
+      }
       log.push('compile');
     },
   };
   const g = {
     renderer: { renderer, camera, scene, composer: { inputBuffer: hdr },
-      render(dt) { assert.equal(dt, 0); log.push('draw'); }, resetFrameTiming() { log.push('reset'); } },
+      render(dt) { assert.equal(dt, 0); log.push('draw'); }, warmGodRays() { log.push('rays'); },
+      resetFrameTiming() { log.push('reset'); } },
     viewmodel: { reloadArms, rigs: new Map([[1, { root: primary }], [2, { root: secondary }]]) },
     gunModels: { src: { prop } }, materials: { applyIndoor(m) { assert.ok(m === skin); } },
-    charTemplate: { scene: actor, materials: { enemy: { uniform: skin }, friendly: {} } },
+    charTemplate: { scene: actor, materials: { enemy: { uniform: skin, __band: bands[0] }, friendly: { __band: bands[1] } } },
   };
   await prepareFrame(g, ['streaming', 'prop']);
-  assert.deepEqual(log, ['compile', 'query', 'draw', 'reset']);
+  // The god-ray targets are allocated after the first full frame, not in play.
+  assert.deepEqual(log, ['compile', 'query', 'draw', 'rays', 'reset']);
   assert.deepEqual(g.pendingPropKeys, ['streaming']);
   assert.equal(depth, undefined);
   assert.ok(bound[0] === prev && bound[1] === 2 && bound[2] === 3);
@@ -298,4 +308,32 @@ test('Low and Medium software draw the first roster once, offscreen, with cancel
     assert.ok(sun.parent === scene && bots.every(({ model: m }) => m.root.parent === scene && m.weaponObj.parent === m.root));
   }
   assert.deepEqual([draws, disposed, fences, release], [7, 7, 5, 5]);
+});
+
+test('a late model compiles on the HDR target, uploads its maps and links only its new programs between frames', async () => {
+  const hdr = {}, prev = {}, log = [], world = new Scene(), camera = new PerspectiveCamera();
+  const map = new Texture({ width: 4, height: 4 });
+  const root = new Group().add(new Mesh(undefined, new MeshStandardMaterial({ map })));
+  const old = { program: {}, isReady: () => true, getUniforms() { log.push('old'); } };
+  const fresh = [true, false].map((ready, i) => ({ program: {}, ready, isReady() { return this.ready; }, getUniforms() { log.push(`link${i}`); } }));
+  let bound = [prev, 1, 2];
+  const renderer = {
+    info: { programs: [old] },
+    getContext: () => ({ isContextLost: () => false }),
+    getRenderTarget: () => bound[0], getActiveCubeFace: () => bound[1], getActiveMipmapLevel: () => bound[2],
+    setRenderTarget(...params) { bound = params; },
+    extensions: { has: key => key === 'KHR_parallel_shader_compile' },
+    compile(object, cam, scene) {
+      assert.ok(bound[0] === hdr && object === root && cam === camera && scene === world);
+      renderer.info.programs.push(...fresh);
+      log.push('compile');
+    },
+    initTexture(texture) { log.push(texture === map ? 'upload' : 'other'); },
+  };
+  const pending = prepareLateModel({ renderer: { renderer, camera, scene: world, composer: { inputBuffer: hdr } } }, root);
+  assert.deepEqual(log, ['compile', 'upload', 'link0'], 'a pending link waits for the driver');
+  assert.ok(bound[0] === prev && bound[1] === 1 && bound[2] === 2);
+  setTimeout(() => { fresh[1].ready = true; }, 30);
+  await pending;
+  assert.deepEqual(log, ['compile', 'upload', 'link0', 'link1']);
 });

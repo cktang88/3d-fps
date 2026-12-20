@@ -9,6 +9,15 @@ export const lensBlend = ads => smoothstep(clamp((ads - 0.16) / 0.55, 0, 1));
 // follow-up inherits a share of the bloom left by the previous shot.
 export const BLOOM = { GAIN: 1.0, CAP: 1.0, ADS: 0.46, DELAY: 0.125, MOVE_ADS: 0.6 };
 
+// Trigger presses that arrive while the weapon is still cycling (fire-rate
+// cooldown, burst gap, pump or bolt, the end of a draw or reload) are latched
+// and fired the instant it is ready, timed from the previous shot rather than
+// the frame. Older presses are dropped so a spammed trigger never fires late.
+// 200 ms covers a fast human tap cadence on a 360-420 rpm pistol (a 143-167 ms
+// cycle) without a shot arriving noticeably after its click.
+export const TAP_BUFFER = 0.2;
+const TAP_QUEUE = 3;
+
 // Recoil context modifiers (see docs/RECOIL_RESEARCH.md): hip fire kicks ~1.45x harder vertically and twice as
 // wide; crouching braces the shooter; a bipod only works braced (crouched); moving/airborne fire is wild.
 export const RECOIL_MOD = { hipV: 1.45, hipH: 2.0, crouchV: 0.85, crouchH: 0.8, bipodV: 0.55, bipodH: 0.45, moveV: 0.15, moveH: 0.4, air: 1.5 };
@@ -40,6 +49,7 @@ export class Weapon {
     this._setState('idle');
     this.cooldown = 0;
     this.burstLeft = 0;
+    this.taps = []; // weapon-clock times of latched trigger presses
     this.triggerHeld = false;
     this.adsT = 0; // 0 hip -> 1 fully aimed
     this.sprintT = 0;
@@ -82,6 +92,7 @@ export class Weapon {
     if (this.stats.modes.length < 2) return false;
     this.modeIndex = (this.modeIndex + 1) % this.stats.modes.length;
     this.burstLeft = 0;
+    this.taps.length = 0;
     this.emit('modeChange', this.mode);
     return true;
   }
@@ -108,12 +119,13 @@ export class Weapon {
 
   mobility() { return this.stats.mobility; }
   adsMoveMult() { return this.stats.adsMove ?? 0.55; }
-  blocksSprint() { return this.burstLeft > 0 || this.time - this.lastShotTime < 0.15; }
+  blocksSprint() { return this.burstLeft > 0 || this.taps.length > 0 || this.time - this.lastShotTime < 0.15; }
 
   equip() {
     this.sprintLock = this.sprintT = 0;
     this._setState('equip', this.stats.equip);
     this.burstLeft = 0;
+    this.taps.length = 0;
     this.adsT = 0;
     this.emit('equip');
   }
@@ -134,6 +146,7 @@ export class Weapon {
   reload() {
     if (!this.canReload()) return false;
     this.burstLeft = 0;
+    this.taps.length = 0;
     if (this.stats.tube) {
       this.reloadType = 'shell';
       this._setState('reload', this.stats.shellReload + this.stats.reloadRaise);
@@ -168,7 +181,8 @@ export class Weapon {
 
   /**
    * Per frame update.
-   * input: { fire (held), firePressed, fireReleased, aim, sprinting, reloadPressed, canFire,
+   * input: { fire (held), firePressed, firePresses (count, default 1 when firePressed), fireReleased,
+   *          aim, sprinting, reloadPressed, canFire,
    *          crouched, moveF (0..1+ speed / run speed), airborne }   (stance fields optional)
    * Returns shots in time order: [{ pitch, yaw (rad, aim change; +yaw = left), spread (deg), age (s), ... }]
    */
@@ -195,17 +209,8 @@ export class Weapon {
 
     // Spread recovery: only once the string has paused (sustained fire keeps blooming).
     const interval = 60 / s.rpm;
-    // The delay can expire halfway through a frame. Only credit the time after it.
-    const recovering = this.time - this.bloomRecoveryAt;
-    if (recovering > 0) this.spread = Math.max(0, this.spread - s.spreadRecovery * Math.min(recovering, dt));
-    // Like spread, the pattern can begin recovering partway through a tick.
-    const patternTime = this.time - this.patternRecoveryAt;
-    if (patternTime > 0 && this.shotIndex > 0) {
-      this.shotIndex = Math.max(0, this.shotIndex - Math.min(dt, patternTime) * 20);
-      // _fire floors the index. Keep rounding noise from skipping a whole step.
-      const nearest = Math.round(this.shotIndex);
-      if (Math.abs(this.shotIndex - nearest) < 1e-9) this.shotIndex = nearest;
-    }
+    const spread0 = this.spread, index0 = this.shotIndex;
+    this._recover(spread0, index0, this.time, dt);
 
     // ---- State machine ----
     switch (this.state) {
@@ -234,6 +239,7 @@ export class Weapon {
     } else if (this.state === 'idle' && this.ammo === 0 && input.firePressed) {
       this.emit('dry');
     }
+    if (this.ammo === 0) this.taps.length = 0; // the dry click answers every press
 
     // ---- Firing ----
     const canShoot = (this.state === 'idle' || (this.state === 'reload' && s.tube && this.ammo > 0 && input.firePressed))
@@ -241,28 +247,53 @@ export class Weapon {
     if (this.state === 'reload' && s.tube && canShoot) { this._setState('idle'); this.emit('reloadEnd', 'cancel'); }
 
     const mode = this.mode;
+    const taps = this.taps;
+    // Latch every press. The sprint-out has its own buffer in the caller (a
+    // click there must also keep Shift from re-entering the sprint).
+    if (input.firePressed && this.ammo > 0 && this.sprintLock <= 0 && !input.sprinting) {
+      const n = Math.max(1, input.firePresses ?? 1);
+      for (let i = 0; i < n; i++) taps.push(this.time);
+    }
+    // An automatic trigger that is still held drives fire itself.
+    if (mode === 'auto' && input.fire && !input.fireReleased) taps.length = 0;
+    while (taps.length && (this.time - taps[0] > TAP_BUFFER || taps.length > TAP_QUEUE)) taps.shift();
+    // Time already past the end of the cycle within this tick, and how much of
+    // it a latched press may claim: a press from an earlier frame fires at
+    // the exact end of the cycle, a fresh one at this frame (never backdated).
+    const credit = () => clamp(-this.cooldown, 0, dt);
+    const tapAge = () => taps.length ? Math.min(credit(), this.time - taps[0]) : 0;
+    const waiting = taps.length > 0 && taps[0] < this.time;
     let want = false;
     // A complete click can arrive between simulation frames. Its press still fires once.
     if (mode === 'auto') {
-      want = input.fire || input.firePressed;
+      want = input.fire || taps.length > 0;
       // Only a continuous hold can have a shot scheduled inside this tick.
       // Bots report firePressed on every held frame. A mouse can release
       // and press again in the same tick, even when it still reads held.
-      if (!this.triggerHeld || !input.fire || input.fireReleased) this.cooldown = Math.max(0, this.cooldown);
+      if ((!this.triggerHeld || !input.fire || input.fireReleased) && !waiting) this.cooldown = Math.max(0, this.cooldown);
     } else if (mode === 'burst') {
-      if (input.firePressed && this.burstLeft === 0 && this.cooldown <= 0) {
+      if (taps.length && this.burstLeft === 0 && this.cooldown <= 0 && canShoot) {
+        // A fresh click starts now, without credit for the previous frame.
+        // A latched one starts exactly at the end of the burst gap.
+        this.cooldown = -tapAge();
+        taps.shift();
         this.burstLeft = s.burst;
-        this.cooldown = 0; // A fresh click starts now, without credit for the previous frame.
       }
       want = this.burstLeft > 0;
-    } else want = input.firePressed;
+    } else want = taps.length > 0;
 
     this.triggerHeld = mode === 'auto' && canShoot && !!input.fire;
     let fired = 0;
     while (canShoot && want && this.cooldown <= 0 && this.ammo > 0 && fired < 4) {
       // lastShotTime stays on the delivery frame for animation and bot events.
+      // Sustained modes keep their cadence. A fresh click has no credit, as
+      // its cooldown was clamped above; a latched one fires at the cycle end.
+      const age = mode === 'auto' || mode === 'burst' ? credit() : tapAge();
+      if (mode !== 'burst') taps.shift();
+      // A latched press can fire partway through a tick. Recover only up to it.
+      if (!fired && age > 0) this._recover(spread0, index0, this.time - age, dt - age);
       const shot = this._fire();
-      shot.age = mode === 'auto' || mode === 'burst' ? clamp(-this.cooldown, 0, dt) : 0;
+      shot.age = age;
       this.bloomRecoveryAt -= shot.age;
       this.patternRecoveryAt = this.time - shot.age + Math.min(0.6, Math.max(0.25, interval * 1.5)) / s.recoveryMul;
       shots.push(shot);
@@ -275,15 +306,33 @@ export class Weapon {
       }
       if (mode === 'bolt' && this.ammo > 0) { this.chambered = false; this._setState('bolt', s.boltTime); this.emit('bolt'); }
       if (mode === 'pump' && this.ammo > 0) { this.chambered = false; this._setState('pump', 60 / s.rpm); this.emit('pump'); }
-      // Only sustained modes may fire several rounds in one long frame.
-      if (!(mode === 'auto' || (mode === 'burst' && this.burstLeft > 0))) break;
-      want = mode === 'auto' ? input.fire : this.burstLeft > 0;
+      // Bolt and pump actions cycle by animation. Other modes may fire
+      // several rounds (or latched presses) in one long frame.
+      if (mode === 'bolt' || mode === 'pump' || (mode === 'burst' && this.burstLeft === 0)) break;
+      want = mode === 'auto' ? input.fire || taps.length > 0 : mode === 'burst' ? this.burstLeft > 0 : taps.length > 0;
     }
     if (!fired && this.burstLeft > 0 && (this.ammo === 0 || !canShoot)) this.burstLeft = 0;
     if (!fired && !(want && canShoot)) this.cooldown = Math.max(0, this.cooldown);
 
     if (input.reloadPressed) this.reload();
     return shots;
+  }
+
+  // Bloom and pattern recovery over the `span` seconds ending at `until`.
+  _recover(spread, index, until, span) {
+    const s = this.stats;
+    // The delay can expire halfway through a frame. Only credit the time after it.
+    const recovering = until - this.bloomRecoveryAt;
+    this.spread = recovering > 0 ? Math.max(0, spread - s.spreadRecovery * Math.min(recovering, span)) : spread;
+    // Like spread, the pattern can begin recovering partway through a tick.
+    const patternTime = until - this.patternRecoveryAt;
+    this.shotIndex = index;
+    if (patternTime > 0 && index > 0) {
+      this.shotIndex = Math.max(0, index - Math.min(span, patternTime) * 20);
+      // _fire floors the index. Keep rounding noise from skipping a whole step.
+      const nearest = Math.round(this.shotIndex);
+      if (Math.abs(this.shotIndex - nearest) < 1e-9) this.shotIndex = nearest;
+    }
   }
 
   _updateReload(input) {

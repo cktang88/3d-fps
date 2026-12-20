@@ -7,6 +7,7 @@ import { damp, clamp, DEG, smoothstep } from '../../core/MathUtil.js';
 import { MOVE } from '../Player.js';
 import { WEAPONS } from '../weapons/WeaponDefs.js';
 import { alignEffectOrigin, measureEffectOrigin } from '../weapons/FPRig.js';
+import { MAG_WELL, applyMagFit, followWell, wellOf } from '../weapons/MagWell.js';
 import { POSES, RELOAD_PHASES } from '../weapons/GunModels.js';
 import { G } from '../../core/Physics.js';
 import { Ragdoll } from './Ragdoll.js';
@@ -107,8 +108,62 @@ function botThrowClip(clip, aim) {
 
 // Both idle loops open with three unrelated leg poses. Hold their closing keys
 // through that lead-in so the feet don't kick out each time the clip wraps.
-function idleLoop(clip, scene, lift = 0) {
+// Standing toe-out per boot against the pelvis (degrees). Relaxed standing feet sit flat and turn out
+// about 5–10° each (the Fick angle); the rear boot of a staggered rifle stance a little more.
+const STAND_TOE_OUT = { Left: [3, 8], Right: [5, 13] };
+/**
+ * Plant a standing clip's boots: flatten each one's roll about its length and limit its toe-out
+ * against the pelvis, key by key, keeping its pitch and the ankle where it is. The shipped idle stood
+ * the rear boot 31° toes-out and rolled 20° onto its inner edge (user report: "duck feet").
+ */
+function standFeet(clip, scene) {
+  const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
+  const chain = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+  if (!chain.every((k) => bn[k]) || !bn.Hips.parent) return;
+  const tracks = {};
+  for (const t of clip.tracks) {
+    const { nodeName, propertyName } = THREE.PropertyBinding.parseTrackName(t.name), k = boneKey(nodeName);
+    if (chain.includes(k)) tracks[k + '.' + propertyName] = t;
+  }
+  const saved = chain.map((k) => [bn[k].quaternion.clone(), bn[k].position.clone()]);
+  const interp = {}; for (const key in tracks) interp[key] = tracks[key].createInterpolant();
+  const qf = new THREE.Quaternion(), qp = new THREE.Quaternion(), r = new THREE.Quaternion(), prev = new THREE.Quaternion();
+  const X = new THREE.Vector3(), Y = new THREE.Vector3(), Xf = new THREE.Vector3(), hl = new THREE.Vector3(), l = new THREE.Vector3();
+  scene.updateMatrixWorld(true);
+  for (const s of ['Left', 'Right']) {
+    const ft = tracks[s + 'Foot.quaternion'], foot = bn[s + 'Foot'], [lo, hi] = STAND_TOE_OUT[s], side = s === 'Left' ? 1 : -1;
+    if (!ft) continue;
+    for (let i = 0; i < ft.times.length; i++) {
+      for (const k of chain) {
+        const q = interp[k + '.quaternion'], p = interp[k + '.position'];
+        if (q) bn[k].quaternion.fromArray(q.evaluate(ft.times[i]));
+        if (p) bn[k].position.fromArray(p.evaluate(ft.times[i]));
+      }
+      bn.Hips.updateMatrixWorld(true);
+      foot.getWorldQuaternion(qf); foot.parent.getWorldQuaternion(qp);
+      // Roll: turn the boot about its length until its lateral axis (Mixamo foot X) lies level.
+      X.set(1, 0, 0).applyQuaternion(qf); Y.set(0, 1, 0).applyQuaternion(qf);
+      Xf.set(-Y.z, 0, Y.x); // level and square to the boot's length
+      if (Xf.lengthSq() < 1e-6) continue;
+      Xf.normalize(); if (Xf.dot(X) < 0) Xf.negate();
+      qf.premultiply(r.setFromUnitVectors(X, Xf));
+      // Toe-out: the boot's heading (up × lateral) against the pelvis's (up × the left → right hip line).
+      hl.setFromMatrixPosition(bn.RightUpLeg.matrixWorld).sub(l.setFromMatrixPosition(bn.LeftUpLeg.matrixWorld));
+      const out = side * (Math.atan2(-Xf.x, -Xf.z) - Math.atan2(-hl.x, -hl.z));
+      const a = Math.atan2(Math.sin(out), Math.cos(out)), want = clamp(a, lo * DEG, hi * DEG);
+      qf.premultiply(r.setFromAxisAngle(UP, side * (want - a)));
+      qf.premultiply(qp.invert());
+      if (i && qf.dot(prev) < 0) qf.set(-qf.x, -qf.y, -qf.z, -qf.w);
+      prev.copy(qf); qf.toArray(ft.values, i * 4);
+    }
+  }
+  chain.forEach((k, i) => { bn[k].quaternion.copy(saved[i][0]); bn[k].position.copy(saved[i][1]); });
+  scene.updateMatrixWorld(true);
+}
+
+function idleLoop(clip, scene, lift = 0, plantFeet = false) {
   const lower = splitClip(clip, false).clone();
+  if (plantFeet) standFeet(lower, scene);
   for (const track of lower.tracks) {
     const { times, values } = track, size = track.getValueSize();
     for (let i = 0; i < times.length && times[i] < 3 / 30; i++) {
@@ -279,6 +334,323 @@ function retargetClips(clips, srcScene, dstScene) {
     }
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   });
+}
+
+/**
+ * Each 100STYLE cycle is one stride of one performer: its two legs differ (the run's left hip extends
+ * 11° further, its left support lasts 38% of the cycle and the right 43%) and the cycles do not share a
+ * phase convention (the backpedals strike 10-15% early). Blended, these read as a limp. Do what gait
+ * labs do with a single trial (and the CMU reference cycles in docs/references.md): average each leg with
+ * the mirrored opposite leg half a stride later, so both sides have the same timing, reach and knee curve.
+ * Sidesteps average with the mirror of the opposite sidestep. Finally shift every cycle so the left foot
+ * lands at phase 0 and record the support phases (`userData.gait`) for the runtime layers.
+ * All work is in the scene's world frame (travel along ±Z, lateral = X), where the mirror is x → -x.
+ */
+const GAIT_KEYS_PER_S = 30;
+// Largest stance toe-out per boot (degrees) by gait, on the source cycle's median over support. The
+// foot lock then holds each boot at its touch-down heading, which lands the planted boots at about 7°
+// walking, 3–7° running and 9° in a crouched walk: adults walk at ~5–8° (foot progression angle) and
+// turn in a little as they speed up; the crouch's wider base turns out a little more.
+const TOE_OUT = { walk: 6, jog: 7, run: 11, run2: 8, crouch: 9 };
+function symmetrizeMocap(scene, clips) {
+  const bn = {}; scene.traverse((o) => { if (o.isBone && !bn[boneKey(o.name)]) bn[boneKey(o.name)] = o; });
+  const LEG = ['UpLeg', 'Leg', 'Foot'];
+  const chain = ['Hips', ...LEG.map((k) => 'Left' + k), ...LEG.map((k) => 'Right' + k)];
+  if (!chain.every((k) => bn[k]) || !bn.Hips.parent || !bn.LeftToeBase || !bn.RightToeBase) return clips;
+  scene.updateMatrixWorld(true);
+  const Pw = bn.Hips.parent.matrixWorld.clone(), PwInv = Pw.clone().invert();
+  const Pq = new THREE.Quaternion(); Pw.decompose(new THREE.Vector3(), Pq, new THREE.Vector3());
+  const PqInv = Pq.clone().invert();
+  const M = new THREE.Matrix4().makeScale(-1, 1, 1);
+  const rest = {}, restM = new THREE.Matrix4();
+  for (const k of chain) {
+    const q = new THREE.Quaternion(); bn[k].matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+    rest[k] = q;
+  }
+  // Axis map between a bone's local frame and its mirror image (exact signed permutation from the rest pose).
+  const axisMap = (from, to) => {
+    const m = new THREE.Matrix4().makeRotationFromQuaternion(rest[from]).transpose()
+      .multiply(M).multiply(restM.makeRotationFromQuaternion(rest[to]));
+    const e = m.elements;
+    for (let c = 0; c < 3; c++) {
+      let best = 0;
+      for (let r = 1; r < 3; r++) if (Math.abs(e[c * 4 + r]) > Math.abs(e[c * 4 + best])) best = r;
+      for (let r = 0; r < 3; r++) e[c * 4 + r] = r === best ? Math.sign(e[c * 4 + r]) : 0;
+    }
+    return m;
+  };
+  const D = { Hips: axisMap('Hips', 'Hips') };
+  for (const k of LEG) { D['Left' + k] = axisMap('Right' + k, 'Left' + k); D['Right' + k] = axisMap('Left' + k, 'Right' + k); }
+  const swap = (k) => k.startsWith('Left') ? 'Right' + k.slice(4) : k.startsWith('Right') ? 'Left' + k.slice(5) : k;
+  const parentOf = (k) => k === 'Hips' ? null : k.endsWith('UpLeg') ? 'Hips' : k.endsWith('Foot') ? k.slice(0, -4) + 'Leg' : k.slice(0, -3) + 'UpLeg';
+  const restLocal = {};
+  for (const k of chain) restLocal[k] = bn[k].quaternion.clone();
+  const hipsRestPos = bn.Hips.position.clone();
+  const toeLocal = { Left: new THREE.Matrix4().compose(bn.LeftToeBase.position, bn.LeftToeBase.quaternion, bn.LeftToeBase.scale), Right: new THREE.Matrix4().compose(bn.RightToeBase.position, bn.RightToeBase.quaternion, bn.RightToeBase.scale) };
+  const leg = bn.Hips.getWorldPosition(new THREE.Vector3()).y - bn.LeftFoot.getWorldPosition(new THREE.Vector3()).y;
+  const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3();
+
+  // Sample a clip at N phases → world rotations + hips world position per phase.
+  const samplePose = (clip, N) => {
+    const find = (k, prop) => clip.tracks.find((t) => t.name.endsWith('.' + prop) && boneKey(THREE.PropertyBinding.parseTrackName(t.name).nodeName) === k);
+    const tracks = {}; for (const k of chain) tracks[k] = find(k, 'quaternion');
+    const posTrack = find('Hips', 'position');
+    const interp = {}; for (const k of chain) if (tracks[k]) interp[k] = tracks[k].createInterpolant();
+    const posI = posTrack?.createInterpolant();
+    const frames = [];
+    for (let i = 0; i < N; i++) {
+      const t = (clip.duration * i) / N, f = { W: {}, p: new THREE.Vector3() };
+      const local = (k) => interp[k] ? new THREE.Quaternion().fromArray(interp[k].evaluate(t)) : restLocal[k].clone();
+      f.p.copy(posI ? v.fromArray(posI.evaluate(t)) : hipsRestPos).applyMatrix4(Pw);
+      f.W.Hips = Pq.clone().multiply(local('Hips'));
+      for (const s of ['Left', 'Right']) {
+        let parent = f.W.Hips;
+        for (const k of LEG) { parent = f.W[s + k] = parent.clone().multiply(local(s + k)); }
+      }
+      frames.push(f);
+    }
+    return { frames, posTrack, tracks };
+  };
+  // Forward kinematics (world) of the ankles and balls of the feet.
+  const feet = (f) => {
+    const hipsLocal = PqInv.clone().multiply(f.W.Hips);
+    const hp = v.copy(f.p).applyMatrix4(PwInv);
+    const out = {};
+    for (const s of ['Left', 'Right']) {
+      m1.copy(Pw).multiply(m2.compose(hp, hipsLocal, bn.Hips.scale));
+      let parentQ = f.W.Hips;
+      for (const k of LEG) {
+        const b = bn[s + k], lq = parentQ.clone().invert().multiply(f.W[s + k]);
+        m1.multiply(m2.compose(b.position, lq, b.scale));
+        parentQ = f.W[s + k];
+      }
+      const ankle = new THREE.Vector3().setFromMatrixPosition(m1);
+      const toe = new THREE.Vector3().setFromMatrixPosition(m1.multiply(toeLocal[s]));
+      out[s] = { ankle, toe };
+    }
+    return out;
+  };
+  const mirrorFrame = (f, centreX) => {
+    const g = { W: {}, p: f.p.clone() };
+    g.p.x = 2 * centreX - g.p.x;
+    for (const k of chain) {
+      const src = f.W[swap(k)];
+      m1.makeRotationFromQuaternion(src).premultiply(M).multiply(D[k]);
+      g.W[k] = new THREE.Quaternion().setFromRotationMatrix(m1);
+    }
+    return g;
+  };
+  // Foot roll. The retarget (tools/bots_mocap/retarget.mjs) took each foot's direction from the ankle
+  // and toe markers, but its roll about that direction from world up alone. When the foot points steeply
+  // down in swing that reference spins, or flips as the toe passes under the heel, so the boots twisted
+  // about their length and flapped sideways. Keep the measured foot direction (toe-out and pitch are data)
+  // and the clip's roll while the foot is near level (flat soles in support); as it points down, take the
+  // roll from the shank's knee axis instead (the ankle hinges across the shin).
+  const footDir0 = {}, side0 = {};
+  for (const s of ['Left', 'Right']) {
+    footDir0[s] = bn[s + 'ToeBase'].getWorldPosition(new THREE.Vector3()).sub(bn[s + 'Foot'].getWorldPosition(new THREE.Vector3())).normalize();
+    side0[s] = new THREE.Vector3(1, 0, 0).applyQuaternion(rest[s + 'Leg']); // Mixamo knees flex about the shin's X
+    side0[s].addScaledVector(footDir0[s], -side0[s].dot(footDir0[s])).normalize();
+  }
+  const basis = (d, r, out) => {
+    const x = r.clone().addScaledVector(d, -r.dot(d)).normalize(), z = new THREE.Vector3().crossVectors(x, d);
+    return out.makeBasis(x, d, z);
+  };
+  const fixFeet = (frames) => {
+    const q = new THREE.Quaternion(), fd = new THREE.Vector3(), knee = new THREE.Vector3(), side = new THREE.Vector3(), b0 = new THREE.Matrix4(), b1 = new THREE.Matrix4();
+    for (const f of frames) for (const s of ['Left', 'Right']) {
+      q.copy(rest[s + 'Foot']).invert().premultiply(f.W[s + 'Foot']); // world change from the bind pose
+      fd.copy(footDir0[s]).applyQuaternion(q);
+      side.copy(side0[s]).applyQuaternion(q); // the clip's roll
+      knee.set(1, 0, 0).applyQuaternion(f.W[s + 'Leg']);
+      if (side.dot(knee) < 0) side.negate(); // (the flipped frames)
+      const level = smoothstep(clamp((Math.hypot(fd.x, fd.z) - 0.5) / 0.35, 0, 1)); // 1 while the foot is near level
+      basis(fd, knee.lerp(side, level), b1).multiply(basis(footDir0[s], side0[s], b0).transpose());
+      f.W[s + 'Foot'] = q.setFromRotationMatrix(b1).clone().multiply(rest[s + 'Foot']);
+    }
+    return frames;
+  };
+  const at = (frames, u) => frames[((Math.round(u) % frames.length) + frames.length) % frames.length];
+  const blendFrames = (a, b, w) => {
+    const g = { W: {}, p: a.p.clone().lerp(b.p, w) };
+    for (const k of chain) g.W[k] = a.W[k].clone().slerp(b.W[k], w);
+    return g;
+  };
+  // Phase (0..1) at which a foot reaches its furthest point along travel (start of support).
+  const DIRV = { F: [0, 1], B: [0, -1], L: [1, 0], R: [-1, 0] }; // world (x, z) travel of the source (faces +Z)
+  const landing = (frames, side, dir) => {
+    const [dx, dz] = DIRV[dir], N = frames.length;
+    const reach = frames.map((f) => { const p = feet(f)[side].ankle; return (p.x - f.p.x) * dx + (p.z - f.p.z) * dz; });
+    let best = 0; for (let i = 1; i < N; i++) if (reach[i] > reach[best]) best = i;
+    // Parabolic refinement around the discrete maximum.
+    const a = reach[(best - 1 + N) % N], b = reach[best], c = reach[(best + 1) % N], den = a - 2 * b + c;
+    return ((best + (Math.abs(den) > 1e-9 ? clamp(0.5 * (a - c) / den, -0.5, 0.5) : 0)) / N + 1) % 1;
+  };
+  // Support phases measured on the final cycle: contact = ankle or ball within 2.4% leg length of its lowest.
+  const supports = (frames) => {
+    const N = frames.length, fk = frames.map(feet), out = {};
+    for (const s of ['Left', 'Right']) {
+      const ay = fk.map((x) => x[s].ankle.y), ty = fk.map((x) => x[s].toe.y);
+      const amin = Math.min(...ay), tmin = Math.min(...ty);
+      // A crouched shuffle barely lifts its boots: tighten the tolerance until a swing shows.
+      let c, used;
+      for (let tol = 0.024 * leg; tol > 0.002 * leg; tol *= 0.5) {
+        c = ay.map((y, i) => y < amin + tol || ty[i] < tmin + tol); used = tol;
+        if (c.filter(Boolean).length < 0.9 * N) break;
+      }
+      // Centre of the heel (ankle-low) contact: the loading of the flat foot, before the long roll onto
+      // the ball (the trunk dips over the leg as it takes the weight).
+      let hx = 0, hz = 0;
+      ay.forEach((y, i) => { if (y < amin + used) { hx += Math.cos(2 * Math.PI * i / N); hz += Math.sin(2 * Math.PI * i / N); } });
+      const heel = (Math.atan2(hz, hx) / (2 * Math.PI) + 1) % 1;
+      let on = -1; for (let i = 0; i < N; i++) if (c[i] && !c[(i - 1 + N) % N]) { on = i; break; }
+      let off = on; if (on >= 0) { while (c[(off + 1) % N] && (off + 1) % N !== on) off = (off + 1) % N; }
+      out[s] = on < 0 ? { on: 0, off: 1, duty: 1, heel } : { on: on / N, off: ((off + 1) % N) / N, duty: c.filter(Boolean).length / N, heel };
+    }
+    return out;
+  };
+  const build = (name, dur, frames, src) => {
+    const N = frames.length, times = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) times[i] = (dur * i) / N;
+    const tracks = [];
+    if (src.posTrack) {
+      const vals = new Float32Array((N + 1) * 3);
+      for (let i = 0; i <= N; i++) v.copy(frames[i % N].p).applyMatrix4(PwInv).toArray(vals, i * 3);
+      tracks.push(new THREE.VectorKeyframeTrack(src.posTrack.name, times, vals));
+    }
+    for (const k of chain) {
+      const t = src.tracks[k]; if (!t) continue;
+      const vals = new Float32Array((N + 1) * 4), parent = parentOf(k);
+      const q = new THREE.Quaternion(), prev = new THREE.Quaternion();
+      for (let i = 0; i <= N; i++) {
+        const f = frames[i % N];
+        q.copy(parent ? f.W[parent] : Pq).invert().multiply(f.W[k]);
+        if (i && q.dot(prev) < 0) q.set(-q.x, -q.y, -q.z, -q.w); // keep the keys in one hemisphere
+        prev.copy(q).toArray(vals, i * 4);
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(t.name, times, vals));
+    }
+    return new THREE.AnimationClip(name, dur, tracks);
+  };
+
+  // Toe-out. Each boot's heading in support against the body's forward (+Z), measured from its lateral
+  // axis: the source subject planted his boots up to 23° toes-out (the run), more in the crouch and the
+  // sidesteps. Adults walk at about 5–8° (foot progression angle) and turn in a little as they speed up.
+  // Above that, turn the boot in about its shin (tibial rotation) by a constant angle over the cycle,
+  // keeping a level boot's lateral axis level (a turn about a leaning shin would tip the sole).
+  const yawOf = (x, z) => Math.atan2(-x, -z);
+  const limitToeOut = (frames, kind, dir) => {
+    const max = (TOE_OUT[kind] ?? 8) + (dir === 'L' || dir === 'R' ? 6 : 0);
+    const g = supports(frames), N = frames.length, X = new THREE.Vector3(), fd = new THREE.Vector3(), q = new THREE.Quaternion(), r = new THREE.Quaternion();
+    const ax = new THREE.Vector3(), side = new THREE.Vector3(), flat = new THREE.Vector3(), b0 = new THREE.Matrix4(), b1 = new THREE.Matrix4();
+    const turns = {};
+    for (const s of ['Left', 'Right']) {
+      const sgn = s === 'Left' ? 1 : -1, outs = [];
+      for (let i = 0; i < N; i++) {
+        const u = ((i / N - g[s].on) % 1 + 1) % 1;
+        if (u > g[s].duty) continue;
+        X.set(1, 0, 0).applyQuaternion(frames[i].W[s + 'Foot']);
+        const a = yawOf(X.x, X.z) - yawOf(-1, 0); // (body right is -X)
+        outs.push(sgn * Math.atan2(Math.sin(a), Math.cos(a)));
+      }
+      turns[s] = outs.length ? Math.min(0, max * DEG - outs.sort((x, y) => x - y)[outs.length >> 1]) : 0;
+    }
+    // A forward or backward cycle is its own mirror: turn both boots alike to keep it so.
+    if (dir === 'F' || dir === 'B') turns.Left = turns.Right = (turns.Left + turns.Right) / 2;
+    for (const s of ['Left', 'Right']) {
+      const sgn = s === 'Left' ? 1 : -1, turn = turns[s];
+      if (!turn) continue;
+      basis(footDir0[s], side0[s], b0).transpose();
+      for (const f of frames) {
+        q.copy(rest[s + 'Foot']).invert().premultiply(f.W[s + 'Foot']);
+        ax.set(0, 1, 0).applyQuaternion(f.W[s + 'Leg']); // Mixamo shin Y runs along the shin
+        if (ax.y < 0) ax.negate();
+        r.setFromAxisAngle(ax, sgn * turn);
+        fd.copy(footDir0[s]).applyQuaternion(q);
+        const level = smoothstep(clamp((Math.hypot(fd.x, fd.z) - 0.5) / 0.35, 0, 1));
+        // A level boot turns about the vertical (its toe height and sole stay as they were), a steep
+        // one with its shin.
+        flat.copy(fd).applyAxisAngle(UP, sgn * turn);
+        fd.applyQuaternion(r).lerp(flat, level).normalize();
+        side.copy(side0[s]).applyQuaternion(q);
+        flat.copy(side).applyAxisAngle(UP, sgn * turn);
+        side.applyQuaternion(r);
+        basis(fd, side.lerp(flat, level), b1).multiply(b0);
+        f.W[s + 'Foot'] = q.setFromRotationMatrix(b1).clone().multiply(rest[s + 'Foot']);
+      }
+    }
+  };
+
+  const parsed = clips.map((c) => ({ c, m: /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(c.name) }));
+  const byKey = new Map(parsed.filter((p) => p.m).map((p) => [p.m[1] + '_' + p.m[2], p]));
+  const done = new Map();
+  for (const p of parsed) {
+    if (!p.m || done.has(p.c)) continue;
+    const [, kind, dir, spd] = p.m;
+    const partnerDir = { L: 'R', R: 'L' }[dir];
+    const partner = partnerDir && byKey.get(kind + '_' + partnerDir);
+    const dur = partner ? (p.c.duration + partner.c.duration) / 2 : p.c.duration;
+    const N = 2 * Math.max(8, Math.round(dur * GAIT_KEYS_PER_S / 2)); // even: the mirror is exactly half a cycle away
+    const A = samplePose(p.c, N); fixFeet(A.frames);
+    const centre = A.frames.reduce((s, f) => s + f.p.x, 0) / N;
+    let sym;
+    if (!partnerDir) {
+      // Left leg at u with the mirrored right leg half a stride later.
+      sym = A.frames.map((f, i) => blendFrames(f, mirrorFrame(at(A.frames, i + N / 2), centre), 0.5));
+    } else if (partner) {
+      const B = samplePose(partner.c, N); fixFeet(B.frames);
+      const cB = B.frames.reduce((s, f) => s + f.p.x, 0) / N;
+      const mirB = B.frames.map((f) => mirrorFrame(f, cB));
+      mirB.forEach((f) => { f.p.x += centre - cB; });
+      // Line up the lead foot's landing: the partner's right foot becomes the mirror's left foot.
+      const shift = Math.round((landing(mirB, 'Left', dir) - landing(A.frames, 'Left', dir)) * N);
+      sym = A.frames.map((f, i) => blendFrames(f, at(mirB, i + shift), 0.5));
+    } else sym = A.frames;
+    limitToeOut(sym, kind, dir);
+    // Left foot contact at phase 0, so blended cycles plant the same foot together.
+    const s0 = Math.round(supports(sym).Left.on * N);
+    sym = sym.map((_, i) => at(sym, i + s0));
+    // Ground speed: how fast the supporting foot sweeps back through the in-place cycle (median over the
+    // middle of the support). The stored slip-fit speed ran up to 13% fast, so a locked foot fell behind
+    // its pose every step and the knee locked straight at push-off. A walk rolls over the flat foot; a
+    // run is carried on the ball while the ankle pivots above it: take the faster of the two sweeps.
+    const gait = supports(sym), [tx, tz] = DIRV[dir], sweep = { ankle: [], toe: [] };
+    for (let i = 0; i < N; i++) {
+      const u = ((i / N - gait.Left.on) % 1 + 1) % 1;
+      if (u < 0.2 * gait.Left.duty || u > 0.8 * gait.Left.duty) continue;
+      const fa = feet(at(sym, i)).Left, fb = feet(at(sym, i + 1)).Left;
+      for (const k in sweep) sweep[k].push(-((fb[k].x - fa[k].x) * tx + (fb[k].z - fa[k].z) * tz) * N / dur / leg); // in-place: the ground moves back
+    }
+    const median = (a) => a.length ? a.sort((x, y) => x - y)[a.length >> 1] : 0;
+    const swept = Math.max(median(sweep.ankle), median(sweep.toe));
+    const speed = gait.Left.duty < 0.95 && swept > 0 ? swept : partner ? ((+spd) + (+partner.m[3])) / 2 : +spd;
+    const out = build(`mocap_${kind}_${dir}@${speed.toFixed(4)}`, dur, sym, A);
+    out.userData.gait = gait;
+    done.set(p.c, out);
+    if (partner) {
+      // The opposite sidestep is the exact mirror, re-phased to its own left (trailing) landing.
+      let mir = sym.map((f) => mirrorFrame(f, centre));
+      const s1 = Math.round(supports(mir).Left.on * N);
+      mir = mir.map((_, i) => at(mir, i + s1));
+      const outB = build(`mocap_${kind}_${partnerDir}@${speed.toFixed(4)}`, dur, mir, A);
+      outB.userData.gait = supports(mir);
+      done.set(partner.c, outB);
+    }
+  }
+  return clips.map((c) => done.get(c) || c);
+}
+
+// Mid-support phase of the left foot (the right one is half a cycle later in a symmetric cycle); with
+// `heel`, the centre of its flat-foot loading instead.
+function supportPhase(clip, heel = false) {
+  const g = clip.userData?.gait, l = g?.Left, r = g?.Right;
+  if (!l) return 0.17;
+  const mid = (x) => (heel && x.heel !== undefined ? x.heel : x.on + x.duty / 2);
+  if (!r) return mid(l) % 1;
+  // Both feet (the right half a cycle later): a one-key difference in the measured supports of a
+  // mirrored cycle must not shift the timing.
+  const a = 2 * Math.PI * mid(l), b = 2 * Math.PI * (mid(r) - 0.5);
+  return (Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b)) / (2 * Math.PI) + 1) % 1;
 }
 
 /** Merge skinned meshes that share skeleton + material into one draw call each. */
@@ -461,9 +833,18 @@ export class CharacterTemplate {
     if (clips.some((c) => /^mocap_/.test(c.name))) {
       // Ground the mocap cycles on this rig (copies, so a shared source gltf is never mutated twice).
       clips = clips.map((c) => (/^mocap_/.test(c.name) ? c.clone() : c));
+      if (CharacterTemplate.symmetricGait) clips = symmetrizeMocap(g, clips);
       groundMocapClips(g, clips, clips.find((c) => c.name === 'aim_idle') || clips.find((c) => c.name === 'idle'), spinePitch);
     }
     this.clips = new Map(clips.map((c) => [c.name, c]));
+    // Pitch of each toe segment (ball → toe tip) on the bind pose's flat soles: a toe on the ground lies there.
+    this.toePitch0 = ['Left', 'Right'].map((s) => {
+      let toe, tip; g.traverse((o) => { if (o.isBone && boneKey(o.name) === s + 'ToeBase') toe ||= o; if (o.isBone && boneKey(o.name) === s + 'Toe_End') tip ||= o; });
+      if (!toe || !tip) return null;
+      g.updateMatrixWorld(true);
+      const d = new THREE.Vector3().setFromMatrixPosition(tip.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(toe.matrixWorld));
+      return Math.asin(clamp(d.y / (d.length() || 1), -1, 1));
+    });
     if (meshGltf) mergeSkinnedByMaterial(g);
     const targets = new Set();
     for (const clip of clips) for (const track of clip.tracks) targets.add(track.name);
@@ -514,7 +895,7 @@ export class CharacterTemplate {
     // The aim pose is frozen mid-stride. Use the planted idle below the waist,
     // accounting for the tactical rig's 4 cm deeper boots in the retargeted clip.
     this.lower = {
-      idle: idleLoop(pick('idle', 'aim_idle'), g, meshGltf ? 0.04 / this.scale : 0),
+      idle: idleLoop(pick('idle', 'aim_idle'), g, meshGltf ? 0.04 / this.scale : 0, true),
       crouchIdle: idleLoop(pick('aim_crouch_idle', 'crouch_idle'), g),
     };
     for (const [k, c] of Object.entries(full)) this.lower[k] = splitClip(c, false);
@@ -554,7 +935,7 @@ export class CharacterTemplate {
       for (const [name, clip] of this.clips) {
         const m = /^mocap_([a-z0-9]+)_([FBLR])@([\d.]+)$/.exec(name);
         if (!m) continue;
-        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip) };
+        (mc[m[1]] ||= {})[m[2]] = { clip: splitClip(clip, false), speed: +m[3] * leg, dur: clip.duration, spinePitch: spinePitch.get(clip), support: supportPhase(clip), load: supportPhase(clip, true) };
       }
       if (mc.walk?.F && mc.walk?.B && mc.walk?.L && mc.walk?.R) {
         for (const set of Object.values(mc)) for (const d of Object.values(set)) d.stride = d.speed * d.dur;
@@ -697,6 +1078,7 @@ const _rq1 = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _rv = new TH
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion();
 const _e1 = new THREE.Euler(0, 0, 0, 'YXZ'), _e2 = new THREE.Euler();
 const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
+const _wm = new THREE.Matrix4(), _wg = new THREE.Vector3(), _wd = new THREE.Vector3(), _wq = new THREE.Quaternion(); // _reloadHand's well
 const V3 = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _ik = { a: V3(), b: V3(), c: V3(), t: V3(), ac: V3(), ab: V3(), acN: V3(), abN: V3(), bcN: V3(), atN: V3(), ax0: V3(), ax1: V3(), tmp: V3(), qa: Q(), qb: Q(), r0: Q(), r1: Q(), r2: Q() };
 const UP = new THREE.Vector3(0, 1, 0), UP_NEG = new THREE.Vector3(0, -1, 0);
@@ -767,12 +1149,37 @@ function springDamperExact(s, goal, halflife, dt) {
 }
 // Hot-path world transforms read straight from matrixWorld (callers keep matrices current).
 const _wv = new THREE.Vector3(), _ws = new THREE.Vector3();
+const _tf = { q: new THREE.Quaternion(), r: new THREE.Quaternion(), i: new THREE.Quaternion(), d: new THREE.Vector3(), x: new THREE.Vector3() };
 const _fk = { r: new THREE.Vector3(), o: new THREE.Vector3(), down: new THREE.Vector3(0, -1, 0), d: new THREE.Vector3(), t: new THREE.Vector3(), f: new THREE.Vector3(), q: new THREE.Quaternion(), q2: new THREE.Quaternion(), m: new THREE.Matrix4(), n: new THREE.Matrix3() };
 const _cl = { lp: new THREE.Vector3(), rp: new THREE.Vector3(), d: new THREE.Vector3(), pole: new THREE.Vector3(), lq: new THREE.Quaternion(), rq: new THREE.Quaternion(), q: new THREE.Quaternion(), m: new THREE.Matrix4(), n: new THREE.Matrix3() };
 const wpos = (o, out) => out.setFromMatrixPosition(o.matrixWorld);
 const wquat = (o, out) => { o.matrixWorld.decompose(_wv, out, _ws); return out; };
 const wrapPi = (a) => THREE.MathUtils.euclideanModulo(a + Math.PI, 2 * Math.PI) - Math.PI;
-const GAIT_KEYS = ['walk', 'run', 'sprint', 'crouchWalk'];
+// Upper body over the gait cycle for a rifleman at low ready, as semi-amplitudes in degrees at these ground
+// speeds (m/s). Thorax yaw follows Pontzer et al. 2009 (shoulders 8° peak to peak walking at 1.5 m/s, 17.5°
+// running at 3 m/s with weighted arms, 24° with free arms, 36° with the arms held to the chest); a rifle ties
+// both arms to a 3.5 kg mass in front, so its inertia is close to the weighted-arms case. Roll (the stance-side
+// shoulder dipping) follows the CMU cycles in super-shot's stride.js (±1.7° walking, ±2.9° running). Pitch is
+// the trunk flexing as each step loads (Seay 2011: a rifle shrinks sagittal trunk motion); shrug is the
+// clavicles dropping under the arms' and rifle's inertia at loading; gunPitch the muzzle dip with each step.
+// lean adds forward trunk inclination with speed (7° self-selected at 3.4 m/s, Teng & Powers 2014).
+// Sources and measured values: tools/qa/gait_symmetry.test.mjs.
+const UB_SPEEDS = [0.5, 1.2, 2.0, 3.3, 5.5];
+const UB = {
+  yaw: [1.5, 3, 4.5, 6.5, 8],
+  roll: [0.8, 1.6, 2, 2.6, 3],
+  pitch: [0.3, 0.7, 1, 1.4, 1.8],
+  shrug: [0.5, 1, 1.6, 2.5, 3],
+  gunPitch: [0.3, 0.6, 0.8, 1.1, 1.5],
+  lean: [1.5, 8, 4, 2.5, 0],
+};
+function ubAmp(row, sp) {
+  const s = UB_SPEEDS;
+  if (sp <= s[0]) return row[0] * DEG * Math.max(0, sp / s[0]);
+  for (let i = 1; i < s.length; i++) if (sp < s[i]) return (row[i - 1] + (row[i] - row[i - 1]) * (sp - s[i - 1]) / (s[i] - s[i - 1])) * DEG;
+  return row[s.length - 1] * DEG;
+}
+const GAIT_KEYS =['walk', 'run', 'sprint', 'crouchWalk'];
 const PLAYER_POSE_KEYS = ['jump', 'jumpStart', 'jumpLand', 'slide'];
 
 // Between animation samples only the placement of the body changes.
@@ -986,7 +1393,13 @@ export class Character {
     this.hitDrop = this.hitWeight = 0;
     this.fireKick = 0;
     this.kickRoll = 0;
+    // Gait-driven upper body (radians, recomputed each posed frame by _gaitUpper).
+    this.gu = { yaw: 0, roll: 0, pitch: 0, shrug: 0, gunYaw: 0, gunPitch: 0, gunRoll: 0 };
+    this._pyC = this._pyS = 0; // running estimate of the pelvis yaw's first harmonic over the gait phase
+    this._pelvisBins = new Float32Array(32); // pelvis yaw and tilt over the last cycle, 16 phase bins each
+    this._fireAge = 9; this.steadyW = 0;
     this.oneShot = null; // { name, t, dur, rate }
+    this._toeQ = [0, 1].map(() => ({ base: new THREE.Quaternion(), set: new THREE.Quaternion(), init: false })); // (_toeFlex)
     this._fl = [0, 1].map(() => ({ A: new THREE.Vector3(), AQ: new THREE.Quaternion(), P: new THREE.Vector3(), TA: new THREE.Vector3(), Ap: new THREE.Vector3(), TAp: new THREE.Vector3(), fin: new THREE.Vector3(), vInit: false, arc: 0, hT: 0, minT: 0, anchor: 0, yaw: 0, ay: 0, w: 0, tipLift: 0, ankleVy: 0, onSurface: false, locked: false, step: null, init: false, minH: 0, h: 0, gy: 0, gyT: 0, gx: 1e9, gz: 0 }));
     this._pelvis = 0;
     this.oneShotW = 0;
@@ -1058,7 +1471,7 @@ export class Character {
     if (this.weaponId === id && this._propSource === src && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
     this.weaponObj = null; this.muzzleObj = null; this.wallPose = null;
-    this.mag = this.magHome = this.magGrabLocal = null;
+    this.mag = this.magHome = this.magGrabLocal = this.magWell = null;
     this.weaponId = id;
     this.handOff = null; this._settle = 0;
     if (this._propSource !== src && this.magsDropped.length) {
@@ -1089,11 +1502,16 @@ export class Character {
       _m1.copy(src.matrixWorld).invert().multiply(srcMag.matrixWorld); // magazine in gun space
       _m1.decompose(mag.position, mag.quaternion, mag.scale);
       gun.add(mag);
+      // The first-person rig's model (gun units are its FP_K x true-size units): the same seat fit and well.
+      const spec = props?.get(stats.model) === prop || !props ? MAG_WELL[stats.model] : null;
+      if (spec?.fit) applyMagFit(mag, gun, spec.fit);
       mag.updateMatrixWorld(true);
       const mb = new THREE.Box3().setFromObject(mag);
       this.mag = mag;
       this.magHome = { p: mag.position.clone(), q: mag.quaternion.clone(), s: mag.scale.clone() };
       this.magGrabLocal = new THREE.Vector3((mb.min.x + mb.max.x) / 2, mb.min.y + 0.03, (mb.min.z + mb.max.z) / 2); // wrap space
+      // Straight along the well (no AK rock at bot distances), so the palm can lead the magazine exactly.
+      this.magWell = spec ? wellOf(mag, new THREE.Matrix4().copy(gun.matrixWorld).invert(), { ...spec, rock: null }) : null;
     }
     const mz = socket ? socket.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(0, gun.position.y + 0.03, bb.min.z);
     // Butt plate: bore height, rear of the stock (wrap space). The weapon is hung from the shoulder here.
@@ -1168,6 +1586,7 @@ export class Character {
     this.dblend?.reset(); this._dbSig = undefined; this._procSaved = false;
     this.bodyYaw = bot ? bot.yaw + this.stanceYaw : 0;
     this.twist = 0; this.lean = 0; this.fwdLean = 0; this.yawRate = 0;
+    this._pyC = this._pyS = 0; this._pelvisYaw = this._pelvisTilt = undefined; this._fireAge = 9; this.steadyW = 0;
     this.speedS = 0; this._tvx = 0; this._tvz = 0; this._travel = 0; this._lastX = undefined;
     this.root.visible = true;
     this.root.rotation.set(0, this.bodyYaw, 0);
@@ -1181,6 +1600,7 @@ export class Character {
 
   onFire(bot) {
     this.fireKick = 1;
+    this._fireAge = 0;
     this.kickRoll = (Math.random() * 2 - 1);
     // Recoil impulses on the weapon root (critically damped springs; the IK'd arms ride along).
     const st = bot?.weapon?.stats;
@@ -1312,7 +1732,11 @@ export class Character {
       }
       if (!this.runMode) {
         this.backward = false;
-        targetBody = sp > 0.25 ? aimYaw + this.stanceYaw * 0.35 : this._idleBodyYaw(aimYaw + stance);
+        // A walking rifleman squares his hips to the travel line and keeps the blade in the chest.
+        // Holding the standing blade turns a straight walk into a 10° crab, mixing a sidestep (with
+        // its own leading leg) into every forward step: one leg reaches further than the other.
+        const blade = this.stanceYaw * 0.35 * (1 - smoothstep(clamp((sp - 0.25) / 0.5, 0, 1)));
+        targetBody = sp > 0.25 ? aimYaw + blade : this._idleBodyYaw(aimYaw + stance);
         if (sp > 1.2) {
           // Jog speeds: line the hips up with the travel line (forward or backpedal, ≤85°) so the jog
           // cycles apply cleanly; the chest twist keeps the weapon on the aim.
@@ -1322,7 +1746,7 @@ export class Character {
           if (Math.abs(rel) < 60 * DEG) this._alBack = false;
           else if (Math.abs(rel) > 120 * DEG) this._alBack = true;
           else {
-            const cur = wrapPi(this.bodyYaw - aimYaw - this.stanceYaw * 0.35);
+            const cur = wrapPi(this.bodyYaw - aimYaw - blade);
             const dF = Math.abs(wrapPi(clamp(rel, -85 * DEG, 85 * DEG) - cur)), dB = Math.abs(wrapPi(clamp(wrapPi(rel - Math.PI), -85 * DEG, 85 * DEG) - cur));
             if (this._alBack ? dF + 25 * DEG < dB : dB + 25 * DEG < dF) this._alBack = !this._alBack;
           }
@@ -1331,7 +1755,7 @@ export class Character {
           // Fade out the idle hip bias as the feet line up with the jog.
           let alignment = clamp(al, -85 * DEG, 85 * DEG);
           if (!this.player && sp > 1.6) {
-            const square = clamp(al, -90 * DEG, 90 * DEG) - this.stanceYaw * 0.35;
+            const square = clamp(al, -90 * DEG, 90 * DEG) - blade;
             alignment += (square - alignment) * smoothstep(clamp((sp - 1.6) / 0.1, 0, 1));
           }
           targetBody += alignment * jogBlend;
@@ -1375,6 +1799,7 @@ export class Character {
     root.rotation.set(-this.fwdLean * gaitLean * turnLean, this.bodyYaw, this.lean * gaitLean * turnLean);
 
     this.fireKick = Math.max(0, this.fireKick - dt * 12);
+    this._fireAge += dt;
 
     // --- LOD: distant / off-screen bots animate at a reduced rate ---
     this._lodAcc += dt;
@@ -1577,8 +2002,10 @@ export class Character {
         const phase = this.gaitPhase - this._strideWarp + Math.min(advance, dt * rate);
         // A sprint lengthens the flight phase. Pass through the two foot
         // plants at the original travel speed so the boots keep their grip.
+        // Advance fastest at each mid-support (left, then right half a cycle later) and slowest in flight.
         const stretch = fast * clamp(sp / (rate * stride) - 1, 0, 0.65);
-        this._strideWarp = stretch ? stretch * Math.sin(4 * Math.PI * (phase - 0.14)) / (4 * Math.PI) : 0;
+        const mid = this._moves.run?.F?.d.support ?? 0.17;
+        this._strideWarp = stretch ? stretch * Math.sin(4 * Math.PI * (phase - mid)) / (4 * Math.PI) : 0;
         this.gaitPhase = phase + this._strideWarp;
       } else this.gaitPhase += advance * (this.backward ? -1 : 1);
       this.gaitPhase -= Math.floor(this.gaitPhase);
@@ -1633,6 +2060,81 @@ export class Character {
     this._animDt = dt;
   }
 
+  /**
+   * Upper body over the gait cycle, from the legs as posed this frame (bots only; the player's body
+   * keeps the clip). Writes this.gu (radians):
+   *   yaw, roll  added to the spine so the thorax turns against the pelvis (leading it slightly; Preece
+   *              et al. 2016) and dips toward the stance side, instead of riding the pelvis;
+   *   pitch      forward lean with speed plus the trunk flexing as each step loads;
+   *   shrug      clavicle elevation (negative = shoulders drop under the rifle at loading);
+   *   gun*       what the rifle takes of that: the arms absorb most of it, so the muzzle traces a small
+   *              figure-8 (yaw once per stride, pitch once per step) that grows with speed.
+   * Aiming steadies the trunk and nearly freezes the gun; firing freezes it.
+   */
+  _gaitUpper(bot, prone) {
+    const gu = this.gu, b = this.bones, dt = this._animDt || 1 / 60;
+    gu.yaw = gu.roll = gu.pitch = gu.shrug = gu.gunYaw = gu.gunPitch = gu.gunRoll = 0;
+    if (this.player || !b.lUp || !b.rUp) return gu;
+    // Pelvic rotation and obliquity from the hip joints, about their running means. The spine inherits
+    // both from the hips, so they are cancelled before the thorax gets its own motion.
+    const l = b.lUp.matrixWorld.elements, r = b.rUp.matrixWorld.elements;
+    const swing = wrapPi(Math.atan2(l[14] - r[14], r[12] - l[12]) - this.bodyYaw);
+    const tilt = Math.atan2(l[13] - r[13], Math.hypot(r[12] - l[12], r[14] - l[14])); // + = left hip higher
+    const reset = this._pelvisYaw === undefined || Math.abs(swing - this._pelvisYaw) > 0.6 || Math.abs(tilt - this._pelvisTilt) > 0.4;
+    this._pelvisYaw = reset ? swing : damp(this._pelvisYaw, swing, 1.5, dt);
+    this._pelvisTilt = reset ? tilt : damp(this._pelvisTilt, tilt, 1.5, dt);
+    // Locomotion weight and the left foot's loading phase (heel-contact centre), blended over the active cycles.
+    let w = 0, sc = 0, ss = 0;
+    for (const m of this.mocapActions) {
+      if (m.w < 0.001) continue;
+      const a = 2 * Math.PI * (m.d.load ?? m.d.support ?? 0.17);
+      w += m.w; sc += m.w * Math.cos(a); ss += m.w * Math.sin(a);
+    }
+    const sp = this.speedS, th = 2 * Math.PI * this.gaitPhase;
+    const mid = w > 0.001 ? Math.atan2(ss, sc) : 2 * Math.PI * 0.17;
+    const move = smoothstep(clamp((sp - 0.3) / 0.6, 0, 1)) * Math.min(1, w) * (1 - prone);
+    // While walking, the means come from the last cycle sampled over the gait phase (a running average
+    // lets a quarter of a slow stride's rotation through); standing, from the running average.
+    const bins = this._pelvisBins, bi = Math.floor(this.gaitPhase * 16) % 16;
+    if (reset) { bins.fill(swing, 0, 16); bins.fill(tilt, 16); }
+    bins[bi] = swing; bins[16 + bi] = tilt;
+    let my = 0, mt = 0;
+    for (let i = 0; i < 16; i++) { my += bins[i]; mt += bins[16 + i]; }
+    const oy = clamp(swing - (my / 16 * move + this._pelvisYaw * (1 - move)), -0.3, 0.3);
+    const ot = clamp(tilt - (mt / 16 * move + this._pelvisTilt * (1 - move)), -0.2, 0.2);
+    // First harmonic of the pelvic rotation over the gait phase (~0.5 s memory): its phase is what the
+    // thorax opposes, whatever the blend of cycles (forward, backpedal, sidestep).
+    const k = 1 - Math.exp(-2 * dt), c = Math.cos(th), s = Math.sin(th);
+    this._pyC += (2 * oy * c - this._pyC) * k;
+    this._pyS += (2 * oy * s - this._pyS) * k;
+    // Steadiness: shouldered at the ready, more so while firing (the shooter drives the gun onto the aim).
+    const alert = bot.aimUp !== false;
+    this.steadyW = damp(this.steadyW, alert ? (this._fireAge < 0.6 ? 1 : 0.75) : 0, 8, dt);
+    const steady = this.steadyW, torso = 1 - 0.5 * steady, gunK = (1 - steady) * (1 - this.oneShotW);
+    const crouch = 1 - 0.3 * this.crouchMove;
+    // Thorax yaw (world): opposed to the pelvis, leading it by 30° walking → 50° running.
+    const amp = Math.hypot(this._pyC, this._pyS);
+    const lead = (30 + 20 * clamp((sp - 1.2) / 2.1, 0, 1)) * DEG;
+    const wave = amp > 1e-4 ? -(this._pyC * Math.cos(th + lead) + this._pyS * Math.sin(th + lead)) / amp : 0;
+    const fwd = Math.abs(Math.cos(this.velRel || 0)); // sidesteps barely rotate the trunk
+    const yawT = ubAmp(UB.yaw, sp) * wave * smoothstep(clamp(amp / (1.5 * DEG), 0, 1)) * (0.35 + 0.65 * fwd) * move * torso * crouch;
+    // Thorax roll (world, + = left shoulder higher): the stance-side shoulder dips, deepest at mid-support.
+    const rollT = -ubAmp(UB.roll, sp) * Math.cos(th - mid) * move * torso * crouch;
+    gu.yaw = yawT - oy * (1 - prone);
+    gu.roll = rollT - ot * (1 - prone);
+    // Trunk flexion: lean with speed, plus a flex at each loading (twice per stride).
+    const load = Math.cos(2 * (th - mid));
+    gu.pitch = (ubAmp(UB.lean, sp) + ubAmp(UB.pitch, sp) * load * torso) * move * (1 - 0.6 * this.crouchMove);
+    gu.shrug = -ubAmp(UB.shrug, sp) * Math.cos(2 * (th - mid) - 0.4) * move * (1 - 0.6 * steady);
+    // Rifle: the arms pass on ~40% of the thorax yaw and half its roll; the muzzle dips as each step
+    // lands. The sprint carry hangs from the sling hand and swings more.
+    const carry = this.carryW || 0;
+    gu.gunYaw = yawT * (0.4 + 0.3 * carry) * gunK;
+    gu.gunRoll = -rollT * (0.5 + 0.5 * carry) * gunK;
+    gu.gunPitch = -ubAmp(UB.gunPitch, sp) * Math.cos(2 * (th - mid) - 0.6) * (1 + 0.5 * carry) * move * gunK;
+    return gu;
+  }
+
   /** Procedural layer applied on top of the sampled pose, then weapon + IK + matrices. */
   _afterPose(bot) {
     if (this._hidden) {
@@ -1665,10 +2167,9 @@ export class Character {
     }
     // Crouched locomotion: the 100STYLE "Crouched" cycles barely bend the knees on our rigs (hips at
     // walking height), so drop the pelvis and solve both legs back onto their animated feet.
-    let cw = 0, run = 0, walk = 0, balance = 0, runBlend = 0;
+    let cw = 0, walk = 0, balance = 0, runBlend = 0;
     for (const m of this.mocapActions) {
       if (m.kind === 'crouch') cw += m.w;
-      else if (m.kind === 'run') run += m.w;
       else if (m.kind === 'walk' || m.kind === 'jog') walk += m.w;
       if (!this.player && m.w > 0.001 && m.d.spinePitch) {
         const curve = m.d.spinePitch, t = this.gaitPhase * (curve.length - 1), j = Math.floor(t);
@@ -1690,16 +2191,8 @@ export class Character {
     // Foot locking: planted feet stay put in the world (no skating), follow stairs/slopes, and re-step
     // when the body turns in place. Only while near the camera and in contact with the ground.
     this._footLock(bot, slideWeight, walk + cw, runBlend);
-    if (run > 0.001 && this._footLockOn && b.hips?.parent) {
-      // The fast run's planted soles sit 26 and 13 mm high at the two support
-      // phases. Settle vertically after IK so the lock timing and stride stay intact.
-      const left = Math.max(0, Math.cos((this.gaitPhase - 0.14) * Math.PI * 2));
-      const right = Math.max(0, Math.cos((this.gaitPhase - 0.68) * Math.PI * 2));
-      const drop = run * this._footBlend * (0.026 * left * this._fl[0].w + 0.013 * right * this._fl[1].w);
-      _cl.n.setFromMatrix4(_cl.m.copy(b.hips.parent.matrixWorld).invert());
-      b.hips.position.add(_cl.d.set(0, -drop, 0).applyMatrix3(_cl.n));
-      this._refreshW(b.hips);
-    }
+    // (The mirrored run cycle plants both soles on the floor at mid-support, so the old one-sided
+    // 26 / 13 mm pelvis settle that compensated the source asymmetry is gone.)
     const pitch = clamp(bot.pitch, -70 * DEG, 70 * DEG);
     const aimYaw = bot.yaw;
     this.leanIn = damp(this.leanIn || 0, Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);
@@ -1711,15 +2204,19 @@ export class Character {
     // The clips key the spine's rotation only. Restore its fixed offset
     // before posing so repeated leans never accumulate on the bind pose.
     if (this._spineOffset) b.spine.position.copy(this._spineOffset);
+    // Upper body over the gait cycle (thorax counter-rotation, stance-side dip, loading flexion, lean).
+    const gu = this._gaitUpper(bot, prone);
+    _v6.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw)); // aim forward (flat): roll axis
     for (let i = 0; i < 3; i++) {
       const bone = chain[i];
       // Twist about up, pitch about aim-right, plus recoil.
       // Part of the aim pitch (the arms carry the rest), plus an aggressive forward lean when planted.
-      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove) * share[i] * (1 - prone);
+      let p = (pitch * 0.45 - this.leanIn - Character.CROUCH_LEAN * this.crouchMove - gu.pitch) * share[i] * (1 - prone);
       if (i === 2) p += this.fireKick * 0.05;
-      _q3.setFromAxisAngle(UP, this.twist * share[i] * (1 - prone));
+      _q3.setFromAxisAngle(UP, (this.twist * (1 - prone) + gu.yaw) * share[i]);
       _q4.setFromAxisAngle(_v5, p);
       _q3.premultiply(_q4);
+      if (gu.roll) _q3.premultiply(_q4.setFromAxisAngle(_v6, gu.roll * share[i]));
       // Balance over the legs before twisting toward the target, even while strafing.
       if (i === 0 && balance) _q3.multiply(_q4.setFromAxisAngle(_v3.setFromMatrixColumn(root.matrixWorld, 0), balance));
       if (i === 2 && this.fireKick > 0) { _q4.setFromAxisAngle(UP, this.kickRoll * this.fireKick * 0.03); _q3.premultiply(_q4); }
@@ -1797,12 +2294,25 @@ export class Character {
       }
       this._refreshArm(b.rSh, b.rArm, b.rFore, b.rHand);
       this._refreshArm(b.lSh, b.lArm, b.lFore, b.lHand);
+      if (gu.shrug) { this._shrug(b.rSh, b.rArm, b.rFore, b.rHand, gu.shrug); this._shrug(b.lSh, b.lArm, b.lFore, b.lHand, gu.shrug); }
     }
     const rw = this._placeWeapon(bot, pitch, aimYaw);
     root.updateMatrixWorld(true);
     this._matrixFrame = this._frame;
     if (rw !== undefined) this._updateMag(bot, rw);
     if (!this.player && bot.game?.frame !== undefined) root.markBody(bot.game.frame);
+  }
+
+  /** Raise (+) or drop (−) a shoulder by turning its clavicle toward / away from up. */
+  _shrug(sh, arm, fore, hand, angle) {
+    if (!sh || sh.parent !== this.bones.spine2 || arm?.parent !== sh) return;
+    wpos(arm, _v1).sub(wpos(sh, _v2));
+    _v1.crossVectors(_v1, UP);
+    if (_v1.lengthSq() < 1e-8) return;
+    // (clavicle × up) turns the clavicle toward up for a positive angle
+    _q4.setFromAxisAngle(_v1.normalize(), angle);
+    this._rotateW(sh, _q4);
+    this._refreshLimb(arm, fore, hand);
   }
 
   _refreshArm(sh, arm, fore, hand) {
@@ -1888,8 +2398,9 @@ export class Character {
     // so a bot leaving a sprint does not keep the sideways tilt while aiming.
     const low = this.readyW * (1 - this.carryW) * (1 - rw);
     const carry = (this.player ? 1 : this.readyW) * this.carryW * (1 - rw);
-    _e1.set(pitch * (1 - low * 0.5 - carry) + this.rc.pitch.x - rw * 0.32 - low * 0.6 - carry * 0.7,
-      aimYaw + this.rc.yaw.x + rw * 0.22 + carry * 0.6, rw * 0.5 + carry * 0.3, 'YXZ');
+    const gu = this.gu; // gait sway the arms pass on to the rifle (zero for the player's body)
+    _e1.set(pitch * (1 - low * 0.5 - carry) + this.rc.pitch.x - rw * 0.32 - low * 0.6 - carry * 0.7 + gu.gunPitch,
+      aimYaw + this.rc.yaw.x + rw * 0.22 + carry * 0.6 + gu.gunYaw, rw * 0.5 + carry * 0.3 + gu.gunRoll, 'YXZ');
     _q1.setFromEuler(_e1);
     // --- position: butt in the shoulder pocket (between the shoulder joint and the sternum) ---
     _v5.set(-Math.sin(aimYaw), 0, -Math.cos(aimYaw)); // aim forward (flat)
@@ -2116,6 +2627,37 @@ export class Character {
   }
 
   /**
+   * Toes. The mocap cycles key no toe joint, so the boot was rigid: as the heel rose over a planted ball
+   * its toe cap tipped into the floor, and the swing-clearance lift then held the ball a centimetre or
+   * more off the ground through push-off. Bend the toes up at the ball (metatarsophalangeal extension,
+   * ~30–50° at toe-off in walking) just enough to keep the toe segment along the ground while the ball is
+   * down (`contact` 1), easing off as it lifts.
+   */
+  _toeFlex(foot, toe, tip, i, contact) {
+    const p0 = this.tpl.toePitch0?.[i];
+    if (p0 == null) return;
+    // The mixer writes a joint only when its blended value changes (the mocap cycles leave the toes at
+    // the idle's value), so keep the animated rotation and bend from it each frame, never from last
+    // frame's bend.
+    const st = this._toeQ[i];
+    if (!st.init || !toe.quaternion.equals(st.set)) { st.base.copy(toe.quaternion); st.init = true; }
+    toe.quaternion.copy(st.base);
+    if (contact > 0) {
+      const T = _tf, fq = wquat(foot, T.q);
+      T.d.copy(tip.position).applyQuaternion(T.r.copy(fq).multiply(st.base));
+      const need = Math.min(p0 - Math.asin(clamp(T.d.y / (T.d.length() || 1), -1, 1)), 50 * DEG) * contact;
+      if (need > 0.002) {
+        T.x.setFromMatrixColumn(foot.matrixWorld, 0).normalize(); // Mixamo foot X: the ball's hinge axis
+        const sgn = T.x.z * T.d.x - T.x.x * T.d.z > 0 ? 1 : -1; // (X × d).y: the turn that lifts the tip
+        // World turn about the foot's lateral axis, in the toe's local frame: q' = F⁻¹ R F q.
+        T.r.setFromAxisAngle(T.x, sgn * need);
+        toe.quaternion.premultiply(T.i.copy(fq).invert().multiply(T.r).multiply(fq));
+      }
+    }
+    st.set.copy(toe.quaternion);
+  }
+
+  /**
    * Runtime foot locking. Per foot: the animated ankle is "planted" while it is within a couple of cm of
    * its recent lowest height (adaptive contact height, works for walk / run / crouch / kneel); at touch-down
    * its world position and yaw are captured and held with leg IK until lift-off (blend in 60 ms, out
@@ -2158,6 +2700,14 @@ export class Character {
     const enabled = blend > 0 && near && !this.proneAmount && this.footLock !== false && bot.groundContact !== false && slideWeight < 0.25;
     this._footLockOn = enabled && !air;
     if (!b.hips?.parent || !b.lUp || !b.rUp || !b.lLeg || !b.rLeg || !b.lFoot || !b.rFoot) return;
+    // Undo last frame's toe bend (unless the mixer has since written the joint): _toeFlex re-bends. The
+    // clearance and sole checks below read the toe tip of the boot as animated, unbent.
+    for (let i = 0; i < 2; i++) {
+      const toe = i ? b.rToe : b.lToe, st = this._toeQ[i];
+      if (!toe) continue;
+      if (st.init && toe.quaternion.equals(st.set)) { toe.quaternion.copy(st.base); st.set.copy(st.base); }
+      toe.updateWorldMatrix(false, true);
+    }
     const T = _fk, phys = bot.game?.physics;
     const jumpClearance = 0.025;
     if (!this._footLockOn) {
@@ -2212,7 +2762,11 @@ export class Character {
       wpos(foot, f.A); wquat(foot, f.AQ);
       const toe = i ? b.rToe : b.lToe;
       if (toe) wpos(toe, f.TA); else f.TA.copy(f.A).add(T.o.set(0, -0.08, 0));
-      f.ay = Math.atan2(f.TA.x - f.A.x, f.TA.z - f.A.z); // foot heading
+      // Foot heading from the boot's lateral axis (Mixamo foot X points to the body's right): pitch-
+      // invariant, unlike the ankle → toe line, which spun as the toe passed under the heel at toe-off and
+      // swung the locked yaw offset round with it.
+      { const q = f.AQ; f.ay = Math.atan2(2 * (q.x * q.z - q.w * q.y), -(1 - 2 * (q.y * q.y + q.z * q.z))); }
+      f.vT = f.init ? (f.TA.y - rootY - f.hT) / dt : 0; // toe climb rate (m/s)
       f.hT = f.TA.y - rootY;
       const h = f.A.y - rootY;
       if (!f.init) { f.minH = h; f.minT = f.hT; f.init = true; f.gy = rootY; f.gx = 1e9; f.anchor = 0; }
@@ -2304,6 +2858,8 @@ export class Character {
             }
             lockAnkle(T.d);
             if (Math.hypot(T.d.x - tgt.x, T.d.z - tgt.z) > 0.35) f.locked = false; // the leg cannot keep it
+            // Push off once the knee is straight: a ball held beyond the leg's reach would be dragged.
+            else if (f.anchor && wpos(up, T.o).distanceTo(T.d) > this._legL * 0.995) f.locked = false;
           }
         } else {
           if (f.anchor) { lockAnkle(T.d); f.P.copy(T.d); f.anchor = 0; } // standing: pin the heel
@@ -2312,7 +2868,9 @@ export class Character {
             f.step = f.stepS || (f.stepS = {}); f.step.u = 0; f.step.x = f.P.x; f.step.z = f.P.z; f.step.yaw = f.yaw;
           } // (standing, a foot never lets go: it waits for the other foot's step and then steps itself)
         }
-      } else if (heelDown || toeDown || (idle && !f.step && (f.h < f.minH + 0.03 || f.hT < f.minT + 0.025))) { // (standing: any foot near the ground re-plants)
+      } else if (((heelDown || toeDown) && (idle || f.vT < 0.15)) || (idle && !f.step && (f.h < f.minH + 0.03 || f.hT < f.minT + 0.025))) {
+        // (Standing, any foot near the ground re-plants. Moving, a boot whose toe is already climbing has
+        // just pushed off: re-planting it there held the leg locked straight behind the body.)
         // (Re)lock where the foot is drawn now (it may still be blending out of the last lock): no snap.
         f.locked = true; f.anchor = heelDown ? 0 : 1;
         f.yaw = f.ay + wrapPi(f.yaw - f.ay) * f.w;
@@ -2411,6 +2969,8 @@ export class Character {
         if (blend === 1) f.fin.y = foot.matrixWorld.elements[13];
         f.ankleVy = hasPose ? (f.fin.y - lastY) / dt : 0;
       }
+      const toe = i ? b.rToe : b.lToe;
+      if (toe && tip) this._toeFlex(foot, toe, tip, i, blend * smoothstep(clamp(1 - (f.hT - f.minT) / 0.03, 0, 1)));
     }
   }
 
@@ -2499,6 +3059,13 @@ export class Character {
     if (!k1.world) c.applyMatrix4(wrapM);
     this._reloadT = t;
     out.applyMatrix4(wrapM).lerp(a.lerp(c, f), rw);
+    if (this.magWell && this.mag && ((t >= P.reach + 0.02 && t < P.stow - 0.05) || (t >= P.acquire - 0.02 && t < P.seat))) {
+      // Holding the magazine (it follows the palm, _updateMag): strip and seat it along the well's axis.
+      const toGun = _wm.copy(this.mag.parent.matrixWorld).invert();
+      const g = _wg.copy(grab).applyMatrix4(wrapM).applyMatrix4(toGun), d = _wd.copy(out).applyMatrix4(toGun).sub(g);
+      followWell(this.magWell, d, _wq.identity());
+      out.copy(d.add(g).applyMatrix4(this.mag.parent.matrixWorld));
+    }
     return false;
   }
 
@@ -2540,6 +3107,12 @@ export class Character {
     _v4.copy(this.magHome.p);
     mag.position.copy(_v4).add(_v2.sub(_v3));
     mag.quaternion.copy(this.magHome.q);
+    if (this.magWell) {
+      // In the well it runs along the well's axis (the palm is led there too, _reloadHand), not through the receiver.
+      _v2.copy(mag.position).sub(_v4);
+      followWell(this.magWell, _v2, _wq.identity());
+      mag.position.copy(_v4).add(_v2);
+    }
   }
 
   _dropMag(bot) {
@@ -2971,6 +3544,7 @@ export class Character {
 Character.CORPSE_TIME = 7;
 Character.STANCE_YAW = -30 * DEG; // hips 30° to the firing side (TC 3-22.9)
 Character.TWIST_TRIM = -12 * DEG; // shoulders stay ~12° bladed
+CharacterTemplate.symmetricGait = true; // mirror-average the mocap cycles (QA can disable it to measure the source asymmetry)
 Character.LEAN_IN = 0.09; // rad of extra forward lean when planted and aiming
 Character.POCKET_Y = 0.06; // shoulder-pocket height trim (m): bore ≈ 6.5 cm under the eye
 Character.CROUCH_DROP = 0.24; // crouch-walk pelvis drop (m): hips ~0.97 → ~0.73, knees ~80–95° in stance

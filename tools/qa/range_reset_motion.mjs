@@ -9,6 +9,7 @@ import { Ballistics } from '../../src/game/Ballistics.js';
 import { Match } from '../../src/game/Match.js';
 import { PRACTICE_SPAWN } from '../../src/game/PracticeGallery.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
+import { foleyFiles, reloadCues, stepCues } from '../../src/game/weapons/ReloadCues.js';
 import { inputFixture } from './input_fixture.mjs';
 
 const { g, p, camera, lock, key, tap, mouse, move } = await inputFixture(['awm', 'p226']);
@@ -27,7 +28,7 @@ const audio = g.audio = Object.assign(new Audio(0), g.audio, {
     return source;
   } },
 });
-for (const name of ['ui_click', 'bolt_back', 'bolt_fwd', 'rifle_magout', 'rifle_magin', 'rifle_boltdrop']) {
+for (const name of ['ui_click', ...foleyFiles().map(([name]) => name)]) {
   audio.buffers.set(name, [name]);
 }
 let banner;
@@ -80,6 +81,11 @@ await menu.action('range');
 assert.equal(banner, 'SHOOTING RANGE');
 ready();
 const gallery = g.match.gallery, vm = g.viewmodel, w = g.currentWeapon;
+// Action cues of this rifle: its bolt cycle and its empty reload (ReloadCues, timed to the animation).
+const boltCues = stepCues(w.stats, 'bolt', w.stats.boltTime).length;
+const emptyCues = reloadCues(w.stats, 'empty', w.stats.emptyReload, { sidearm: false, action: vm._emptyAction(vm.rig) });
+const N = emptyCues.length;
+assert(boltCues >= 2 && N >= 3);
 assert(gallery.active && g.started && !g.paused && !g.bots.length);
 const reset = () => {
   const old = g.mode.range;
@@ -99,17 +105,17 @@ click();
 assert.equal(g._pendingShells.length, 1);
 reset();
 assert.equal(shells, 0);
-assert.equal(cues.filter(c => c.stopped).length, 2);
+assert.equal(cues.filter(c => c.stopped).length, boltCues);
 assert(!ui.stopped && !audio._pendingActions.size, 'reset cut ordinary audio or retained a cue');
 click();
 assert.equal(g.matchStats.shots, 1, 'previous cooldown swallowed first click after reset');
 frame(90);
-for (const src of cues.slice(-2)) src.dispatchEvent(new Event('ended'));
+for (const src of cues.slice(-boltCues)) src.dispatchEvent(new Event('ended'));
 assert(!audio._pendingActions.size, 'completed audio sources were retained');
-// Pause before all three action cues. Wall time and menu audio keep going.
+// Pause before all the action cues (the first starts ~0.2 s in). Wall time and menu audio keep going.
 w.ammo = 0;
 press('KeyR'); frame(4);
-const first = cues.slice(-3), stoppedAt = audio.ctx.currentTime, frozen = w.stateTime;
+const first = cues.slice(-N), stoppedAt = audio.ctx.currentTime, frozen = w.stateTime;
 const ordinary = audio.play('ui_click', { when: 1 });
 lock(false); frame(300);
 assert.equal(w.stateTime, frozen);
@@ -117,19 +123,21 @@ assert(!ordinary.stopped && first.every(s => s.stopped && !getEventListeners(s, 
 audio.pausePendingActions(); // A second event can arrive while already paused.
 const resumedAt = audio.ctx.currentTime, count = cues.length;
 await menu.action('resume'); frame(2);
-assert.equal(cues.length, count + 3);
-const replay = cues.slice(-3);
+assert.equal(cues.length, count + N);
+const replay = cues.slice(-N);
 for (const [i, src] of replay.entries()) {
   assert.equal(src.buffer, first[i].buffer);
   assert.equal(src.playbackRate.value, first[i].playbackRate.value);
   assert(Math.abs(src.at - resumedAt - (first[i].at - stoppedAt)) < 1e-8);
 }
-// Pause again after the first cue. A reset on the resume frame discards only future cues.
+// Pause again after the first cues. A reset on the resume frame discards only future cues.
 frame(Math.floor(w.stateDur * 60 * 0.3));
+const pausedAt = audio.ctx.currentTime;
 lock(false); frame(300);
-assert.deepEqual(replay.map(c => !!c.stopped), [false, true, true]);
+assert.deepEqual(replay.map(c => !!c.stopped), replay.map(c => c.at > pausedAt));
+assert(replay.some(c => c.stopped) && replay.some(c => !c.stopped));
 await menu.action('resume'); reset();
-assert.equal(cues.length, count + 3);
+assert.equal(cues.length, count + N);
 assert(!audio._pendingActions.size);
 // A cancelled action may still own the current slot until the holster finishes.
 w.ammo = 0;
@@ -151,20 +159,20 @@ for (const wait of [0, 1]) {
   if (wait) frame();
   press('Digit2');
   assert(vm.holstering);
-  assert.equal(cues.length, count + 3 * wait);
+  assert.equal(cues.length, count + N * wait);
   assert(cues.slice(count).every(c => c.stopped));
   assert(!audio._pendingActions.size && !audio._heldActions.length);
   reset();
 }
-// The final cue of an empty reload starts after the inventory has changed.
+// A reset between the last two cues of an empty reload keeps the sounds already playing and drops the last one.
 w.ammo = 0;
 press('KeyR');
-frame(Math.floor(w.stateDur * 60 * 0.82));
-assert(vm.reloading && w.reloadCommitted);
-const reload = cues.slice(-3);
-assert(reload[1].at < audio.ctx.currentTime && reload[2].at > audio.ctx.currentTime);
+frame(Math.floor(60 * (emptyCues[N - 2].at + emptyCues[N - 1].at) / 2));
+assert(vm.reloading);
+const reload = cues.slice(-N);
+assert(reload[N - 2].at < audio.ctx.currentTime && reload[N - 1].at > audio.ctx.currentTime);
 reset();
-assert.deepEqual(reload.map(c => !!c.stopped), [false, false, true]);
+assert.deepEqual(reload.map(c => !!c.stopped), reload.map((c, i) => i === N - 1));
 assert(cues.every(c => !getEventListeners(c, 'ended').length));
 press('Digit2'); frame(3);
 assert(vm.holstering);

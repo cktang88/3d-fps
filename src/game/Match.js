@@ -5,6 +5,7 @@ import { MAPS, supportsRound } from '../world/Maps.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
 import { PracticeGallery, practiceSpawn } from './PracticeGallery.js';
 import { PracticeSession } from './PracticeSession.js';
+import { claimSpawnZones } from '../world/SpawnZones.js';
 
 export const MODES = {
   range: { key: 'range', name: 'SHOOTING RANGE', teams: false, scoreLimit: 0, time: 0 },
@@ -79,6 +80,9 @@ export class Match {
     mode.control = key === 'control' || key === 'rotation' ? this.beginControl(key === 'rotation') : null;
     if (!mode.control && this.controlRing) this.controlRing.visible = false;
     this._clearRoster();
+    // Each spawn room belongs to the team that starts in it this round.
+    claimSpawnZones(g.level);
+    g.nav?.updateTeamFilters?.();
     yield;
     g.player.team = 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };

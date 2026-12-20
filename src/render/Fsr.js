@@ -153,7 +153,8 @@ uniform float vmOn;
 uniform sampler2D tVm;
 uniform vec3 lift; uniform vec3 gammaV; uniform vec3 gain;
 uniform vec3 shadowTint; uniform vec3 highTint;
-uniform float contrast; uniform float saturation; uniform float exposure;
+uniform float contrast; uniform float saturation; uniform float exposure; uniform float hdrExposure;
+uniform vec4 toe;          // night toe (Renderer.nightToe): gain * knee, knee, black, on
 uniform float vigOffset; uniform float vigDarkness;
 in vec2 vUv;
 out vec4 outColor;
@@ -177,6 +178,13 @@ vec3 aces(vec3 color) {
   color = inM * color;
   color = RRTAndODTFit(color);
   return clamp(outM * color, 0.0, 1.0);
+}
+// The composer's night toe, so the foreground keeps the same shadow lift at any
+// resolution. x is the exposed colour, before aces() divides by 0.6.
+vec3 toeCurve(vec3 x) {
+  if (toe.w < 0.5) return x;
+  vec3 c = max(x, vec3(0.0)) / 0.6;
+  return (c + toe.z + toe.x * c / (c + toe.y)) * 0.6;
 }
 ${cameraGrade}
 
@@ -208,7 +216,7 @@ void main() {
   if (vmOn > 0.5) {
     vec4 vm = texelFetch(tVm, sp, 0);
     if (vm.a > 0.0) {
-      vec3 g = grade(aces(vm.rgb));
+      vec3 g = grade(aces(toeCurve(vm.rgb * hdrExposure)));
       vec2 uv = (vec2(sp) + 0.5) / size;
       float dv = distance(uv, vec2(0.5));
       g *= smoothstep(0.8, vigOffset * 0.799, dv * (vigDarkness + vigOffset));
@@ -237,7 +245,7 @@ export class FsrPass extends Pass {
       vmOn: { value: 0 }, tVm: { value: null },
       lift: { value: new THREE.Vector3() }, gammaV: { value: new THREE.Vector3(1, 1, 1) }, gain: { value: new THREE.Vector3(1, 1, 1) },
       shadowTint: { value: new THREE.Vector3() }, highTint: { value: new THREE.Vector3() },
-      contrast: { value: 0 }, saturation: { value: 1 }, exposure: { value: 1 }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
+      contrast: { value: 0 }, saturation: { value: 1 }, exposure: { value: 1 }, hdrExposure: { value: 1 }, toe: { value: new THREE.Vector4() }, vigOffset: { value: 0.38 }, vigDarkness: { value: 0.3 },
     });
     this.fullscreenMaterial = this.easuMat;
     // EASU output, perceptual (gamma 2) values: 8 bits are enough and halve the bandwidth of the RCAS read.
@@ -298,6 +306,9 @@ export class FsrPass extends Pass {
       const gu = vm.grade.uniforms;
       for (const k of ['lift', 'gammaV', 'gain', 'shadowTint', 'highTint']) ru[k].value.copy(gu.get(k).value);
       for (const k of ['contrast', 'saturation', 'exposure']) ru[k].value = gu.get(k).value;
+      ru.hdrExposure.value = vm.hdr?.() ?? 1;
+      const t = vm.toe?.();
+      if (t) ru.toe.value.set(t.gain * t.knee, t.knee, t.black, 1); else ru.toe.value.set(0, 1, 0, 0);
       ru.vigOffset.value = vm.vignette.offset; ru.vigDarkness.value = vm.vignette.darkness;
     } else ru.vmOn.value = 0;
     ru.tInput.value = src;

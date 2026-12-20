@@ -1,6 +1,7 @@
 import { MAPS } from '../world/Maps.js';
 import { DEG } from '../core/MathUtil.js';
 import { DepotMap } from './DepotMap.js';
+import { SPAWN_PROTECT } from '../game/SpawnProtect.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -155,6 +156,8 @@ export class HUD {
       <div id="crosshair"><div class="l t"></div><div class="l b"></div><div class="l lf"></div><div class="l r"></div><div class="l dot"></div></div>
       <div id="hitmarker"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i></div>
       <div id="ammoWarn"></div>
+      <div id="protect"><span>SPAWN PROTECTION</span><i></i></div>
+      <div id="noEntry">ENEMY SPAWN · NO ENTRY</div>
       <div id="tally"><div class="head"><span class="name"></span></div><div class="total"></div><div class="lines"></div></div>
       <div id="medals"></div>
       <div id="prompt"></div>
@@ -202,7 +205,7 @@ export class HUD {
       ground: $('#minimap .ground', r), floor: $('#minimap .floor', r), marks: $('#minimap .marks', r),
       sweep: $('#minimap .sweep', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
-      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r),
+      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), protect: $('#protect', r), protectBar: $('#protect i', r), noEntry: $('#noEntry', r),
     };
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
@@ -290,7 +293,8 @@ export class HUD {
   hitmarker(kind = 'hit') {
     // Multiple actors may report feedback before the HUD renders. Present
     // the strongest outcome once, independent of actor iteration order.
-    if (!this._pendingHit || kind === 'kill' || (kind === 'head' && this._pendingHit === 'hit')) this._pendingHit = kind;
+    const rank = { shield: 0, hit: 1, head: 2, kill: 3 };
+    if (!this._pendingHit || rank[kind] > rank[this._pendingHit]) this._pendingHit = kind;
   }
 
   _stopHitPulse() {
@@ -542,6 +546,12 @@ export class HUD {
     this._set(this.el.blood, 'bv', 'opacity', Math.max(low * 0.9, g.renderer.damagePulse * 0.6).toFixed(2));
     if (this.flashV > 0.001) this.flashV *= Math.exp(-dt * 2.2); else this.flashV = 0;
     this._set(this.el.flash, 'fl', 'opacity', this.flashV.toFixed(3));
+    // Spawn protection: shown while the player can't be hurt, draining to zero.
+    const shield = p.alive && p.spawnProtect > 0 ? p.spawnProtect / SPAWN_PROTECT : 0;
+    this._set(this.el.protect, 'sp', 'opacity', shield ? '1' : '0');
+    if (shield) this._set(this.el.protectBar, 'spb', 'transform', `scaleX(${shield.toFixed(3)})`);
+    // Explain the stop at an enemy spawn room's door.
+    this._set(this.el.noEntry, 'ne', 'opacity', p.alive && p.time - p.fencedAt < 0.8 ? '1' : '0');
     // UAV tag.
     this.el.streak.classList.toggle('uavon', g.uavTime > 0);
     this.el.mmWrap.classList.toggle('uavon', g.uavTime > 0);

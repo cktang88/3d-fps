@@ -118,60 +118,140 @@ export function clampedHDR(tex, maxV = 12, reduce = false) {
   return t;
 }
 
+// Box tests in the fog. Maps have at most five indoor volumes today.
+export const MAX_FOG_BOXES = 8;
+
 /**
- * Global fog override: exponential *height* fog (dense near the ground, thinning with altitude) with
- * forward in-scattering toward the sun, so distance haze glows warm against the light and cool away from it.
- * Must run before shaders compile. Applies to every material with fog enabled.
+ * The atmosphere's per-map values, shared by every material with fog. The
+ * fog chunks below are the same text on every map, so the GPU program cache
+ * can serve a gun, an arm or a shadow caster compiled on another map, and a
+ * program kept across maps reads the current map's fog.
+ *
+ * Built-in materials copy their uniforms from THREE.ShaderLib when a program
+ * is acquired (UniformsUtils.clone), which clones vectors, colours and arrays
+ * of them but keeps any other value by reference. Flat Float32Arrays are
+ * therefore shared by every material: they are written in place, never
+ * replaced.
  */
-export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heightShare = 0.75, scatter = 0.9, indoor = [] }) {
-  const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
-  const c3 = (c) => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
-  // Move fog cutoffs a centimetre inside the wall. Reconstructing a fragment's
-  // world position can otherwise alternate between indoor and outdoor on one face.
-  const low = x => (x - 0.01).toFixed(2);
-  const high = x => (x + 0.01).toFixed(2);
-  THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
+export const fogUniforms = {
+  // vec4 [0] xyz: sun direction (world), w: height falloff
+  //      [1] xyz: sun scatter colour, w: height share
+  //      [2] x: 1 - height share, y: scatter strength, z: indoor box count, w: -height falloff * log2(e)
+  fogAtmos: { value: new Float32Array(12) },
+  // Indoor boxes, a vec4 each: min.x, max.x, min.z, max.z (see installAtmosphere)
+  fogBoxes: { value: new Float32Array(4 * MAX_FOG_BOXES) },
+  // max.y of each box, four to a vec4
+  fogBoxTop: { value: new Float32Array(MAX_FOG_BOXES) },
+};
+for (const lib of Object.values(THREE.ShaderLib)) if (lib.uniforms?.fogColor) Object.assign(lib.uniforms, fogUniforms);
+Object.assign(THREE.UniformsLib.fog, fogUniforms);
+
+const FOG_PARS_VERTEX = `#ifdef USE_FOG
   varying float vFogDepth; varying vec3 vFogWorld;
 #endif`;
-  THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+const FOG_VERTEX = `#ifdef USE_FOG
   vFogDepth = - mvPosition.z;
   vFogWorld = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;
 #endif`;
-  THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+const FOG_PARS_FRAGMENT = `#ifdef USE_FOG
   uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogWorld;
+  uniform vec4 fogAtmos[3]; uniform vec4 fogBoxes[${MAX_FOG_BOXES}]; uniform vec4 fogBoxTop[${MAX_FOG_BOXES / 4}];
   #ifdef FOG_EXP2
     uniform float fogDensity;
   #else
     uniform float fogNear; uniform float fogFar;
   #endif
 #endif`;
-  THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+const FOG_FRAGMENT = `#ifdef USE_FOG
   {
     vec3 fw = vFogWorld;
     float fd = length(fw);
     vec3 fdir = fw / max(fd, 1e-3);
     #ifdef FOG_EXP2
-      const float HF = ${heightFalloff.toFixed(4)};
+      float HF = fogAtmos[0].w;
       float hc = max(cameraPosition.y, 0.0);
       float dyF = fw.y * HF;
-      float hfac = exp(-HF * hc) * (abs(dyF) > 1e-3 ? (1.0 - exp(-dyF)) / dyF : 1.0);
-      float fogFactor = 1.0 - exp(-fogDensity * fd * (hfac * ${heightShare.toFixed(3)} + ${(1 - heightShare).toFixed(3)}));
+      // exp(-HF x), written as compilers fold it for a constant HF: the fog
+      // matches the per-map literal chunks this replaced bit for bit (ANGLE
+      // on Mesa); exp() of a uniform HF moved the fog factor by up to 2e-6.
+      float hfac = exp2(hc * fogAtmos[2].w) * (abs(dyF) > 1e-3 ? (1.0 - exp2(fw.y * fogAtmos[2].w)) / dyF : 1.0);
+      float fogFactor = 1.0 - exp(-fogDensity * fd * (hfac * fogAtmos[1].w + fogAtmos[2].x));
     #else
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
     #endif
     vec3 fwp = cameraPosition + fw; float fin = 0.0;
-    ${indoor.map((b) => `fin = max(fin, step(${low(b.min.x)}, fwp.x) * step(fwp.x, ${high(b.max.x)}) * step(${low(b.min.z)}, fwp.z) * step(fwp.z, ${high(b.max.z)}) * step(fwp.y, ${high(b.max.y)}));`).join('\n    ')}
+    int fogCount = int(fogAtmos[2].z);
+    for (int i = 0; i < ${MAX_FOG_BOXES}; i++) {
+      if (i >= fogCount) break;
+      vec4 b = fogBoxes[i];
+      fin = max(fin, step(b.x, fwp.x) * step(fwp.x, b.y) * step(b.z, fwp.z) * step(fwp.z, b.w) * step(fwp.y, fogBoxTop[i / 4][i % 4]));
+    }
     fogFactor *= 1.0 - fin * 0.7; // interiors: much less haze
     #if defined(STANDARD) && NUM_DIR_LIGHTS > 0
       vec3 fogSun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
     #else
-      vec3 fogSun = ${v3(sunDir)};
+      vec3 fogSun = fogAtmos[0].xyz;
     #endif
     float sunAmt = pow(max(dot(fdir, fogSun), 0.0), 6.0) * (1.0 - fin);
-    vec3 fcol = fogColor + ${c3(sunColor)} * sunAmt * ${scatter.toFixed(3)};
+    vec3 fcol = fogColor + fogAtmos[1].xyz * sunAmt * fogAtmos[2].y;
+    #if defined(IRON_BAKE) && defined(FOG_EXP2)
+    {
+      // A map with a lamp bake (LampBake.js) lights its haze: the wet air
+      // along the view scatters the bake's light, about E / 4pi, and far
+      // more of it forward, so a lamp seen through the rain wears a glow.
+      // Half the flat fog colour stays for the skyglow. Past the bake's
+      // reach (40 m) the haze holds the skyglow alone, so far blocks fade
+      // to the sky's own horizon colour.
+      vec3 ins = vec3(0.0);
+      float span = min(fd, 40.0);
+      for (int k = 0; k < 3; k++) {
+        vec3 q = (cameraPosition + fdir * span * (0.17 + 0.33 * float(k))) * uBakeScale + uBakeOffset;
+        vec3 a = texture(uBakeA, q).rgb, b = texture(uBakeB, q).rgb;
+        float l = max(dot(a, vec3(0.2126, 0.7152, 0.0722)), 1e-4), bl = length(b);
+        float fwd = bl > 1e-5 ? max(dot(b / bl, fdir), 0.0) : 0.0;
+        // Three taps at fixed fractions of the ray turn a light's hot core
+        // into a sharp disc floating in the haze (a fill light with no
+        // fitting shows as an orphan glow). A soft knee keeps the broad
+        // lamp-lit haze and flattens the cores; the halos (LampHalos.js)
+        // draw the glow round each fitting.
+        ins += a * (1.0 + 4.0 * min(bl / l, 1.0) * pow(fwd, 6.0)) / (1.0 + l);
+      }
+      // Round 8's 0.11 laid a lit veil over the terminal fascia and a fog
+      // wedge off the canopy; the haze lit by the lamps is a fainter share.
+      vec3 litHaze = fcol * 0.5 + ins * (uBakeGain * 0.06 / 3.0);
+      float nearHaze = 1.0 - pow(max(1.0 - fogFactor, 1e-4), span / max(fd, 1e-3));
+      fcol = fogFactor > 1e-4 ? (litHaze * nearHaze + fcol * (fogFactor - nearHaze)) / fogFactor : litHaze;
+    }
+    #endif
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fcol, fogFactor);
   }
 #endif`;
+
+/**
+ * Global fog override: exponential *height* fog (dense near the ground, thinning with altitude) with
+ * forward in-scattering toward the sun, so distance haze glows warm against the light and cool away from it.
+ * Must run before shaders compile. Applies to every material with fog enabled. The map's values go
+ * into fogUniforms; a later call (another map) only rewrites them.
+ */
+export function installAtmosphere({ sunDir, sunColor, heightFalloff = 0.07, heightShare = 0.75, scatter = 0.9, indoor = [] }) {
+  // The values keep the precision the chunks once printed them with.
+  const q = (x, digits) => Number(x.toFixed(digits)), f32 = Math.fround;
+  if (indoor.length > MAX_FOG_BOXES) console.warn(`Fog keeps the first ${MAX_FOG_BOXES} of ${indoor.length} indoor volumes`);
+  const boxes = indoor.slice(0, MAX_FOG_BOXES), falloff = q(heightFalloff, 4);
+  fogUniforms.fogAtmos.value.set([
+    q(sunDir.x, 5), q(sunDir.y, 5), q(sunDir.z, 5), falloff,
+    q(sunColor.r, 4), q(sunColor.g, 4), q(sunColor.b, 4), q(heightShare, 3),
+    q(1 - heightShare, 3), q(scatter, 3), boxes.length, f32(f32(-falloff) * f32(Math.LOG2E)),
+  ]);
+  // Move fog cutoffs a centimetre inside the wall. Reconstructing a fragment's
+  // world position can otherwise alternate between indoor and outdoor on one face.
+  const low = x => q(x - 0.01, 2), high = x => q(x + 0.01, 2);
+  fogUniforms.fogBoxes.value.fill(0).set(boxes.flatMap(b => [low(b.min.x), high(b.max.x), low(b.min.z), high(b.max.z)]));
+  fogUniforms.fogBoxTop.value.fill(0).set(boxes.map(b => high(b.max.y)));
+  THREE.ShaderChunk.fog_pars_vertex = FOG_PARS_VERTEX;
+  THREE.ShaderChunk.fog_vertex = FOG_VERTEX;
+  THREE.ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT;
+  THREE.ShaderChunk.fog_fragment = FOG_FRAGMENT;
 }
 
 /** Soft gradient texture for light shaft cards (u across, v along the beam). */
@@ -305,4 +385,57 @@ export function buildDust(boxes, count, color, sunDir) {
   const pts = new THREE.Points(geo, mat);
   pts.frustumCulled = false;
   return pts;
+}
+
+/**
+ * Sky reflection grade. The IBL is the sun-clamped panorama times the scene's
+ * environment intensity; the sky drawn behind the level is the same panorama
+ * through the sky dome's weather grade (Level.js: the cloud deck replaces
+ * most of the photographed sky in rain, the upper sky is greyed and dimmed
+ * on the storm maps, and the dome is tinted for the time of day). A wet road
+ * mirrors the sky it is under, so the reflections take the ratio of the two,
+ * in two bands of elevation (low sky, upper sky). Mirrors the dome shader's
+ * grade; returns [low, upper] per-channel gains, each at most 1.
+ *   opts: { sunDir, cloud (-1 when the dome has no cloud deck), storm (the
+ *   dome's grey mix), stormMul, tint (Color), env (environmentIntensity), clampV }
+ */
+export function skySpecGain(tex, opts) {
+  const { w, h, ch, f } = reader(tex);
+  const { sunDir, cloud = -1, storm: greyMix = 0.6, stormMul = 0.5, tint, env = 1, clampV = 6 } = opts;
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // Two bands: the low sky (what a floor mirrors at the grazing angles that
+  // fill most of the screen) and the upper sky (steep views, puddles at the feet).
+  const bands = [[0, 12], [25, 90]].map(([lo, hi]) => ({ lo: lo * Math.PI / 180, hi: hi * Math.PI / 180, graded: [0, 0, 0], raw: [0, 0, 0] }));
+  const rows = 36, cols = 64;
+  for (let j = 0; j < rows; j++) {
+    const el = (j + 0.5) / rows * Math.PI / 2, wgt = Math.cos(el);
+    const band = bands.find((b) => el >= b.lo && el < b.hi);
+    if (!band) continue;
+    const y = Math.min(h - 1, Math.floor((0.5 - el / Math.PI) * h));
+    for (let k = 0; k < cols; k++) {
+      const phi = ((k + 0.5) / cols - 0.5) * Math.PI * 2;
+      const x = Math.min(w - 1, Math.floor((k + 0.5) / cols * w));
+      const i = (y * w + x) * ch;
+      const px = [f(i), f(i + 1), f(i + 2)];
+      const d = [Math.cos(phi) * Math.cos(el), Math.sin(el), Math.sin(phi) * Math.cos(el)];
+      const facing = Math.max(0, d[0] * sunDir.x + d[1] * sunDir.y + d[2] * sunDir.z);
+      const sunK = facing ** 6;
+      let c = px.map((v) => Math.min(v, 48));
+      if (cloud >= 0) {
+        const lum = LUMA(...c);
+        const deck = [0.74, 0.84, 1].map((v) => v * (0.23 + lum / (lum + 0.85)));
+        const glow = [1, 0.89, 0.7].map((v) => v * (0.84 * facing ** 54 + 3.2 * facing ** 1100));
+        c = c.map((v, n) => (v / (1 + 0.19 * lum) + glow[n]) * (1 - cloud) + deck[n] * cloud);
+      }
+      c = [c[0] * tint.r, c[1] * tint.g, c[2] * tint.b];
+      const st = sm(0.02, 0.5, d[1]) * (1 - sunK);
+      const l = LUMA(...c), grey = [0.78, 0.84, 0.95].map((v) => v * l);
+      const mul = (1 + (stormMul - 1) * st) * (1 + sunK * 0.35);
+      for (let n = 0; n < 3; n++) {
+        band.graded[n] += wgt * (c[n] + (grey[n] - c[n]) * st * greyMix) * mul;
+        band.raw[n] += wgt * Math.min(px[n], clampV) * env;
+      }
+    }
+  }
+  return bands.map((b) => b.graded.map((v, n) => Math.min(1, Math.max(0.05, v / Math.max(1e-6, b.raw[n])))));
 }

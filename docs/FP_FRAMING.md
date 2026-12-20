@@ -327,19 +327,59 @@ previous usable projection. The renderer limits each output dimension to the max
 |---|---|---|
 | Viewmodel camera | **vertical FOV 52°** (82° horizontal at 16:9), near 0.01 m | Separate pass. Independent of the world FOV (default 100° horizontal). The menu "Viewmodel FOV" slider moves it from 40° to 70°. |
 | ADS | viewmodel vFOV drops 10° (`Weapon.vmAdsFovDrop`) | The world camera zooms by the optic magnification |
-| Scale | guns and arms at **real size** (rig GLBs are authored at K = 2 x real; WeaponRoot scale = 1/K) | The hands are 0.18 m from wrist to index tip; every gun matches its real length |
+| Scale | guns drawn at **1.2 x real size** (`FP_TUNE.default.gunScale`), arms at real size (rig GLBs are authored at K = 2 x real; WeaponRoot scale = gunScale/K, the arms are scaled back by 1/gunScale about the firing grip) | The hands are 0.18 m from wrist to index tip. Every reference shooter draws the gun larger than the hands (see "Gun scale and rifle hip framing" below); `GripFitData.js` refits each hold to the larger gun |
 
 Framing is purely angular: scaling the whole viewmodel about the eye changes nothing on screen. Only the pose
 relative to the eye matters, so all targets below are given as camera-space positions (metres, x right, y
 forward, z up) plus the screen positions they produce at vFOV 52°.
 
+### Gun scale and rifle hip framing (2026-12-19)
+
+Measured on 16:9 frames at the default FOV against gameplay captures from Escape from Tarkov, Insurgency: Sandstorm,
+Delta Force, Gray Zone Warfare and Call of Duty: Modern Warfare III (one hip frame each). With guns and gloves both at
+true size, our rifles read small next to the arms: the receiver met the bottom edge across 18-24% of the width and the
+support glove covered 12-15%. In the references the receiver covers 25-40% and the support hand 6.5-10%.
+
+* `gunScale` 1.2 draws every gun 1.2 x real size about the eye. The arms are scaled back to true size about the
+  firing grip, so they stay where they are and the gun is what grows. Per hold, `GripFit.js` / `GripFitData.js`
+  move each palm (mm in the drawn gun frame, no rotation) and re-curl the fingers. The offsets were fitted offline
+  against the glove-surface measure (`tools/qa/glove_surface.mjs`), so contact gaps and overlaps match the true-size
+  holds. Reload, inspect and transfer offsets that are authored in gun millimetres scale with the gun. Scope, reflex
+  and pistol eye relief scale by gunScale, so sights subtend the same angle at ADS; rifle irons keep their relief.
+* `gunBack` (default 1.1; M4 1.05, AK 1.05, M24 1.05, MP5 1.25, AWM 0.9) keeps the hip sight on its authored view ray, this
+  much further out. `hipAim` re-aims that ray as a % of the 16:9 frame (AWM [66, 48]). `inspectBack` (AK 1.18,
+  MP5 1.15, VSS 1.02) eases the long receiver to a different depth over the first and last third of the inspection,
+  so it stays in frame side-on without stepping.
+* `CarryPose` keys carry a `grow` refit (wrist in gun mm, thumb and per-finger curl in degrees, at 1.2 x and scaled
+  with gunScale) for the larger magazine, fitted against grip_motion and long_grip_motion. The M24 bolt cycle has a
+  `donorAdjust` (gun mm) so the true-size glove still reaches the drawn bolt mid-clip and clears it late.
+* Forward support hold (M4, SCAR): the support palm sits further along the handguard, toward the muzzle, as the
+  reference rifles are held. On the M4 it moves 90 mm forward on the drawn gun, and the vertical grip moves with it
+  (`vgripShift` -0.15 gun units). On the SCAR it moves 60 mm. The hand is not scaled. Each hold is refitted in
+  `GripFitData.js` to the same glove-surface contact as the true-size hold. The M4 then sits at `gunBack` 1.05 so the
+  receiver still meets the bottom edge at 25% without the vertical grip under it.
+* Result at the default FOV (receiver width at the bottom edge / support glove width, % of 16:9 width): M4 25 / 10,
+  AK 25 / 11, SCAR 35 / 10, MP5 30 / 9, AWM 24 / 8, VSS and M24 glove 9 (their scoped silhouettes make the
+  bottom-edge receiver measure unstable: 12-31% across small depth changes). The M4 glass sits at (65%, 57%),
+  and every rifle's projected centreline meets the bottom edge at 66-80% of the width (carry_framing_motion).
+* Remaining gaps:
+  * AK / RPK glove (11%): a forward hold (33-78 mm) breaks the AK sleeve seam (vss_cuff), the long-grip transfer
+    and the RPK reload wrist and sleeve limits (arm_limits), and 33 mm does not shrink the glove.
+  * RPK receiver (23%): framed higher (hipAim y 42-45) it reaches 25-28%, but the reload wrist step and the
+    interrupted-return sleeve stretch exceed arm_limits at 21:9 and 32:9.
+  * M870 (receiver 12.5%, glove 12.7%): the bottom edge cuts the thin stock. No hip turn, aim or depth reaches 25%
+    while the centreline stays inside 66-80%, and nearer framing grows the pump glove with the receiver.
+
 ### Leaning around cover
 
-Hold **Q** for left or **E** for right, as in the
-[Arma 2 PC manual](https://store.steampowered.com/manual/33900), pages 3 and 32.
-Releasing the key or holding both returns the player to center. Lean works while
-standing or crouched, with or without zoom. Sprint, slide, jump and prone ease it out.
-Vaults and climbs reset it as soon as traversal starts.
+Tap **Q** for left or **E** for right. By default the lean stays (Toggle, as in
+Rainbow Six Siege and Escape from Tarkov): the same key returns to center and the
+other key switches sides. Settings › Mouse › Lean › Hold restores hold-to-lean, as in the
+[Arma 2 PC manual](https://store.steampowered.com/manual/33900), pages 3 and 32,
+where releasing the key or holding both returns the player to center. Lean works while
+standing or crouched, moving, firing, with or without zoom. Sprint, slide, jump and prone ease it out,
+and in Toggle mode they also end it, as do death, respawn and the pause menu. A wall
+only limits how far the lean goes. Vaults and climbs reset it as soon as traversal starts.
 
 In the [Rainbow Six Siege Y11S4 trailer](https://store.steampowered.com/app/359550/)
 at 01:00.900–01:01.383 the pillar rotates left as the foreground rolls right.
@@ -454,18 +494,39 @@ How these numbers are used in the game:
   The cloth at the open end takes up the remaining slack. Cancelling or restarting blends the
   model and both arms from the pose on screen. The pause menu also offers **Inspect weapon**.
 * **Sidearm animation.** The model pivots about the grip and settles with the same critically damped
-  curves as the longer models. The slide animation runs for 0.11 s and holds on the last frame when empty.
+  curves as the longer models. Shot feel lives in `SidearmKick.js` (visual only; aim recoil is unchanged): the slide
+  slams back 3 cm within the first 60 Hz frame and runs home in 55 ms, and locks 2.7 cm back on the last round until
+  the empty reload releases it. The muzzle flips 7.4° at the hip (4.6° aimed) about the wrist, peaking at 33 ms and back
+  under 10% by ~165 ms. The camera takes a 0.6° punch, aimed too. The flash is a 46 ms pop with a hotter core and
+  2.4x the hand fill, and every shot leaves a muzzle puff and an ejection-port wisp (`tools/qa/sidearm_kick_motion.mjs`).
+  Aimed, the hands keep 60% of the kick's ride up and back (`KICK.aimedTravel`; rifles 35%), roll 0.2° per degree of
+  flip, and keep 30% of the camera-space aimed lift (`KICK.aimedLift`), so the snap is the front sight jumping clear
+  of the notch (P226 +50 px, M1911 +62 px at 1080p, 4.6-5.7% of the frame height, vs +29 / +34 px before, when the
+  whole gun lifted almost without turning) while the rear sight rises only 19 / 26 px (kick_motion limit 29). The
+  sight picture is back under 10% by 167 ms and on the same point after that. Aimed pistols also scale the turn sway
+  by 0.64 at full zoom, so the closer sights drift on screen as they did at 0.5 m (carry_sway_motion).
 * **ADS polish (QA round 2).** The red-dot/holo accent light only spills while raising (range 8 cm, zero when fully
-  aimed). Pistols use 0.5 m eye relief, and the support hand tucks about 1.5 cm lower and inboard at ADS
+  aimed). Pistols use 0.32 m eye relief with irons (0.4 m with a red dot; it was 0.5 m), and the support hand tucks about 1.5 cm lower and inboard at ADS
   (`FP_TUNE.adsSupport`). The red dot and holo housings were smoothed: one crease-preserving Catmull-Clark level
   (`tools/blender/smooth_optics.py`), then meshopt, so optics.glb went from 2.2 to 1.6 MB. The ACOG and riflescope were
   left as they were, because subdividing them flattened the rolled rubber eyecup.
-* **Pistols (coordinator pass, round 2).** At the hip the pose is pushed out (`hipPush` 1.3), so the glove reads in
+* **Pistols (coordinator pass, round 2).** At the hip the pose is pushed out (`hipPush` 1.3; since the shot-feel pass
+  1.15 for the P226 and 1.25 for the M1911, because the pistol read thin and small), so the glove reads in
   scale with the pistol. At ADS both hands drop under the frame (`adsHandsDrop`), which keeps the slide, rear sight
   and front sight clear above the hands. The firing thumb tucks (`thumbR`; thumb bones bend about local x), and the
   support fingers curl (`supportFingers`). The sprint pose is a low ready in the lower right (`sprintPose` [8, -4, 3,
   20, -5, -15]). The support hand stays mostly hidden behind the firing hand at ADS; this is the authored ccransh
   pistol hold.
+* **Pistol ADS framing (2026-12-18).** Measured on 16:9 frames at the default FOV (100° horizontal, viewmodel 52°
+  minus 10° aimed) against full-frame pistol ADS captures from the BF6 wiki (P18, M45A1, GGH-22, ES 5.7), BF2042 (G57)
+  and Insurgency (M1911). Slide width at the rear sight: references 4.0-5.0% of the screen width (median 4.6%), ours
+  3.0-3.1% at 0.5 m relief. Hand cluster: references 18-26% (median ~20%), ours ~16%. All put the front sight on the
+  crosshair (50% of the height) and fill the lower half; the slide shows 5-14% of the height above the hands (ours 10-11%).
+  At 0.32 m the slide reads 4.6% (P226) / 5.3% (M1911), the hands about 24%, and 13-16% of the height shows above the
+  hands. Gun and glove are both at true scale (P226 19.6 x 14.1 cm, M1911 21.6 cm; palm 8.3-9.4 cm across the
+  knuckles, proximal finger width 1.8-2.8 cm), so how big the hands read is not a pistol scale error. The forearms still rise as one
+  column: `FPSleeves` keeps each forearm on its palm axis, so splaying them as in the references needs a re-authored
+  support grip (the support palm faces the camera), not a pose offset.
 * **Sight picture.** A grounded player carries a -2 m/s ground-stick vertical velocity. The sway layer used to turn it
   into a constant 4 mm lift, which put every sight 2–5% of the screen height above the crosshair. Vertical velocity
   sway now only applies in the air. Collimated reticles and the PiP scope camera follow the sight line (`rig.sightQ`),

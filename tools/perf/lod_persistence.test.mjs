@@ -229,3 +229,25 @@ test('version changes finish active writes and retain queued reductions for a co
   assert.equal(db.size, 14);
   assert.deepEqual(db.get(active.pending.keys().next().value), replacement);
 });
+
+test('live play defers queued LOD batches until the menu allows writes again', async t => {
+  const { lod, add, run, db, tasks, writes } = await fixture(t, 'menu-only');
+  for (let i = 0; i < 20; i++) add(i);
+  let menu = false;
+  const allowed = () => menu;
+  lod.lodCacheSave(allowed);
+  assert.equal(tasks.length, 0, 'scheduled a write during play');
+  menu = true;
+  lod.lodCacheSave(allowed);
+  // A launch starts while the idle callback is still queued.
+  menu = false;
+  assert.equal(run(), undefined, 'cloned records after play started');
+  assert.equal(writes.length, 0);
+  lod.lodCacheSave(allowed);
+  assert.equal(tasks.length, 0);
+  // The next menu resumes the chain where it stopped and finishes the backlog.
+  menu = true;
+  lod.lodCacheSave(allowed);
+  while (tasks.length) run().commit();
+  assert.equal(db.size, 20);
+});
