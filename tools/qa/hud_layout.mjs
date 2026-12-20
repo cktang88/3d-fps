@@ -107,10 +107,30 @@ try {
       for (let start = 0; start < rotations; start++) {
         checkBoard(true, 16, start);
       }
+      hud.scoreboard(false);
+      hud.root.classList.add('range');
+      hud.el.lblA.textContent = 'HITS';
+      hud.el.lblB.textContent = 'PTS';
+      hud.el.scoreA.textContent = '88888';
+      hud.el.scoreB.textContent = '88888';
+      hud.el.timer.textContent = '100%';
+      hud.banner('SHOOTING RANGE', 'MOVING TARGETS 2×  ·  TAB STATS  ·  F RESET', 3.5);
+      const map = rect('#minimap');
+      if (rect('#banner').bottom > innerHeight * .14 || rect('#banner').left < map.right)
+        errors.push('range title obscures map or plate');
+      hud.banner('');
+      const score = rect('#score');
+      if (!score.width || score.left < map.right || score.bottom > innerHeight * .14)
+        errors.push('range stats over map or moving plate');
+      for (const box of document.querySelectorAll('#score .side,#score .lbl,#score .mid')) {
+        if (box.scrollWidth > box.clientWidth+1) errors.push('range clips '+box.className);
+      }
+      hud.root.classList.remove('range');
+      hud.el.timer.textContent = '10:00';
       return errors;
     };
   }, { code: files.find(f => f.type === 'chunk').code, names });
-  const sizes = [[1088, 612], [854, 480], [720, 405], [640, 360], [568, 320], [480, 320], [421, 320], [390, 844], [320, 568], [320, 180]];
+  const sizes = [[1088, 612], [960, 320], [832, 780], [854, 480], [720, 405], [640, 360], [568, 320], [480, 320], [421, 320], [390, 844], [320, 568], [320, 180]];
   const failures = {};
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });

@@ -17,7 +17,7 @@ export class PracticeSession {
   }
 
   contact(game, shot, target) {
-    if (shot.hit || !this.gallery.hit(target.id)) return;
+    if (shot.hit || !this.gallery.hit(target.id, target.point)) return;
     shot.hit = true;
     game.matchStats.hits++;
     const { bullseye, moving } = target;

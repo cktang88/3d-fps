@@ -79,6 +79,28 @@ test('practice gallery keeps contacts on the visible discs and reuses its atlas'
   assert.equal(uv.version, feedback, 'another hit prolongs the same feedback');
   gallery.update(0.2);
   assert.deepEqual(uv.array, faces);
+  // Paint damage belongs to the carriage even after feedback and after
+  // the oldest mark is overwritten. It must stay inside the steel rim.
+  const front = new Vector3(), local = new Vector3(.13,-.03,0);
+  for (let i=0; i<19; i++) {
+    const delta = i===18 ? local : new Vector3(moving.radius-.0002,0,0);
+    assert(gallery.hit(moving.id, moving.center.clone().add(delta)));
+    gallery.update(.1);
+  }
+  assert.equal(moving.marks.length,18);
+  for (let i=0; i<10000; i++) gallery.update(.017);
+  front.fromBufferAttribute(position,moving.markStart).sub(moving.center);
+  assert(front.z>0 && front.z<.002);
+  assert(front.setZ(0).distanceTo(local)<.00001);
+  for (let i=0; i<18*9; i++) {
+    front.fromBufferAttribute(position,moving.markStart+i).sub(moving.center);
+    assert(Math.hypot(front.x,front.y)<=moving.radius+.00001);
+  }
+  for (const disc of targets) {
+    const width = position.getX(disc.label+1)-position.getX(disc.label);
+    assert(width>=.2 && width<=.60);
+    assert(Math.abs(position.getY(disc.label+2)-position.getY(disc.label)-width*.5)<.00001);
+  }
   gallery.hit(middle.id);
   gallery.reset();
   assert.deepEqual(uv.array, faces);

@@ -9,13 +9,15 @@ const DEPTHS = [5, MID, 20, FAR];
 const ATLAS_W = 1536, ATLAS_H = 1024;
 const PLATE = [8, 8, 240, 240], TRACK = [264, 8, 736, 240], FAR_PLATE = [1032, 8, 240, 240];
 // The space behind the long-range label cells holds coarse pressed-rubber
-// tiles, a folded rail section and the warning plates on the returns.
-const RUBBER = [272,384,552,116], CHANNEL = [838,384,368,116], NOTICE = [1216,384,304,116];
+// tiles and a folded rail section.
+const RUBBER = [272,384,552,116], CHANNEL = [838,384,368,116];
 const DARK = [1304, 32, 48, 160], STEEL = [1376, 32, 48, 160], EDGE = [1448, 32, 48, 160];
 const FACES = [[256, 768, 250], [768, 768, 250], [1280, 768, 250]];
 const FAR_FACES = [[64, 448, 48], [192, 448, 48]];
 const labelCell = (distance, back) => [8 + 192 * DEPTHS.indexOf(distance) + (back ? 768 : 0), 288, 176, 88];
 const SEGMENTS = 64, CORE = 0.29, FEEDBACK = 0.4;
+const MARKS = 18, SIDES = 8;
+const labels = { 5: .21, 10: .30, 20: .40, 50: .59 };
 // Reserve a small margin beyond the travelling discs. Use the chosen
 // spawn depth, never the player's position, so moving cannot change zoom.
 function spawn(z) {
@@ -56,62 +58,54 @@ function galleryTexture() {
     c.fillText(value, x, y);
   }
 
-  const ice = '#d4e8e9', orange = '#ffad29', blue = '#32dcff';
-  rect('#101b22', 0, 0, ATLAS_W, ATLAS_H);
-  rect('#0d181f', ...DARK);
-  rect('#354d5c', ...STEEL);
-  rect('#65818d', ...EDGE);
-  // Ribbed backplates and the inset rails share a bolted, bevelled frame.
-  for (const [x, y, w, h] of [PLATE, TRACK, FAR_PLATE]) {
-    rect('#0c161c', x, y, w, h);
-    rect('#718a93', x + 3, y + 3, w - 6, h - 7);
-    rect('#273e4b', x + 6, y + 7, w - 12, h - 15);
-    for (let u = x + 17; u < x + w - 12; u += 22) rect('#1f333f', u, y + 9, 3, h - 18);
-    for (const u of [x + 17, x + w - 17]) for (const v of [y + 17, y + h - 17]) {
-      circle('#0f1b23', u, v, 6); circle('#8ca0a7', u, v - 1, 3);
-    }
-  }
-  circle('#0b1821', 128, 130, 106);
-  // A plain dark surround keeps the small 50 m disc readable at low zoom.
-  rect('#0a161e', FAR_PLATE[0] + 12, FAR_PLATE[1] + 30, 216, 180);
-  for (const [i, [u, v, radius]] of FAR_FACES.entries()) {
-    circle(i ? '#57ff8a' : orange, u, v, radius + 4);
-    if (i) {
-      c.strokeStyle = '#113633'; c.lineWidth = 10; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(u - 26, v); c.lineTo(u - 7, v + 18); c.lineTo(u + 24, v - 20); c.stroke();
-    } else {
-      circle('#fff4ac', u, v, radius * 0.77);
-      circle('#142431', u, v, CORE * radius + 4);
-      circle(orange, u, v, CORE * radius);
-    }
-  }
-  const [x, y, w, h] = TRACK, railY = y + h / 2;
-  rect('#0a161d', x + 23, railY - 19, w - 46, 38);
-  for (const sign of [-1, 1]) {
-    rect('#87a4ae', x + 23, railY + sign * 13 - 2, w - 46, 4);
-    const stop = x + w / 2 + sign * (w / 2 - 24);
-    rect('#07141d', stop - 10, railY - 44, 20, 88);
-    rect(blue, stop - 4, railY - 34, 8, 68);
-    for (let i = 0; i < 3; i++) {
-      const u = stop - sign * (36 + i * 22);
-      c.strokeStyle = blue; c.lineWidth = 6;
-      c.beginPath(); c.moveTo(u, railY + 56); c.lineTo(u + sign * 11, railY + 69);
-      c.lineTo(u, railY + 82); c.stroke();
-    }
-  }
-  for (let i = -14; i <= 14; i++) rect('#8ba6af', x + w / 2 + 22 * i, railY - 53, 2, i % 5 ? 9 : 20);
-  for (const distance of DEPTHS) for (const back of [false, true]) {
-    const [u, v, width, height] = labelCell(distance, back);
-    rect('#101d25', u, v, width, height);
-    rect(orange, u, v + 6, 6, height - 12);
-    text(String(distance + (back ? EXTRA : 0)), u + 68, v + 70, 76, ice);
-    text('M', u + 136, v + 68, 42, orange);
-  }
-  rect('#353638',...RUBBER);
-  // Rubber fleck, panel joints and the pale edge around old strikes. A
-  // fixed seed keeps the texture stable between sessions.
+  const ice = '#dbd7c5', orange = '#ef7132', blue = '#71bfc3';
+  rect('#323433', 0, 0, ATLAS_W, ATLAS_H);
+  rect('#242624', ...DARK);
+  rect('#575e5d', ...STEEL);
+  rect('#86847e', ...EDGE);
+  // Rolled sheet edges and old strikes near the centre of each capture
+  // plate. Pin the patina to the steel, not to the player's view.
   let seed = 1753;
   const random = () => (seed = (Math.imul(1664525,seed) + 1013904223) >>> 0) / 4294967296;
+  for (const [x, y, w, h] of [PLATE, TRACK, FAR_PLATE]) {
+    rect('#494a45', x, y, w, h);
+    rect('#777972', x + 1, y + 1, w - 2, h - 3);
+    rect('#363b3a', x + 2, y + 3, w - 4, h - 6);
+    for (let i=0; i<700; i++) {
+      const u=x+random()*w, v=y+random()*h;
+      const r=random()**3*1.6+.15;
+      circle(i%5===0?'#916444':'#737875',u,v,r);
+      circle('#202426',u+r*.1,v+r*.09,r*.74);
+    }
+    for (const u of [x + 8, x + w - 8]) for (const v of [y + 8, y + h - 8]) {
+      circle('#1b1c1b', u, v, 3); circle('#a5a69f', u, v - .6, 1.75);
+    }
+  }
+  circle('#242728', 128, 130, 105);
+  // A plain dark surround keeps the small 50 m disc readable at low zoom.
+  rect('#0a161e', FAR_PLATE[0] + 12, FAR_PLATE[1] + 30, 216, 180);
+  for (const [i, [u, v, r]] of FAR_FACES.entries()) {
+    circle(ice, u, v, r+2);
+    circle('#202526', u, v, r*.83);
+    circle(i ? '#a1d783' : orange, u, v, CORE * r);
+  }
+  // Hardened stops and the slotted rails of the travelling carriages.
+  const [x, y, w, h] = TRACK, railY = y + h / 2;
+  rect('#141619', x + 23, railY - 9, w - 46, 18);
+  for (const sign of [-1, 1]) {
+    rect('#8e928d', x + 23, railY + sign * 8 - 1, w - 46, 2);
+    const stop = x + w / 2 + sign * (w / 2 - 20);
+    rect('#191b19', stop - 7, railY - 25, 14, 50);
+    for (const t of [-1,1]) circle('#a6a49b',stop,railY+t*18,2);
+  }
+  for (const distance of DEPTHS) for (const back of [false, true]) {
+    const [u, v, width, height] = labelCell(distance, back);
+    rect('#252927', u, v, width, height);
+    text(String(distance + (back ? EXTRA : 0))+' m', u + width/2, v + 64, 53, ice);
+    for (const i of [-1,1]) circle('#92938c',u+width/2+i*80,v+height/2,2.3);
+  }
+  rect('#353638',...RUBBER);
+  // Rubber fleck, panel joints and the pale edge around old strikes.
   for (let i = 0; i < 3900; i++) {
     rect(i%2 ? '#26292a' : '#424241', 273+random()*548, 385+random()*112, 1+random()*2, 1.5);
   }
@@ -131,35 +125,39 @@ function galleryTexture() {
   for (const [v,h,tone] of [[0,6,'#9aabad'],[10,32,'#374146'],[44,4,'#161b1e'],[70,5,'#7d878a'],[78,33,'#303b40']]) {
     rect(tone,838,384+v,368,h);
   }
-  rect('#262725',...NOTICE);
-  rect('#f3b444',1222,390,292,104);
-  text('RANGE',1368,440,48,'#201f1c');
-  text('KEEP CLEAR',1368,482,38,'#201f1c');
-  // Recessed collars, etched divisions and a raised centre. The two
-  // moving discs have opposed arrows in addition to their different hue.
+  // A fixed end stop needs no instruction to players on the firing line.
+  // Reserve a small square of the sheet for paint chipped by actual shots.
+  circle('#a89c87',1330,236,34);
+  circle('#443c34',1328,236,28);
+  circle('#1c1b1b',1329,234,19);
+  circle('#75716c',1331,239,12);
+  // Painted steel with thin scoring rings and contrasting centres.
+  // The rim on a moving disc has two white bands to distinguish it at
+  // low saturation. A short green flash remains as scoring feedback.
   for (let cell = 0; cell < 3; cell++) {
-    const accent = [orange, blue, '#57ff8a'][cell];
+    const accent = [orange, blue, '#a1dc8d'][cell];
     c.save(); c.translate(FACES[cell][0], FACES[cell][1]);
     for (const [color, radius] of [
-      ['#0c161d', 255], ['#91a3a8', 247], ['#273944', 241], [accent, 226],
-      ['#12202a', 203], ['#f1efdf', 184], ['#142431', 150], [accent, 121], ['#142431', 108],
-    ]) circle(color, 0, 0, radius);
-    for (let j = 0; j < 32; j++) {
-      rect('#13202a', -3, -225, 6, j % 4 ? 8 : 22);
-      c.rotate(Math.PI / 16);
-    }
-    if (cell === 2) {
-      circle(accent, 0, 0, 105);
-      c.strokeStyle = '#113633'; c.lineWidth = 25; c.lineJoin = 'round';
-      c.beginPath(); c.moveTo(-63, -1); c.lineTo(-16, 45); c.lineTo(63, -47); c.stroke();
-    } else {
-      circle(accent, 0, 0, CORE * 250);
-      circle('#fff7df', 0, 0, 24);
-      if (cell === 1) for (const sign of [-1, 1]) {
-        c.fillStyle = accent;
-        c.beginPath(); c.moveTo(sign * 230, 0);
-        c.lineTo(sign * 149, -64); c.lineTo(sign * 149, 64); c.fill();
+      ['#6e6b60',254], [ice,248], ['#212522',225], [ice,222], ['#212522',191],
+      [ice,154], ['#212522',151], [ice,116], ['#212522',113],
+      [ice, CORE * 250 + 3], [accent, CORE * 250],
+    ]) circle(color,0,0,radius);
+    if (cell===1) {
+      circle(blue,0,0,235);
+      circle(ice,0,0,224);
+      circle('#212522',0,0,216);
+      circle(ice,0,0,204);
+      circle('#212522',0,0,191);
+      for(const r of [154,116,CORE*250+3]) {
+        circle(ice,0,0,r); circle('#212522',0,0,r-3);
       }
+      circle(blue,0,0,CORE*250);
+    }
+    for(let i=0; i<175; i++) {
+      const a=random()*2*Math.PI, r=249-random()**3*238;
+      const x=r*Math.cos(a), y=r*Math.sin(a), size=.28+random()*1.85;
+      circle('#a19786',x,y,size);
+      circle('#46423d',x,y+size*.15,size*.78);
     }
     c.restore();
   }
@@ -209,28 +207,50 @@ export class PracticeGallery {
     for (const t of this.targets) {
       const { x, y, z } = t.center;
       const far = t.distance === FAR;
-      const w = t.moving ? 3.3 : far ? 3.24 : t.radius * 2.42, h = t.moving ? 1.14 : w;
-      const label = t.moving ? 0.94 : w;
-      const post = y - h / 2, thickness = Math.max(0.12, h * 0.13);
-      // Wide sliding rails and the elevated plate bear on paired
-      // uprights. The short plates remain portable single-post stands.
-      const spacing = far ? 1.16 : t.moving ? 1.04 : 0;
-      const leg = spacing ? (far ? 0.22 : 0.126) : thickness;
+      const w = t.moving ? 3.3 : far ? 1.42 : t.radius * 2.32;
+      const h = t.moving ? 1.14 : far ? 1.18 : w;
+      const post = y - h / 2, plateZ = z - .03;
+      const spacing = far ? .55 : t.moving ? 1.04 : 0;
+      const leg = far ? .12 : t.moving ? .075 : t.distance === 5 ? .045 : .06;
+      const base = spacing ? .035 : .018, depth = leg + .018;
+      // Square tube welded to a foot with four anchors. Keep the plate
+      // over the posts' centreline, including on the small fixed stands.
       for (const u of spacing ? [x-spacing,x+spacing] : [x]) {
-        box(u, (post+0.105)/2, z-0.14, leg, post-0.105, leg, EDGE);
-        box(u, 0.0525, z+0.12, leg*2.25, 0.105, far ? 0.91 : 0.56, STEEL);
-        box(u, 0.142, z-0.11, leg+0.062, 0.074, leg+0.062, DARK, false);
-        for (const sign of [-1,1]) {
-          box(u+sign*leg*0.74, 0.118, z+0.055, 0.038, 0.026, 0.038, EDGE, false);
+        const zc = plateZ - depth/2, foot = far ? .88 : spacing ? .55 : .36;
+        box(u, (post+base)/2, zc+leg/2, leg, post-base, leg, STEEL);
+        box(u, base/2, zc+foot/2, leg+.096, base, foot, DARK);
+        box(u, base+.025, zc+leg/2+.006, leg+.012, .05, leg+.012, STEEL, false);
+        for (const i of [-1,1]) for (const j of [-1,1]) {
+          box(u+i*(leg/2+.021), base+.006, zc+j*(foot/2-.038)+.01, .02,.012,.02, EDGE, false);
         }
       }
       if (spacing) {
-        box(x, post-0.086, z-0.168, spacing*2-leg, 0.17, leg*0.68, CHANNEL);
-        if (far) for (const y0 of [0.54,3.6]) box(x,y0,z-0.168,spacing*2-leg,0.17,leg*0.68,CHANNEL);
+        box(x,post-leg/2,plateZ-.016,spacing*2-leg,leg,leg*.82,CHANNEL);
+        if (far) {
+          // Two bays of crossed flat strap behind the high station.
+          const levels = [.35, post*.50, post-.06];
+          for (const v of levels.slice(0,2)) box(x,v,plateZ-.016,spacing*2-leg,.072,.088,CHANNEL);
+          for (let i = 0; i < 2; i++) for (const dir of [-1,1]) {
+            const l = x-dir*spacing, r = x+dir*spacing;
+            const d = plateZ-.129, z0 = d-(dir>0 ? .006 : 0);
+            const a = levels[i], b = levels[i+1];
+            for (const face of [1,-1]) {
+              const e = face*.022, Z = z0 + (face-1)*.003;
+              quad(STEEL, l-e,a,Z, l+e,a,Z, r+e,b,Z, r-e,b,Z);
+            }
+            box(l,a,d+.002,.02,.02,.023,EDGE,false);
+            if (i === 1) box(r,b,d+.002,.02,.02,.023,EDGE,false);
+          }
+        }
       }
-      box(x, y, z - 0.03, w, h, 0.13, t.moving ? TRACK : far ? FAR_PLATE : PLATE);
-      const labelY = y + (t.moving || t.distance < MID ? 1 : -1) * (h / 2 + label / 4);
-      t.label = box(x, labelY, z - 0.03, label, label / 2, 0.13, labelCell(t.distance, false));
+      box(x, y, plateZ, w, h, depth, t.moving ? TRACK : far ? FAR_PLATE : PLATE);
+      const sign = t.moving || t.distance < MID ? 1 : -1;
+      const label = labels[t.distance], labelY = y + sign * (h/2 + label/4);
+      // A single small number tab, fixed to clips on the sheet edge.
+      t.label = box(x, labelY, plateZ+.008, label, label/2, .008, labelCell(t.distance, false));
+      for (const dir of [-1,1]) {
+        box(x+dir*label*.45,labelY-sign*(label/8-.004),plateZ,.018,label/4+.008,.019,STEEL,false);
+      }
     }
     // A mobile catch wall behind the 20 m bank. The low middle section
     // clears both start lines' view of the high plate and its distance
@@ -255,7 +275,6 @@ export class PracticeGallery {
       box(outer,2.596,front+1.76,0.21,5.192,2.2,STEEL);
       for (const u of [X+side*1.2,X+side*3.49,X+side*5.797])
         box(u,2.571,front+0.048,0.084,5.142,0.04,EDGE,false);
-      box(X+side*4.68,1.71,front+0.032,0.82,0.313,0.019,NOTICE,false);
     }
     for (const t of this.targets) {
       const k = t.start = xyz.length / 3;
@@ -266,6 +285,40 @@ export class PracticeGallery {
         xyz.push(x + Math.cos(a) * t.radius, y + Math.sin(a) * t.radius, z);
         uv.push(0, 0);
         index.push(k, k + 1 + i, k + 1 + (i + 1) % SEGMENTS);
+      }
+      // Give the rim its own normals. The last 18 mm are the slider or
+      // spacer between the steel disc and the face of the stand.
+      for (let i = 0; i < SEGMENTS; i++) {
+        const j = 3*(k+1+i), next = 3*(k+1+(i+1)%SEGMENTS);
+        const a = xyz[j], b = xyz[j+1], c = xyz[next], d = xyz[next+1];
+        quad(STEEL, a,b,z-.012, c,d,z-.012, c,d,z, a,b,z);
+      }
+      const back = xyz.length/3;
+      xyz.push(x,y,z-.012);
+      uv.push(.88, .92);
+      for (let i = 0; i < SEGMENTS; i++) {
+        const j = 3*(k+1+i);
+        xyz.push(xyz[j],xyz[j+1],z-.012);
+        uv.push(.88,.92);
+        index.push(back,back+1+(i+1)%SEGMENTS,back+1+i);
+      }
+      box(x,y,z-.012,t.moving ? .30 : .09,.09,.018,STEEL,false);
+      t.last = xyz.length/3-1;
+      // Immutable rest coordinates avoid accumulating float32 roundoff
+      // on thin edges when carriages have run for a long time.
+      if (t.moving) t.restX = Float32Array.from({length:t.last-k+1}, (_,i) => xyz[3*(k+i)]);
+      t.marks = [];
+      t.markStart = t.last+1;
+      for (let j = 0; j < MARKS; j++) {
+        const v = xyz.length/3;
+        xyz.push(x,y,z);
+        uv.push(1330/ATLAS_W,1-236/ATLAS_H);
+        for (let i = 0; i < SIDES; i++) {
+          const a = i*2*Math.PI/SIDES;
+          xyz.push(x,y,z);
+          uv.push((1330+32*Math.cos(a))/ATLAS_W,1-(236-32*Math.sin(a))/ATLAS_H);
+          index.push(v,v+1+i,v+1+(i+1)%SIDES);
+        }
       }
     }
     const geometry = new THREE.BufferGeometry();
@@ -278,10 +331,14 @@ export class PracticeGallery {
     // Printing has a small readability floor in deep shade. The frame,
     // legs and backing see the same sun, fog and reflections as the yard.
     geometry.computeVertexNormals();
+    // Unused strike faces start collapsed so their normal is not inferred.
+    for (const t of this.targets) for (let i = 0; i < MARKS*(SIDES+1); i++) {
+      geometry.attributes.normal.setZ(t.markStart+i, 1);
+    }
     const map = galleryTexture();
     const material = new THREE.MeshStandardMaterial({
       map, metalness: 0.095, roughness: 0.72, emissiveMap: map,
-      emissive: 0xffffff, emissiveIntensity: 0.11,
+      emissive: 0xffffff, emissiveIntensity: 0.035,
     });
     this.root = new THREE.Mesh(geometry, material);
     this.root.name = 'practiceGallery';
@@ -339,8 +396,32 @@ export class PracticeGallery {
     const x = t.home + TRAVEL * Math.sin(this.time * (t.id === 3 ? 1.34 : -1.07));
     t.center.x = x;
     const p = this.position;
-    const shift = x - p.getX(t.start);
-    for (let i = t.start; i <= t.start + SEGMENTS; i++) p.setX(i, p.getX(i) + shift);
+    const shift = x - t.home;
+    for (let i = t.start; i <= t.last; i++) p.setX(i, t.restX[i-t.start] + shift);
+    for (let i = 0; i < t.marks.length; i++) {
+      const mark = t.marks[i], k = t.markStart+i*(SIDES+1);
+      for (let j = 0; j <= SIDES; j++) p.setX(k+j,x+mark[j]);
+    }
+    p.needsUpdate = true;
+  }
+
+  _mark(t, point) {
+    const p = this.position, {x,y,z} = t.center;
+    const dx = point.x-x, dy = point.y-y;
+    if (!(Math.hypot(dx,dy) <= t.radius+1e-5)) return;
+    const slot = t.strikes++ % MARKS;
+    const k = t.markStart+slot*(SIDES+1), face = z+.00045+slot*.00004;
+    const offsets = t.marks[slot] ??= new Float32Array(SIDES+1);
+    offsets[0] = dx;
+    p.setXYZ(k,point.x,point.y,face);
+    for (let j = 0; j < SIDES; j++) {
+      const a = j*2*Math.PI/SIDES+slot*2.4;
+      const radius = .012 + .002*Math.sin(j*17+slot*2);
+      const u = dx+Math.cos(a)*radius, v = dy+Math.sin(a)*radius;
+      const scale = Math.min(1, (t.radius-.001)/Math.hypot(u,v));
+      offsets[j+1] = u*scale;
+      p.setXYZ(k+j+1,x+offsets[j+1],y+v*scale,face);
+    }
     p.needsUpdate = true;
   }
 
@@ -348,6 +429,10 @@ export class PracticeGallery {
     this.time = 0;
     for (const t of this.targets) {
       t.cooldown = 0;
+      for (let i = 0; i < t.marks.length*(SIDES+1); i++) {
+        this.position.setXYZ(t.markStart+i,t.home,t.center.y,t.center.z);
+      }
+      t.strikes = t.marks.length = 0;
       if (t.moving) this._move(t);
       this._face(t);
     }
@@ -385,9 +470,10 @@ export class PracticeGallery {
     return nearest;
   }
 
-  hit(id) {
+  hit(id, point) {
     const t = this.targets[id];
     if (!this.active || !Number.isInteger(id) || !t) return false;
+    if (point) this._mark(t,point);
     const fresh = !t.cooldown;
     t.cooldown = FEEDBACK;
     if (fresh) this._face(t);

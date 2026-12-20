@@ -212,19 +212,15 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 #hud.range #ammo .reserve { font-family: system-ui, sans-serif; color: var(--gold2); }
 /* The upper moving targets cross the normal score position. In the
    gallery the strip takes the compass slot. */
-@media (min-height: 351px) {
-  #hud.range #top { top: clamp(4px, 1.2vh, 16px); }
-  #hud.range #compass { display: none; }
-  #hud.range #score .prog { display: none; }
-  #hud.range #score .num { font-size: clamp(18px, 4.2vh, 30px); }
-}
-/* Leave the raised stations and their distances visible from the first frame.
-   Very short screens already put the announcement in the compass slot. */
-@media (min-height: 351px) {
-  #hud.range #banner { top: 66%; }
-  #hud.range #banner .big { font-size: clamp(18px, 3.4vw, 32px); padding-bottom: 2px; }
-  #hud.range #banner .small { font-size: clamp(10px, 1.3vw, 13px); letter-spacing: .1em; padding-top: 4px; }
-}
+#hud.range #top { top: clamp(4px, 1.2vh, 16px); }
+#hud.range #compass, #hud.range #score .prog { display: none; }
+#hud.range #score .num { font-size: clamp(18px, 4.2vh, 30px); }
+/* Use that same slot for the opening instructions. They leave as soon
+   as the player takes aim and cannot cover the gun during inspection. */
+#hud.range:has(#banner.on) #score { visibility: hidden; }
+#hud.range #banner { top: clamp(4px, 1.2vh, 16px); }
+#hud.range #banner .big { font-size: clamp(16px, 3.4vh, 26px); padding-bottom: 2px; }
+#hud.range #banner .small { font-size: clamp(10px, 1.3vw, 13px); letter-spacing: .1em; padding-top: 3px; }
 #hud.range #score .lbl { color: var(--dim); }
 #hud.range #score .a .num { color: var(--fg); }
 #hud.range #score .b .num { color: var(--gold); }
@@ -238,6 +234,22 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 @media (max-width: 380px) {
   #hud.range #score .num { font-size: 17px; }
+}
+@media (max-height: 440px) {
+  #hud.range #score .side, #hud.range #score .mid { flex-direction: row; align-items: center; justify-content: center; gap: 5px; }
+  #hud.range #score .num, #hud.range #score .timer { font-size: 16px; }
+  #hud.range #score .lbl { letter-spacing: .08em; }
+  #hud.range #score .mid { width: 132px; }
+  #hud.range #score .reset { margin-top: 0; }
+}
+@media (max-height: 440px) and (max-width: 640px) {
+  #hud.range #score .side { width: 61px; padding-inline: 3px; clip-path: none; }
+  #hud.range #score .num { font-size: 14px; }
+  #hud.range #banner .small { letter-spacing: 0; }
+}
+@media (max-height: 440px) and (max-width: 520px) {
+  #hud.range #score .mid { width: 69px; }
+  #hud.range #score .reset { display: none; }
 }
 
 /* Keep the objective on the score strip, clear of the reticle. The bearing rotates in place. */

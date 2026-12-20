@@ -547,8 +547,8 @@ export class HUD {
     if (this.flashV > 0.001) this.flashV *= Math.exp(-dt * 2.2); else this.flashV = 0;
     this._set(this.el.flash, 'fl', 'opacity', this.flashV.toFixed(3));
     // The solo gallery has no opposing team. Dismiss the instructions
-    // as soon as the player aims or fires, leaving the sight picture clear.
-    if (range && this.bannerT > 0 && (w?.adsT > 0 || g.matchStats.shots > 0)) this.banner('');
+    // when the player aims, fires or starts to inspect the weapon.
+    if (range && this.bannerT > 0 && (w?.adsT > 0 || w?.state === 'inspect' || g.matchStats.shots > 0)) this.banner('');
     const shield = !range && p.alive && p.spawnProtect > 0 ? p.spawnProtect / SPAWN_PROTECT : 0;
     this._set(this.el.protect, 'sp', 'opacity', shield ? '1' : '0');
     if (shield) this._set(this.el.protectBar, 'spb', 'transform', `scaleX(${shield.toFixed(3)})`);
