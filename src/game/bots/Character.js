@@ -1043,7 +1043,7 @@ export class CharacterTemplate {
       this.actorShadows?.bind(caster);
     }
     yield;
-    new DistanceLod(model, 0.3, 0.01);
+    if (!this.actorDetail?.collect(model)) new DistanceLod(model, 0.3, 0.01);
 
     // A respawn can select a model absent from the initial roster. Fill the
     // geometry caches in separate menu tasks without keeping extra actors.
@@ -1064,8 +1064,10 @@ export class CharacterTemplate {
   prepareBotProp(key) {
     const src = this.gunModels.src[key];
     if (!this.botProps || !src || this.botProps.get(key)?.src === src) return;
-    const { gun } = makeBotProp(src, this.sunShadows);
+    const { gun, mag } = makeBotProp(src, this.sunShadows);
     this.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
+    this.actorDetail?.collect(gun);
+    if (mag) this.actorDetail?.collect(mag);
     const pose = Object.values(WEAPONS).find(w => w.model === key)?.pose;
     this.botProps.set(key, { src, pose });
     prepareBotMaps(this.gunModels.fp?.[key], this.gunModels.assets?.textureBudget?.bot).catch(() => keepOriginalMaps(src));
@@ -1324,10 +1326,13 @@ export class Character {
       const caster = addMergedShadowProxy(model, 2000);
       tpl.actorShadows?.bind(caster);
     }
-    // Perf: ~30% body mesh once a bot is small on screen (distance x tan(fov/2) > 24, i.e. ~20 m at hip FOV).
-    this._geoLod = new DistanceLod(model, 0.3, 0.01);
-    if (this.pivot.isLOD) bindBodyLod(this.pivot, this.root, this._geoLod);
-    else if (tpl.camera) this._geoLod.bindCamera(tpl.camera, this.root);
+    // Keep the regular distance switch for custom rigs or a missing file.
+    this._geoLod = this.pivot.isLOD && tpl.actorDetail?.bind(this.pivot, model);
+    if (!this._geoLod) {
+      this._geoLod = new DistanceLod(model, 0.3, 0.01);
+      if (this.pivot.isLOD) bindBodyLod(this.pivot, this.root, this._geoLod);
+      else if (tpl.camera) this._geoLod.bindCamera(tpl.camera, this.root);
+    }
     this.bones = findBones(model);
     this._addArmbands(mats.__band);
     // Unanimated leaves (pads, pouches, mesh origins) still follow their
@@ -1493,8 +1498,10 @@ export class Character {
     lockBotMaps(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
     const s = 0.47;
-    const wrap = new THREE.Group();
-    wrap.add(gun);
+    const detail = !this.player && this.tpl.camera && this.tpl.actorDetail;
+    const wrap = detail ? new THREE.LOD() : new THREE.Group();
+    if (detail) wrap.addLevel(gun);
+    else wrap.add(gun);
     gun.scale.setScalar(s);
     const pose = POSES[prop?.pose ?? stats.pose] || POSES.m4a1;
     const gp = pose.primary, sp = pose.support;
@@ -1544,6 +1551,7 @@ export class Character {
     if (!socket) wrap.add(this.muzzleObj);
     this.muzzleObj.position.copy(this.muzzleObj.parent.worldToLocal(mz));
     if (!this.player) this.wallPose = new WallPose(this.mag ? bb.expandByObject(this.mag) : bb);
+    if (detail) detail.bind(wrap, wrap);
     this.root.add(wrap);
     this._resetWeaponParent();
   }

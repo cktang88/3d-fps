@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mapIdFrom } from '../world/Maps.js';
 import { requestActorShadows } from '../render/ActorShadows.js';
+import { requestActorDetail } from '../render/ActorDetail.js';
 import { bootCompile, worldPrograms, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
@@ -178,6 +179,7 @@ export class Game {
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
     const actorShadows = this.level.sunShadows ? requestActorShadows() : null;
+    const actorDetail = requestActorDetail(this.renderer);
     this.gunModels = new GunModels(this.assets);
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
@@ -264,6 +266,7 @@ export class Game {
     await yieldTask();
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.actorShadows = actorShadows;
+    this.charTemplate.actorDetail = actorDetail;
     this.charTemplate.sunShadows = this.level.sunShadows;
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
     this.botOcclusion = new BotOcclusion(this);

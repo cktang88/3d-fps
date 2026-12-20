@@ -18,7 +18,7 @@ const output = new URL('../../public/assets/models/characters/shadows.bin', impo
 
 // Reuse the production model assembly and transforms. No proxy data is
 // installed until after we collect all the unmodified local-space inputs.
-export async function actorCasterSources() {
+export async function actorFixture(detail) {
   const ids = Bot.modelKeys.map((key) => Object.keys(WEAPONS).find((id) => WEAPONS[id].model === key));
   const { g } = await inputFixture(ids);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -36,7 +36,14 @@ export async function actorCasterSources() {
   ));
   g.materials = { applyIndoor() {} };
   tpl.camera = new T.PerspectiveCamera(60, 1, 0.05, 1500);
+  tpl.actorDetail = detail;
+  if (detail) detail.view.camera = tpl.camera;
   await tpl.prepareBotModels(Bot.modelKeys);
+  return { g, tpl };
+}
+
+export async function actorCasterSources() {
+  const { g, tpl } = await actorFixture();
   const ch = tpl.instance(1);
   const sources = new Map([['body', ch.model.getObjectByName('shadowProxy')]]);
   for (const weapon of g.inventory) {

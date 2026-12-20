@@ -619,6 +619,44 @@ the 200-triangle body covered 0.59% more area with 12.8% changed samples.
 The higher tier changed 3.5% of the body samples. These comparisons
 isolate each caster and exclude overlap with other shadows.
 
+#### Visible characters in the distance
+
+The main camera selects indices by projected size, accounting for the
+actual vertical field of view, zoom and internal resolution. A floor
+of 720 lines protects detail during automatic reductions. Hysteresis
+keeps walking or swaying near a boundary from repeatedly switching.
+Body, carried weapon and dropped weapon use their own transforms.
+First-person and secondary cameras retain full geometry. Shadows use
+their separate silhouettes.
+
+| Visible model | Full | Middle | Distant |
+| --- | ---: | ---: | ---: |
+| Tactical body including bands | 25,943 | 8,969 | 4,085 |
+| M4 | 9,298 | 3,369 | 1,499 |
+| VSS | 20,622 | 4,882 | 2,580 |
+| M870 | 2,999 | 464 | 222 |
+
+The optional 232,020-byte file covers 32 parts. The alternatives share
+all vertex inputs, skin weights and materials. Unavailable or stale
+data leaves the former body distance switch and full weapons in place.
+Rebuild with `node tools/perf/bake_actor_detail.mjs` or use `--check`.
+
+In ten paired Keel frames at 960 × 540 with 11 bots, the ungraded world
+pass drew 3,124,470 triangles with **full detail forced** and 2,327,844
+with projected detail. Of 5,184,000 pixels, 3,242 changed, 56 by at
+least 32 levels in any RGB channel. This measures approximation against
+the original assets. The previous game also simplified distant bodies,
+so this is not a 25.5% gain over the previous release. In separate
+1920 × 1080 crops following moving bots, the 8 m view and 2.8× zoom
+at 16.8 m matched exactly. At 16.8–17.6 m without zoom, one to three
+pixels per 480 × 270 crop changed by at least 32 levels in five frames.
+The long sightline at 39 m included a closer actor crossing the view.
+
+```sh
+node --test tools/perf/actor_detail.test.mjs
+node tools/perf/match_work.mjs --map=keel --apple --width=960 --detail --checkpoints=1,5,15,30,45,60,90,120,150,180
+```
+
 ### Shadow visibility
 
 The sun map covers the full playable area. Keep static structures in it

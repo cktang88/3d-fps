@@ -12,7 +12,7 @@ const { values } = parseArgs({options:{
   map: {type:'string', default:'keel'}, quality: {type:'string',default:'1'},
   dist:{type:'string',default:'dist'}, checkpoints:{type:'string',default:'1,5,30,60,90,120,180'},
   apple:{type:'boolean'}, stock:{type:'boolean'}, shadows:{type:'boolean'},
-  moving:{type:'boolean'}, submissions:{type:'boolean'}, width:{type:'string',default:'512'},
+  moving:{type:'boolean'}, detail:{type:'boolean'}, submissions:{type:'boolean'}, width:{type:'string',default:'512'},
 }});
 const points=values.checkpoints.split(',').map(Number);
 assert(points.length && points.every((n,i)=>Number.isInteger(n)&&n>=1&&n<=900&&(!i||n>points[i-1])));
@@ -50,7 +50,7 @@ try{
   url.searchParams.set('map',values.map);
   await page.goto(url.href,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__game?.menu,null,{timeout:900000});
-  const result=await page.evaluate(async({pose,points,shadows,submissions,moving})=>{
+  const result=await page.evaluate(async({pose,points,shadows,submissions,moving,detail})=>{
     const g=window.__game, R=g.renderer,r=R.renderer,c=R.camera,s=R.scene,gl=r.getContext(),cache=g.shadowCache;
     g.menu.close();
     g.settings.godMode=true;
@@ -143,6 +143,49 @@ try{
         r.renderBufferDirect=direct;c.quaternion.copy(before);c.updateMatrixWorld();g.pvs.update();r.setRenderTarget(target);
       }
     }
+    function actorComparison(){
+      const library=g.charTemplate.actorDetail;
+      const target=r.getRenderTarget();
+      const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+      const image=new Uint8Array(w*h*4);
+      const source=new Uint8Array(image.length);
+      const tris=[];
+      let tiers;
+      try{
+        for(const enabled of [false,true]){
+          library.enabled=enabled;
+          r.setRenderTarget(null);r.clear();r.info.reset();
+          // Both images use the same shadow map and the same animated pose.
+          s._botDrawFrame=g.frame;r.render(s,c);s._botDrawFrame=undefined;
+          tris.push(r.info.render.triangles);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,enabled?image:source);
+        }
+        tiers=[0,0,0];
+        for(const b of g.bots){
+          for(const model of [b.model,b.corpse])if(model?.root.visible && !model._occHidden){
+            const i=model._geoLod?.level;
+            if(i!==undefined)tiers[i]++;
+          }
+        }
+      }finally{
+        library.enabled=true;
+        s._botDrawFrame=undefined;
+        r.setRenderTarget(target);
+      }
+      let pixels=0,max=0,total=0,large=0;
+      for(let i=0;i<image.length;i+=4){
+        let peak=0;
+        for(let j=i;j<i+3;j++){
+          const e=Math.abs(image[j]-source[j]);
+          peak=Math.max(peak,e);
+          total+=e;
+        }
+        if(peak)pixels++;
+        if(peak>=32)large++;
+        max=Math.max(max,peak);
+      }
+      return {tris,tiers,pixels,large,max,mean:total/(w*h*3),gl:gl.getError()};
+    }
     const held=g.input.down=new Set();
     let time=performance.now();
     for(let i=0;i<points.at(-1)*30&&g.match.state==='live';i++){
@@ -167,6 +210,7 @@ try{
         if(submissions)cache.writes.full=true;
         const entry={sec,...draw(false),fallen:g.bots.filter(b=>b.corpse).length,
           medians:submissions?{draws:median(draws),faces:median(faces),textures:median(uploads),buffers:median(buffers)}:undefined};
+        if(detail)entry.actors=actorComparison();
         if(shadows)entry.pairs=[compare(0),compare(Math.PI)];
         console.log('checkpoint '+JSON.stringify(entry));
         samples.push(entry);
@@ -176,8 +220,8 @@ try{
     g.paused=true;
     message.port1.close();message.port2.close();
     return {samples,map:g.mapId,features:R.features.name,shadow:R.features.shadow,bots:g.bots.length,
-      fast:R.fastRender.enabled,build:g.level.shadowBuild,uses:g.charTemplate.actorShadows?.used,active:g.level.sun.castShadow};
-  },{pose,points,shadows:values.shadows,submissions:values.submissions,moving:values.moving});
+      fast:R.fastRender.enabled,build:g.level.shadowBuild,parts:g.charTemplate.actorDetail?.used,uses:g.charTemplate.actorShadows?.used,active:g.level.sun.castShadow};
+  },{pose,points,shadows:values.shadows,submissions:values.submissions,moving:values.moving,detail:values.detail});
   const {samples,...settings}=result;
   console.log(settings);
   assert.deepEqual(errors,[]);
@@ -187,6 +231,7 @@ try{
   assert.equal(samples.length,points.length);
   for(const s of samples){
     assert.equal(s.gl,0);
+    if(s.actors){assert.equal(s.actors.gl,0);assert(s.actors.tris[1]<=s.actors.tris[0])}
     for(const pair of s.pairs??[]){
       for(const view of Object.values(pair))assert.equal(view.gl,0);
       assert.equal(pair.visible.changed,0,'visibility changed the world image');
