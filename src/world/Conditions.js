@@ -58,6 +58,7 @@ export const NIGHT = {
 };
 export function applyNight(level, hemi) {
   const g = level.game, scene = g.renderer.scene;
+  g.renderer.clearDay = false;
   level.sun.intensity = NIGHT.sun;
   level.sun.color.setRGB(0.7, 0.78, 1);
   hemi.color.setHex(NIGHT.hemiSky); hemi.groundColor.setHex(NIGHT.hemiGround); hemi.intensity = NIGHT.hemi;
@@ -105,6 +106,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
       return;
     }
     const current = chooseConditions(g.settings, level.conditions);
+    g.renderer.clearDay = current.time === 'day' && current.weather === 'clear';
     selectSky(level,current.time,current.weather);
     const time = times[current.time], sky = skies[current.weather];
     const cold = level.mapId === 'keel';

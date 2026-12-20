@@ -3,7 +3,7 @@ import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
 import { contacts } from '../render/ContactAtlas.js';
-import { dayMeter } from '../render/DayMeter.js';
+import { dayMeter, ExposureClock } from '../render/DayMeter.js';
 import { daylight as daylightUniforms, setDaylight } from '../render/Daylight.js';
 import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
 import { yardLines, crossover, switchId } from './DepotStationery.js';
@@ -2223,13 +2223,12 @@ export class Level {
       // Eye adaptation from an incident meter: the baked irradiance around the
       // camera sets the exposure, so the lit hall and the dark quay both hold
       // detail, the hall still reading brighter (partial compensation).
-      const rr = g.renderer, last = new THREE.Vector3(1e9, 0, 0);
+      const rr = g.renderer, clock = new ExposureClock();
       const ex = rr.grade && {
         get value() { return rr.hdrExposure; },
         // The grade reads the new exposure after the sky draw.
         set value(v) { rr.hdrExposure = v; if (rr.renderer) rr.renderer.toneMappingExposure = v; },
       };
-      let t = 0;
       // Haze is in the wet air outside. Inside the hall, the lobbies or a
       // tram the camera looks through still air, so the fog thins.
       const clear = [...this.indoorVolumes, ...(this.clearAir ?? [])];
@@ -2254,10 +2253,10 @@ export class Level {
         this.group.traverse((o) => { if (o.name === 'detail-light' && o.material?.isMeshBasicMaterial) mats.add(o.material); });
         for (const m of mats) m.color.multiplyScalar(LAMP_GLOW);
       };
-      this.meter = (cam) => {
+      this.meter = (cam, now) => {
         raiseLamps();
         if (!ex) return;
-        const p = cam.position, now = performance.now();
+        const p = cam.position;
         // In a room (a tram saloon, the hall) the meter reads that room only:
         // its samples stay inside the walls.
         const room = clear.find((b) => b.containsPoint(p));
@@ -2277,10 +2276,8 @@ export class Level {
         const base = room ? BASE * adapt : BASE_OUT;
         const target = THREE.MathUtils.clamp(base * Math.pow((REF + FLOOR) / (E / 5 + FLOOR), room ? K : K_OUT), room ? BASE * 0.35 : BASE_OUT * 0.45, (room ? BASE : BASE_OUT) * 1.4);
         this.meterReading = { E: E / 5, target };
-        // A jump no walk can make between frames (spawn, teleport, a QA view) is a cut.
-        const cut = p.distanceToSquared(last) > 2.25;
-        const dt = Math.min(0.25, (now - t) / 1000);
-        ex.value = cut ? target : ex.value + (target - ex.value) * (1 - Math.exp(-dt / (target < ex.value ? 0.4 : 0.8)));
+        clock.step(p, now);
+        ex.value = clock.follow(ex.value, target, target < ex.value ? 1/.4 : 1/.8);
         // The cloud deck and the haze hold one brightness all round the map:
         // the sky cancels the meter fully, so the harbour sky seen from the
         // lit quay matches the one over the tram street.
@@ -2290,10 +2287,9 @@ export class Level {
         probeUniforms.uProbeSky.value.setRGB(...NIGHT.skyFill).multiplyScalar(skyExp.value);
         if (fog?.isFogExp2) {
           const want = room ? NIGHT.fog * 0.3 : NIGHT.fog;
-          fog.density = cut ? want : fog.density + (want - fog.density) * (1 - Math.exp(-dt / 0.5));
+          fog.density = clock.follow(fog.density, want, 1/.5);
           fog.color.setRGB(...NIGHT.horizon).multiplyScalar(skyExp.value);
         }
-        last.copy(p); t = now;
       };
     }
     // Per-frame animation driven from the sky's render callback (always drawn).

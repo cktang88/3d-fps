@@ -3,11 +3,38 @@ import test from 'node:test';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { cameraProfiles } from '../../src/render/CameraProfiles.js';
 import { dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
-import { PhoneExposure, Shutter } from '../../src/render/Sensor.js';
+import { PhoneExposure, Shutter, shutterSeconds } from '../../src/render/Sensor.js';
+import { ExposureClock } from '../../src/render/DayMeter.js';
 import { cubeText, develop } from '../lighting/export_camera.mjs';
 import { nativeFrame } from './native_frame.mjs';
 
 const close=(a,b,tolerance=1e-6)=>assert.ok(Math.abs(a-b)<tolerance,`${a} vs ${b}`);
+test('one second in a doorway is the same at 24 and 240 Hz, including paused redrawing',()=>{
+  for(const rate of [24,30,60,120,240]){
+    const p=new Vector3(), clock=new ExposureClock();
+    clock.step(p,0);
+    assert.equal(clock.follow(2,1,2.5),1);
+    let e=1,f=.01;
+    for(let i=1;i<=rate;i++){
+      p.x+=3/rate;
+      clock.step(p,i/rate);
+      e=clock.follow(e,1.8,1/.8);
+      f=clock.follow(f,.003,1/.5);
+      clock.step(p,i/rate);
+      assert.equal(clock.follow(e,3,2.5),e);
+    }
+    close(e,1.8-.8*Math.exp(-1/.8));
+    close(f,.003+.007*Math.exp(-1/.5));
+    clock.step(p,10);
+    close(clock.follow(e,1,2.5),1+(e-1)*Math.exp(-.25/.4));
+    clock.step(p,0);
+    assert.equal(clock.follow(e,1,2.5),1);
+    p.z+=1.6;
+    clock.step(p,.01);
+    assert.equal(clock.follow(1,2,1.25),2);
+  }
+});
+
 test('30–240 Hz give the same turn width, including roll, a tilted camera and a quaternion sign flip',()=>{
   for (const rate of [30,60,90,120,144,240]) for (const night of [false,true]) {
     const v=new Shutter(), camera=new PerspectiveCamera(54,2.35,.01,100);
@@ -26,6 +53,29 @@ test('30–240 Hz give the same turn width, including roll, a tilted camera and 
     }
     close(v.projection.x,camera.projectionMatrix.elements[0]);
     close(v.projection.y,camera.projectionMatrix.elements[5]);
+  }
+});
+
+test('Action preserves fine detail through a clear-day turn and opens smoothly under cover',()=>{
+  for(const gain of [0,-2,NaN,Infinity,undefined,1.8,4]) close(shutterSeconds(false,gain),1/110);
+  close(shutterSeconds(false,1),.0015);
+  close(shutterSeconds(false,.3),.0015);
+  close(shutterSeconds(false,2**.415),Math.sqrt(.0015/110));
+  for(const rate of [24,30,60,120,240]) {
+    const v=new Shutter(), cam=new PerspectiveCamera(63,1.8,.01,90);
+    const speed=35*Math.PI/180;
+    let prior=0;
+    v.update(cam,1/rate,true,false,1);
+    for(let j=0;j<=rate;j++){
+      cam.rotateY(speed/rate);
+      const gain=2**(.83*j/rate);
+      v.update(cam,1/rate,true,false,gain);
+      const t=v.rotation.length()/speed;
+      close(t,shutterSeconds(false,gain));
+      close(shutterSeconds(true,gain),1/72);
+      if(j) assert(t>prior && t<prior*1.08);
+      prior=t;
+    }
   }
 });
 

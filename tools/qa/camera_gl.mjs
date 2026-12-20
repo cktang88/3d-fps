@@ -44,6 +44,10 @@ try {
   assert.ok(measures.shutterExtra > 2 && measures.shutterExtra < 6, 'finite horizontal shutter footprint');
   assert.ok(measures.resetError < 1e-5, 'no history on reset');
   assert.ok(measures.energyError < 1e-4, 'preserve integrated light');
+  const [open,partial,shelter]=measures.turnPeaks;
+  assert.ok(open[0]>partial[0] && partial[0]>shelter[0] && open[0]>shelter[0]*1.8,
+    'clear-day shutter retains more contrast in a turn');
+  for(const [,energy] of measures.turnPeaks) assert.ok(Math.abs(energy-1)<1e-4);
   assert.ok(measures.shadowGain > 1 && measures.highlightGain < 1, 'phone adapts locally');
   assert.ok(measures.pathError < .008, 'foreground response at output resolution');
   assert.ok(measures.fieldDrift < .003, 'exposure invariance within the valid log range');

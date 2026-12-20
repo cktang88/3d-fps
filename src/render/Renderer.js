@@ -606,6 +606,7 @@ export class Renderer {
     // ---- display stage
     this.grade = new GradeEffect(this.lens.field);
     this.hdrExposure = 1; // updated by the incident meter during the scene draw
+    this.clearDay = false;
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0, 0), radialModulation: true, modulationOffset: 0.45 });
     this.vignette = new VignetteEffect({ offset: 0.38, darkness: 0.32 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
@@ -1075,7 +1076,8 @@ export class Renderer {
     this.grade.lowHealth = lowHealth;
     this.lens.shutter.update(this.camera, dt, showView && this.lensOn && !adsT &&
       this.grade.look === cameraProfiles.action && !this.settings.reduceMotion &&
-      this.settings.cameraShutter !== false, this.grade.profile === nightResponse);
+      this.settings.cameraShutter !== false, this.grade.profile === nightResponse,
+      this.clearDay ? this.hdrExposure : undefined);
     this.renderer.toneMappingExposure = this.hdrExposure;
     this._updateSun();
     // Refresh world shadows once per frame in the world pass. With autoUpdate every

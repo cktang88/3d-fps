@@ -49,6 +49,13 @@ export function run(samples) {
   cam.rotateY(.02);
   lens.shutter.update(cam,1/60,true,false);
   const turn=row(lPass,line);
+  const turnPeaks=[];
+  for(const gain of [1,2**.415,2**.83]){
+    cam.rotateY(.02);
+    lens.shutter.update(cam,1/60,true,false,gain);
+    const strip=row(lPass,line);
+    turnPeaks.push([Math.max(...strip),sum(strip)]);
+  }
   lens.shutter.update(cam,0,true,false);
   const reset=row(lPass,line);
   const shutterExtra=count(turn)-count(rest);
@@ -126,6 +133,6 @@ export function run(samples) {
   }
   for (const o of [lPass,gPass,target,fsr,card.geometry,card.material,line.texture,split.texture,
     sPass,side.texture,chart.texture,mid.texture,gray.texture,blank.texture,r]) o.dispose();
-  return {neutralError,shutterExtra,energyError,resetError,shadowGain,highlightGain,
+  return {neutralError,shutterExtra,turnPeaks,energyError,resetError,shadowGain,highlightGain,
     fieldDrift,dayShadow,nightShadow,pathError,cards,spreadError,falloff};
 }

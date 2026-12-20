@@ -1,6 +1,27 @@
 import { Vector3, MathUtils } from 'three';
 import { pitch } from './DaylightGrid.js';
 
+// Gain range shared by the incident meter and the daylight shutter.
+export const shelterStops = .83;
+
+// Both incident meters run on simulation seconds. Displaying a frozen
+// frame twice, or spending ten seconds on a software draw, adds no time.
+export class ExposureClock {
+  constructor() {
+    this.last = new Vector3(Infinity, 0, 0);
+    this.time = -1;
+  }
+  step(eye, now, reset = false) {
+    this.cut = reset || now < this.time || eye.distanceToSquared(this.last) > 2.25;
+    this.dt = Math.min(.25, Math.max(0, now - this.time));
+    this.last.copy(eye);
+    this.time = now;
+  }
+  follow(from, to, rate) {
+    return this.cut ? to : MathUtils.damp(from, to, rate, this.dt);
+  }
+}
+
 // The camera responds to the amount of sky reaching the eye. Sample the
 // CPU copy of the aperture channel with the same centres as the GPU.
 // No readback, and a muzzle flash or a bright reticle cannot move this meter.
@@ -35,9 +56,9 @@ export function skyAt(image, x, y, z, moment) {
 // outdoors, a covered walk, and a room lit by its fittings. Moving to a
 // bright opening is faster than adjusting to a dark interior.
 export function dayMeter(renderer, uniforms) {
-  const last = new Vector3(Infinity, 0, 0);
+  const clock = new ExposureClock();
   const local = new Vector3();
-  let then = -1, lastStrength;
+  let lastStrength;
   return (camera, now) => {
     const eye = camera.position;
     local.subVectors(eye, uniforms.uDayOrigin.value);
@@ -48,18 +69,14 @@ export function dayMeter(renderer, uniforms) {
       + skyAt(image,x,y,z-spread) + skyAt(image,x,y,z+spread)) / 8;
     const sheltered = 1-MathUtils.smoothstep(open, .02, .55);
     const strength = uniforms.uDayStrength.value;
-    const target = Math.pow(2, .83 * sheltered * strength);
+    const target = Math.pow(2, shelterStops * sheltered * strength);
     // Treat an explicit lighting switch as a cut too. A locked comparison
     // camera can stay in the same place at the very same simulation time.
-    const cut = eye.distanceToSquared(last)>2.25 || now<then || strength!==lastStrength;
-    const dt = Math.min(.25,now-then);
-    const exposure = cut ? target : MathUtils.damp(renderer.hdrExposure,target,
-      target<renderer.hdrExposure ? 4.2 : 1.9,dt);
+    clock.step(eye, now, strength !== lastStrength);
+    const exposure = clock.follow(renderer.hdrExposure,target,target<renderer.hdrExposure ? 4.2 : 1.9);
     renderer.hdrExposure = exposure;
     // The sky callback runs inside the main draw, ahead of the tone map.
     if (renderer.renderer) renderer.renderer.toneMappingExposure = exposure;
-    last.copy(eye);
     lastStrength = strength;
-    then = now;
   };
 }

@@ -1,6 +1,18 @@
 import { HalfFloatType, LinearFilter, Quaternion, RedFormat, ShaderMaterial, Uniform, Vector2,
   Vector3, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { shelterStops } from './DayMeter.js';
+
+// Interpolate shutter times in stops. Use the existing damped incident
+// exposure, independent of what the player is holding or aiming at.
+export function shutterSeconds(night, clearDayGain) {
+  if (night) return 1 / 72;
+  const shaded = 1 / 110;
+  if (!(clearDayGain > 0) || !Number.isFinite(clearDayGain)) return shaded;
+  const open = .0015;
+  const shelter = Math.min(1, Math.max(0, Math.log2(clearDayGain) / shelterStops));
+  return open * Math.pow(shaded / open, shelter);
+}
 
 // Estimate an angular exposure interval in the current camera basis. There
 // is no rendered history to reproject. A new camera, a pause, a cut, or
@@ -14,7 +26,7 @@ export class Shutter {
     this.delta = new Quaternion();
     this.valid = false;
   }
-  update(camera, dt, active, night) {
+  update(camera, dt, active, night, clearDayGain) {
     this.rotation.setScalar(0);
     if (!active || !(dt > 0 && dt <= .10)) {
       this.valid = false;
@@ -30,7 +42,7 @@ export class Shutter {
       // Above 16 degrees between two frames assume a cut. For these
       // short arcs 2 sin(angle/2) is within .33% of the angle.
       if (Math.abs(d.w) > .99027) {
-        const duration = night ? 1 / 72 : 1 / 110;
+        const duration = shutterSeconds(night, clearDayGain);
         this.rotation.set(d.x, d.y, d.z).multiplyScalar(2 * Math.sign(d.w) * duration / dt);
         if (this.rotation.lengthSq() < 1e-8) this.rotation.setScalar(0);
       }

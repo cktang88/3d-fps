@@ -144,9 +144,17 @@ Action’s native sharpening pass blends 11–22% of the four neighbouring sampl
 
 ### Turning and aiming
 
-**Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. The nominal interval is 1/110 second by day and 1/72 second in the terminal. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. There is no history texture to smear across a cut. This does not blur the HUD, sight or hands and does not simulate independently moving subjects or camera translation.
+**Motion blur** only affects the Action camera. It uses the camera's rotation over the last step to integrate five symmetric samples of the current world image. At most six source pixels separate the exposure endpoints. Reduce camera motion, aiming, a pause, a cut or a sudden zoom suppresses the effect. There is no history texture to smear across a cut. The HUD, sight and hands stay clear. Moving objects and camera translation have no independent blur.
 
-The WebGL fixture checks a one-pixel line and a split illumination field. The test turn adds four lit pixels at 960 × 640. The integral of the line differs by 0.0000062 or less, with zero residual after reset. A dark constant patch next to a bright one gained about 17% in the phone setting. The bright patch lost about 5%. In an output-resolution FSR composite a flat card matched the native grade within 0.002 in encoded RGB. Re-run these checks alongside the visual review.
+The [HERO6 sample](https://github.com/gopro/gpmf-parser/blob/40a3826be167b7683a1500d68ef8faad560e7148/samples/hero6.mp4) in [GoPro's metadata parser](https://github.com/gopro/gpmf-parser/tree/40a3826be167b7683a1500d68ef8faad560e7148) has 689 aligned shutter observations. Its 1st, 50th and 99th percentile intervals are 0.662, 1.608 and 8.332 ms. ISO varies too. Applying the entire 9.09 ms interval on an open, bright yard smeared the same cables and fine lettering that we had just resolved in the stills.
+
+For a clear day, map the incident meter's 0 to 0.83 stop range to 1.5 to 9.09 ms. Interpolate these intervals logarithmically with the previous draw's damped gain. This only limits rotational blur. The meter, light energy, color curve and stored LUT are unchanged. Dawn, dusk, mist and rain keep the 1/110 s interval. The night terminal remains at 1/72 s. The settings are a fit to one use case. Camera models, auto ISO policies and lighting differ.
+
+At 960 × 640, feed one bright pixel column through the live lens while turning 0.02 radians per 1/60 s. Across the meter range the peak output was 0.803, 0.514 and 0.293 at 0, 0.415 and 0.83 stops. Integrated light remained within 0.000007 of 1. Run the tests below for 24 to 240 Hz, zoom, quaternion sign reversal and input suppression. Inspect fences and fine branches in motion at low resolution as the shutter shortens.
+
+Both the incident meter and the night fog now use the game clock. A long software draw used to advance night exposure by up to 250 ms at a time, even in paused captures. One 24 Hz simulation step advances it by 41.7 ms. A second draw at the same simulation time leaves it still. A backward time jump, camera jump over 1.5 m or explicit meter-strength change snaps the response to the new target.
+
+The WebGL fixture also checks a split illumination field. A dark constant patch next to a bright one gained about 17% in the phone setting. The bright patch lost about 5%. In an output-resolution FSR composite a flat card matched the native grade within 0.002 in encoded RGB. Re-run these checks alongside the visual review.
 
 ```sh
 node tools/qa/camera_gl.mjs
