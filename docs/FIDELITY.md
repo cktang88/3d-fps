@@ -15,7 +15,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Review the first 160-frame range run and compare the decoded film with every original frame. Revisit the target stands, backstop, title and HUD.
 - [x] Check each range lane from both spawns. Inspect a second run with two bullseyes, a reload, a switch to the sidearm and a reset. Move the score above the moving targets.
 - [x] Compare the sight picture at 960 × 320 and 832 × 780. Found the moving targets under the short layout.
-- [ ] Record the range again. Check the revised compact scoreboard, reset, sliding targets, plate edges and handling in the foreground.
+- [x] Record the range again at 1280 × 720. Check the revised compact scoreboard, reset, sliding targets, plate edges and handling in the foreground.
 - [x] Measure repeating surface patterns, test the actual pixels that light the station and place a light sample between the posed hands. See [surface and lighting measurements](SURFACES_AND_LIGHT.md).
 - [x] Compare camera responses on six registered RAW/JPEG pairs, four further pairs after choosing the curve, and twelve HDR locations. Include AgX, PBR Neutral, neutral grays, saturated paint, snow, daylight and mixed street lighting.
 - [x] Compare the original, provisional and final camera in 42 fixed HDR views. Check S4 against the Tideway output in eight native and upscaled frames. Review the 58-pair visual comparison and the signed differences in the [device study](CAMERA_STUDY.md).
@@ -35,6 +35,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Seventh release through `c633796`. All 998 tests passed alongside the route artifact and production build. Verified GitHub main. This contains the first S4 response, before selectable profiles.
 - [x] Eighth release through `ce79a12`. Verified 1,026 tests, the production build, camera, finish and foreground mesh. Confirmed GitHub main.
 - [x] Ninth release through `8b7c1ca`. Verified 1,037 tests, production build, lighting checks, camera, finish and foreground mesh. Confirmed GitHub main.
+- [x] Tenth release through `40f8508`. The archive passed 1,056 tests and the production build. Verified eleven illumination files, camera, lamp, finish, rig and first-person mesh. Confirmed GitHub main.
 - [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
 - [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
@@ -85,7 +86,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Budget finer samples where fittings lie just above a small plane. Compare the cable, mat and key layout in the raw atlas, test duplicate geometry and empty plates and check local shadow changes around eight valve nuts. Measure the [six map costs](../tools/lighting/README.md#how-it-works).
 - [ ] Recheck the desk in the final 4K frame and inspect the boundary of the mat and each cable. Check the underside of the handwheel and the raised floor in shaded areas.
 - [x] Confirm the corrected 63 mm gauge. It again reads in bar, but the flat face still looks wrong at this distance. Measure what stands proud of a real regulator body.
-- [ ] Inspect the rebuilt air treatment unit, including the pipe from the wall, the brackets and the coiled return. Keep the hose clear of the steel bumper.
+- [x] Inspect the rebuilt air treatment unit, including the pipe from the wall, the brackets and the coiled return. All five poses cleared. The needle reads 6.29–6.30 bar in three views. Refine the nearly black knob and check the rim at the closest zoom.
 - [x] Separate smooth paint from the scan of folded steel. Measure normal strength, tone, roughness and the width of the flat parts of the scan. Preserve direction and independent axes when applying normal scales.
 - [ ] Compare the full steel retake and the inner lining with the real containers. Check rust at the fork openings and at both posts of a painted end panel.
 - [x] Follow the Tideway fan connections, wire guard and brackets in rain. Check the thin return angles. At 1088 × 612 the mesh still shows diagonal dots.
@@ -94,16 +95,41 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Recheck the line, shell, cable supports and all bracket attachments after revision. Compare the contrast at the seams as distance changes.
 - [x] Review the first paired jar and root checks in Saffron. Inspect the valve gauge and hose in Keel. Match the pump panel slots, gallery wear rows and upper pipe seats in Caldera to their references. See the field reports below.
 - [x] Recheck the controller artwork and step pattern at 4K. The measured edge spread at the controller fell from 3.68 to 1.96 pixels. See [Caldera](maps/CALDERA_FIELD.md) for the measurement and limits.
-- [ ] Check point-source clipping at the grove and icy work light in shade and outside. Check the light falloff in the station hall.
+- [x] Check point-source clipping at the grove and icy work light. The icy lens retains four pixels above 235 in the measured band. The centre of the grove fixture lost 3,060 clipped whites in the 4K retake. A small reflected highlight remains on its cap.
+- [ ] Inspect the falloff in the station hall. Retake the Keel diffuser after changing the normal map on the surrounding steel.
 - [x] Test standing clearance and fall distance at every close inspection position with the player controller. Reposition the two blocked office approaches and repeat all 42 tests.
 - [x] Reproduce the blown-out pistol and striped rifle material with the actual compressed assets. Check the controlled retake under the same light. See [gun surfaces](GUN_SURFACES.md).
 - [ ] Investigate the dark discontinuity cutting through the curved intake pipe. Test a continuous transition with the live shader, measure its cost on the software rasterizer and retake the 4K view.
-- [ ] Compare direct and diffuse outdoor lighting against the hemispherical integral from raw environments. Separate haze, horizon, diffuse bounce, clipping and the sun's apparent diameter.
+- [x] Compare direct and diffuse outdoor lighting against the hemispherical integral from raw environments. Record how the [daylight calibration](DAYLIGHT_CALIBRATION.md) treats haze, horizon, diffuse bounce, clipping and the sun's apparent diameter.
 - [ ] Measure real shutter and gain transitions and compare the results with the current camera in a bright turn and through a threshold.
 - [ ] Inspect the latches and the contact between the head, threshold and door at all rotations. Keep the keeper fixed to the frame and check clearance through the opening arc.
 - [x] Quantify the [first-person materials](GUN_SURFACES.md) over the triangle area actually used. Test the revised shader and the treatment of small components independently of exposure.
 - [ ] Inspect both rolls of the animated models and check the sight, hands and metal grain in the 24 Hz sequences. Review smooth and rapid changes in brightness.
 - [ ] Compare the gallery by filtering for genuinely matched camera, resolution, weather, light and materials. Keep a separate comparison of the cumulative changes at the same locations.
+
+### Perceived weight and motion
+
+- [x] Record the second 160-frame range movie with the Action response in the live pipeline. Compare the decoded movie at every frame. Two hits, 150 points, reload, P226 and reset. The average absolute change from compression is 1.89 eight-bit codes per channel. The view-dependent exposure calculation ran on all 160 frames. The shutter stayed closed for rotational blur on all 52 frames aiming down sights.
+- [ ] Reduce the mass of the 3.30 × 1.14 m sheets behind the two moving targets. Show what moves the targets and where the parts are supported. Check silhouettes and collisions from the back as well as both firing positions.
+- [x] Compare actual camera movement with weapon lag across sensitivity settings, including inverted input. Revisit vertical acceleration when a foot touches down. See [weapon sway](WEAPON_SWAY.md).
+- [ ] Recheck sprinting, moving out of cover, climbing and switching weapons with the new foot motion.
+- [x] Measure triplanar blending around a round pipe. Remove the abrupt rotation at a diagonal normal. Compare the filtered shader with a higher sampling rate. Actual pipe and freight retakes remain open above.
+- [x] Inspect the opening of a shop inside a larger solid building. Follow the impact to the drawn rear wall instead of the back of the block. Check the jamb, a glancing exit, a reversed normal, and removing and restoring the glass.
+- [x] Compare [real fractured panes](GLAZING.md) with the Depot impact film. Measure the front, glancing and edge-on transmission with the game shader.
+- [ ] Check the moving pieces against their frame, the floor and partial openings. Walk through an adjacent opening and return. Repeat the full runtime pane audit with the revised map geometry.
+- [x] Trace the thrown canister in the Depot film. It struck the brick below the sill at frame 52 and bounced towards the yard. At frame 90 the cloud was behind the player.
+- [ ] Turn back, follow the plume from outside and walk into it. Check near-ground motion and spin at several update rates.
+- [x] Measure 24 HDR skies at three angular apertures. Test the diffuse contribution of an 18% gray card facing up, towards the light and away from it in 25 live shader configurations.
+- [ ] Inspect paired 1920 × 1080 exposures on the five daylight maps. Inspect the courtyard, the tower, snow, a close wall, gates and interiors from open ground and shelter. Keep the station night check separate.
+- [x] Check the working clearance over the orchard pail and repeat the contact, light and visibility checks after recessing the 64 vineyard windows and seating the sloping eaves.
+- [ ] Check remaining plaster repetition at player height. Check kitchen and ticket returns at the ferry, guard wires in the generator hall and four small panes in the shop stairwell.
+- [x] Compare the stair throw against window height. At +4° the throw crosses the opening at Y 2.38 m and ends inside the office. Check the fall on both sides of a 400 mm landing and test the cut glass at 77°.
+- [x] Check the Depot gauge, rifle and pistol at 1920 × 1080. The gauge marks hold up well. The AK wood still looks soft up close and the pistol grip loses detail in shade.
+- [ ] Compare the repeated stain on the Depot office with real brick size and mortar. Check the vertical seam from the closer camera.
+- [ ] Trace the arch stone, underside, keystone, joints and pier cap into the cellar. Verify that the arch reads as one cut-stone assembly in light and shade.
+- [ ] Check the joint between the ferry stair and the kiosk from the standing turn. Mantle each car from the front and side. Compare player feet with the roof, bonnet and windscreen.
+- [ ] Check olive and vine leaf size against species measurements, check alignment with supporting branches, and compare near and distant movement. Inspect the ice along the Keel horizon.
+- [ ] Repeat archive validation after the latest map and lighting changes.
 
 ### Site checks
 
