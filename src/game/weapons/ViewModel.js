@@ -203,7 +203,6 @@ export class ViewModel {
     this.models = models;
     this.viewScene = game.renderer.viewScene;
     this.viewCam = game.renderer.viewCamera;
-    this.foregroundDay = new ForegroundDaylight();
     this.holder = new THREE.Group(); // receives procedural offsets
     this.viewCam.add(this.holder);
     this.rigs = new Map();
@@ -253,6 +252,7 @@ export class ViewModel {
 
   // ------------------------------------------------------------------ setup
   _buildLighting() {
+    this.foregroundDay = new ForegroundDaylight();
     const s = this.viewScene;
     const q = this.game.settings?.quality ?? 2;
     this.lightQ = q;

@@ -37,7 +37,8 @@ function fixture(quality = 2) {
     flash: { visible: false },
     scopeLensMat: { uniforms: { fade: {}, spill: { value: 0 }, historyFromCurrent: { value: new Matrix3() } } },
     _scopeOrientation: new Quaternion(), _scopeOrigin: new Vector3(),
-    rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 } },
+    rig: { aim: { lens, lensRadius: 0.01 }, root: new Group(), sightQ: new Quaternion(), scale: 1, stats: { zoomLevel: 2 },
+      pose: { primary: [0,-.2,-.35], support: [0,-.2,-.56] } },
   });
   vm._buildLighting();
   const ctx = { player: game.player, weapon: { adsT: 1, zoom: () => 2 } };
@@ -59,8 +60,9 @@ function fixture(quality = 2) {
 
 for (const state of ['menu', 'dead']) {
   test(`retained ADS skips scope and light-probe draws while ${state === 'menu' ? 'outside a match' : 'dead'}`, () => {
-    const { game, frames } = fixture();
+    const { game, frames, vm } = fixture();
     assert.deepEqual(frames(2), { scope: 2, probe: 1 });
+    assert(vm.foregroundDay.point.z < -.48 && vm.foregroundDay.point.z > -.50);
     if (state === 'menu') game.started = false;
     else game.player.alive = false;
     assert.deepEqual(frames(4), { scope: 0, probe: 0 });
