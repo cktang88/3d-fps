@@ -12,7 +12,8 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Check the scale and legibility of the controls against the cabins and housings.
 - [x] Repeat both approaches to the crew berths at noon and face the sunset from the crane.
 - [x] Check the deck, lift, ice and workshop views against the original cameras.
-- [ ] Check both ends of the dry freight boxes from the yard.
+- [x] Check both ends of the dry freight boxes from the yard.
+- [ ] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
 - [ ] Read the relocated signs from the three incoming aisles.
 - [ ] Revisit the snow edge, ice fracture and return rail after the last contact bake.
@@ -111,6 +112,13 @@ The port crew leave the west doors looking east. The starboard crew leave lookin
 | Walking line under the deck | 4,240 | 0.522 | 0.160 | 0.150 |
 | Open ground beyond the deck | 9,216 | 0.522 | 0.522 | 0.497 |
 
+### Cargo and moving views
+
+1. Inspected the two dry boxes in `1797736117881_maps_keelField` with all 81 contact charts installed and 77–103 draws. The six cameras had standing clearance. From the east, serial KYDU 272061 1 repeats at the doors, on the long side and on the blind end. The west unit is KYDU 271557 5. Each door pair has four rods, one capacity table and a continuous centre seal. The corrugations return at the opposite end. The cases, corners and handles still look squared off at very close range.
+2. In `eastSide` and `westSide`, snow ended abruptly along the sides of the centre slab. The slab is 42 × 16 m and stands 7 mm above the surrounding grade. Projected the edges at x = ±21 m onto image rows 500–569. The median absolute luma change from 3 px inside to 3 px outside was 48.1 east and 73.4 west.
+3. The slipway and snow materials now share one band of windblown slush at the joint. A field test fires a ray through the actual edge, composes both materials and checks the terms for colour, normal, metalness and roughness. All 12 field tests passed. In a separate OpenGL ES test with different starting colours, metalness and surface normals, the final eight channels agreed to the last bit in two 8-bit RGBA targets at 5,120 paired positions within 8 cm of the seam on both Low and Full. These samples isolate material response. The two meshes can still have different lighting.
+4. The first 204-frame player trace, `1797736651926_graphics_keeldriveWalk`, reached the west drive at frame 23, passed north of it, stepped onto the exposed lip of the deck and remained on top. At the stop, the controller was still grounded at (0.59, 3.30, −25.17). Extended the slow walk by eight frames and aimed higher during the return turn.
+
 ### Repeat the inspection
 
 Use the normal shared QA runner. Each camera command writes a local job identifier. The images, eye positions, conditions and browser diagnostics are in the corresponding directory under `tools/qa/results/`. The player start is at floor height. Five frames of settling precede each image, with four at sunset.
@@ -123,6 +131,7 @@ node tools/qa/keel_field.mjs --clay
 node tools/qa/keel_field.mjs --sheds
 node tools/qa/keel_field.mjs locker diesel drive feeder grille shelf platform serac fissure upperRib
 node tools/qa/keel_field.mjs --freight
+node tools/qa/keel_field.mjs eastSide westSide
 node tools/qa/keel_field.mjs westHeader eastHeader underpass
 node tools/qa/keel_field.mjs --low --rain ascent intake shutter millEntry reefer shelter feeder platform
 node tools/qa/keel_field.mjs --low --rain ascent shelter walk

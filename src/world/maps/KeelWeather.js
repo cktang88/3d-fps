@@ -2,7 +2,7 @@ import { screenDepth, screenZ } from './KeelLanes.js';
 
 // Keel's cold-weather finishes use the same mip-filtered channels as the
 // shared weather pass. No per-frame updates, new textures or reflection pass.
-function finish(mat, key, code, { ice = false, lite = '' } = {}) {
+function finish(mat, key, code, { ice = false, lite = '', common = '' } = {}) {
   const compile = mat.onBeforeCompile;
   const base = mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = function(shader, renderer) {
@@ -13,7 +13,8 @@ function finish(mat, key, code, { ice = false, lite = '' } = {}) {
       bool keelIce = uUnifyMode < 1.5 && (${ice});
       if (uUnifyMode < 1.5) { ${glacier} }`
       : `if (uUnifyMode < .5) { ${code} }` +
-        (lite ? ` else if (uUnifyMode < 1.5) { ${lite} }` : '');
+        (lite ? ` else if (uUnifyMode < 1.5) { ${lite} }` : '') +
+        (common ? ` if (uUnifyMode < 1.5) { ${common} }` : '');
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
       patch + '\n#include <emissivemap_fragment>');
     if (ice) {
@@ -187,11 +188,33 @@ export function crewFinish(level) {
   return mat;
 }
 
+// At the edge of the 42 × 16 m shipway, windblown snow covers the
+// 7 mm step between the apron and the slipway. Give both surfaces the
+// same grain, slope and gloss at the joint, then expose the scans again.
+const shipwayMargin = /* glsl */`
+    vec2 uv = vUWP.xz;
+    vec2 distanceToEdge = abs(uv)-vec2(21.,8.);
+    float edge = max(distanceToEdge.x,distanceToEdge.y);
+    vec2 dx=dFdx(uv), dy=dFdy(uv);
+    if (abs(vUWP.y)<.008 && abs(edge)<1.1) {
+      vec4 grit = textureGrad(uNoise,uv*.31,dx*.31,dy*.31);
+      float pile = .42*grit.g+.31*grit.a+.27*grit.b;
+      float cover = smoothstep(-.39,.43,edge+1.65*(pile-.5));
+      float strip = 1.-smoothstep(.09,.85+.23*grit.r,abs(edge));
+      vec3 slush = mix(vec3(.113,.13,.137),vec3(.524,.596,.658),cover);
+      diffuseColor.rgb = mix(diffuseColor.rgb,slush*(.78+.41*grit.r),strip);
+      roughnessFactor = mix(roughnessFactor,.49+.37*cover,strip);
+      metalnessFactor *= 1.-strip;
+      normal = normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),strip));
+    }
+`;
+
 export function shipwayFinish(level) {
   // This slab is global. Leave the shared concrete, used on other maps
   // and also on the distant cliffs, entirely unchanged.
   const mat = surfaceCopy(level,'concreteDirty');
-  finish(mat,'slipway','vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP); bool deck = false;\n' + thaw);
+  finish(mat,'slipway','vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP); bool deck = false;\n' + thaw,
+    {common:shipwayMargin});
   return mat;
 }
 
@@ -540,5 +563,5 @@ export function frostFinish(mat, deck = false) {
       bool deck = true;
       ${thaw}
     }
-  `, {lite:liteSnow});
+  `, {lite:liteSnow, common:shipwayMargin});
 }

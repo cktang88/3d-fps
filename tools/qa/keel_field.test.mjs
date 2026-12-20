@@ -129,6 +129,28 @@ test('Keel working routes', async t => {
     }
   });
 
+  await t.test('the shipway edge has the same colour, normal and gloss on both sides', () => {
+    // Two different scans meet at x = ±21 and z = ±8. Compare the
+    // final shader patches on the actual meshes, after composition.
+    const downward = new Raycaster(new Vector3(20.98,.2,3.68),new Vector3(0,-1,0),0,.23);
+    const hits = downward.intersectObjects(game.level.group.children,true);
+    function margin(key) {
+      const mesh = hits.find(hit => hit.object.name.startsWith('lvl_'+key+'@'))?.object;
+      assert(mesh, 'Missing '+key+' at the shipway edge');
+      const shader = {...ShaderLib.standard,uniforms:{}};
+      mesh.material.onBeforeCompile(shader,{});
+      const fragment = shader.fragmentShader.split('#include <emissivemap_fragment>')[0];
+      const start = fragment.lastIndexOf('if (uUnifyMode < 1.5)');
+      assert(start >= 0, 'Missing low-quality finish on '+key);
+      const patch = fragment.slice(start).replace(/\s+/g,'');
+      assert(patch.includes('abs(uv)-vec2(21.,8.)'));
+      for (const channel of ['diffuseColor.rgb=', 'normal=', 'roughnessFactor=', 'metalnessFactor*='])
+        assert(patch.includes(channel), key+' has no shared '+channel);
+      return patch;
+    }
+    assert.equal(margin('concreteDirty'),margin('snow'));
+  });
+
   await t.test('a Keel finish uses its own contact chart when the underlying scan has different coverage', t => {
     const {level} = game;
     const materials = [
