@@ -1,5 +1,6 @@
 // Masonry shared by the cellar portico and the two carriage entrances.
 import * as THREE from 'three';
+import { gateDetails } from './OrchardGate.js';
 
 const sides=[-1,1], pi=Math.PI;
 
@@ -40,26 +41,20 @@ function pressGate(l,d,{edge,arch,sign,lantern}) {
   hipRoof(l,0,5.37,9.47,5.48,2.14,.76);
   for(const face of sides) {
     const z=9.47+face*.602;
-    arch(0,z,0,false);
+    arch(0,z,0,false,face);
     for(let i=-10;i<10;i++) {
       const x=(i+.5)*.184;
       const h=2.68+Math.sqrt(1.89**2-x*x);
-      edge(i%3?'wood':'woodDark',x,h/2,z+face*.059,.181,h,.123);
+      edge('woodDark',x,h/2,z+face*.051,.184,h,.104);
     }
     for(const side of sides) {
       edge('woodDark',side*.063,1.822,z+face*.154,.119,3.64,.074);
-      for(const y of [.56,1.97,3.07]) {
-        const w=y>3?1.63:1.72;
-        edge('metalDark',side*.975,y,z+face*.167,w,.106,.069);
-        for(let j=0;j<4;j++) d.bolt(side*(.25+j*.461),y,z+face*.207,.026,0xc2915d,0,0,face);
-      }
       const x=side*.308;
       edge('metalDark',x,1.31,z+face*.17,.193,.275,.101);
       d.add(new THREE.TorusGeometry(.139,.022,6,16).translate(x,1.23,z+face*.259),0xbe9153,'metal');
       d.rod([x,1.365,z+face*.19],[x,1.365,z+face*.293],.044,0xc48d4c,'metal',8);
-      edge('metalDark',side*2.13,2.33,z+face*.56,.076,.072,.41);
-      lantern(side*2.13,2.08,z+face*.719);
     }
+    gateDetails(d,z,face,lantern);
     edge('woodDark',0,3.68,z+face*.159,2.4,.68,.128);
     sign(4,0,3.68,z+face*.231,face>0?0:pi,2.29,.573);
   }
@@ -120,7 +115,7 @@ function vinePassage(l,s,{edge,arch,window,lantern,leaf}) {
       edge('concreteWall',x+3.909*t,.33,z,.544,.326,.686);
     }
     const z=mid+t*(depth/2-.036);
-    arch(x,z);
+    arch(x,z,0,true,t);
     // Only the longer eastern wall clears the return by the garden.
     if(t===1 && s===1) window(x+4.051,3.665,6.108,pi/2);
     edge('metalDark',x+t*1.81,2.535,mid,.366,.072,.08);

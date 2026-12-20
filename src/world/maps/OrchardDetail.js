@@ -68,24 +68,92 @@ export function tasting(d,contacts) {
   }
 }
 
+// A square screw thread has a narrow polished crest and a dull root.
+// Sweep the profile into the bearings at both ends of the spindle.
+function spindle(d) {
+  const pos=[], tint=[], faces=[], turns=11, steps=turns*18;
+  const tooth=[[.132,-.038,.27],[.183,-.021,.72],[.191,-.012,1.26],
+    [.191,.013,1.44],[.183,.021,1.09],[.132,.037,.24]];
+  for(let i=0;i<=steps;i++) {
+    const a=i*2*pi/18, y=1.564+i*.0088;
+    for(let j=0;j<tooth.length;j++) {
+      const [r,h,t]=tooth[j], k=pos.length/3, prev=k-tooth.length;
+      pos.push(4+r*Math.sin(a),y+h,5+r*Math.cos(a));
+      tint.push(t,t,t);
+      if(i&&j)faces.push(prev-1,k-1,k,prev-1,k,prev);
+    }
+  }
+  const screw=new THREE.BufferGeometry();
+  screw.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  screw.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+  screw.setIndex(faces);
+  d.add(screw,0xaa967e,'metal');
+}
+
+// The split in the rolled lip feeds a sloping channel that runs over
+// the corner of the press bed toward the grate on the vineyard side.
+function juiceTray(d) {
+  const yaw=-.745;
+  const section=[[.812,.518],[.899,.518],[.909,.562],[.888,.562],[.884,.551],[.812,.546]];
+  const tray=new THREE.LatheGeometry(section.map(p=>new THREE.Vector2(...p)),38,yaw+.094,2*pi-.188);
+  d.add(tray.translate(4,0,5),0x8a5f3c,'metal');
+  const at=(u,h,r)=>[4+r*Math.sin(yaw)+u*Math.cos(yaw),h,5+r*Math.cos(yaw)-u*Math.sin(yaw)];
+  d.box(...at(0,.542,1.153),.184,.013,.673,0x7c5032,'metal',0,yaw,.022);
+  for(const s of sides)d.box(...at(s*.082,.567,1.153),.018,.059,.673,0xb68251,'metal',.005,yaw,.022);
+  d.box(...at(0,.504,1.476),.179,.074,.023,0x986844,'metal',0,yaw,.28);
+}
+
 export function press(d) {
   // The basket is assembled from separate staves. Two tension bands sit
   // proud of the wood and carry projecting iron rivets.
   for(let k=0;k<32;k++){
     const a=pi*k/16, x=4+.804*Math.sin(a), z=5+.804*Math.cos(a);
-    d.box(x,.946,z,.144,.967,.056,[oak,0x7d452d,0x643621,0xa26138,0x915035][k%5],'wood',0,a);
-    if(k%2===0) for(const y of [.58,1.32])d.bolt(4+.84*Math.sin(a),y,5+.84*Math.cos(a),.022,brass,Math.sin(a),0,Math.cos(a));
+    const stave=new THREE.BoxGeometry(.144,.961+.013*Math.cos(3.73*k),.056,1,5,1);
+    stave.userData.detailUV=true;
+    const {position,uv}=stave.attributes;
+    const tones=[];
+    for(let i=0;i<position.count;i++) {
+      const u=position.getX(i), h=position.getY(i);
+      const grain=Math.sin(k*7.197+u*24);
+      const dark=THREE.MathUtils.smoothstep(.21-h+grain*.14,.14,.68);
+      const red=THREE.MathUtils.smoothstep(h+grain*.076,.23,.49);
+      const value=1.04+.11*grain;
+      tones.push(value*(1-.49*dark),value*(1-.69*dark-.26*red),value*(1-.41*dark-.06*red));
+      uv.setXY(i,uv.getX(i)*.132+k*.231,uv.getY(i)*.84+k*.421);
+    }
+    stave.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+    d.add(stave.rotateY(a).translate(x,.956,z),
+      [0xaa6340,0xbf7c58,0x9c5138,0xb35c3f,0xc27455][k%5],'wood');
+    for(const y of [.58,1.32])d.bolt(4+.84*Math.sin(a),y,5+.84*Math.cos(a),.021,0xc89a6b,Math.sin(a),0,Math.cos(a));
   }
-  for(const y of [.527,.636,1.269,1.377])hoop(d,4,y,5,.842,.013,iron);
-  hoop(d,4,1.433,5,.802,.032,oak);
+  // Both halves of the cage release at the pinned lugs. The flared
+  // collecting tray catches seepage between staves before it reaches stone.
+  for(const y of [.527,.636,1.269,1.377])hoop(d,4,y,5,.842,.013,0x81664c);
+  juiceTray(d);
+  spindle(d);
+  for(const s of sides)for(const y of [.58,1.32]) {
+    const z=5+s*.831;
+    for(const t of sides)d.box(4+.066*t,y,z,.056,.092,.115,0x815a43,'metal',.008);
+    d.rod([3.872,y,5+s*.871],[4.128,y,5+s*.871],.02,0xb08152,'metal',8);
+  }
   turned(d,4,1.451,5,[[.528,0],[.524,.061],[.441,.073],[.41,.105],[.22,.13],[.17,.18]],0x533522,'wood',28);
   turned(d,4,2.805,5,[[.18,0],[.257,.033],[.26,.061],[.215,.089],[.21,.371],[.268,.401],[.269,.462],[.18,.534]],0x8e5b2b,'metal',24);
   for (const s of sides) {
-    d.box(4+s*1.1,3.058,5,.331,.39,.445,iron,'metal',.018);
+    const column=d.box(4+s*1.1,1.775,5,.266,2.453,.351,0x875430,'wood');
+    const post=column.attributes.position, shade=[];
+    for(let i=0;i<post.count;i++) {
+      const t=post.getY(i)<1 ? .58 : 1;
+      shade.push(t,t,t);
+    }
+    column.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
+    d.box(4+s*1.1,3.058,5,.331,.39,.445,0x785f49,'metal',.018);
     for (const t of sides) {
       d.bolt(4+s*1.1,3.05,5+t*.224,.052,brass,0,0,t);
+      d.bolt(4+s*.524,2.96,5+t*.213,.036,brass,0,0,t);
+      d.bolt(4+s*.476,1.084,5+t*.911,.019,brass,0,0,t);
+      d.bolt(4+s*.476,.804,5+t*.911,.019,brass,0,0,t);
       d.bolt(4+s*1.1,2.35,5+t*.19,.043,brass,0,0,t);
-      d.rod([4+s*1.1,2.35,5+t*.178],[4+s*.524,2.96,5+t*.178],.045,iron,'metal');
+      d.rod([4+s*1.1,2.35,5+t*.196],[4+s*.524,2.96,5+t*.211],.045,0x7d6857,'metal');
       d.box(4+s*1.1,.793,5+t*.194,.18,.136,.033,0x613113,'wood',.008);
     }
     d.box(4+s*1.1,.535,5,.406,.193,.48,iron,'metal',.018);

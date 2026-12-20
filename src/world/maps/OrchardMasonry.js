@@ -21,14 +21,14 @@ const limewash = /* glsl */`
     // printed a dark-and-light camouflage over every facade.
     vec3 lime = diffuseColor.rgb * mix(vec3(0.83,0.77,0.69), vec3(1.07,1.04,1.0), grain.r);
     float sandstone = dot(block, vec3(0.52,0.42,0.06));
-    vec3 stone = vec3(0.92,0.73,0.56) * (sandstone + 0.025) * (0.69 + 0.43 * n2.r);
-    diffuseColor.rgb = mix(lime, stone, exposed * 0.91) * (1.0 - 0.32 * rim - 0.22 * contact);
+    vec3 stone = vec3(1.03,0.91,0.79) * (sandstone + 0.041) * (0.69 + 0.43 * n2.r);
+    diffuseColor.rgb = mix(lime, stone, exposed * 0.91) * (1.0 - 0.23 * rim - 0.22 * contact);
     // Flaking lime lets the stone relief show through before the whole
     // coat falls away. Streak the porous wash with the filtered stone
     // grain, preserving the scale of the larger joints under the surface.
     float thin = smoothstep(-.07, .012, scar) * (1.0 - up);
     float stain = smoothstep(.52,.86, .46*grain.g + .28*n2.g + .26*grain.r + .16*pits);
-    diffuseColor.rgb *= mix(vec3(1.), vec3(.49,.47,.45),
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.67,.64,.61),
       max(thin*.42,stain) * (1. - up));
     vec3 rockNormal = normalize(tbn * vec3(relief.xy * 1.38, relief.z));
     normal = normalize(mix(normal, rockNormal, max(exposed,thin*.62)));
@@ -53,10 +53,10 @@ export function masonry(l) {
   paving.color.setHex(0xb6ad9e);
   l.mats.get('ground').color.setHex(0xd3bcaa);
   for (const [key, tint, coat] of [
-    ['plaster', 0xd9bf9f, 0.95],
-    ['plasterWhite', 0xeed7b3, 0.9],
+    ['plaster', 0xe9d2b4, 0.92],
+    ['plasterWhite', 0xffe7c9, 0.802],
     ['concreteDirty', 0xfce5cc, 0.95],
-    ['concreteWall', 0xd6bc94, 0.75],
+    ['concreteWall', 0xd6bc94, 0.635],
     ['chalk', 0xffe7c0, 0.95],
   ]) {
     const mat = l.mats.get(key);
@@ -95,10 +95,28 @@ export function glazing(level,bottle=false) {
   pane.onBeforeCompile=shader=>{
     shader.uniforms.estateValley={value:level.valleyAtlas};
     shader.uniforms.estateSun={value:level.valleyLight};
-    shader.fragmentShader='uniform sampler2D estateValley; uniform vec3 estateSun;\n'+
+    const paneUV='varying vec2 vPane;\n';
+    shader.vertexShader=paneUV+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vPane=uv;
+    `);
+    if(!bottle) shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      vec2 tileIndex = floor(vPane / vec2(.60,.52));
+      roughnessFactor += .043*sin(dot(tileIndex,vec2(5.6,2.39)));
+    `);
+    shader.fragmentShader=paneUV+'uniform sampler2D estateValley; uniform vec3 estateSun;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>', `
         vec3 eyeDir = normalize(vViewPosition);
         vec3 glint = transformDirectionByInverseViewMatrix(reflect(-eyeDir,normal),viewMatrix);
+        // A narrow bead of putty divides the eight lights. Reflections
+        // break across the bars and curve slightly at the perimeter.
+        vec2 grid = vPane / vec2(.60,.52);
+        vec2 local = fract(grid) - .5;
+        float pane = dot(floor(grid),vec2(12.31,3.916));
+        if (!${bottle?'true':'false'}) {
+          glint.xy += .032*vec2(cos(pane),sin(2.7*pane)) + local*local*local*.09;
+        }
         float azimuth = atan(glint.z,glint.x);
         float elev = glint.y / max(length(glint.xz),.22);
         float uvHeight = clamp(.25+.64*elev,.015,.99);
@@ -119,10 +137,14 @@ export function glazing(level,bottle=false) {
           vec3 sky = mix(mirrored,estateSun*vec3(.40,.56,.72),highSky);
           outgoingLight += sky*(.11+.29*fresnel)*access*smoothstep(-.2,.06,glint.y);
         } else {
-          // Glass reflects about 4% face on, rising steeply toward grazing.
-          // Most panes face a courtyard wall, not the valley: keep the hills
-          // a faint sheen rather than a picture painted across the window.
-          outgoingLight = mix(outgoingLight,mirrored,(.08+.5*fresnel)*valley.a*fade);
+          // The lower panes face the shaded walls. Higher up, the
+          // reflected view clears the roofline and catches the open sky.
+          vec2 edge = abs(local);
+          float putty = smoothstep(.402,.487,max(edge.x,edge.y));
+          float sky = smoothstep(.085,.39,elev);
+          float reflection = .23+.45*fresnel+.059*sin(pane)+.08*sky;
+          vec3 reflected = mix(mirrored,estateSun*vec3(.24,.31,.43),sky*.69);
+          outgoingLight = mix(outgoingLight,reflected,reflection*max(valley.a*fade,sky))*(1.-.48*putty);
         }
         #include <opaque_fragment>
       `);

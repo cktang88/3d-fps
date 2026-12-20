@@ -157,13 +157,40 @@ function washFountain(d, leaf) {
   }
 }
 
+// Two shallow troughs tucked under the brick returns. The pots sit
+// against the plinth, with cream and rose clusters above the foliage.
+function gateTrough(d,leaf,x,width) {
+  const z=8.318;
+  d.box(x,.183,z,width,.364,.276,0xac6445,'stone',.027);
+  d.box(x,.352,z,width+.059,.092,.318,0xd08056,'stone',.016);
+  d.box(x,.397,z,width-.052,.014,.243,0x493526,'stone');
+  for(const t of sides) {
+    const u=x+width*.21*t;
+    leaf(u,.527,z-.023,width*.72,.533,t>0?0:1,.14*t);
+    for(let j=0;j<3;j++) {
+      const cx=u+.124*(j-1), y=.699+.107*Math.cos(cx*12.89);
+      d.rod([u,.39,z],[cx,y,z-.104],.009,0x71833f,'leaf',4);
+      for(let k=0;k<9;k++) {
+        const a=k*2.4+t;
+        const radius=.026*Math.sqrt(k);
+        const flower=new THREE.OctahedronGeometry(.043+.007*Math.cos(k*73));
+        flower.scale(1,.76,1).rotateY(a).translate(cx+radius*Math.cos(a),y+.06-.006*k,z-.104+radius*Math.sin(a));
+        const tint=x>0 ? (k%2?0xffefcc:0xd9d9a8) : (k%2?0xff7c95:0xf4bbce);
+        d.add(flower,tint,'leaf');
+      }
+    }
+  }
+}
+
 export function estateJoinery(d, leaf) {
   for (const s of sides) {
     for (const end of sides) carriageGate(d,s,end);
     courtArbour(d,s,leaf);
     // The press gate has a stepped brick return capped by clay tiles.
     // The two openings differ in width with the angle of the wings.
-    vent(d,s<0?-3.092:3.605,8.5,Math.PI,s<0?.395:1.02,1.974,0x365441);
+    const center=s<0?-3.092:3.605;
+    vent(d,center,8.5,Math.PI,s<0?.395:1.02,1.974,0x56805d);
+    gateTrough(d,leaf,center,s<0?.676:1.123);
     d.box(2.569*s,1.895,8.52,.217,3.121,.301,stone,'stone');
     d.box(2.569*s,3.344,8.52,.303,.17,.355,light,'stone');
     d.box(4.586*s,3.681,8.541,4.314,.124,.391,dark,'wood');

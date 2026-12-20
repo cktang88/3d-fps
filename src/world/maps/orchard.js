@@ -306,7 +306,7 @@ export function build(l) {
   const stone='chalk', slate='slate', wood='woodDark', metal='metalDark', green='ivy';
   for (const [name,base,col] of [
     [stone,'concrete',0xffe1ab],[slate,'tiles',0x395068],[green,'wornPlaster',0x386322],
-    ['moss','ground',0x88ac3b],['shutter','wood',0x337660],
+    ['moss','ground',0x88ac3b],['shutter','wood',0x689378],
     ['burgundy','plasterWhite',0xa42a42],['brass','metalPainted',0xe9aa36],
   ]) {
     const src=l.mats.get(base), mat=src.clone();
@@ -331,10 +331,22 @@ export function build(l) {
     l.blob(x,z,w+1.35,d+1.35);
   }
   function lantern(x,y,z) {
-    edge('light',x,y,z,0.18,0.33,0.18);
+    // Four glazed lights are brightest just below centre. The top
+    // cap pitches out over the glass and sits on the corner posts.
+    const glass=new THREE.BoxGeometry(.204,.35,.204,2,4,2);
+    const p=glass.attributes.position, tint=[];
+    for(let i=0;i<p.count;i++) {
+      const h=p.getY(i), radius=Math.hypot(p.getX(i),p.getZ(i));
+      const fire=Math.exp(-42*(radius-.102)-90*(h+.029)**2);
+      tint.push(.83+3*fire,.32+2.1*fire,.073+1.3*fire);
+    }
+    glass.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
+    detail.add(glass.translate(x,y,z),0xffffff,'light');
     for(const s of S){
-      edge(metal,x,y+s*0.194,z,0.32,0.065,0.32);
-      for(const t of S)edge(metal,x+s*0.1,y,z+t*0.1,0.024,0.36,0.024);
+      edge(metal,x,y+s*.191,z,.289,.047,.289);
+      for(const t of S)edge(metal,x+s*.108,y,z+t*.108,.023,.36,.023);
+      const hood=new THREE.CylinderGeometry(s>0?.056:.207,s>0?.222:.08,.119,4).rotateY(P/4);
+      detail.add(hood.translate(x,y+s*.269,z),0x635342,'metal');
     }
   }
   function cypress(x,z,h,base=0) {
@@ -517,14 +529,28 @@ export function build(l) {
     part(stone,0,0,0.02,1.54,2.14,0.18);
     frame(detail,x,y,z,rot);
     if (y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
-    part(pane,0,0,0.132,1.2,1.87,0.08);
+    // Keep local coordinates for the slight warp of each pane.
+    const glazing=part(pane,0,0,0.132,1.2,1.87,0.08);
+    const {uv,position}=glazing.attributes;
+    for(let i=0;i<uv.count;i++) {
+      const u=(position.getX(i)-x)*Math.cos(rot)-(position.getZ(i)-z)*Math.sin(rot);
+      uv.setXY(i,u,position.getY(i)-y);
+    }
     for(let k=-1;k<=1;k++)part(stone,0,k*0.52,0.18,1.23,0.05,0.065);
     // The vertical mullion projects beyond the crossing glazing bars.
     part(stone,0,0,0.18,0.05,1.86,0.09);
     for(const s of S){
       part(stone,0,s*1.12,0.17,1.73,0.16,0.41);
-      part('shutter',s*1.058,0,0.065,0.55,1.9,0.11);
-      for(let k=-3;k<=3;k++)part(green,s*1.058,k*0.25,0.14,0.48,0.092,0.073);
+      part('shutter',s*1.058,0,.083,.55,1.9,.151);
+      // A shutter is five vertical tongue-and-groove boards between
+      // two edge stiles, held open on a pair of iron strap hinges.
+      for(let k=-2;k<=2;k++) {
+        const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x51755a : 0x42634d;
+        const u=s*1.058+k*.094;
+        const board=new THREE.PlaneGeometry(.09,1.894).rotateY(rot);
+        board.translate(x+u*Math.cos(rot)+.162*Math.sin(rot),y,z+.162*Math.cos(rot)-u*Math.sin(rot));
+        detail.add(board,color,'wood');
+      }
     }
   }
   function tower(x,z,h) {
@@ -555,7 +581,7 @@ export function build(l) {
       sign(4,x+.81,h+flagRise,z+s*.035,s>0?0:P,flagWidth*(1-2/flagColumns),.42,flagColumns-2);
     }
   }
-  function arch(x,z,y=0,open=true) {
+  function arch(x,z,y=0,open=true,facing=0) {
     archTrim(detail,x,z,y);
     for(const s of S) {
       // The upper piers start inside their plinths above the parapet.
@@ -575,7 +601,21 @@ export function build(l) {
         p.setXYZ(j,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+p.getZ(j));
       }
       g.computeVertexNormals();
-      l.mesh(i%2?stone:'plasterWhite',g,{worldUV:1.1});
+      // A pale dressed face stands proud of the rough bedding. Incise
+      // the radial joints and alternate the projection of each stone.
+      l.mesh('concreteWall',g,{worldUV:1.1});
+      for(const face of facing ? [facing] : S) {
+        const cap=new THREE.BoxGeometry(1,1,.046);
+        const q=cap.attributes.position;
+        for(let k=0;k<q.count;k++) {
+          const a=(i+.5+q.getY(k)*.971)*P/15;
+          const r=2.137+q.getX(k)*(i===7?.741:.542);
+          const depth=.398+.008*Math.sin(5*i+x);
+          q.setXYZ(k,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+face*depth+q.getZ(k));
+        }
+        cap.computeVertexNormals();
+        detail.add(cap,[0xe1c89d,0xcba977,0xdec098,0xd5b68b][i%4],'stone');
+      }
       l.game.physics.addTrimesh(new THREE.Mesh(proxy),{surface:'concrete'});
     }
     if (y===0 && open) l.doors.push({name:'Orchard arch',x,z,nx:0,nz:1,w:3.68,y0:y,top:2.67});
@@ -755,11 +795,7 @@ export function build(l) {
   // Keep the flats between vertices clear of the outer stave corners at r=.835.
   for(const y of [0.54,1.28]) c(metal,v(4,y,5),v(4,y+0.084,5),0.843,48);
   c(metal,v(4,1.42,5),v(4,3.47,5),0.14,12);
-  // One continuous helical thread above the basket.
-  const thread=Array.from({length:157},(_,j)=>v(4+.163*Math.sin(j*P/6),1.59+j*.0104,5+.163*Math.cos(j*P/6)));
-  l.mesh('brass',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(thread),208,.023,5));
   for(const s of S) {
-    edge(wood,4+s*1.1,1.58,5,0.25,2.94,0.34);
     edge(metal,4+s*1.1,2.35,5,0.28,0.23,0.37);
     edge('brass',4+s*1.1,0.79,5,0.27,0.24,0.37);
   }
@@ -769,7 +805,16 @@ export function build(l) {
     edge(wood,-4,.742,18+.649*s,2.36,.451,.087);
     sign(9,-4,.742,18+.697*s,s>0?0:P,2.27,.394);
   }
-  edge(wood,4,3.05,5,2.85,0.29,0.4);
+  // Quarter-turn the grain across the head of the press.
+  const beam=new THREE.BoxGeometry(2.85,.29,.4);
+  const {normal,position,uv}=beam.attributes;
+  for(let i=0;i<position.count;i++) {
+    const u=normal.getY(i) ? position.getZ(i) : position.getY(i);
+    const v=normal.getX(i) ? position.getZ(i) : position.getX(i);
+    uv.setXY(i,u*.57,v*.46);
+  }
+  beam.userData.detailUV=true;
+  detail.add(beam.translate(4,3.05,5),0x8c6346,'wood');
   edge(wood,4,3.45,5,1.89,0.1,0.12,0.21);
   b('wood',-4,.52,18,3.87,1.04,1.23,{uv:2.2});
   edge('concreteWall',-4,.16,18,3.94,.32,1.30);
