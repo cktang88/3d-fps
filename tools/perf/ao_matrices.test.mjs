@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Shutter } from '../../src/render/Sensor.js';
 import * as T from 'three';
 import { N8AOPostPass } from 'n8ao';
 import { RenderPass } from 'postprocessing';
 
 globalThis.window = {};
-const { Renderer, WorldAOPass } = await import('../../src/render/Renderer.js');
+const { Renderer, GradeEffect, WorldAOPass } = await import('../../src/render/Renderer.js');
 
 // Real postprocessing passes, with Three r186's transform update at each draw.
 function fixture(Pass = WorldAOPass) {
@@ -38,7 +39,8 @@ function fixture(Pass = WorldAOPass) {
   const engine = Object.assign(Object.create(Renderer.prototype), {
     scene, camera, renderer, worldPass: world, aoPass: ao, damagePulse: 0, ads: 0,
     composer: { passes, render() { for (const p of passes) if (p.enabled) p.render(renderer, input, output); } },
-    chroma: { offset: new T.Vector2() }, vignette: {}, grade: { uniforms: new Map([['saturation', {}]]) },
+    chroma: { offset: new T.Vector2() }, vignette: {}, grade: new GradeEffect(),
+    lens: { shutter: new Shutter() },
     viewPass: { enabled: true, screen: {} }, fsrPass: {}, gpuTimer: { endFrame() {} }, _updateSun() {},
   });
   const draw = () => engine.render(0, 0, false);

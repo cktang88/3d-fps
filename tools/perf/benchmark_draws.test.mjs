@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { Shutter } from '../../src/render/Sensor.js';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { WebGLInfo } from 'three/src/renderers/webgl/WebGLInfo.js';
 import { GpuTimer } from '../../src/render/GpuTimer.js';
@@ -16,7 +17,7 @@ globalThis.document = Object.assign(new EventTarget(), {
   hidden: false, getElementById: () => ({ querySelector: () => ({}) }),
 });
 const { Game } = await import('../../src/game/Game.js');
-const { Renderer } = await import('../../src/render/Renderer.js');
+const { Renderer, GradeEffect } = await import('../../src/render/Renderer.js');
 const { runBenchmark, benchText } = await import('../../src/render/Benchmark.js');
 const { Menu, DEFAULT_SETTINGS } = await import('../../src/ui/Menu.js');
 
@@ -52,7 +53,8 @@ test('benchmark counts offscreen and composer draws exactly once for each presen
     gpuTimer: new GpuTimer(gl), camera: new PerspectiveCamera(), scene: {}, lastFrameCalls: 0,
     internalSize: { w: 320, h: 180 }, outputSize: { w: 320, h: 180 },
     applySettings: noop, _updateDynRes: noop, _updateSun: noop, ads: 0, damagePulse: 0,
-    chroma: { offset: { set: noop } }, vignette: {}, grade: { uniforms: new Map([['saturation', {}]]) },
+    chroma: { offset: { set: noop } }, vignette: {}, grade: new GradeEffect(),
+    lens: { shutter: new Shutter() },
     worldPass: { clearPass: {} }, viewPass: { prepareDepth: noop, screen: {}, enabled: true }, fsrPass: { viewmodel: null },
     composer: { render: () => draw(7) },
   });

@@ -24,10 +24,11 @@ import { occUniforms } from './OccField.js';
 
 /** Contrast-adaptive sharpening (after AMD FidelityFX CAS). Restores the crispness lost to SMAA, TAA-free
  * upscaling (dynamic resolution / render scale) and half-res effects, without ringing on hard edges. */
-class SharpenEffect extends Effect {
+export class SharpenEffect extends Effect {
   constructor(amount = 0.5) {
     super('SharpenEffect', /* glsl */`
       uniform float sharpness;
+      uniform float opticalSpread;
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec3 b = texture2D(inputBuffer, uv + vec2(0.0, -texelSize.y)).rgb;
         vec3 d = texture2D(inputBuffer, uv + vec2(-texelSize.x, 0.0)).rgb;
@@ -41,10 +42,18 @@ class SharpenEffect extends Effect {
         vec3 headroom = clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0);
         float w = -sqrt(min(headroom.x,min(headroom.y,headroom.z))) / mix(8.0, 5.0, sharpness);
         vec3 c = (e + (b + d + f + h) * w) / (1.0 + 4.0 * w);
-        outputColor = vec4(mix(e, clamp(c, 0.0, 1.0), .80 * sharpness), inputColor.a);
+        c = mix(e, clamp(c, 0.0, 1.0), .80 * sharpness);
+        // Measured subpixel spread toward the image circle edge. Reuse the
+        // same symmetric taps so straight lines keep their position and hue.
+        if (opticalSpread > 0.0) {
+          float radius = length((2.0 * uv - 1.0) / texelSize) / length(1.0 / texelSize);
+          float field = opticalSpread * (1.0 + smoothstep(.42, .90, radius));
+          c = mix(c, (b + d + f + h) * .25, field);
+        }
+        outputColor = vec4(c, inputColor.a);
       }`, {
       attributes: EffectAttribute.CONVOLUTION,
-      uniforms: new Map([['sharpness', new THREE.Uniform(amount)]]),
+      uniforms: new Map([['sharpness', new THREE.Uniform(amount)], ['opticalSpread', new THREE.Uniform(0)]]),
     });
   }
 }
@@ -849,7 +858,14 @@ export class Renderer {
     this._setEffectActive(this.noise, s.fxGrain !== false && !fsr.enabled);
     // CAS only with upscaling Off (RCAS replaces it); sharper while dynamic resolution has dropped.
     this.sharpenPass.enabled = !fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
-    this.sharpen.uniforms.get('sharpness').value = Math.min(1, (this._casBase ?? 0.55) * (1 + (1 - eff) * 1.6));
+    const amount = Math.min(1, (this._casBase ?? 0.55) * (1 + (1 - eff) * 1.6));
+    this.sharpen.uniforms.get('sharpness').value = amount;
+    // Leave reconstructed frames alone. Ease out below 900 lines and as
+    // the slider approaches off to match the pass bypass at zero.
+    this.sharpen.uniforms.get('opticalSpread').value =
+      this.sharpenPass.enabled && !fsr.enabled && this.grade.look === cameraProfiles.action
+        ? .11 * (.65 + .35 * THREE.MathUtils.smoothstep(ih, 360, 900)) * THREE.MathUtils.smoothstep(amount, 0, .15)
+        : 0;
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;

@@ -6,6 +6,9 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { build } from 'vite';
+import { cameraProfiles } from '../../src/render/CameraProfiles.js';
+import { dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
+import { develop } from '../lighting/export_camera.mjs';
 
 const entry = resolve('tools/qa/camera_stage.js');
 const result = await build({
@@ -24,9 +27,19 @@ try {
   });
   const { code } = [result].flat()[0].output.find(f=>f.type==='chunk' && f.isEntry);
   await page.addScriptTag({content:code});
-  const measures = await page.evaluate(()=>cameraTest.run());
+  // Half-float-exact RGB patches from near black through sunlit highlights.
+  const samples=Array.from({length:192},(_,i)=>[0,2,4].map(shift=>
+    ((i>>shift)&3) * 2**((i%19)-13)));
+  const {cards,...measures} = await page.evaluate(input=>cameraTest.run(input),samples);
   assert.deepEqual(errors,[]);
+  measures.actionError=Math.max(...[dayResponse,nightResponse].map((profile,p)=>{
+    const expected=samples.flatMap(rgb=>develop(rgb,profile,cameraProfiles.action));
+    return Math.max(...cards[p].map((value,i)=>Math.abs(value-expected[i])));
+  }));
   console.log(measures);
+  assert.ok(measures.actionError < .0001, 'Action reference for external LUTs agrees with both live curves');
+  assert.ok(measures.spreadError < .0003 && measures.falloff > .04 && measures.falloff < .055,
+    'native image spread preserves energy and increases near the edge');
   assert.ok(measures.neutralError < .0005, 'neutral control');
   assert.ok(measures.shutterExtra > 2 && measures.shutterExtra < 6, 'finite horizontal shutter footprint');
   assert.ok(measures.resetError < 1e-5, 'no history on reset');

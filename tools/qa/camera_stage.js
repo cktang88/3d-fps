@@ -1,7 +1,7 @@
 // Browser fixture for camera_gl.mjs. Float measurements before display encoding.
 import * as T from 'three';
 import { EffectPass } from 'postprocessing';
-import { GradeEffect, LensEffect } from '../../src/render/Renderer.js';
+import { GradeEffect, LensEffect, SharpenEffect } from '../../src/render/Renderer.js';
 import { cameraProfiles } from '../../src/render/CameraProfiles.js';
 import { FsrPass } from '../../src/render/Fsr.js';
 
@@ -20,7 +20,7 @@ function testTexture(width,height,value) {
   return {texture,width,height};
 }
 
-export function run() {
+export function run(samples) {
   const r=new T.WebGLRenderer({preserveDrawingBuffer:true});
   const cam=new T.PerspectiveCamera(70, 1.5, .01, 100);
   const blank=testTexture(1,1,()=>0);
@@ -29,7 +29,9 @@ export function run() {
   const lPass=new EffectPass(cam,lens), gPass=new EffectPass(cam,grade);
   const w=960, h=640;
   const target=new T.WebGLRenderTarget(w,h,{type:T.FloatType,depthBuffer:false});
-  for (const pass of [lPass,gPass]) {
+  const sharpen=new SharpenEffect(.8 * cameraProfiles.action.sharpness * .7);
+  const sPass=new EffectPass(cam,sharpen);
+  for (const pass of [lPass,gPass,sPass]) {
     pass.initialize(r,false,T.HalfFloatType);
     pass.setSize(w,h);
   }
@@ -52,6 +54,15 @@ export function run() {
   const shutterExtra=count(turn)-count(rest);
   const energyError=Math.abs(sum(turn)-1);
   const resetError=Math.max(...reset.map((v,i)=>Math.abs(v-rest[i])));
+  // A column of light at two image radii should conserve energy and hue.
+  const centered=row(sPass,line);
+  sharpen.uniforms.get('opticalSpread').value=.11;
+  const focused=row(sPass,line);
+  const side=testTexture(w,h,x=>x===16?1:0);
+  const peripheral=row(sPass,side);
+  const spreadError=Math.max(Math.abs(1-centered[w/2]),Math.abs(focused[w/2]-.945),
+    Math.abs(sum(focused)-1),Math.abs(sum(peripheral)-1));
+  const falloff=focused[w/2]-peripheral[16];
 
   const width=192, height=120;
   r.setSize(width,height,false);
@@ -64,6 +75,18 @@ export function run() {
   const base=row(gPass,split);
   grade.look=cameraProfiles.action;
   const dayShadow=row(gPass,split)[0]/base[0];
+  const chart=testTexture(width,height,()=>0);
+  for (let i=0;i<width*height;i++) {
+    chart.texture.image.data.set(samples[i%width].map(T.DataUtils.toHalfFloat),i*4);
+  }
+  chart.texture.minFilter=chart.texture.magFilter=T.NearestFilter;
+  const cards=[false,true].map(dark=>{
+    grade.setNight(dark);
+    gPass.render(r,chart,target,1/60);
+    const result=new Float32Array(width*4);
+    r.readRenderTargetPixels(target,0,height/2,width,1,result);
+    return Array.from(result.filter((_,i)=>i%4!==3));
+  });
   grade.setNight(true);
   const night=row(gPass,split)[0];
   grade.look=cameraProfiles.mirrorless;
@@ -102,7 +125,7 @@ export function run() {
     }
   }
   for (const o of [lPass,gPass,target,fsr,card.geometry,card.material,line.texture,split.texture,
-    mid.texture,gray.texture,blank.texture,r]) o.dispose();
+    sPass,side.texture,chart.texture,mid.texture,gray.texture,blank.texture,r]) o.dispose();
   return {neutralError,shutterExtra,energyError,resetError,shadowGain,highlightGain,
-    fieldDrift,dayShadow,nightShadow,pathError};
+    fieldDrift,dayShadow,nightShadow,pathError,cards,spreadError,falloff};
 }

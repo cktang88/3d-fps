@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { Shutter } from '../../src/render/Sensor.js';
 import { DepthTexture, DirectionalLight, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
 
 registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
 globalThis.window = {};
 globalThis.document = { hidden: false };
-const { Renderer, WorldAOPass } = await import('../../src/render/Renderer.js');
+const { Renderer, GradeEffect, SharpenEffect, WorldAOPass } = await import('../../src/render/Renderer.js');
 const { FsrPass } = await import('../../src/render/Fsr.js');
 const { runBenchmark } = await import('../../src/render/Benchmark.js');
 const { GpuTimer } = await import('../../src/render/GpuTimer.js');
@@ -43,12 +44,42 @@ function fixture(settings = {}, width = 1000, height = 600) {
     camera: new PerspectiveCamera(), viewCamera: new PerspectiveCamera(), scene: new Scene(),
     worldPass, hdrPass, fsrPass, viewPass, aaPass, sharpenPass, noise: effect(), godRays: effect(),
     aoPass: { setQualityMode() {}, releaseTargets() {}, configuration: {} }, bloom: { ...effect(), mipmapBlurPass: {} },
-    lens: { ...effect(), uniforms: new Map([['aspect', {}]]) },
-    sharpen: { uniforms: new Map([['sharpness', {}]]) },
+    grade: new GradeEffect(),
+    lens: { ...effect(), shutter: new Shutter(), uniforms: new Map([['aspect', {}]]) },
+    sharpen: new SharpenEffect(),
   });
   engine.applySettings();
   return { engine, writes, internal };
 }
+
+test('changing camera routes local gain and optical spread without resizing targets', () => {
+  const { engine: r, internal } = fixture({ cameraProfile: 'phone', sharpness: .8 });
+  const spread = () => r.sharpen.uniforms.get('opticalSpread').value;
+  const change = settings => { Object.assign(r.settings, settings); r.applySettings(); };
+  assert.equal(r.lens.usePhone, true);
+  assert.equal(spread(), 0);
+  change({ cameraProfile: 'action' });
+  assert.equal(r.lens.usePhone, false);
+  assert.equal(r.fsrPass.sharpness, .52);
+  assert.equal(r.fsrPass.rcas, true);
+  assert.equal(spread(), 0);
+  change({ sharpness: 0 });
+  assert.equal(r.fsrPass.rcas, false);
+  change({ sharpness: .8, cameraProfile: 'mirrorless' });
+  assert.equal(r.fsrPass.rcas, true);
+  assert.equal(r.fsrPass.sharpness, .8);
+  assert.equal(internal.length, 1);
+  change({ upscaling: 'off' });
+  assert.equal(spread(), 0);
+  change({ cameraProfile: 'action' });
+  assert.equal(spread(), .11);
+  change({ sharpness: .01 });
+  assert.ok(spread() > 0 && spread() < .001);
+  change({ sharpness: 0 });
+  assert.equal(spread(), 0);
+  assert.equal(r.sharpenPass.enabled, false);
+  assert.equal(internal.length, 2);
+});
 
 test('resize separates viewport, internal scale and same-size settings updates', t => {
   const { engine: r, writes, internal } = fixture();
@@ -445,7 +476,7 @@ test('spaced redraws of a paused frame do not lower resolution', t => {
   const { engine: r } = fixture();
   Object.assign(r, {
     damagePulse: 0, ads: 0, chroma: { offset: new Vector2() }, vignette: {},
-    grade: { uniforms: new Map([['saturation', {}]]) }, _updateSun() {}, gpuTimer: { endFrame() {} },
+    _updateSun() {}, gpuTimer: { endFrame() {} },
   });
   r.worldPass.clearPass = {};
   r.viewPass.screen = {};
