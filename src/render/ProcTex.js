@@ -154,17 +154,9 @@ export function tracerTex() {
 }
 
 /**
- * Bullet strike decal atlas (2x2 variants) + matching normal map, per kind.
- * Each tile is a height field, colour and coverage, normals by central
- * differences. Drawn from photographs of struck surfaces:
- *  - concrete: a dark hole in a shadowed crater, a pale fractured ring of
- *    fresh, lighter material where the face spalled, hairline cracks and a
- *    faint pale dust halo (no soot: rounds do not burn concrete).
- *  - metal: tiles 0-1 dent (heavy plate): a grey lead smear in a bright
- *    bare-metal crater, paint chipped off round it; tiles 2-3 punched hole
- *    (sheet): a dark hole with bright torn petals and flaked paint.
- *  - wood: a dark hole, torn pale fibres along the grain, splinter strips.
- *  - dirt: a small dark divot of damp soil with scattered crumbs.
+ * Four colour and normal tiles per material. A dent and a punched
+ * opening have different profiles. The appearance of exposed coating
+ * and mineral flakes varies around each rim. See docs/IMPACT_MARKS.md.
  */
 export function bulletHoleTextures(kind = 'concrete') {
   const S = 128, N = 2, W = S * N;
@@ -175,7 +167,8 @@ export function bulletHoleTextures(kind = 'concrete') {
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let k = 0; k < 4; k++) {
     const noise = makeNoise(k * 11 + seedBase), fine = makeNoise(k * 17 + seedBase + 3);
-    const ox = (k % N) * S, oy = Math.floor(k / N) * S;
+    // CanvasTexture flips Y during upload. Tile zero occupies the lower UV row.
+    const ox = (k % N) * S, oy = (N - 1 - Math.floor(k / N)) * S;
     const cracks = [];
     const nc = kind === 'concrete' ? 5 + k : kind === 'wood' ? 3 : 0;
     for (let i = 0; i < nc; i++) cracks.push({ a: Math.random() * Math.PI * 2, len: 0.5 + Math.random() * 0.4, w: 0.02 + Math.random() * 0.025 });
@@ -188,50 +181,46 @@ export function bulletHoleTextures(kind = 'concrete') {
       const jag = noise(Math.cos(ang) * 2.2 + 5, Math.sin(ang) * 2.2 + 5, 3) - 0.5;
       let h = 0, a = 0, col = 1;
       if (kind === 'concrete') {
-        const r0 = 0.11 + n * 0.04, r1 = 0.3 + jag * 0.16 + n * 0.05, r2 = r1 + 0.16 + jag * 0.12;
-        if (r < r0) { h = -1; a = 1; col = 0.05; }
+        // Chipped plaster and mineral aggregate. Vary how much of the chipped
+        // rim stays attached, with the displaced material concentrated on one side.
+        const breakOut = dx * Math.sin(k * 2) + dy * Math.cos(k * 2);
+        const chip = (n - 0.46) * 0.19 + (f - 0.43) * 0.09;
+        const r0 = 0.095 + n * 0.027 + jag * 0.045;
+        const r1 = Math.max(r0 + 0.046, 0.19 + k * 0.026 + jag * 0.22 + chip + 0.21 * breakOut);
+        const r2 = r1 + 0.065 + k * 0.014 + Math.max(0, n - 0.33) * 0.33;
+        if (r < r0) { h = -0.74; a = 1; col = 0.065 + 0.05 * f; }
         else if (r < r1) {
           const t = (r - r0) / (r1 - r0);
-          h = -0.85 * (1 - t) + (f - 0.5) * 0.5;
-          a = 1; col = 0.32 + 0.45 * t + (f - 0.5) * 0.25;
-        } else if (r < r2) {
-          // Fractured flakes of the pale fresh face, some still in place.
-          const t = (r - r1) / (r2 - r1);
-          const flake = f > 0.42 + 0.3 * t ? 1 : 0.35;
-          h = -0.25 * (1 - t) * flake + (f - 0.5) * 0.3;
-          a = (0.95 - 0.45 * t) * flake; col = 1.32 + (n - 0.5) * 0.2;
-        }
-        // Faint pale dust halo.
-        const halo = Math.max(0, 1 - r / 0.95) * 0.3 * (0.5 + n);
-        if (a < halo) { a = halo; col = Math.max(col, 1.1); }
-      } else if (kind === 'metal' && !hole) {
-        const r0 = 0.1 + n * 0.03, r1 = 0.26 + jag * 0.06, r2 = 0.44 + jag * 0.18;
-        if (r < r0) { h = -0.8; a = 1; col = 0.32 + f * 0.12; }
-        else if (r < r1) {
-          const t = (r - r0) / (r1 - r0);
-          h = -0.8 * (1 - t) + 0.6 * Math.exp(-((t - 0.85) ** 2) * 40);
-          a = 1; col = 0.75 + 0.3 * t + (f - 0.5) * 0.15;
+          h = -0.7 * (1 - t) + (f - 0.5) * 0.26;
+          a = 1 - 0.17 * t; col = 0.26 + 0.51 * t + (f - 0.5) * 0.28;
         } else if (r < r2) {
           const t = (r - r1) / (r2 - r1);
-          const fleck = f > 0.35 + 0.45 * t ? 1 : 0;
-          a = fleck * (1 - 0.4 * t); col = 1.0; h = 0.05 * fleck;
+          const flake = smooth(0.32, 0.58, f + jag * 0.47 + 0.15 * breakOut - 0.23 * t);
+          h = -0.15 * (1 - t) * flake + (f - 0.5) * 0.15;
+          a = (0.86 - 0.31 * t) * flake; col = 0.86 + n * 0.29 + jag * 0.16;
         }
-        const smear = Math.max(0, 1 - r / 0.62) * 0.22 * (0.6 + n * 0.8);
-        if (a < smear) { a = smear; col = 0.25; }
+        const halo = Math.max(0, 1 - r / 0.8) * (0.14 + k * 0.023) * (0.22 + n);
+        if (a < halo) { a = halo; col = 0.94; }
       } else if (kind === 'metal') {
-        const r0 = 0.15 + jag * 0.04, r1 = 0.26 + jag * 0.1 + Math.max(0, Math.sin(ang * 5 + k) * 0.05), r2 = 0.42 + jag * 0.16;
-        if (r < r0) { h = -1; a = 1; col = 0.02; }
+        // A shallow burnish or an opening. Keep torn paint asymmetric and
+        // segment the exposed rim where coating still adheres.
+        const side = (k % 2 ? dx : -dy) + jag * 0.7;
+        const lip = smooth(0.24, 0.64, n + 0.82 * side + f * 0.11);
+        const r0 = (hole ? 0.151 : 0.105) + jag * 0.047 + (f - 0.47) * 0.03;
+        const r1 = Math.max(r0 + 0.021, (hole ? 0.218 : 0.194) + 0.095 * jag + 0.024 * n + 0.07 * side);
+        const r2 = r1 + 0.032 + (k % 2 ? 0.16 : 0.29) * n + 0.06 * (f - 0.5);
+        if (r < r0) { h = hole ? -0.8 : -0.41; a = 1; col = (hole ? 0.026 : 0.18) + f * (hole ? 0.03 : 0.18); }
         else if (r < r1) {
-          // Torn petals pushed out of the sheet, bright where the paint tore off.
           const t = (r - r0) / (r1 - r0);
-          h = 0.7 * (1 - t) + (f - 0.5) * 0.3; a = 1; col = 0.95 - 0.25 * t * f;
+          h = (hole ? 0.31 * (1 - t) : -0.46 * (1 - t) + 0.22 * Math.exp(-((t - 0.82) ** 2) * 23)) + (f - 0.5) * 0.12;
+          a = 1 - (1 - lip) * 0.47 * t; col = 0.31 + 0.44 * lip + n * 0.23 + jag * 0.20;
         } else if (r < r2) {
           const t = (r - r1) / (r2 - r1);
-          const fleck = f > 0.4 + 0.4 * t ? 1 : 0;
-          a = fleck * (0.9 - 0.4 * t); col = 1.0; h = 0.04 * fleck;
+          const fleck = smooth(0.25, 0.55, f + 0.14 * lip - 0.41 * t);
+          a = fleck * (0.44 + 0.37 * lip); col = 0.56 + 0.24 * lip + f * 0.17; h = 0.06 * fleck;
         }
-        const wipe = Math.max(0, 1 - r / 0.55) * 0.3 * (0.6 + n * 0.8);
-        if (a < wipe) { a = wipe; col = 0.18; }
+        const wipe = Math.max(0, 1 - r / 0.59) * 0.25 * (0.4 + n * 1.3);
+        if (a < wipe) { a = wipe; col = 0.17; }
       } else if (kind === 'wood') {
         // Fibres run along x: stretch the noise across the grain.
         const grain = fine(x / 2.2, y / 11, 3), ex = Math.abs(dx) * 0.7, rr = Math.sqrt(ex * ex + dy * dy);

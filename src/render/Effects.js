@@ -9,6 +9,7 @@ import { blastTexture } from './BlastTexture.js';
 import { G } from '../core/Physics.js';
 import { rand } from '../core/MathUtil.js';
 import { impactPlan } from './ImpactLook.js';
+import { ImpactFaces, ImpactMarks, impactMaterial } from './ImpactMarks.js';
 import { fxLightAt, outdoorsAt } from './FxLight.js';
 import { AFTERMATH, hazeSpawns, wallScorches } from './Aftermath.js';
 
@@ -301,6 +302,8 @@ class DecalPool {
     this.upload = this.frames ? ringUpdates(this.mesh.instanceMatrix, this.frames) : ringUpdates(this.mesh.instanceMatrix);
   }
 
+  reset() { this.next = this.mesh.count = 0; }
+
   /**
    * frame: atlas tile (-1 random); along: the round's path, so a grazing
    * strike's mark stretches (by stretch) along it instead of spinning freely.
@@ -512,18 +515,17 @@ export class Effects {
     scene.add(this.tracerMesh);
 
     // Decals.
-    const holeC = bulletHoleTextures('concrete'), holeM = bulletHoleTextures('metal'), holeW = bulletHoleTextures('wood'), holeD = bulletHoleTextures('dirt');
-    const decalMat = (t, rough = 0.9, metal = 0) => new THREE.MeshStandardMaterial({
-      map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(1.5, 1.5), transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: rough, metalness: metal,
-    });
+    const faces = game.level?.batches?.size && game.level.mats?.surfaceOf ? new ImpactFaces(game.level) : null;
+    const marks = (family, max, size) => {
+      const material = impactMaterial(faces ? game.materials : null, family, bulletHoleTextures(family));
+      if (faces) return new ImpactMarks(scene, faces, family, material, max);
+      return new DecalPool(scene, material, max, size, 2);
+    };
     this.decals = {
-      // Ring buffers: the oldest mark is reused once a pool is full.
-      concrete: new DecalPool(scene, decalMat(holeC), 240, [0.075, 0.11], 2),
-      // Tiles 0-1 dents, 2-3 punched holes (ImpactLook plan.frame).
-      metal: new DecalPool(scene, decalMat(holeM, 0.32, 0.85), 140, [0.035, 0.055], 2),
-      wood: new DecalPool(scene, decalMat(holeW), 120, [0.05, 0.08], 2),
-      dirt: new DecalPool(scene, decalMat(holeD, 1), 100, [0.07, 0.11], 2),
+      concrete: marks('concrete', 240, [0.075, 0.11]),
+      metal: marks('metal', 140, [0.045, 0.07]),
+      wood: marks('wood', 120, [0.05, 0.08]),
+      dirt: marks('dirt', 100, [0.07, 0.11]),
       blood: new DecalPool(scene, new THREE.MeshStandardMaterial({
         map: bloodTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.3,
       }), 60, [0.4, 0.9]),
@@ -553,7 +555,7 @@ export class Effects {
     }
     this.emitters.length = 0;
     this.tracers.length = this.tracerMesh.count = 0;
-    for (const decal of Object.values(this.decals)) decal.next = decal.mesh.count = 0;
+    for (const decal of Object.values(this.decals)) decal.reset();
     this.shells.reset();
     this.nextLight = 0;
     for (const L of this.lights) {
@@ -677,7 +679,7 @@ export class Effects {
     const { look: L, name, graze } = plan;
     // Off the face, or on through it for an exit, where the normal is the path.
     const refl = exit && dir ? _refl.copy(dir) : _refl.copy(dir ?? _o.copy(n).negate()).reflect(n);
-    if (plan.decal) this.decals[plan.decal].add(p, n, plan.size, { frame: plan.frame, along: dir, stretch: plan.stretch });
+    if (plan.decal) this.decals[plan.decal].add(p, n, plan.size, { frame: plan.frame, along: dir, stretch: plan.stretch, exit });
     const lit = this._light(p);
     const floor = n.y > 0.7 ? p.y + 0.01 : this._floorAt(p);
     const ox = p.x + n.x * 0.03, oy = p.y + n.y * 0.03, oz = p.z + n.z * 0.03;
