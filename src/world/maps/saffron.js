@@ -6,7 +6,7 @@ import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
-import { bellTower, carvedArch, counter, fanlight, fountain, fronds, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
+import { bellTower, carvedArch, counter, fanlight, fountain, fronds, piazzaPiers, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
 
 // A hillside market town. North is the raised cistern walk, south the covered silk souk.
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -181,8 +181,13 @@ function textiles(level) {
     for (let i = 0; i < uv.count; i++) {
       const a = uv.getX(i), b = uv.getY(i);
       if (kind === 'shade') {
-        if(h>0.36) position.setZ(i,-0.18*Math.sin(b*PI)*(0.84+0.16*Math.sin(a*PI*6))+
-          0.027*Math.sin(a*PI*9)*Math.sin(b*PI));
+        if (h>.36) {
+          // Stall canopies span two battens, while wall shades return
+          // straight into the masonry. Pin the cloth over both battens.
+          const between = pitch===-PI/2 ? Math.sin(a*PI) : 1;
+          const sag = .144+.029*Math.sin(phase+a*PI*6)-.018*Math.sin(a*PI*9);
+          position.setZ(i,-sag*Math.sin(b*PI)*between);
+        }
         else {
           // Uneven gathered seams. Pin the upper hem to the roof and
           // let the lower edge sag a little more between the supports.
@@ -194,7 +199,8 @@ function textiles(level) {
           position.setY(i,position.getY(i)-(1-b)*(drape+depth*Math.abs(Math.sin(PI*fold))));
         }
       } else if(kind === 'rug') {
-        position.setZ(i,0.018+0.037*(1-b)*Math.cos(a*PI*6+0.96*b+n+x));
+        const roll=.034*Math.cos(a*PI*6+.96*b+n+x)+.029*Math.sin(a*PI*3+phase+b*.7);
+        position.setZ(i,.018+(1-b)*roll);
         position.setY(i,position.getY(i)+0.013*(1-b)*Math.sin(a*PI*6+n));
         if (onLine) {
           const t=Math.abs(x+position.getX(i))/13.7;
@@ -355,6 +361,37 @@ export function build(level) {
     level.blob(x, z, w + 1, d + 1);
   };
 
+  // Water from the jets wets the mosaic and the porous flagstones beyond.
+  // Reuse the weather noise, keeping the dry joints broken up across tiles.
+  function splashZone(mat) {
+    const prior = mat.onBeforeCompile;
+    const key = mat.customProgramCacheKey()+'|saffronSpray';
+    mat.customProgramCacheKey = () => key;
+    mat.onBeforeCompile = (shader,renderer)=>{
+      prior.call(mat,shader,renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        vec2 basinOffset = vUWP.xz - vec2(-2.6,-1.0);
+        float basinR2 = dot(basinOffset, basinOffset);
+        if (basinR2 < 21.0 && vUWP.y < .06 && uUnifyMode < .5) {
+          vec4 spray = texture2D(uNoise, basinOffset*.16);
+          float moisture = 1.0 - smoothstep(2.0,4.52,sqrt(basinR2));
+          // Six setts per two metre repeat. Water wicks along the joints
+          // in the paving outside the raised mosaic.
+          vec2 joint = abs(fract(vUWP.xz*3.+.5)-.5);
+          float wick = vUWP.y < .01 ? 1.-smoothstep(.02,.13,min(joint.x,joint.y)) : 0.;
+          float pool = smoothstep(.59,.81,.52*spray.g+.33*spray.r+.15*spray.a+.46*moisture+.13*wick);
+          pool *= smoothstep(0.0,.16,moisture);
+          float damp = max(pool,moisture*.58);
+          diffuseColor.rgb *= 1.0 - (.45+.17*wick)*damp;
+          roughnessFactor = min(roughnessFactor,mix(1.0,.093,damp));
+          vec3 flatWater = (viewMatrix * vec4(0.,1.,0.,0.)).xyz;
+          normal = normalize(mix(normal,flatWater,pool*.76));
+        }
+        #include <emissivemap_fragment>
+      `);
+    };
+  }
+
   // Oriented facade details. Shutters are recessed against a dark reveal, with raised louvres.
   function window(x, y, z, yaw, balcony, n) {
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -364,24 +401,51 @@ export function build(level) {
     }
     const inset = (...args) => omitBacking(part(...args));
     const paint = n % 3 === 1 ? 'woodDark' : 'azure';
+    const street = y<3.5 || (Math.abs(x)<14 && Math.abs(z)<9);
+    const detailed = street || (Math.abs(x)<36 && Math.abs(z)<30);
     inset('limestone', 0, 0, 0.04, 1.48, 2.12, 0.12);
     inset('black', 0, 0, 0.115, 1.21, 1.93, 0.05);
     inset(paint, 0, 0, 0.15, 1.14, 1.82, 0.06);
-    part('woodDark', 0, 0, 0.176, 0.06, 1.89, 0.05);
-    for (let j = -3; j <= 3; j++) inset(paint, 0, j * 0.24, 0.196, 1.138, 0.07, 0.05);
+    if (!street) {
+      part('woodDark', 0, 0, 0.176, 0.06, 1.89, 0.05);
+      for (let j = -3; j <= 3; j++) inset(paint, 0, j * 0.24, 0.196, 1.138, 0.07, 0.05);
+    }
     inset('limestone', 0, 1.06, 0.15, 1.67, 0.13, 0.33, true);
     inset(Math.abs(x)===35.8?'limestone':'terracotta', 0, -1.02, 0.13, 1.62, 0.14, 0.35, true);
     // Break up the identical shutters with angled slats, a weathered
     // keeper and a cast iron balcony box anchored to the lower rail.
     const side=(n%2===0)?1:-1;
-    if(Math.abs(x)<36 && Math.abs(z)<30) {
+    if (detailed) {
       const edge=(u,t,a,b,h,depth,material,kind='metal',tilt=0)=>
         ornaments.box(x+cos*u+sin*a,y+t,z+cos*a-sin*u,b,h,depth,material,kind,0,yaw,tilt);
-      for (const v of [-0.67,0.67]) edge(0,v,0.222,1.13,0.069,0.046,0x573825);
-      edge(0.076*side,-0.09,0.247,0.193,0.111,0.061,0xb78343);
-      if (y<3.5 || n%3===1) {
-        for(let j=-2;j<=2;j++) edge(0,j*0.238+0.086,0.216,1.079,0.125,0.038,
-          n%3===1?0x74503b:n%2?0x547374:0x3f7468,'wood',-0.46);
+      if (street) {
+        // A pair of framed shutters. The pitched blades shed water onto
+        // the next one down. Each blade has a thin exposed lower lip.
+        const painted = n%3===1 ? 0x8d5b3b : n%2 ? 0x688583 : 0x538273;
+        for (const u of [-.545,0,.545]) edge(u,0,.228,u ? .102 : .073,1.858,.115,painted,'wood');
+        for (const t of [-.872,0,.872]) edge(0,t,.227,1.057,.095,.102,painted,'wood');
+        for (let j=0; j<12; j++) {
+          const v = -.751+j*.128+(j>=6 ? .094 : 0);
+          const blade = new THREE.PlaneGeometry(1.032,.13,1,2);
+          const p = blade.attributes.position;
+          for (let i=0; i<6; i++) {
+            const k = i>>1;
+            p.setY(i,v+[.062,-.041,-.062][k]);
+            p.setZ(i,[.207,.25,.246][k]);
+          }
+          blade.computeVertexNormals();
+          const tone = new THREE.Color(painted).multiplyScalar(.86+.14*Math.cos(j*8.19+x));
+          ornaments.add(blade.rotateY(yaw).translate(x,y,z),tone,'wood');
+        }
+        edge(0,-.002,.29,.182,.053,.029,0xb28356);
+        if(y<3.5) for(const f of sides) for(const v of [-.725,.725])
+          edge(.573*f,v,.28,.102,.068,.052,0x433328);
+      } else {
+        for (const v of [-0.67,0.67]) edge(0,v,0.222,1.13,0.069,0.046,0x573825);
+        edge(.076*side,-.09,.247,.193,.111,.061,0xb78343);
+        if (n%3===1) {
+          for(let j=-2;j<=2;j++) edge(0,j*.238+.086,.216,1.079,.125,.038,0x74503b,'wood',-.46);
+        }
       }
       if(!balcony && y>3.6 && n%3!==1 && Math.abs(x)>4) {
         edge(0,-0.93,0.446,1.32,0.312,0.32,0xa85131,'stone');
@@ -395,10 +459,16 @@ export function build(level) {
     for (const side of sides) {
       part('woodDark', side * 1.12, -0.18, 0.62, 0.09, 0.085, 1.08);
       part('woodDark', side * 0.86, -1.46, 0.34, 0.18, 0.34, 0.76);
+      if (!detailed) continue;
+      const rail = (u,h,r) => [x+cos*u+sin*r,y+h,z+cos*r-sin*u];
+      for (const r of [.21,.43,.65,.87]) {
+        ornaments.rod(rail(side*1.12,-1.12,r),rail(side*1.12,-.219,r),.021,0x524638,'metal',4);
+      }
+      ornaments.rod(rail(side*.86,-1.94,.03),rail(side*.86,-1.33,.9),.127,0xd7b288,'stone',5);
     }
     for (let k = -5; k <= 5; k++) part('metalDark', k * 0.22, -0.66, 1.1, 0.052, 0.96, 0.052);
     part('woodDark', 0, -0.18, 1.1, 2.36, 0.095, 0.105);
-    if (Math.abs(x)<36 && Math.abs(z)<30) {
+    if (detailed) {
       vine(ornaments,x+sin*1.143+cos*side*0.868,y-0.105,z+cos*1.143-sin*side*0.868,yaw,0.53,1.15,x+z);
     }
     fabric('rug', n % 4, x + sin * 1.21, y - 1.05, z + cos * 1.21, 1.06, 1.84, yaw);
@@ -523,16 +593,17 @@ export function build(level) {
     counter(ornaments,x,z,fruit);
     box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
     level.blob(x, z, 4.45, 2.56);
-    for (const s of sides) for (const f of sides) {
-      plank(level, x + 1.64 * s, 1.97, z + 0.68 * f, 0.11, 1.98, 0.11);
-    }
+    const front = 1.28;
     for (const s of sides) {
+      if (fruit) for (const f of sides) {
+        plank(level, x + 1.64 * s, 1.97, z + 0.68 * f, 0.11, 1.98, 0.11);
+      }
+      plank(level,x+s*1.798,2.97,z+(rear-front)/2,.086,.092,rear+front-.018);
       deco('wood', x, 2.87, z + 0.68 * s, 3.74, 0.14, 0.14);
       deco('wood', x, 0.32 + (s + 1) * 0.27, z, 3.56, 0.13, 1.65);
     }
     // Keep the overhang over the open aisle. Beside masonry, shorten the
     // opposite edge so the loose hem and tassels can move in a gust.
-    const front = 1.28;
     fabric('shade', n, x, 3.02, z + (rear - front) / 2, width, rear + front, 0, -PI / 2);
     fabric('shade', n, x, 2.87, z - front, width, 0.31, PI);
     fabric('shade', n, x, 2.87, z + rear, width, 0.31);
@@ -692,6 +763,7 @@ export function build(level) {
     }
     for (const z of [-3.6, 3.6]) {
       arch(12.1 * s, z, 3.6, true, 'Piazza arcade', 'plasterWhite');
+      piazzaPiers(ornaments,12.1*s,z,1.8);
       box('terracotta', 12.1 * s, 4.86, z, 1.05, 0.12, 5, above);
     }
     deco('terracotta', 12.1 * s, 4.86, 0, 1.05, 0.12, 2.2);
@@ -1093,4 +1165,6 @@ export function build(level) {
   bellTower(ornaments);
   town(ornaments,rugLines[1]);
   ornaments.finish();
+  splashZone(level.mats.get('tiles'));
+  splashZone(level.group.getObjectByName('detail-stone').material);
 }

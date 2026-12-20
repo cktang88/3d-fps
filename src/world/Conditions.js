@@ -124,7 +124,17 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     skyParams.value.set(local.x, local.y, local.z, sky.cloud);
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);
-    if (level.mapId === 'orchard' && current.time === 'day' && current.weather === 'clear') {
+    const clearDay = current.time === 'day' && current.weather === 'clear';
+    if (level.mapId === 'saffron' && clearDay) {
+      // Limewash and pale flagstones return sunlight into the arcade.
+      // Keep cool sky fill on the canopies and warmer light underneath.
+      hemi.color.setHex(0xe1edff);
+      hemi.groundColor.setHex(0xffd4a3);
+      hemi.intensity = 1.12;
+      sun.color.setHex(0xffebd0);
+      sun.intensity = 5.85;
+      scene.fog.color.setHex(0xe0d5c5);
+    } else if (level.mapId === 'orchard' && clearDay) {
       // The sky panorama has no vineyard floor. Return warm light from
       // the pale stone lanes into the shaded gates and under the vines.
       // Retain the blue image-based fill and the existing shadow direction.

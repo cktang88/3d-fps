@@ -56,11 +56,11 @@ test('fixed conditions restore sky, reflected sky, directional shadows and preci
   assert.equal(Materials.unify.uWet.value, 1);
 });
 
-test('Orchard only uses warm stone bounce in clear daylight and restores the previous sky at dusk', () => {
+for (const mapId of ['orchard', 'saffron']) test(mapId + ' uses warm stone bounce in clear daylight and restores the sky at dusk', () => {
   const scene = new Scene(), settings = { timeOfDay: 'dusk', weather: 'clear' };
   scene.fog = new FogExp2();
   const level = {
-    mapId: 'orchard', game: { settings, renderer: { scene, setSun() {} } },
+    mapId, game: { settings, renderer: { scene, setSun() {} } },
     sun: new DirectionalLight(), sunDir: new Vector3(), sunDirVisual: new Vector3(), sky: new Mesh(),
   };
   const hemi = new HemisphereLight(0x8fa2bd, 0x4a3a2c);

@@ -187,17 +187,31 @@ export function waterShelf(d,x,y,z) {
 export function counter(d,x,z,fruit) {
   for(const k of sides) {
     const face=z+k*0.786;
-    if(!fruit) d.box(x,2.624,z+k*0.735,3.36,0.094,0.276,0x714329,'wood');
+    if(!fruit) d.box(x,2.624,z+k*.751,3.49,.094,.276,0x714329,'wood');
     for(const j of sides) {
-      const u=x+j*1.637;
-      d.rod([u,2.29,z+k*0.69],[u-j*0.53,2.855,z+k*0.69],0.052,0x8c5830,'wood',6);
-      d.box(u,1.12,z+k*0.68,0.153,0.13,0.151,iron,'metal');
+      const u = x+j*(fruit ? 1.64 : 1.77);
+      d.rod([u,2.35,z+k*.717],[u-j*.53,2.855,z+k*.69],.052,0x8c5830,'wood',6);
+      if(fruit) d.box(u,1.12,z+k*.68,.153,.13,.151,iron,'metal');
     }
     for(let i=-6;i<=6;i++) plank(d.level,x+i*.25,.522,face,.243,.836,.043+.012*sin(i*8+x));
     for(const y of [.134,.922]) plank(d.level,x,y,z+k*.815,3.39,.079,.045);
     d.box(x,0.975,face,3.42,0.057,0.095,brass,'metal');
   }
+  if (!fruit) textileEnds(d,x,z);
   if(fruit) {
+    // The citrus counter presents its short side to the fountain.
+    // Fit the slats between the existing two rails, below the open crates.
+    for (const s of sides) {
+      const end = x + s*1.741;
+      for (const [y,h,color] of [[.144,.202,0x95603c],[.474,.168,0xb98653],[.675,.213,0xaf7847]]) {
+        d.box(end,y,z,.046,h,1.476,color,'wood');
+      }
+      for (const f of sides) {
+        const edge = z+f*.722;
+        d.box(end+.048*s,.512,edge,.064,.916,.079,0x805332,'wood');
+        for (const y of [.32,.86]) d.bolt(end+.077*s,y,edge,.019,iron,s,0,0);
+      }
+    }
     for(let j=-1;j<=1;j++) {
       for (const k of sides) {
         for(const y of [1.144,1.249]) {
@@ -212,6 +226,102 @@ export function counter(d,x,z,fruit) {
   }
 }
 
+// Carts chip the returns of the arcade piers. Continue the same bedding
+// joints across both faces while varying how much render has come away.
+function chippedReturn(d,x,z,side,facing,seed) {
+  const center = 1.17 + .27*sin(seed);
+  const brick = [0xc78d65,0xd59970,0xb87854,0xce9471];
+  const course = .091;
+  const extent = [.19,.44,.36,.98,.64,.18];
+  for (const cross of [true,false]) {
+    const normal = cross ? side : facing;
+    const yaw = cross ? normal*half : normal===1 ? 0 : pi;
+    const dir = side*facing*(cross ? 1 : -1);
+    const reach = cross ? .207 : .132;
+    for (let j=0; j<extent.length; j++) {
+      const y = center + course*(j-2.7);
+      const phase = seed*3.1+j*1.3+normal;
+      // Lime survives along the joints. The fracture wanders round
+      // separate fragments of brick, with some beds still entirely covered.
+      const width = reach*extent[j]*(.84+.23*cos(phase));
+      for (const [depth,margin,tint] of [
+        [.0015,.037,0xdcc4a3], [.0028,.023,0xb89a7c], [.004,0,brick[j%4]],
+      ]) {
+        if (!margin && (width < .045 || sin(phase) < -.92)) continue;
+        const start = !margin && sin(phase) > .65 ? width*.35 : 0;
+        const shape = new THREE.Shape();
+        shape.moveTo(dir*start,margin ? 0 : .004);
+        for (let i=0; i<=8; i++) {
+          const q = phase+i*2.52, t = i/8;
+          const fracture = .018*sin(q)+.009*sin(q*2.88)+.023*sin(phase+t*5);
+          const u = Math.max(start+.005,width+fracture+margin*(1+.24*cos(q)));
+          shape.lineTo(dir*u,margin ? course*t : .006+.077*t);
+        }
+        shape.lineTo(dir*start,margin ? course : .086);
+        const g = new THREE.ShapeGeometry(shape);
+        // Mitre the adjoining faces at the same outer corner.
+        d.add(g.rotateY(yaw).translate(x+side*(.275+depth),y,z+facing*(.33+depth)),tint,'stone');
+      }
+    }
+  }
+}
+
+export function piazzaPiers(d,x,z,r) {
+  for (const f of sides) {
+    const u = z + f*(r+.33);
+    // Stagger the wear between the street side and the sheltered side.
+    const approach = Math.sign(x);
+    chippedReturn(d,x,u,approach,-f,x+u*2.8);
+    for (const [y,span,h] of [[.127,.811,.16],[.32,.806,.082],[2.334,.756,.093],[2.478,.837,.072]]) {
+      d.box(x,y,u,span,h,span,0xe9caa0,'stone',.018);
+    }
+  }
+}
+
+// The short sides of the cloth booths face the approaching customer.
+// Return the rail into a post on a stone shoe. The planking laps from
+// the cap down to the foot, leaving a narrow shadow under each board.
+function textileEnds(d,x,z) {
+  const oak = [0xa7714a,0x8c5633,0xb77b4d,0x936246,0x966342];
+  for (const side of sides) {
+    const end = x + side*1.735;
+    const seed = x + z*3.15 + side;
+    let bottom = .065;
+    for (let j=0; j<12; j++) {
+      const next = j===11 ? 2.42 : .065 + (j+1)*.196 + .017*sin(j*3.9+seed);
+      // Three visible facets in section. The rear is seated against
+      // the solid rack, and the ends are rebated into the uprights.
+      const p = new THREE.PlaneGeometry(1.456,1,1,3);
+      const {position,uv} = p.attributes;
+      const nose = .019 + .006*sin(j*1.61+seed);
+      for (let i=0; i<8; i++) {
+        const row = i>>1;
+        const y = [next-.003,next-.013,bottom+.013,bottom+.003][row];
+        position.setY(i,y);
+        position.setZ(i,[-.011,.006,nose,-.01][row]);
+        uv.setXY(i,uv.getX(i)+.27*sin(seed+j),y*1.29+.61*cos(seed+2*j));
+      }
+      p.userData.detailUV = true;
+      p.computeVertexNormals();
+      const tint = oak[Math.abs(Math.round(seed)+3*j)%oak.length];
+      d.add(p.rotateY(side*half).translate(end,0,z),tint,'wood');
+      bottom = next;
+    }
+    // A back board closes the reveal above counter height.
+    d.box(end-.055*side,1.712,z,.088,1.423,1.42,0x39261c,'wood');
+    d.box(end+.034*side,.859,z,.08,.125,1.47,0xba7f4f,'wood');
+    for (const f of sides) {
+      const edge = z+f*.751;
+      const post = end+.035*side;
+      d.box(post,.078,edge,.213,.155,.185,0xbfa584,'stone',.018);
+      plank(d.level,post,1.515,edge,.109,2.736,.118);
+      d.box(post,.859,edge,.143,.146,.147,0x805e3e,'metal');
+      d.bolt(post+.069*side,.86,edge,.027,brass,side,0,0);
+      d.bolt(post+.05*side,2.38,edge,.022,iron,side,0,0);
+    }
+  }
+}
+
 export function fountain(d, mosaic) {
   const x=-2.6,z=-1;
   // Return the limestone coping down inside the octagon, past the water
@@ -222,7 +332,7 @@ export function fountain(d, mosaic) {
   // A paved sunburst around the basin. Each ray is a single inset with a
   // darker, smaller lozenge. Radial courses mark the edge of the wet apron.
   for(const [inner,outer,color] of [[1.42,1.66,0x92744e],[1.66,1.74,lapis],[1.74,2.78,0xd6bc91],
-    [2.78,2.88,lapis],[2.88,3.01,0xcf9462]]) {
+    [2.78,2.88,lapis],[2.88,3.01,0xb08058]]) {
     const ring=new THREE.RingGeometry(inner,outer,64);
     d.add(ring.rotateX(-pi/2).translate(x,0.018,z),color,'stone');
   }
@@ -572,7 +682,7 @@ export function water(level,clock) {
     for(let k=0;k<18;k++) {
       const f=k*2.4+j, phase=(k*0.618+j*0.2)%1;
       const r=1.184+0.117*cos(f), b=a+0.11*sin(f);
-      const h=bottom+0.055+0.068*sin(f*2);
+      const h=bottom+.075+.086*sin(f*2);
       first=positions.length/3;
       vertex(r,h+0.023,b,phase,2);
       vertex(r,h-0.021,b,phase,2);
@@ -616,8 +726,10 @@ export function water(level,clock) {
       } else {
         float phase=vFlow.y*76.-waterTime*19.+vFlow.x*7.;
         float wave=sin(phase)+0.45*sin(phase*1.61);
-        diffuseColor.a=vFlow.y>1.?0.85:clamp(0.68+0.32*wave,0.21,0.95);
-        diffuseColor.rgb*=1.4+0.57*wave;
+        float glint=smoothstep(.44,1.35,wave);
+        diffuseColor.a=vFlow.y>1.?.92:clamp(.72+.3*wave,.28,.97);
+        diffuseColor.rgb*=1.4+.57*wave+glint;
+        totalEmissiveRadiance+=vec3(.30,.39,.44)*glint;
       }`);
   };
   const mesh=new THREE.Mesh(g,material);
