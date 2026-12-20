@@ -1,3 +1,4 @@
+import { fixtureUV } from './FixtureGlass.js';
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
 import { fitMapSun } from './MapSun.js';
@@ -193,6 +194,7 @@ export class Level {
   }
 
   _push(m, g, cast = true) {
+    if (m?.userData?.fixtureGlass) fixtureUV(g);
     if (!this.batches.has(m)) this.batches.set(m, { geos: [] });
     this.batches.get(m).geos.push({ g, cast });
   }

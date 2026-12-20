@@ -1,3 +1,4 @@
+import { fixtureGlass } from './FixtureGlass.js';
 import * as THREE from 'three';
 import { surfaceNoise } from './SurfaceNoise.js';
 import { MAX_INDOOR_VOLUMES } from './LevelEnv.js';
@@ -612,12 +613,9 @@ export class Materials {
     this.mats.glass.name = 'glass';
     this.surfaceOf.set(this.mats.glass, 'glass');
     this.mats.black = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.9 });
-    // Practical light emitters (bloom sources): warm sodium + cool fluorescent.
-    this.mats.light = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffc58a, emissiveIntensity: 9, roughness: 0.4 });
-    this.mats.light.name = 'light';
-    this.mats.lightCool = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xdff0ff, emissiveIntensity: 7, roughness: 0.4 });
-    this.mats.lightCool.name = 'lightCool';
-    for (const k of ['light', 'lightCool', 'black']) this.mats[k].userData.noUnify = true;
+    this.mats.light = fixtureGlass();
+    this.mats.lightCool = fixtureGlass(true);
+    this.mats.black.userData.noUnify = true;
     return this;
   }
 
