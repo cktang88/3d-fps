@@ -2,7 +2,7 @@
 export default {
   orchard: 'a30ebca6a5b7a921e06ec6fd223867ed',
   saffron: 'e6b7e694e91ef238bc1f62acf4aef3bc',
-  depot: '1921a22f8845b439d1693e27c360e654',
+  depot: '45e33e011a2240105a41690b9593a88e',
   caldera: 'c86e477f0129e25c90f61c89a15549e2',
   keel: 'c32948108c9ae7f0ade5bf27e68f06f8',
 };

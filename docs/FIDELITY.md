@@ -9,11 +9,14 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Inspect the four matched approaches on each map at native 1080p, including the revised paving. Compare against the original gameplay captures at their actual resolutions.
 - [x] Rework the silhouette, collision and illumination of [Keel’s exposed ice](maps/KEEL_FIELD.md#the-ridge-above-the-machinery-deck). Follow the lamp to the bend, aim down sights and check both hits.
 - [x] Profile Tideway with FastRender disabled, batching only, group rejection and per-triangle filtering. Check the CPU cost on a moving camera and the [three fixed views](PERF.md#tideway-terminal) in WebGL.
-- [ ] Correct the upside-down roofs on four Depot skyline structures. Check the junctions around each eave and verify that the invisible perimeter blocks movement without intercepting shots.
+- [x] Correct [the four Depot roofs](maps/DEPOT_FIELD.md#the-view-beyond-the-yard). Check the 960 samples at and above their eaves. Verify that the invisible perimeter blocks movement without intercepting shots.
+- [x] Add a [moving FastRender comparison](PERF.md#compare-on-a-graphics-card) including a repeat with the feature off. Check resolution, cancellation and restoration of each switch.
+- [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.
 - [ ] Check the Keel recording at the bend and both impacts. Update the Depot skyline views.
-- [ ] Run the full suite, build, lighting checks and WebGL stages, then confirm the published revision on main.
+- [x] Check the Tideway and Keel revision 087a111 on main. All 1,216 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
+- [ ] Repeat the full suite, build, lighting checks and WebGL stages after the loading and frame-time changes, then confirm the published revision on main.
 
 The remaining close-up items below are a deferred backlog. Wide views, movement and the size of the built environment take priority.
 

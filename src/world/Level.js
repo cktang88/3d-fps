@@ -9,6 +9,7 @@ import { dayMeter, ExposureClock } from '../render/DayMeter.js';
 import { daylight as daylightUniforms, setDaylight } from '../render/Daylight.js';
 import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
 import { officeDesks, officeFiles } from './DepotOffice.js';
+import { depotStorage } from './DepotStorage.js';
 import { dressDepot } from './DepotDetail.js';
 import { drySide } from './ContainerSkin.js';
 import { depotContainer, dryHeight } from './DepotContainer.js';
@@ -1641,8 +1642,9 @@ export class Level {
     for (let i = 0; i < 6; i++) this.beam('corrugated', V(-48 + i * 6.5, 14, -95 + 11), V(-48 + i * 6.5 + 3.2, 17, -95 + 11), 6.5, 0.2, { uv: 4 });
     this.cyl('brick', V(-8, 0, -112), V(-8, 46, -112), 2.4, 16, { r2: 1.7, uv: 3 });
     this.cyl('concrete', V(30, 0, -125), V(30, 38, -125), 2.8, 16, { r2: 2.0, uv: 3 });
-    // East: silos + crane.
-    for (const [x, z] of [[95, -20], [101, -12], [95, -4]]) { this.cyl('steel', V(x, 0, z), V(x, 22, z), 3.6, 18, { uv: 4 }); this.cyl('steel', V(x, 22, z), V(x, 24.5, z), 0.4, 18, { r2: 3.6, uv: 4 }); }
+    // Grain terminal to the east, water tower beyond the south wall.
+    depotStorage(this);
+    // East crane.
     bld(110, 20, 24, 16, 40, 'corrugated', 0.1);
     const cx = 86, cz = 40;
     for (const s of [-1, 1]) this.beam('rackBeam', V(cx + s * 5, 0, cz), V(cx + s * 5, 30, cz), 0.8, 0.8, { uv: 2 });
@@ -1653,12 +1655,8 @@ export class Level {
       this.beam('rackBeam',V(u,30.53,cz),V(u+1.5,33-(i+.5)/7,cz),.144,.144);
       this.beam('rackBeam',V(u+1.5,33-(i+.5)/7,cz),V(u+3,30.53,cz),.144,.144);
     }
-    // South: apartment blocks (shelled) + water tower.
+    // South: apartment blocks (shelled).
     bld(-20, 100, 26, 22, 14, 'facadeA', -0.05); bld(18, 108, 22, 30, 16, 'facadeB', 0.08); bld(-60, 92, 18, 12, 14, 'facadeA');
-    const wt = V(55, 0, 95);
-    for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) this.beam('steel', wt.clone().add(V(dx * 1.3, 0, dz * 1.3)), wt.clone().add(V(dx, 18, dz)), 0.4, 0.4);
-    this.cyl('steel', wt.clone().add(V(0, 18, 0)), wt.clone().add(V(0, 25, 0)), 5.5, 20, { uv: 3 });
-    this.cyl('steel', wt.clone().add(V(0, 25, 0)), wt.clone().add(V(0, 27.5, 0)), 0.5, 20, { r2: 5.5, uv: 3 });
     // West: low sheds + tree line silhouettes (dark boxes read as hedges in haze).
     bld(-100, -30, 18, 7, 30, 'corrugated', 0.2); bld(-96, 25, 14, 9, 20, 'facadeA', -0.15);
     // Outside power line marching along the north and east.

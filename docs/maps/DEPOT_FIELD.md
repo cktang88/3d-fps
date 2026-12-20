@@ -134,3 +134,19 @@ node --test tools/qa/depot_bakes.mjs tools/qa/depot_soffit.test.mjs
 node tools/lighting/contacts.mjs --check depot
 node tools/qa/map_photo.mjs depot --study --native=1080 --camera=action
 ```
+
+## The view beyond the yard
+
+Stand beside shutter 11 and look south along the receiving lane. A flat disc used to hang over the far pipe bridge. Its apparent width was about 94 pixels in the 1920 × 1080 frame. The water tank and the three grain bins had the same construction error. Each roof started at the narrow radius, leaving most of its shell open to the sky. The [storage geometry](../../src/world/DepotStorage.js) now starts each roof at the full eave radius, with the roof and shell divided at matching angles.
+
+- From ground level at the south wall, trace the load of the water tank through its flared support into the concrete shaft. The steel shell is 11 m across. The shallow roof rises 1.25 m to a height of 27.5 m. [CST’s elevated tanks](https://www.cstindustries.com/product/elevated-water-storage-tanks/) show this combination of steel vessel and concrete pedestal.
+- From the east bridge, look towards the three bins. A lift outside the middle bin feeds two enclosed conveyors above the outer inlets. The roofs rise 1.88 m over a 3.24 m run, about 30°. The 7.2 m diameter and 22 m eaves fit within the ranges published for [Brock commercial bins](https://brockgrain.com/brock-product/everest-commercial-grain-bins/). The dimensions and arrangement are choices for this yard.
+
+These structures are scenery outside the playable perimeter. A player can move around the containers screening each exit. The concrete perimeter stops rounds, and the invisible player barrier above it lets shots through. This keeps the line of sight from the bridge and receiving lane clear of spurious impacts.
+
+The [roof test](../../tools/qa/depot_storage.test.mjs) samples 48 directions around each of four vessels. Each direction includes a point 6 mm below the seam, another 6 mm above and three more up the slope. The [boundary test](../../tools/qa/depot_bakes.mjs) checks all four walls and both long shots. The three closer inspection angles use 60° or 65° horizontal fields of view. The standard receiving view uses 95°.
+
+```sh
+node --test tools/qa/depot_storage.test.mjs tools/qa/depot_bakes.mjs
+node tools/qa/map_photo.mjs depot --joins --poses=tools/qa/depot_skyline.json grainBridge tankGround grainNorth --native=1080 --camera=action
+```
