@@ -73,6 +73,21 @@ test('a long run and repeated profiles share their topology without rounding coo
   checkPages(attributes, long, ends, packPages(attributes, long, ends));
 });
 
+test('full precision normals, paint, corrugation masks and colourless masonry keep every bit', () => {
+  const n = 640, index = Uint16Array.from({length:n}, (_, i)=>n-1-i);
+  const {position,uv} = fixture(n);
+  const normal = Float32Array.from({length:n*3}, (_,i)=>Math.sin(i*.071));
+  const color = Float32Array.from({length:n*3}, (_,i)=>i%5 ? Math.fround(.1 + i*1e-7) : -0);
+  // Two different float triples with the same hash. The third reuses
+  // the first value after a collision in the local value dictionary.
+  new Uint32Array(color.buffer).set([0,0,0,1,16777619,0,0,0,0]);
+  const aRib = Float32Array.from({length:n}, (_,i)=>+(i%24 < 4));
+  for (const attrs of [{position,normal,uv}, {position,normal,color,aRib}, {position,normal,color,uv}]) {
+    const ends = [24, 96, 127, 255, n];
+    checkPages(attrs, index, ends, packPages(attrs,index,ends));
+  }
+});
+
 test('reject incomplete or out-of-range parts instead of drawing aliases', () => {
   const attrs = fixture(5), ix = new Uint16Array([0,1,2]);
   assert.throws(() => packPages(attrs, ix, [4]));

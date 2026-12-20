@@ -61,17 +61,21 @@ class Column {
     ids.clear();
     let n = 0;
     for (let j = 0, i = start * size + component; j < count; j++, i += size) {
-      // Positions and scan UVs are raw float bits. Lighting coordinates,
-      // normals and tints fit in 32 or 48 bits, exact as JS integers.
+      // A detail normal or tint fits exactly in a 48-bit JS integer.
+      // Ordinary meshes can have three full floats. Compare all 96 bits
+      // on a hash hit, including NaN payloads and the sign of zero.
       const a = !shorts ? raw[i] : size === 1 ? raw[i] & 65535 : ((raw[i] & 65535) | raw[i + 1] << 16) >>> 0;
-      const b = words === 2 ? raw[i + 2] & 65535 : 0;
-      const value = a + b * 4294967296;
+      const b = words === 3 ? raw[i+1] : words === 2 ? raw[i + 2] & 65535 : 0;
+      const c = words === 3 ? raw[i+2] : 0;
+      const value = words === 3 ? Math.imul(Math.imul(a, 16777619) ^ b, 16777619) ^ c : a + b * 4294967296;
       let id = ids.get(value);
-      if (id === undefined) {
+      if (id === undefined || (words === 3 &&
+          (values[id*3] !== a || values[id*3+1] !== b || values[id*3+2] !== c))) {
         id = n++;
         ids.set(value, id);
         values[id * words] = a;
-        if (words === 2) values[id * 2 + 1] = b;
+        if (words > 1) values[id * words + 1] = b;
+        if (words === 3) values[id * words + 2] = c;
       }
       slots[j] = id;
     }
@@ -88,8 +92,7 @@ class Column {
     const { values, slots, words } = this;
     for (let j = count - 1; j >= 0; j--) {
       const src = slots[j] * words;
-      values[j * words] = values[src];
-      if (words === 2) values[j * 2 + 1] = values[src + 1];
+      for (let k=0; k<words; k++) values[j * words + k] = values[src + k];
     }
     this.bits = 0;
     this.shift = 1;
@@ -171,13 +174,14 @@ function topology(index, ids, ends) {
 }
 
 export function packPages(attributes, index, ends) {
-  const { position, normal, color, uv, ironContact, wireRadius } = attributes;
-  if (ironContact && wireRadius) throw Error('Overlapping light and wire channels');
+  const { position, normal, color, uv, ironContact, wireRadius, aRib } = attributes;
+  if ((ironContact && wireRadius) || (aRib && (ironContact || wireRadius))) throw Error('Overlapping page channels');
   const columns = [
     new Column(position, 3), new Column(position, 3, 1), new Column(position, 3, 2),
-    new Column(normal, 3, 0, 2), new Column(color, 3, 0, 2),
+    new Column(normal, 3, 0, normal instanceof Float32Array ? 3 : 2),
+    new Column(color, 3, 0, color instanceof Float32Array ? 3 : 2),
     new Column(uv, 2), new Column(uv, 2, 1),
-    wireRadius ? new Column(wireRadius, 1) : new Column(ironContact, 2),
+    wireRadius || aRib ? new Column(wireRadius ?? aRib, 1) : new Column(ironContact, 2),
   ];
   let pages = 0, start = 0;
   for (const end of ends) {

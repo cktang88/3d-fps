@@ -8,6 +8,9 @@ export function checkPages(attributes, index, ends, packed) {
   const {position, normal, color, uv, wireRadius, ironContact} = attributes;
   const xyz = new Uint32Array(position.buffer, position.byteOffset, position.length);
   const texture = uv && new Uint32Array(uv.buffer, uv.byteOffset, uv.length);
+  const bits = a => a && new Uint32Array(a.buffer, a.byteOffset, a.length);
+  const full = [bits(normal instanceof Float32Array && normal), bits(color instanceof Float32Array && color)];
+  const rib = bits(attributes.aRib);
   const ids = new Uint32Array(position.length / 3);
   let start = 0, page = 0;
   const compare = (a, b, name, i) => {
@@ -29,7 +32,12 @@ export function checkPages(attributes, index, ends, packed) {
           if (j < 3) compare(xyz[3*i+j], values[offset + slot], 'position', i);
           else if (j < 5) {
             const src = j === 3 ? normal : color, a = offset + 2 * slot;
+            if (!src) continue;
             for (let k = 0; k < 3; k++) {
+              if (full[j-3]) {
+                compare(full[j-3][3*i+k], values[offset + 3*slot + k], j === 3 ? 'normal' : 'color', i);
+                continue;
+              }
               const got = values[a + (k >> 1)] >>> (16 * (k & 1)) & 65535;
               compare(src[3*i+k] & 65535, got, j === 3 ? 'normal' : 'color', i);
             }
@@ -39,6 +47,7 @@ export function checkPages(attributes, index, ends, packed) {
             compare(ironContact[i*2], values[offset + slot] & 65535, 'light U', i);
             compare(ironContact[i*2 + 1], values[offset + slot] >>> 16, 'light V', i);
           } else if (wireRadius) compare(wireRadius[i], values[offset + slot], 'radius', i);
+          else if (rib) compare(rib[i], values[offset + slot], 'rib', i);
         }
       }
       start = limit;
