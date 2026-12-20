@@ -43,7 +43,7 @@ plans, direction boards and oversized fittings.
   Check which beams carry the end joints and where the fixings go.
 - [x] Check the clear stems and feet against bright stone and shadow.
   Compare the measured draw cost at Low and Medium quality.
-- [ ] Isolate the black pixels between berries. Compare the nearest bunch
+- [x] Isolate the black pixels between berries. Compare the nearest bunch
   and its shaded neighbour with the same pose and rendering settings.
 - [x] Compare final movement and close shots. List remaining limits.
 
@@ -78,6 +78,18 @@ plans, direction boards and oversized fittings.
 - [x] Correct prominent mismatches. Recheck impacts, approach space,
   movement, surface support and geometry cost after any changes.
 - [ ] Compare the revised views using the original camera positions.
+
+### Fruit size and support
+
+- [x] Preserve the original projection for the matched edge test before
+  altering a single berry. Check the reverse row at the same settings.
+- [x] Study wine grapes on and off the cane. Compare diameter, count,
+  shoulder width, length and estimated bunch mass with vineyard references.
+- [x] Fit the bunches to the stems and tasting dish. Measure bend, balance,
+  skin overlap, tray contact and visibility on the service approach.
+- [x] Recheck geometry cost, physics, standing and walking clearance.
+- [x] Verify refreshed daylight, contacts, visibility and shipped routes.
+- [ ] Review both vine views and the tasting dish with the scaled fruit.
 
 ## Baseline
 
@@ -265,11 +277,11 @@ can reach the order pad, pencil and open bottles from the other side.
 
 | Check | Result |
 | --- | --- |
-| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after the cooperage ledge correction, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
+| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed with the corrected cooperage ledge and new fruit, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Twenty-nine passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader and the floorboards over the joists. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 428,480 triangles (+25.5% from baseline), 47 meshes, 22,515,420 buffer bytes (+26.1%), 528,384 canvas pixels. Six detail batches, 268,356 triangles, 15,512,972 detail buffer bytes, zero invalid normals. The cooperage fit added 6.1% to the prior 403,840 triangles and no new mesh or texture. |
-| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `8c38d6f3` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `9c36b94d` and `ed622072` respectively. |
+| `node --test tools/qa/orchard*.test.mjs` | Thirty-one passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader, the floorboards over the joists and support under every bunch. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 426,253 triangles (+24.8% from baseline), 47 meshes, 22,308,908 buffer bytes (+24.9%), 528,384 canvas pixels. Six detail batches, 271,947 triangles, 15,667,176 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes without changing the mesh or texture count. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `24035f51` and `63ced426` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -533,6 +545,8 @@ unobstructed crops. It ignores other meshes and postprocessing.
 | 1797734011023 | Shade | 2,307 | 439 | 437 |
 | 1797736908793 | Near | 6,350 | 497 | 493 |
 | 1797736908793 | Shade | 2,307 | 427 | 425 |
+| 1797745798618 | Near | 6,350 | 0 | 0 |
+| 1797745798618 | Shade | 2,307 | 0 | 0 |
 
 [Three's roughness adjustment](https://github.com/mrdoob/three.js/blob/r186/src/renderers/shaders/ShaderChunk/lights_physical_fragment.glsl.js#L7-L12)
 uses differences between adjacent normals. The old path discarded
@@ -560,8 +574,102 @@ The Low retake 1797740342991 showed continuous skins on the near bunch
 and a softer edge in shade. It rendered at 816 × 459 before enlargement.
 That changes which pixels share derivatives, so it is excluded from
 the table. The Medium retake 1797740992577 reached the camera, but the
-browser timed out during capture and returned no image. Recheck with
-`node tools/qa/orchard_berry_edges.mjs` on the matching native retake.
+browser timed out during capture and returned no image. Retake
+1797745798618 passed the strict pose and resolution comparison for both
+views. In the original 931 near and 595 shaded edge pixels the black dots
+disappeared. The reverse view still has open gaps at the shoulders.
+Overall illumination changed between builds, so compare the missing edge
+pixels rather than using this series to calibrate skin tone. This table
+uses the **original fruit geometry**. Run
+`node tools/qa/orchard_berry_edges.mjs <capture-id>` with source matching
+the captured map. A different bunch projects a different silhouette.
+
+### Bunch weight and support
+
+The French PlantGrape catalogue gives the small size class for wine
+grapes as 100–200 g per bunch and 1.5–2 g per berry.
+See the size key under technological potential for
+[Cabernet Sauvignon](https://www.plantgrape.fr/en/varieties/fruit-varieties/43)
+and [Chardonnay](https://www.plantgrape.fr/en/varieties/fruit-varieties/60).
+In the [dark bunch](https://www.plantgrape.fr/storage/img/Cabernet-Sauvignon_N__grappe_.jpg)
+the shoulder looks broad and the tip drops away over about eleven
+berry diameters. The [pale bunch](https://www.plantgrape.fr/storage/img/Chardonnay_grappe.jpg)
+is more compact at about eight diameters. The main green stem is under
+half a berry across. Once the fruit reaches full size very little
+of the thin branching structure inside is visible.
+
+Use spherical fruit at an assumed 1.06 g/cm³ to check size. At this
+density a 1.5–2 g berry measures 13.9–15.3 mm across. The following
+measurements recover the centres and radii from the unmerged map batches.
+Estimated mass adds the individual volumes and excludes stalks. It is a
+diagnostic for overbuilding the original bunches, where interpenetration
+was severe. The median skin overlap with the closest neighbour used to
+be 9.8 mm in the vineyard and 4.2 mm on the dish. It is now under 0.02 mm
+with a worst case of 0.34 mm across all sixty bunches.
+
+| Position | Berries per bunch | Median diameter | Estimated mass | Overall height |
+| --- | ---: | ---: | ---: | ---: |
+| Initial hanging fruit | 141–161 | 22.8 mm | 784–1,235 g | 199–268 mm |
+| 32 dark bunches | 100–111 | 14.4 mm | 167–187 g | 155–173 mm |
+| 26 pale bunches | 95–108 | 14.4 mm | 159–182 g | 131–150 mm |
+| Initial picked fruit | 92 | 23.8 mm | 672 g | 105 mm |
+| Dark sample | 104 | 14.4 mm | 174 g | 68 mm |
+| Pale sample | 102 | 14.5 mm | 171 g | 71 mm |
+
+The [bunch generator](../../src/world/maps/OrchardGrapes.js) packs fruit
+around a curved stem and one lateral branch. A separate seed preserves
+the rows, canopy and sightlines. Seven short passes at load time ease
+the skins apart. The point of suspension sits over the mass centre.
+A first attempt to sweep the shoulder as a curve missed the side
+stalks by up to 6.6 mm. A short rod now meets each attachment exactly.
+The rows on the central stem fall within 0.86 mm of its centreline.
+
+The 5.8 mm peduncles now run 70–83 mm along their bends to reach
+the shoulders. The planted cane takes the load through its lower joint.
+At the fork the weight of each bunch bends it by 14.8–17.4 mm, using an
+authored compliance of 9.5 mm/N. The elbow takes half that deflection.
+In the loaded pose the final branch descends 17–45° to the fork.
+This is a static model for the illustrated shoots. It makes no claim
+to measured stiffness or wind response. On the dish each cut bunch
+rests on three skins with the mass centre inside the support triangle.
+The fruit stays inside the flat 160 mm radius and the two bunches have
+16 mm between them. Tests cover the six contact points, individual
+skin spacing, mass, cultivar continuity and the direction of bend.
+
+Before the next render, project the fruit at the original standing pose.
+The near and shaded crops cover 3,009 and 1,040 pixels, still within
+the original edge test windows. The vineyard and counter together now
+submit 6,173 analytic spheres. Using the same 1.65 m pre-bob pose and
+polygon estimate as above, extra corner work falls to 5,382 pixels at
+`grapevine` (0.81%), 5,583 at `vineReverse` (0.84%) and 4,739 at
+`pour` (0.71%). GPU duration depends on the driver and scene.
+
+Two [24 Hz controller traces](#controller-takes-at-24-hz) check the
+view from the actual walking lane. The front follows the row then
+turns to the same produce on the counter. It covers 8.208 m over
+159 frames. The return follows the other side of the same trellis
+for 3.149 m over 64 frames. All 223 frames stayed grounded. Clipping
+the nearby solid triangles to standing height at each frame and each
+half step gives 448 clear poses. The nearest stone is 486 mm from
+the forward route and 443 mm from the return, clear of a 350 mm body
+radius. The pre-bob eye remains at least 588 mm from the skins.
+
+For an optical check, intersect the camera ray first with the analytic
+berries and then with the other drawn surfaces. At front frame 50 the
+ray meets a berry about 0.60 m away, before the wood at 1.07 m. At
+frame 159 it meets the picked fruit at 1.77 m, ahead of the stem at
+1.86 m. Return frame 35 sees the opposite bunch at 0.88 m with the
+stock at 1.37 m. The small fruit and stems are visual details. Rounds
+continue to the next solid surface. To repeat the checks, use each
+object separately with the traverse tool's file input.
+
+```json
+{"map":"orchard","start":[-10.58,0.02,15.37,-34,7],"path":[[12,-32,10,"KeyW","AltLeft"],[5,-33,13],[9,10,11,"KeyD","AltLeft"],[8,46,12,"KeyD","AltLeft"],[16,-3,18],[25,-114,-5],[50,-110,-10,"KeyW","AltLeft"],[8,-120,-15,"KeyW","AltLeft"],[18,-196,-15.8],[8,-196,-15.8]]}
+```
+
+```json
+{"map":"orchard","start":[-10.8,0.02,11.8,-121,4],"path":[[9,-132,6,"KeyW","AltLeft"],[9,-166,7,"KeyA","AltLeft"],[8,-194,8,"KeyA","AltLeft"],[9,-174,11],[10,-174,11],[8,-205,13,"KeyA","AltLeft"],[11,-216,14]]}
+```
 
 ### Checking what the terrace windows face
 

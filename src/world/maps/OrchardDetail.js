@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { outlet } from './OrchardPress.js';
 import { solidParts } from './OrchardCollision.js';
-import { berry, fruitGeometry } from './OrchardFruit.js';
+import { pickedBunch } from './OrchardGrapes.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const pi = Math.PI, sides = [-1,1];
@@ -15,29 +15,6 @@ function turned(d, x, y, z, profile, color, kind, n = 16) {
 function hoop(d,x,y,z,r,t,shade) {
   const ring = new THREE.TorusGeometry(r,t,6,32).rotateX(pi/2).translate(x,y,z);
   d.add(ring,shade,'metal');
-}
-
-// Lay the bunch on its side. The main stem tapers into a succession of
-// smaller whorls, each offset so the berries nest in the preceding row.
-function bunch(level,d,fruit,x,y,z,side) {
-  const pos=[],offsets=[],uv=[],indices=[];
-  const at=(dx,h,dz)=>[x+side*dx,y+h,z+side*dz];
-  d.pipe([at(-.168,.086,.034),at(-.087,.055,0),at(.072,.042,.015),at(.108,.018,0)],
-    .004,0x77522b,'wood',5,6);
-  const rows=[6,9,11,11,10,9,8,7,5,4,3,1];
-  rows.forEach((count,row)=>{
-    const r=count===1?0:.0036*count;
-    const dx=-.103+row*.019;
-    for(let k=0;k<count;k++) {
-      const a=2*pi*k/count+row*2.39;
-      const size=.0117+.0014*Math.cos(k*7+row*2);
-      const tint=(side>0?12:0)+(row*7+k)%4;
-      const center=at(dx+.002*Math.cos(a),size+r*(1+Math.sin(a)),r*Math.cos(a)+.009*Math.sin(row*.28));
-      berry(pos,offsets,uv,indices,...center,size,tint);
-    }
-    if(count>=6)berry(pos,offsets,uv,indices,...at(dx,r+.01,.006),.012,side>0?13:2);
-  });
-  level.mesh(fruit,fruitGeometry(pos,offsets,uv,indices),{cast:false});
 }
 
 export function tasting(level,d,contacts,fruit) {
@@ -68,7 +45,7 @@ export function tasting(level,d,contacts,fruit) {
   const x=-3.9, z=18.05;
   turned(d,x,1.12,z,[[0,0],[.16,.001],[.211,.028],[.218,.042],[.197,.031],[.16,.014],[0,.014]],0xb6803f,'metal',32);
   hoop(d,x,1.161,z,.216,.005,brass);
-  for(const s of sides)bunch(level,d,fruit,x+.013*s,1.134,z+.048*s,s);
+  for(const s of sides)pickedBunch(level,d,fruit,x,1.134,z,s);
   for (const s of sides) {
     d.box(-4,1.037,18+s*.627,3.901,.053,.031,oak,'wood',.004);
     d.box(-4,.324,18+s*.648,3.955,.019,.012,0x75624c,'metal');
@@ -261,11 +238,11 @@ export function trellis(d,x,z,n,height) {
   }
 }
 
-export function cane(d,x,z,height,s,h) {
-  const a=Math.sin(x*7+z*.9), joint=[x+.16,height-.15,z];
+export function cane(d,x,z,height,s,hang,grams) {
+  const a=Math.sin(x*7+z*.9), joint=[x+.08,height-.31,z+.036];
   if(s<0) {
     const trunk=[[x,.64,z],[x+.085*a,.93,z+.046],[x+.13,height-.63,z-.044*a],
-      [x+.08,height-.31,z+.036],joint,[x+.21,height-.06,z]];
+      joint,[x+.16,height-.15,z],[x+.21,height-.06,z]];
     // Cut shallow, twisting furrows directly into the stock.
     const bark=d.pipe(trunk,.041,0x855d39,'wood',9,8);
     const {position,normal,uv}=bark.attributes;
@@ -279,16 +256,19 @@ export function cane(d,x,z,height,s,h) {
       [x+.126,height-.729,z+.061],[x+.157,height-.724,z+.043],
       [x+.144,height-.694,z-.044*a]],.0026,0x69512f,'wood',4,5);
   }
-  const elbow=[x+.11*a,height-.13,z+s*.294];
-  const fork=[x+.08,height-.195+.032*a,z+s*.448];
-  const peduncle=[x+.047,h+.02,z+s*.476];
-  d.rod(joint,elbow,.014,0x765131,'wood',6,.009);
-  d.rod(elbow,fork,.009,0x805636,'wood',6,.007);
+  // Static bend at build time. Give this trained shoot 9.5 mm of
+  // deflection per newton at the fork, about half that at the elbow.
+  const sag=.0095*9.81*grams/1000;
+  const elbow=[x+.11*a,height-.24-.053*hang-.5*sag,z+s*.294];
+  const fork=[x+.08,height-.288-.16*hang+.009*a-sag,z+s*.448];
+  const peduncle=[x+.047,fork[1]-.052-.014*hang,z+s*.476];
+  d.rod(joint,elbow,.009,0x765131,'wood',6,.007);
+  d.rod(elbow,fork,.007,0x805636,'wood',6,.0055);
   const bud=[x+.22*s,height-.13+.11*a,z+.51*s];
-  d.rod(fork,bud,.007,0x926f3e,'wood',5,.004);
+  d.rod(fork,bud,.0055,0x926f3e,'wood',5,.004);
   d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.004,0xa6833a,'wood',4,.002);
-  const stem=d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.005,0xa98c3d,'wood',4,3);
-  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.008,0x8f7036,'wood',4,.003);
+  d.pipe([fork,[x+.054-.006*a,(peduncle[1]+fork[1])*.5,z+s*.468],peduncle],.0029,0xa98c3d,'wood',5,3);
+  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.006,0x8f7036,'wood',4,.003);
   // A thin, tapering coil starts at the live spur, clear of the fruit.
   const curl=[elbow];
   for(let j=0;j<11;j++){
@@ -297,7 +277,7 @@ export function cane(d,x,z,height,s,h) {
       elbow[1]-.014*j+radius*Math.cos(angle),elbow[2]+.018*j*s]);
   }
   d.pipe(curl,.0017,0xae933e,'leaf',3,10);
-  return stem.parameters.path.getPointAt(2/3).toArray();
+  return peduncle;
 }
 
 export function frame(d,x,y,z,rot) {

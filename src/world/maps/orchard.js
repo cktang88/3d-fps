@@ -10,7 +10,8 @@ import { pressDrive } from './OrchardPress.js';
 import { wineBottles, setTastingBench } from './OrchardTasting.js';
 import { cask } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
-import { berry, fruitGeometry, fruitMaterial } from './OrchardFruit.js';
+import { fruitMaterial } from './OrchardFruit.js';
+import { hangingBunch, wineBunch } from './OrchardGrapes.js';
 import { cooperage } from './OrchardCooperage.js';
 import { estateJoinery, vent } from './OrchardJoinery.js';
 import { estate } from './OrchardEstate.js';
@@ -346,68 +347,6 @@ export function build(l) {
   skins.generateMipmaps=true;
   skins.needsUpdate=true;
   const fruit=fruitMaterial(skins);
-  function cluster(x,h,z,s,phase,spur,white) {
-    // Grow several overlapping lobes off a curved rachis. Use a separate
-    // sequence here so berry count never changes the rest of the vineyard.
-    const lean=Math.sin(phase), size=.93+.13*lean;
-    const variety=white?3:Number(Math.cos(phase*2.7)>0);
-    const pos=[],normals=[],uv=[],indices=[],stems=[],petioles=[];
-    let seed=1+Math.floor(Math.abs(phase)*61307);
-    const jitter=()=>(seed=seed*16807%2147483647)/2147483647-.5;
-    const anchor=[x+.047,h+.02,z+s*.476];
-    const drop=.189+.031*Math.sin(phase*7.5);
-    const core=[anchor,[anchor[0]+lean*.013,h-.059,anchor[2]+.006*s],
-      [anchor[0]+lean*.024,h-.126,anchor[2]],[anchor[0]+lean*.028,h-drop,anchor[2]+.009*s]];
-    function lobe(start,end,width,count,angle) {
-      const root=stems.length/3;
-      for(let j=0;j<4;j++) {
-        const t=j*.25, y=start[1]+(end[1]-start[1])*t;
-        const u=start[0]+(end[0]-start[0])*t, v=start[2]+(end[2]-start[2])*t;
-        stems.push(u,y,v,u,y+.005,v);
-      }
-      for(let i=0;i<count;i++) {
-        const t=(i+.5)/count;
-        const a=angle+i*2.3999632+.37*jitter()+.53*Math.sin(t*9+phase);
-        const r=width*Math.sqrt(4*t*(1-t))*(1.23-.48*t+.16*jitter());
-        const bx=start[0]+(end[0]-start[0])*t+Math.cos(a)*r;
-        const by=start[1]+(end[1]-start[1])*t+.012*jitter();
-        const bz=start[2]+(end[2]-start[2])*t+Math.sin(a)*r;
-        const radius=(.01155+.0034*jitter())*(.62+.38*size);
-        const tone=variety<2 && jitter()>.41 ? 2 : variety;
-        const tile=tone*4+Math.floor(2+4*jitter());
-        berry(pos,normals,uv,indices,bx,by,bz,radius,tile);
-        // A fine tapered side stalk, each base just inside the bunch.
-        // Stalks in the dense centre are hidden by the inner fruit.
-        if(i%3!==0 && t>.14 && t<.92)continue;
-        const base=root+2*Math.floor(t*4);
-        petioles.push(base,base+1,stems.length/3);
-        stems.push(bx,by,bz);
-      }
-    }
-    lobe([anchor[0],h+.021,anchor[2]],core[3],.033*size,83,phase);
-    // Inner berries fill the rachis between the shoulders. Their stems
-    // would be completely occluded so keep these in the analytic batch.
-    for(let i=0;i<18;i++){
-      const t=(i+.5)/18;
-      berry(pos,normals,uv,indices,anchor[0]+.014*Math.cos(i*2.4)+lean*t*.025,
-        h-drop*.83*t,anchor[2]+.016*Math.sin(i*2.4),.0114,variety*4+i%4);
-    }
-    const shoulders=lean<-.44 ? 2 : 3;
-    for(let i=0;i<shoulders;i++) {
-      const a=phase*.19+i*P*2/shoulders+.26*jitter();
-      const dx=Math.cos(a)*size,dz=Math.sin(a)*size;
-      const fork=[anchor[0]+.048*dx,h+.004+.036*jitter(),anchor[2]+.048*dz];
-      const end=[anchor[0]+.04*dx,h-.081+.044*jitter(),anchor[2]+.04*dz];
-      detail.pipe([spur,fork,end],.0033,0x957638,'leaf',3,3);
-      lobe(fork,end,.021*size,20,a);
-    }
-    l.mesh(fruit,fruitGeometry(pos,normals,uv,indices),{cast:false});
-    const stem=new THREE.BufferGeometry();
-    stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
-    stem.setIndex(petioles);
-    detail.add(stem,0xa4883e,'leaf');
-    detail.pipe(core,.004,0x886f2d,'leaf',3,6);
-  }
   function vine(x,z,n,height=2.24,white=false) {
     low(x,z,n,1.02,0.65);
     understory(detail,x,z,n);
@@ -418,10 +357,10 @@ export function build(l) {
       leaf(xx,height-.10+.16*sway,z,1.86+.34*sway,.94-.21*sway,j%2,.2+.43*sway,true);
       leaf(xx,0.94,z,1.54,0.65,0,0.5,true);
       for (const s of S) {
-        const h=height-0.39-rand()*0.2;
-        const spur=cane(detail,xx,z,height,s,h);
         // The same cultivar grows on both sides of a trained cane.
-        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25,spur,white);
+        const bunch=wineBunch(xx*4.51+z*3.04+s*1.25,white);
+        const stem=cane(detail,xx,z,height,s,rand(),bunch.mass);
+        hangingBunch(l,detail,fruit,bunch,stem);
       }
     }
   }

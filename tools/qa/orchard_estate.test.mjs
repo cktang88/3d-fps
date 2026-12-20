@@ -1,7 +1,7 @@
 // node --test tools/qa/orchard_estate.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Mesh, Quaternion, Raycaster, RepeatWrapping, ShaderChunk, ShaderLib, Vector3 } from 'three';
+import { Mesh, Quaternion, Raycaster, RepeatWrapping, ShaderChunk, ShaderLib, Triangle, Vector3 } from 'three';
 import { G, groups } from '../../src/core/Physics.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
@@ -604,6 +604,47 @@ test('Orchard working areas',async t=>{
       const tabletop=cast([s*4.78,4.6,-14.57],down,1);
       assert(Math.abs(tabletop.point.y-4.196)<.001);
     }
+  });
+
+  await t.test('wine bunches keep individual skins and the picked samples balance on the dish',()=>{
+    const batches=[...level.batches].filter(([m])=>m.name==='berry');
+    assert.equal(batches.length,1);
+    const tray=[];
+    let hanging=0;
+    for(const {g} of batches[0][1].geos) {
+      const {position,normal,uv}=g.attributes;
+      const berries=[], centre=new Vector3();
+      let grams=0;
+      for(let i=0;i<position.count;i+=4) {
+        const offset=new Vector3().fromBufferAttribute(normal,i), r=Math.abs(offset.x);
+        const p=new Vector3().fromBufferAttribute(position,i).sub(offset);
+        const mass=4/3*Math.PI*(r*100)**3*1.06;
+        assert(r>.006 && r<.0085);
+        assert.equal(uv.getY(i)>.75,uv.getY(0)>.75);
+        for(const other of berries)assert(p.distanceTo(other.p)>r+other.r-.0005);
+        berries.push({p,r});
+        centre.addScaledVector(p,mass);
+        grams+=mass;
+      }
+      assert(grams>=100 && grams<=200);
+      centre.divideScalar(grams);
+      if(centre.y>1.3) {
+        hanging++;
+        continue;
+      }
+      const feet=[];
+      for(const {p,r} of berries) {
+        const clearance=p.y-r-1.134;
+        assert(clearance>-.00001 && Math.hypot(p.x+3.9,p.z-18.05)+r<.16);
+        if(clearance<.00001)feet.push(p.clone().setY(0));
+        for(const other of tray)assert(p.distanceTo(other.p)>r+other.r);
+      }
+      assert.equal(feet.length,3);
+      assert(new Triangle(...feet).containsPoint(centre.setY(0)));
+      tray.push(...berries);
+    }
+    assert.equal(hanging,58);
+    assert.equal(batches[0][1].geos.length-hanging,2);
   });
 
   await t.test('every leafy triangle has one exposure and stays inside one atlas cell',()=>{
