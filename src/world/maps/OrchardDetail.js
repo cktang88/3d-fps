@@ -172,20 +172,14 @@ export function press(d) {
   solidParts(d.level,'metal',hardware);
 }
 
-export function archTrim(d,x,z,y) {
-  // A pair of stepped archivolts frame the voussoirs on each face.
-  for (const s of sides) {
-    for(const [r,depth,t,col] of [[1.92,.38,.055,0xdbbb86],[2.352,.33,.059,0xe2caa8]]) {
-      d.add(new THREE.TorusGeometry(r,t,5,32,pi).translate(x,y+2.67,z+depth*s),col,'stone');
-    }
-    d.box(x,y+4.765,z+.398*s,.389,.636,.156,0xe7cc96,'stone',.029);
-    d.box(x,y+5.077,z+.411*s,.492,.107,.181,0xd8be88,'stone');
-    for(const k of sides) {
-      d.box(x+k*2.13,y+2.403,z+.362*s,.628,.094,.118,0xc4a679,'stone');
-      d.box(x+k*2.13,y+.446,z+.362*s,.655,.104,.116,0xba9861,'stone');
-      for(const t of sides)d.rod([x+k*2.13+.19*t,y+.46,z+.328*s],[x+k*2.13+.19*t,y+2.4,z+.328*s],.073,0xd9bb8c,'stone',8);
-    }
-  }
+export function archTrim(d,x,z,face) {
+  // A fine raised bead identifies the press gate. The service vaults
+  // and the open gallery have plain joints between the dressed stones.
+  d.add(new THREE.TorusGeometry(2.365,.023,6,36,pi).translate(x,2.67,z+.397*face),0xc5ad89,'stone');
+  d.box(x,4.803,z+.401*face,.33,.539,.066,0xd8c4a5,'stone',.009);
+  d.box(x,5.053,z+.412*face,.403,.076,.088,0xc7b191,'stone');
+  for(const k of sides)
+    d.box(x+k*2.13,.431,z+.351*face,.627,.072,.091,0xb69672,'stone');
 }
 
 // A split rail is pinned to each upright. Chamfered edges catch light
@@ -280,26 +274,52 @@ export function cane(d,x,z,height,s,hang,grams) {
   return peduncle;
 }
 
-export function frame(d,x,y,z,rot) {
-  const timber=(u,h,t,w,a,b,col,surface='wood')=>d.box(x+u*Math.cos(rot)+t*Math.sin(rot),y+h,z+t*Math.cos(rot)-u*Math.sin(rot),w,a,b,col,surface,0,rot);
+export function frame(d,x,y,z,rot,edge) {
+  const c=Math.cos(rot),sn=Math.sin(rot);
+  const at=(u,h,t)=>[x+u*c+t*sn,y+h,z+t*c-u*sn];
+  const timber=(u,h,t,w,a,b,col,surface='wood')=>d.box(...at(u,h,t),w,a,b,col,surface,0,rot);
+  // Use short stays to angle the sunward shutter of each upper stair
+  // room. The taller house has a deeper pair above the gallery.
+  const stair=y===5.55 && Math.abs(z+7.91)<.01;
+  const upper=y===8.75 && Math.abs(z+17.89)<.01;
   for(const s of sides){
-    timber(s*.625,0,.16,.051,1.974,.095,0x73543a);
-    timber(0,s*.96,.16,1.2,.054,.09,0x73543a);
-    for(const t of sides) {
-      // Crank each strap forward to a pintle outside the casing. The
-      // closed leaf passes in front of the projecting glazing bars.
-      timber(s*.946,t*.62,.159,.538,.028,.006,0x34332d,'metal');
-      timber(s*(.962+t*.283),0,.141,.037,1.892,.033,0x475645);
-      timber(s*.681,t*.62,.176,.012,.028,.046,0x34332d,'metal');
-      timber(s*.651,t*.62,.196,.054,.028,.008,0x34332d,'metal');
-      timber(s*.632,t*.62,.196,.018,.067,.022,0x34332d,'metal');
+    timber(s*.625,0,.089,.051,2.096,.126,0x73543a);
+    timber(0,s*.991,.089,1.2,.115,.126,0x73543a);
+    const turn=stair && s<0?.47:upper?(s<0?.83:.32):0;
+    const yaw=rot-s*turn, cs=Math.cos(turn), ss=s*Math.sin(turn);
+    // Pin 8 mm proud of the casing. Closed, the stiles clear it by
+    // 10.5 mm and the two leaves have a 2 mm meeting joint.
+    const pin=.16;
+    const point=(u,h,t)=>{
+      const a=u-s*.632,b=t-pin;
+      return at(s*.632+cs*a-ss*b,h,pin+ss*a+cs*b);
+    };
+    const leaf=(u,h,t,w,a,b,col,surface='metal')=>d.box(...point(u,h,t),w,a,b,col,surface,0,yaw);
+    // Each 602 mm leaf covers one half of the 1.20 m opening.
+    edge('shutter',...point(s*.962,0,.138),.602,1.892,.031,yaw);
+    for(let k=-2;k<=2;k++) {
+      const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x657462 : 0x556456;
+      const board=new THREE.PlaneGeometry(.103,1.89).rotateY(yaw);
+      d.add(board.translate(...point(s*.962+k*.106,0,.155)),color,'wood');
     }
-    // Turn the bottom stay over the shutter to keep it open in wind.
-    timber(s*1.178,-.954,.086,.012,.014,.184,0x4b392c,'metal');
-    timber(s*1.178,-.929,.174,.017,.072,.008,0x4b392c,'metal');
+    for(const t of sides) {
+      // Strap goes straight from the pintle across both stiles.
+      leaf(s*.918,t*.62,.1585,.572,.028,.008,0x34332d);
+      leaf(s*(.962+t*.283),0,.141,.037,1.892,.033,0x475645,'wood');
+      timber(s*.632,t*.62,.15,.035,.056,.014,0x34332d,'metal');
+      timber(s*.632,t*.62,pin,.018,.067,.022,0x34332d,'metal');
+    }
+    if(turn) {
+      d.rod(at(s*.943,-.917,-.005),point(s*1.192,-.917,.128),.007,0x403b35,'metal',6);
+    } else {
+      // Turn the bottom stay over the shutter to keep it open in wind.
+      timber(s*1.178,-.954,.086,.012,.014,.184,0x4b392c,'metal');
+      timber(s*1.178,-.929,.174,.017,.072,.008,0x4b392c,'metal');
+    }
   }
-  timber(0,1.175,.163,1.567,.045,.36,0xe1c796,'stone');
+  timber(0,1.175,.102,1.543,.045,.229,0xe1c796,'stone');
   timber(0,-1.178,.119,1.446,.051,.243,0xc19d68,'stone');
+  return stair || upper;
 }
 
 // A cordon and a row of opposite blades. The wood sags at the free end,
@@ -460,12 +480,14 @@ export function flowerBox(d,x,y,z,rot) {
   const sn=Math.sin(rot), cs=Math.cos(rot);
   const xyz=(u,h,t)=>[x+u*cs+t*sn,y+h,z+t*cs-u*sn];
   const scarlet=Math.sin(x*4+z)>0;
-  d.box(...xyz(0,-.946,.293),1.28,.206,.27,0x98472b,'stone',0,rot);
-  d.box(...xyz(0,-.85,.293),1.338,.064,.289,0xca6636,'stone',0,rot);
-  d.box(...xyz(0,-.817,.293),1.253,.006,.231,0x4d3922,'stone',0,rot);
+  // Lift-out trough. Leave both ends inside the hinge line so the
+  // gardener can lift it out of the brackets for winter storage.
+  d.box(...xyz(0,-.946,.304),1.202,.206,.27,0x98472b,'stone',0,rot);
+  d.box(...xyz(0,-.85,.304),1.238,.064,.289,0xca6636,'stone',0,rot);
+  d.box(...xyz(0,-.817,.304),1.175,.006,.231,0x4d3922,'stone',0,rot);
   for(const s of sides) {
-    d.box(...xyz(s*.511,-.959,.43),.032,.222,.026,iron,'metal',0,rot);
-    d.box(...xyz(s*.511,-1.059,.292),.032,.022,.302,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-.959,.449),.032,.222,.026,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-1.059,.302),.032,.022,.322,iron,'metal',0,rot);
   }
   const k=x*3+y+z*4;
   for(let i=0;i<7;i++) {
@@ -477,14 +499,84 @@ export function flowerBox(d,x,y,z,rot) {
   }
 }
 
-export function turret(d,x,z,h) {
-  // Alternate projecting stone lengths along the arris. The pitched
-  // margins of the roof flashings follow the four corners of the slate.
+// The tall house has shallow dressed corners in the limework. Each
+// bed wraps the arris and the longer tail changes sides every course.
+// The shorter towers flanking the press have plain rendered returns.
+function cornerBeds(d,x,z,h) {
+  const count=46, pitch=(h-.455-.32)/count;
   for(const s of sides)for(const t of sides) {
-    for(let i=0;i<(h-.95)/.72;i++) {
-      const w=i%2 ? .682 : .433, a=1.115-w*.22;
-      d.box(x+s*(2.616-w*.5),.52+i*.72,z+t*(2.606-a*.5),w,.315,a, i%3?0xc49260:0xe4bd7a,'stone');
+    for(let j=0;j<count;j++) {
+      const y=.32+(j+.5)*pitch;
+      if(t<0 && y<7.88) continue; // Hidden by the rear retaining wall.
+      const phase=3.455*j+s*2.1+1.38*t+x;
+      const reach=(j%2?.464:.288)+.026*Math.cos(phase);
+      const tail=(j%2?.288:.464)+.021*Math.sin(phase);
+      const colour=[0xcab89c,0xc5b295,0xd1c1a9,0xc6b79e][j%4];
+      const depth=.018+.002*Math.sin(phase);
+      d.box(x+s*(2.5+depth-reach/2),y,z+t*(2.5+depth/2),reach,pitch-.008,depth,colour,'stone');
+      if(x*s>0 || y>9.19) {
+        const run=tail-depth;
+        d.box(x+s*(2.5+depth/2),y,z+t*(2.5-run/2),depth,pitch-.008,run,colour,'stone');
+      }
     }
+  }
+}
+
+// A folded zinc gutter turns the four hips with mitred corners. Both
+// halves fall 1 in 500 from the far side to one pipe beside the shutters.
+function towerGutter(d,x,z,h) {
+  const rear=z < -18;
+  const face=rear?1:-1, outlet=Math.sign(x)*(rear?-1.63:1.637);
+  const half=3.009;
+  const rim=[[outlet,half],[half,half],[half,-half],[-outlet,-half],
+    [-half,-half],[-half,half],[outlet,half]];
+  // Outer shell only. All playable eyes are below the eave.
+  const profile=[[-.061,0],[-.061,-.039],[-.042,-.078],[0,-.092],
+    [.041,-.078],[.061,-.041],[.061,-.01],[.067,-.009],[.067,0]];
+  const pos=[],indices=[], m=profile.length;
+  let travelled=0;
+  for(let i=0;i<rim.length;i++) {
+    const [u,v]=rim[i];
+    if(i) travelled+=Math.hypot(u-rim[i-1][0],v-rim[i-1][1]);
+    const height=h-.044+.002*Math.min(travelled,8*half-travelled);
+    for(let j=0;j<m;j++) {
+      const [r,a]=profile[j];
+      pos.push(x+u+(Math.abs(u)===half?Math.sign(u)*r:0),height+a,z+face*(v+Math.sign(v)*r));
+      if(i && j) {
+        const k=i*m+j;
+        if(face<0) indices.push(k-m-1,k-m,k,k-m-1,k,k-1);
+        else indices.push(k-m-1,k,k-m,k-m-1,k-1,k);
+      }
+    }
+  }
+  const trough=new THREE.BufferGeometry();
+  trough.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  trough.setIndex(indices);
+  trough.computeVertexNormals();
+  d.add(trough,0x625951,'metal');
+  // Turn in below the cornice, then descend through a cast iron shoe
+  // into the paving. Clips meet the wall and the back of the pipe.
+  const at=(y,r=2.584)=>[x+outlet,y,z+face*r];
+  const metal=[d.rod(at(h-.106,half),at(h-.216,half),.066,0x675849,'metal',10,.046),
+    d.pipe([at(h-.199,half),at(h-.51,half),at(h-.57,half-.047),
+      at(h-.861,2.62),at(h-.931),at(h-1.02)],.042,0x695749,'metal',8,10),
+    d.rod(at(h-1.006),at(.431),.042,0x72604c,'metal',10),
+    d.rod(at(.486),at(0),.052,0x4a403b,'metal',10),
+    d.rod(at(.522),at(.432),.059,0x51473e,'metal',10)];
+  const clips=Math.ceil((h-1.89)/1.92);
+  for(let i=0;i<=clips;i++) {
+    const y=.756+i*(h-1.89)/clips;
+    d.rod(at(y,2.49),at(y,2.546),.01,0x493e36,'metal',5);
+    d.rod(at(y-.012),at(y+.012),.047,0x473f36,'metal',8);
+  }
+  solidParts(d.level,'metal',metal);
+}
+
+export function turret(d,x,z,h) {
+  if(z < -18)cornerBeds(d,x,z,h);
+  towerGutter(d,x,z,h);
+  // The pitched margins of the roof flashings follow the four hips.
+  for(const s of sides)for(const t of sides) {
     d.rod([x+s*3,h,z+t*3],[x+s*.451,h+4.96,z+t*.451],.068,0x635339,'metal',6,.041);
   }
   // One set of brackets per face, independent of the corner stones.

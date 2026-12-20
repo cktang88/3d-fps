@@ -16,16 +16,16 @@ function carriageGate(d, side, end) {
     const jamb = z+hand*1.79;
     for (let row=0; row<8; row++) {
       const long = (row+end*hand)%2 === 0;
-      d.box(x,.49+row*.345,jamb+hand*(long?.062:.025),
-        long?.922:.886,.337,long?.436:.365,row%3 ? stone : light,'stone');
+      d.box(x,.49+row*.345,jamb+hand*(long?.047:.019),
+        long?.774:.769,.337,long?.381:.325,row%3 ? 0xcab59a : 0xd4bd9a,'stone');
     }
-    d.box(x,3.028,jamb,.96,.122,.426,shade,'stone');
-    d.box(x,.354,jamb,1.01,.093,.478,stone,'stone');
+    d.box(x,3.028,jamb,.809,.101,.38,shade,'stone');
+    d.box(x,.354,jamb,.873,.093,.412,stone,'stone');
   }
   const radius = 4.76, span = Math.asin(1.74/radius);
   for (let j=-5; j<=5; j++) {
     const key = j===0;
-    const block = new THREE.BoxGeometry(key?1.038:.948,1,1);
+    const block = new THREE.BoxGeometry(key?.864:.792,1,1);
     const p = block.attributes.position;
     for (let i=0; i<p.count; i++) {
       const a = (j+.967*p.getZ(i))*2*span/11;
@@ -36,8 +36,8 @@ function carriageGate(d, side, end) {
     d.add(block,key?light:j%2?stone:0xd9b88a,'stone');
   }
   for (const t of sides) {
-    d.rod([x+t*.51,3.689,z],[x+t*.545,3.689,z],.113,shade,'stone',12);
-    d.bolt(x+t*.54,3.689,z,.072,brass,t,0,0);
+    d.rod([x+t*.428,3.689,z],[x+t*.448,3.689,z],.081,shade,'stone',12);
+    d.bolt(x+t*.446,3.689,z,.042,brass,t,0,0);
     for (const k of sides) {
       const u = z+k*1.458;
       d.box(x+.384*t,3.375,u,.072,.184,.116,iron,'metal');

@@ -7,6 +7,7 @@ import { Ballistics } from '../../src/game/Ballistics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { extractEmitters } from '../../src/world/Emitters.js';
 import { ironHoop, oakBoard, oakHead, stavedShell } from '../../src/world/maps/OrchardCask.js';
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
@@ -203,7 +204,7 @@ test('Orchard working areas',async t=>{
       const m=level.mats.get(key);
       const shader={...ShaderLib.standard,uniforms:{}};
       m.onBeforeCompile(shader,game.renderer);
-      assert.match(m.customProgramCacheKey(),/\|estateStone2/);
+      assert.match(m.customProgramCacheKey(),/\|estateStone3/);
       const frag=shader.fragmentShader.replace('#include <normal_fragment_begin>',ShaderChunk.normal_fragment_begin);
       const base=frag.indexOf('vec3 nonPerturbedNormal');
       const layer=frag.indexOf('float skim =');
@@ -687,14 +688,50 @@ test('Orchard working areas',async t=>{
   });
 
   await t.test('each glazed opening has room for the shutters and solid backing',()=>{
-    let count=0;
+    let count=0,stayed=0;
+    const leaves=level.batches.get(level.mats.get('shutter')).geos
+      .map(({g})=>g).filter(g=>g.parameters?.height===1.892);
+    assert.equal(leaves.length,128);
     for(const [material,{geos}] of level.batches) {
       if(material.userData.glass?.type!=='plate') continue;
+      const shader={...ShaderLib.standard,uniforms:{}};
+      material.onBeforeCompile(shader,game.renderer);
+      assert.match(material.customProgramCacheKey(),/estate-panes2/);
+      assert.match(shader.fragmentShader,/vPane \/ vec2\(\.60,\.468\)/);
+      assert.doesNotMatch(shader.fragmentShader,/float plan =/);
       for(const {g} of geos) {
         // Vertex 16 starts the outward (+Z) face of each rotated box.
         const outward=new Vector3().fromBufferAttribute(g.attributes.normal,16);
+        assert.equal(g.index.count,12);
+        for(const i of g.index.array) {
+          const normal=new Vector3().fromBufferAttribute(g.attributes.normal,i);
+          assert(Math.abs(normal.dot(outward))>.999,'exposed edge of a plate');
+        }
+        assert(g.parameters.depth<=.03,'both faces should break as one light');
         const along=new Vector3(outward.z,0,-outward.x);
-        const p=g.boundingBox.getCenter(new Vector3()).addScaledVector(outward,.043);
+        const centre=g.boundingBox.getCenter(new Vector3());
+        for(const s of [-1,1]) {
+          // Locate each pin from the jamb, then independently from the
+          // timber leaf. Check angled and flat pairs against the same axis.
+          const pin=centre.clone().addScaledVector(outward,.102).addScaledVector(along,s*.632);
+          const index=leaves.findIndex(leaf=>{
+            const n=new Vector3().fromBufferAttribute(leaf.attributes.normal,16);
+            const pivot=leaf.boundingBox.getCenter(new Vector3())
+              .addScaledVector(n,.022).addScaledVector(new Vector3(n.z,0,-n.x),-s*.33);
+            return pivot.distanceTo(pin)<.0001;
+          });
+          assert(index>=0,'detached shutter at '+pin.toArray());
+          const [leaf]=leaves.splice(index,1);
+          const n=new Vector3().fromBufferAttribute(leaf.attributes.normal,16);
+          if(n.dot(outward)<.99)stayed++;
+          const pos=leaf.attributes.position;
+          for(let k=0;k<pos.count;k++) {
+            const v=new Vector3().fromBufferAttribute(pos,k).sub(centre);
+            assert(v.dot(outward)>.06,'shutter intersects the stone reveal');
+            assert(v.dot(along)*s>.64,'shutter overlaps the glazing');
+          }
+        }
+        const p=centre.addScaledVector(outward,.043);
         assert.equal(cast(p.toArray(),outward.toArray(),1.23),null,'blocked window at '+p.toArray());
         for(const u of [-1.246,-.549,0,.549,1.246])for(const h of [-.876,0,.876]) {
           const q=p.clone().addScaledVector(along,u);
@@ -707,6 +744,37 @@ test('Orchard working areas',async t=>{
       }
     }
     assert.equal(count,64);
+    assert.equal(stayed,6);
+    const glass=new GlassBreak(game,{scene:null});
+    assert.equal(glass.panes.length,count,'one target per glazed unit');
+    for(const pane of glass.panes) {
+      assert.equal(pane.refs[0].verts.length,8,'break both faces together');
+      assert(pane.hosts?.size,'missing wall behind glass at '+pane.c.toArray());
+      assert(Math.abs(pane.n.y)<.001,'horizontal edge registered as a pane');
+    }
+  });
+
+  await t.test('roof gutters fall to their outlet and each downpipe stops rounds',()=>{
+    const metal=level.group.getObjectByName('detail-metal');
+    const ray=new Raycaster();
+    ray.far=.32;
+    for(const hand of [-1,1]) {
+      for(const [x,z,h,face,outlet] of [[13,-5.4,8.4,-1,1.637],[8,-20.4,13.6,1,-1.63]]) {
+        const bottom=(u,f)=>{
+          ray.set(new Vector3(hand*(x+u),h-.3,z+f*3.009),new Vector3(0,1,0));
+          const hit=ray.intersectObject(metal,false)[0];
+          assert(hit,'no trough at '+ray.ray.origin.toArray());
+          return hit.point.y;
+        };
+        // At the middle of the opposite wall the roof catchment stands
+        // about 18 mm above the turning point on the downpipe side.
+        const fall=bottom(0,-face)-bottom(0,face);
+        assert(fall>.015&&fall<.021,'gutter has wrong fall '+fall);
+        const hit=cast([hand*(x+outlet),1.35,z+face*2.817],[0,0,-face],.29);
+        assert.equal(hit?.data.surface,'metal');
+        assert(hit.distance>.187 && hit.distance<.199);
+      }
+    }
   });
 
   await t.test('the cypresses clear the roof slopes',()=>{

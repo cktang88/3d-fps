@@ -366,32 +366,27 @@ export function build(l) {
   }
   function window(x,y,z,rot=0) {
     const part=(m,u,h,t,w,a,d)=>edge(m,x+u*Math.cos(rot)+t*Math.sin(rot),y+h,z+t*Math.cos(rot)-u*Math.sin(rot),w,a,d,rot);
-    part(stone,0,0,.038,1.424,2.096,.131);
-    frame(detail,x,y,z,rot);
-    if (y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
+    // The glass sits behind the edges of the stone jamb and the timber
+    // lining. The back of the reveal stays dark if the pane is broken.
+    part(wood,0,0,.021,1.209,1.886,.046);
+    const stayed=frame(detail,x,y,z,rot,edge);
+    if (!stayed && y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
     // Keep local coordinates for the slight warp of each pane.
-    const glazing=part(pane,0,0,0.132,1.2,1.87,0.08);
+    const glazing=part(pane,0,0,.058,1.2,1.87,.024);
+    // The timber hides all four edges. Leave the two parallel faces so
+    // both break together and the narrow ends cannot be targeted.
+    glazing.setIndex(new THREE.BufferAttribute(glazing.index.array.subarray(24),1));
     const {uv,position}=glazing.attributes;
     for(let i=0;i<uv.count;i++) {
       const u=(position.getX(i)-x)*Math.cos(rot)-(position.getZ(i)-z)*Math.sin(rot);
       uv.setXY(i,u,position.getY(i)-y);
     }
-    for(let k=-1;k<=1;k++)part(wood,0,k*.468,.177,1.2,.018,.022);
+    for(let k=-1;k<=1;k++)part(wood,0,k*.468,.075,1.2,.018,.022);
     // The vertical mullion projects beyond the crossing glazing bars.
-    part(wood,0,0,.18,.036,1.87,.039);
+    part(wood,0,0,.078,.036,1.87,.039);
     for(const s of S){
-      part(stone,0,s*1.101,.145,1.498,.106,.317);
-      // The two 602 mm leaves close over the 1.20 m opening.
-      part('shutter',s*.962,0,.138,.602,1.892,.031);
-      // A shutter is five vertical tongue-and-groove boards between
-      // two edge stiles, held open on a pair of iron strap hinges.
-      for(let k=-2;k<=2;k++) {
-        const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x657462 : 0x556456;
-        const u=s*.962+k*.106;
-        const board=new THREE.PlaneGeometry(.103,1.89).rotateY(rot);
-        board.translate(x+u*Math.cos(rot)+.155*Math.sin(rot),y,z+.155*Math.cos(rot)-u*Math.sin(rot));
-        detail.add(board,color,'wood');
-      }
+      part(stone,s*.666,0,.047,.092,2.096,.139);
+      part(stone,0,s*1.101,s>0?.079:.145,1.498,.106,s>0?.197:.317);
     }
   }
   function tower(x,z,h) {
@@ -410,7 +405,6 @@ export function build(l) {
         }
         if(x*s>0 || y>9.2) window(x+s*2.51,y,z,P*s/2);
       }
-      for(const k of S) edge(stone,x+s*2.34,(h-.32)/2,z+k*2.34,0.49,h-.32,0.49);
     }
     edge(stone,x,h-0.32,z,5.65,0.27,5.65);
     const roof=new THREE.CylinderGeometry(0.64,4.21,4.96,4).rotateY(P/4).translate(x,h+2.48,z);
@@ -421,12 +415,12 @@ export function build(l) {
     detail.add(new THREE.IcosahedronGeometry(.073,1).translate(x,h+5.203,z),0x776650,'metal');
   }
   function arch(x,z,y=0,open=true,facing=0) {
-    archTrim(detail,x,z,y);
+    if(!open) archTrim(detail,x,z,facing);
     for(const s of S) {
       // The upper piers start inside their plinths above the parapet.
       b(stone,x+s*2.13,y+1.38,z,0.58,2.76,0.72,{render:y===0});
       if(y>0) b(stone,x+s*2.13,y+1.44,z,.58,2.64,.72,{...trim,cast:true});
-      for(const h of [0.21,2.62])edge('concreteWall',x+s*2.13,y+h,z,0.72,0.29,0.86);
+      for(const h of [.21,2.62])edge('concreteWall',x+s*2.13,y+h,z,.687,h<1?.288:.145,.828);
     }
     for(let i=0;i<15;i++){
       // Adjacent stones share a radial joint. Keep the original rectangular
@@ -444,16 +438,16 @@ export function build(l) {
       // the radial joints and alternate the projection of each stone.
       l.mesh('concreteWall',g,{worldUV:1.1});
       for(const face of facing ? [facing] : S) {
-        const cap=new THREE.BoxGeometry(1,1,.046);
+        const cap=new THREE.BoxGeometry(1,1,.022);
         const q=cap.attributes.position;
         for(let k=0;k<q.count;k++) {
-          const a=(i+.5+q.getY(k)*.971)*P/15;
+          const a=(i+.5+q.getY(k)*.987)*P/15;
           const r=2.137+q.getX(k)*(i===7?.741:.542);
-          const depth=.398+.008*Math.sin(5*i+x);
+          const depth=.389+.002*Math.sin(5*i+x);
           q.setXYZ(k,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+face*depth+q.getZ(k));
         }
         cap.computeVertexNormals();
-        detail.add(cap,[0xe1c89d,0xcba977,0xdec098,0xd5b68b][i%4],'stone');
+        detail.add(cap,[0xd1bc9e,0xc3aa89,0xd0b899,0xcab394][(i+Math.floor(Math.abs(x)))%4],'stone');
       }
       l.game.physics.addTrimesh(new THREE.Mesh(proxy),{surface:'concrete'});
     }
@@ -544,8 +538,8 @@ export function build(l) {
       l.doors.push({name:'Carriage entrance',x:s*26.66,z:t*5.41,nx:s,nz:0,w:3.42,y0:0,top:3.26});
       edge(stone,s*26.66,3.91,t*5.41,.872,.249,3.536);
       for(const z of [3.62,7.2]) {
-        edge(stone,s*26.66,1.73,t*z,.817,3.46,.274);
-        for(const h of [.183,3.23])edge('concreteWall',s*26.66,h,t*z,.969,.263,.379);
+        edge(stone,s*26.66,1.73,t*z,.736,3.46,.274);
+        for(const h of [.183,3.23])edge('concreteWall',s*26.66,h,t*z,.859,.229,.357);
       }
       for(const x of [28.81,32.83]) {
         l.beam(wood,v(s*x,3.022,t*8.85),v(s*x,3.933,t*7.853),.202,.222);

@@ -7,6 +7,7 @@ lanes, climbable barrel groups and the long view into the central square.
 
 **Current build.** The two entrance screens, arches and press court are
 bare. Use the [current dimensions](#plain-entrances-and-working-hardware),
+[approach study](#approach-to-the-estate),
 [cooperage survey](#which-vessels-belong-here) and
 [checks](#physical-verification) when reviewing the map. The camera
 log keeps the evidence that led to each change, including the abandoned
@@ -117,8 +118,21 @@ plans, direction boards and oversized fittings.
 - [x] Seat the pail on the drain, fit the entire drip edge inside the
   opening and clear the cap through the full lift and withdrawal.
 - [x] Recheck the bottom, grate support, collisions, route, cost and shots.
-- [ ] Review the new outlet and drain at the original standing pose in
+- [x] Review the new outlet and drain at the original standing pose in
   `pail`, `tap` and `basket` (1797758836508).
+
+### Approaches from the garden and stairs
+
+- [x] Compare stone joints, roof edges, glazing and plaster in the player
+  views against courtyard and cellar photographs and a working site plan.
+- [x] Check which features repeat across the largest areas of the frame.
+  Trace the rear tower gutters, the shutter pins and the reflected door.
+- [x] Recheck the registered glass, its fractured edges and the next shot
+  through each opening. Check cost across fixed camera poses.
+- [x] Recheck live routes, spawns and the lighting and visibility files.
+- [ ] Repeat `flight`, `wheel`, `turn`, `entry`, `pier` and `tray` after
+  the lighting rebuild. Check the rear eaves on the gallery approach
+  (1797764120268, 1797764141993 and 1797764142313).
 
 ## Baseline
 
@@ -174,6 +188,7 @@ scale only supply proportions and evidence of use.
 | Cellar | A pair of lights covers the handling aisle. Six 1.10 m long horizontal puncheons have top bungs, recessed heads and serials facing the aisle. Five use paired sleepers and chocks. One has rolled out on a transfer cradle. The last on each side clears a pier. A 1.17 m staff door opens between the racks. The existing wall remains solid. Additional roof covers the narrow strip over the stock. |
 | Storage racks | Bodies stop at the cabinet face. Rounds pass through open shelf space and stop at the timber back. Staggered bottle rows rest on two rails. Wine, case markings and capsules correspond to either Réserve 2017 lot 08 or Blanc 2019 lot 21. |
 | Stairs and terrace | Both 4 m wide flights keep the original 7 m run, 3 m rise, 15 treads and smooth player ramps. Rails return into the parapets at the landings. Retired barrels carry pinned table tops on the terrace. |
+| Slate towers | Shallow bonded stone wraps the taller corners. Four folded gutters turn the hips. Each drains to one 84 mm downpipe and a cast iron foot by the wall. The upper shutters above the stairs and gallery have short stays. |
 | Tasting | Bottles are 30.2–31.6 cm tall, with two open for samples, corks on the bench, glassware, a price card and a spittoon. Two pours match the listed 2 × 5 cl. The 44 cm bronze dish carries two picked bunches. The host has a narrow lane behind the counter. |
 
 The portal and plate details are scenery. These changes retain the existing
@@ -306,11 +321,11 @@ can reach the order pad, pencil and open bottles from the other side.
 
 | Check | Result |
 | --- | --- |
-| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after correcting the press plinth and drain, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
+| `node tools/qa/map_routes.test.mjs orchard --all-starts` | The first check caught a stale visibility file. All 13 checks in the plan regeneration run passed after rebuilding it. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Thirty-seven passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, planed oak, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl, bail, drip edge and drain support. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 426,665 triangles (+24.94% from baseline), 47 meshes, 22,320,216 buffer bytes (+24.96%), 528,384 canvas pixels. Six detail batches, 272,359 triangles, 15,678,484 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. The new drain removed 48 triangles and 13,356 bytes. None added a mesh or texture. |
-| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. After the drain rebuild, contacts matched `128031cb` and daylight matched `efd3b6ea`. |
+| `node --test tools/qa/orchard*.test.mjs` | Thirty-eight passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, planed oak, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl, bail, drip edge and drain support. New checks cover window registration, shutter axes, gutter fall and hits on all four downpipes. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 413,221 triangles (+21.00% from baseline), 47 meshes, 21,748,098 buffer bytes (+21.76%), 528,384 canvas pixels. Six detail batches, 258,083 triangles, 15,015,358 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. The new drain removed 48 triangles and 13,356 bytes. The architecture pass removed 13,444 triangles and 572,118 bytes. None added a mesh or texture. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. The architecture pass changed the visibility fingerprint from `313d74d4` to `7b24fe0a`. The new file has 32 targets across 2,883 sampled cells. After the roof rebuild the read-only contact and daylight checks matched `fe03ded9` and `b3138196`. There are 13,472 contact patches on 27 receivers. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -326,14 +341,131 @@ through slate. Their roots are now in the earth behind the eaves. All 46
 cypress axes clear the roofs. The visibility data required another rebuild
 after the window and roof checks.
 
+### Approach to the estate
+
+At `flight` the old tower on the left occupied roughly a third of the
+1920 × 1080 photograph. The stone at the right edge repeated from
+paving to sky. In `entry` and `wheel` the ends of the same arches
+appeared again beyond the first entrance. The largest distraction was
+the repetition and depth of this stone. The foliage has real near and
+far layers at the wire. Edge-on leaf cards under the gallery are still
+visible. The distant hill fills a narrow gap on the approach from
+`arbour` and `ridgeline`. It remains a single cylindrical panorama with
+no depth between the different hillside bands.
+
+Use 1797745512766 for the original 1080p stair, wheel, gate and wire
+views. Compare 1797750037577 for the terrace and the later plaster in
+`turn`. Earlier approaches 1797737979920, 1797737980070 and 1797738660684
+show the chateau, eastern return and upper lane before the print and
+trim revisions. Those frames predate the shared wear and corner
+projection change in `8e42d6a`.
+
+**Where the buildings belong.** On the [Passignano visitor map](https://www.badiaapassignano.com/)
+the winery and osteria markers sit about 27 m apart, the abbey about
+112 m from the winery. Parking is outside the complex.
+[OpenStreetMap contributors](https://www.openstreetmap.org/#map=18/43.57712/11.24685)
+show the narrow bend at the western approach and a broader court at
+the church. Here the tasting, back-of-house and delivery doors already
+face different paths around a compact court. The central press gate
+is closed. The two side passages each serve the vines. A cart goes
+round the cooperage elbow and the side entrance opens off that turn.
+Preserve the clear path and mark the three uses by their construction.
+
+**Corners and arches.** In the [Passignano square photograph](https://commons.wikimedia.org/wiki/File:Piazzettabadia.jpg)
+at 4116 × 2739, sample mean greyscale across x 548–554 on the upper
+corner. The seven strongest bed joints between y 397 and 704 lie at
+406, 450, 498, 545, 593, 649 and 695. Median pitch is 47.5 px.
+Measure the dark band halfway between the minimum and the average at
+9–11 px either side. It spans 4–6 px including the shadow.
+[Lilliano's inner approach](https://medicivilla.com/images/content/home-whatsthevilla.jpg)
+also has plain render interrupted by a few areas of exposed stone.
+These observations inform relative depth and spacing. The following
+millimetre values are design dimensions.
+
+At `flight` one metre on the nearer tower returns projects to 91 and
+126 px at 1080p. Formerly a 490 mm square upright carried 315 mm bands
+on a 720 mm pitch. The stone projected up to 116 mm and wrapped up to
+1.02 m around each corner. The front pair now has plain lime returns.
+The taller pair has 46 staggered courses on a 279 mm pitch. Each outer
+face projects 16–20 mm, with an 8 mm joint. The two legs alternate
+around 288 and 464 mm. The open gallery and vine passages expose their
+radial joints. Only the two outer faces of the closed press gate have
+a raised 23 mm bead. The carriage gate jambs are 769–774 mm deep
+across a 670 mm wall. The oak lintel and the route stay in place.
+
+**Roof and rain.** The [Passignano cloister](https://commons.wikimedia.org/wiki/File:Abbazia_di_passignano,_chiostro_09.JPG)
+has a descending pipe between two gutter runs at x 1970–2040,
+y 850–1190. In [Coltibuono](https://commons.wikimedia.org/wiki/File:Badia_a_coltibuono,_veduta_01.jpg)
+the pipe turns back under the overhang. The four hipped slate roofs
+here each have a folded 128 × 92 mm gutter. Two runs fall 1 in 500
+toward one outlet. The 84 mm pipe clears the cornice, steps in under
+the overhang and terminates in a shoe at paving level. The shaft and
+shoe stop rounds. The high gutter lip and clips are scenic. In the
+first prototype an upward test ray passed straight through the gutter.
+Correcting its winding exposed the underside and let the test recover
+the 17.5 mm difference between opposing midpoints.
+
+**What the windows serve.** The open and shut sashes facing the cloister
+and the different store and living quarters at Coltibuono make the uses
+legible. Here the store has a louvred intake where a pier would block
+a full shutter. Six upper leaves stand out on stays above the stairs
+and gallery. Lift-out planters sit only where both leaves are retained
+against the wall. The 31 mm timber leaves turn about pins 8 mm ahead
+of the casing. Folding the two 602 mm leaves over the opening leaves
+a 2 mm joint and 10.5 mm behind the stiles. These are fixed poses.
+The glass remains closed over the masonry behind all 64 windows.
+
+The outer face formerly sat 17 mm in front of the boards. It is now
+82 mm behind the leading timber edge. Reflected highlights follow the
+468 mm crossbar pitch. The dark office door replaces the last
+reflection of the removed reception plan. The rendered walls use the
+shared weather fields to fill deep repeated scan marks in intact
+plaster while retaining exposed aggregate and splash at the foot.
+Both local material keys changed. Ten complete shader pairs for
+glazing and plaster linked with Mesa OpenGL ES 3.2 across base,
+daylight, contacts, reduced material and missing-map variants.
+
+The early glazing test had 136 separate targets. Eight were horizontal
+edges buried inside four angled frames. At an intermediate depth four
+units straddled a spatial grid boundary and could break one face at a
+time. With both faces of each 24 mm unit registered together, all 64
+units broke, collapsed and reset in the map fixture. The next shot
+and sight test passed through every opening. Ten shots stopped on
+drawn geometry behind the pane. All windows were too deep to climb.
+The fracture check recovered 2,328 strips across the individual breaks.
+Each stayed in its frame with 4 mm edge thickness.
+
+**Cost along the route.** These are CPU submissions for the six
+detail batches before visibility culling. Place the eye 1.67 m above
+the named floor point and aim directly at the listed target. Use a
+16:9 frustum with 0.05 m near and 350 m far limits, with the named
+horizontal field of view or 95° when unspecified. This static test
+omits the 20 mm difference between eye and aim offsets in `cameraPose`.
+The 63 entries include both copies of `entry`. GPU timings need a
+separate runtime test. Fifteen entries cost more triangles and five
+cost more draw ranges. The 20 fallback projections in `map_detail`
+submitted 2,378,480 triangles, down from 2,539,184.
+
+| View | Triangles before → after | Draw ranges before → after |
+| --- | ---: | ---: |
+| `flight` | 183,943 → 174,287 | 24 → 22 |
+| `wheel` | 104,284 → 97,776 | 18 → 17 |
+| `entry` | 117,949 → 102,634 | 22 → 22 |
+| `turn` | 178,779 → 169,000 | 30 → 27 |
+| `pier` | 43,024 → 48,992 | 8 → 8 |
+| `tray` | 66,962 → 70,174 | 7 → 7 |
+| `arrow` | 132,288 → 122,357 | 15 → 17 |
+| 63 entries combined | 5,539,615 → 5,339,631 | 875 → 840 |
+
 ### Retakes and lighting versions
 
 These five runs predate the drain correction. The queue number dates
 the request. The runner copies assets at build time, which can be hours
 later. All five used the daylight file `d9c7afd5` written at 08:04:54 UTC.
 The contact file changed from `043cda51` to `66a39abc` at 09:05:24 UTC,
-from 14,181 to 14,204 patches on 27 receivers. The two newer files in
-the verification table above arrived after these views.
+from 14,181 to 14,204 patches on 27 receivers. The drain rebuild brought
+`128031cb` and `efd3b6ea` after these views. The approach work required
+a further rebuild.
 
 | Job | Views | Build UTC | Contacts at build |
 | --- | --- | --- | --- |
@@ -560,13 +692,14 @@ without browser diagnostics.
 Job 1797734035986 ran [glass coverage](../../tools/qa/suites/glass_coverage.script.js)
 in the game. Each test fires a rifle at a registered surface, checks the
 next shot and line of sight through the broken opening and resets the
-surface before moving on. There are 136 registered surfaces, including
+surface before moving on. That build had 136 registered surfaces, including
 128 paired faces in 64 window assemblies. All 136 took fire, shattered,
 collapsed in the render batch, passed the subsequent round and sight
 checks and restored. Twenty shots stopped on geometry behind the opening.
 There were no disabled hosts, remaining cuts or unlinked colliders.
 These windows remain outside the movement routes. The game classified
-128 surfaces as too deep to traverse and eight as tilted.
+128 surfaces as too deep to traverse and eight as tilted. The later
+[approach study](#approach-to-the-estate) accounts for those eight edges.
 
 ### Fruit at arm's length
 
@@ -1168,8 +1301,8 @@ narrower free end. A uniform pole erased that distinction.
 | Tasting slab | 164 mm | 51 mm | `host` shows a 6 mm eased edge on the stone. The cabinet rises to meet it. |
 
 For the [shutter hinges and stays](https://www.thisoldhouse.com/windows/21016400/how-to-hang-exterior-shutters)
-the strap changes depth so the leaf can clear the raised glazing bars.
-The lower stay catches the open shutter. The two exterior corridors
+the pintle and strap sit ahead of the timber casing. The glazing bars
+sit further back. The lower stay catches the open shutter. The two exterior corridors
 have a single light each. A small lamp hangs beside each courtyard
 window, with 8 mm corner bars and two brackets to the masonry. The
 cooperage rain pipe is 86 mm across with three 32 mm collars. Slate
@@ -1264,6 +1397,57 @@ Four checks 77 mm either side of centre and 74 mm forward and back find
 the underside of the base bearing on the grate across the panel seam.
 A dark surface represents the channel and the walkable paving remains
 continuous below it.
+
+#### Outlet and drain retake
+
+Job 1797758836508 captured `pail`, `tap` and `basket` at 1088 × 612
+on Medium with the mirrorless profile. All three standing poses passed,
+27 of 27 contact receivers loaded and the log was empty. The snapshot
+started at 10:59:19 UTC, before the new daylight and visibility assets
+arrived. Its file headers give contacts `fe03ded9`, daylight `efd3b6ea`
+and visibility `313d74d4`. Use the views to assess the fit of the press.
+
+- `pail` matches 1797753432973 at the same eye, orientation, 54° field
+  and exposure 1.15216. The cap and rim at y 0.384 project near
+  (512, 217) and (522, 223). The drip edge masks that exact pair.
+  Just below it the rolled edge is continuous, with space between the
+  metal and stone. At image rows 233, 239 and 245 the dark gap spans
+  17, 18 and 19 pixels respectively. Count 8-bit greys below 18 over
+  x 420–515. All three counts were zero before the pail moved. The
+  handle projects to (730, 396) and the near pin to (541, 399).
+- `tap` shows the return of the folded channel over the dark mouth and
+  the full grating beyond it. At standing distance the thin sides and
+  the shaded inside of the tray tend to merge. Over the brighter
+  paving the 20 mm ribs separate right to the far end.
+- `basket` shows the shaft, brace bolts and third belt. The earlier
+  press plate and the sign over the aisle are gone. The two windows
+  behind the shaft reflect different parts of the yard. `tap` and
+  `basket` match the camera positions and settings of 1797733543489.
+  The earlier exposures were 1.11647 and 1.25886.
+
+The broad marks on the shaded wall to the right of the basket still
+look similar. Sample displayed Rec. 709 luma on a 10 mm grid on the
+plane x 6.70. Compare the patch z 4.67–6.02 and y 0.71–1.41 to copies
+shifted up by 0.15–2.30 m. Filter the larger patch z 4.55–6.20 and
+y 0.60–3.72 before cropping. Subtract a Gaussian with 14 cm sigma from
+one with 1 cm sigma. Peak correlation across those offsets fell from
+0.650 at 1.46 m in the early view to 0.185 at 2.20 m. At the exact
+2 m scan pitch the new correlation is 0.035. Fine grain still repeats
+at 2 m with correlation 0.504 for the 5 and 20 mm filters. The fine
+residual standard deviation fell from 5.53 to 4.72 display levels.
+Several material, lighting and exposure changes separate these views.
+This comparison cannot attribute the difference to one mask.
+
+There is still a contrast difference against the Passignano photograph.
+On the two shaded areas x 345–499, y 205–451 and x 535–719, y 1035–1275
+the local standard deviation between 1.1 and 16 px Gaussian scales was
+3.8 and 4.1% of mean displayed luma. Exclude 8 px of border. At the
+right of `basket`, x 781–1018 and y 105–417, the same measure fell from
+11.6 to 8.1%. The high-frequency median absolute residual at 1.1 px
+was 1.61 and 1.67 in the photograph and 3.80 in the latest frame.
+Different pixel density, weather, sharpening and compression affect
+those figures. Review the broad walls at native 1080p before adjusting
+the surviving fine relief.
 
 ### Native close views of the drive and rails
 
@@ -1432,8 +1616,8 @@ The revised skim varies with world-space noise across the two screens.
 It softens colour and normal relief together. The effect ends at
 the corners, exposed stone, lower damp band and under the cap. The
 office and reception shelter weights stay separate from that treatment.
-There are no extra texture reads. The `estateStone2` cache key and
-material injection are covered by the estate fixture. Four complete
+There are no extra texture reads. That revision used the `estateStone2`
+cache key. The estate fixture now checks `estateStone3`. Four complete
 Three.js fragment shaders compiled with Mesa OpenGL ES 3.2 for base,
 daylight, contact and a variant without normal or roughness maps.
 

@@ -1,9 +1,10 @@
-// node tools/qa/orchard_work.mjs [bin stamp ...] [--clay] [--rain] [--low] [--glass-cost]
+// node tools/qa/orchard_work.mjs [bin stamp ...] [--clay] [--rain] [--low] [--glass-cost] [--native=2160]
 // Each position is the player's feet. Last coordinate is horizontal FOV.
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { clayView } from './map_inspection.mjs';
+import { nativeFrame } from './native_frame.mjs';
 
 const cameras = [
   ['bin', 0,0,-12.09, 0,1.27,-17.54, 95],
@@ -107,5 +108,6 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
     setup: `{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions()}`,
     script: '__game.level.contactInfo', views,
   };
+  nativeFrame(job,args);
   console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
 }

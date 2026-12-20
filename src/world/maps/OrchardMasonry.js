@@ -61,10 +61,13 @@ const limewash = /* glsl */`
       float dry = shelter * above;
       float band = above * (1.-smoothstep(3.03,3.67,waterline)) * (1.-up);
       float coat = max(dry, (.43*screen+.56*planter) * band);
-      // The same trowel gouge crosses this wall three times in the scan.
-      // A skim fills its colour and relief together. Keep the chips down
-      // to stone, and vary the thickness with the larger world-space wash.
-      float skim = max(screen,planter) * band * (1.-thin) * (.53 + .39*n1.g);
+      // A repeated gouge in the scan stays darkest where the render has
+      // failed. Fill its colour and relief together. The deeper patches
+      // follow the mineral wash and leave splash marks at the foot.
+      float binder = smoothstep(.31,.68,.54*n2.r+.46*n1.g);
+      float gouge = smoothstep(.035,.169,estateCoat.z-sampledDiffuseColor.g);
+      float repair = (.24+.43*binder)*gouge*above*(1.-up);
+      float skim = max(repair,max(screen,planter)*band*(.77+.18*binder)) * (1.-thin);
       vec3 fresh = diffuse * estateCoat.yzw * (1. + .11*skim*(grain.r-.58));
       diffuseColor.rgb = mix(diffuseColor.rgb, fresh, max(.56*coat,.91*skim));
       normal = normalize(mix(normal, nonPerturbedNormal, .85*skim));
@@ -113,7 +116,7 @@ export function masonry(l) {
     if (!paving.map || !paving.normalMap || !mat.map || !mat.normalMap) continue;
     const compile = mat.onBeforeCompile;
     const cache = mat.customProgramCacheKey.bind(mat);
-    mat.customProgramCacheKey = () => cache() + '|estateStone2';
+    mat.customProgramCacheKey = () => cache() + '|estateStone3';
     mat.onBeforeCompile = (shader, renderer) => {
       compile.call(mat, shader, renderer);
       shader.uniforms.estateBlock = { value: paving.map };
@@ -265,17 +268,21 @@ const courtyardReflection = /* glsl */`
     vec3 returnLight = stone*mix(.4,1.,smoothstep(.18,.52,y));
     float beyond = smoothstep(eave-.54,eave+.59,y);
     if (team) {
-      float centre = side ? (ray.x < 0. ? 0. : 5.27*clamp(floor(u/5.27+.5),-1.,1.)) : 30.1;
-      vec2 edge = abs(vec2(u-centre,y-2.06));
-      float sash = 1.-smoothstep(-.26,.26,max(edge.x-1.31,edge.y-.97));
       if (side && ray.x < 0.) {
-        // A printed vineyard plan faces the courtyard glazing. The
-        // canopy stops short of the plan, so it catches more skylight.
-        float plan = 1.-smoothstep(.77,1.02,max(edge.x,edge.y));
-        returnLight = mix(returnLight,mix(timber,vec3(.18,.145,.091),plan),sash);
+        // The inner screen is bare limewash. Only the two carriage
+        // openings interrupt it at standing height.
         float gate = 1.-smoothstep(-.09,.09,max(abs(abs(u)-5.41)-1.71,y-3.26));
         returnLight = mix(returnLight,stone*1.4,gate);
-      } else returnLight = mix(returnLight,vec3(.021,.036,.024),sash);
+      } else {
+        float centre = side ? 5.27 : 30.1;
+        vec2 edge = abs(vec2(abs(u)-centre,y-(side ? 1.97 : 2.13)));
+        float sash = 1.-smoothstep(-.26,.26,max(edge.x-1.26,edge.y-.95));
+        returnLight = mix(returnLight,vec3(.021,.036,.024),sash);
+        if (side) {
+          float door=1.-smoothstep(-.09,.09,max(abs(u)-.53,y-2.25));
+          returnLight=mix(returnLight,timber,door);
+        }
+      }
       // The timber canopy ends 1.53 metres short of the entrance wall.
       float span = (4.15-p.y)/max(.001,ray.y);
       vec2 roof = p.xz+ray.xz*span;
@@ -329,7 +336,7 @@ export function glazing(level,bottle=false) {
   // The leaded lights break when shot (world/GlassBreak.js); bottles are props.
   markGlass(pane,bottle?null:'plate');
   if(!level.valleyAtlas) return pane;
-  pane.customProgramCacheKey=()=>bottle?'estate-flint-glass':'estate-panes';
+  pane.customProgramCacheKey=()=>bottle?'estate-flint-glass':'estate-panes2';
   pane.onBeforeCompile=shader=>{
     shader.uniforms.estateValley={value:level.valleyAtlas};
     shader.uniforms.estateSun={value:level.valleyLight};
@@ -340,7 +347,7 @@ export function glazing(level,bottle=false) {
     `);
     if(!bottle) shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
       #include <roughnessmap_fragment>
-      vec2 tileIndex = floor(vPane / vec2(.60,.52));
+      vec2 tileIndex = floor(vPane / vec2(.60,.468));
       roughnessFactor += .043*sin(dot(tileIndex,vec2(5.6,2.39)));
     `);
     shader.fragmentShader=paneUV+'uniform sampler2D estateValley; uniform vec3 estateSun;\n'+
@@ -349,7 +356,7 @@ export function glazing(level,bottle=false) {
         vec3 glint = transformDirectionByInverseViewMatrix(reflect(-eyeDir,normal),viewMatrix);
         // A narrow bead of putty divides the eight lights. Reflections
         // break across the bars and curve slightly at the perimeter.
-        vec2 grid = vPane / vec2(.60,.52);
+        vec2 grid = vPane / vec2(.60,.468);
         vec2 local = fract(grid) - .5;
         float pane = dot(floor(grid),vec2(12.31,3.916));
         if (!${bottle?'true':'false'}) {
