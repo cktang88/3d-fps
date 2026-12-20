@@ -276,7 +276,7 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       }
     }
   });
-  await t.test('No solid strips cross the perforations above the lower passage',()=>{
+  await t.test('Deck joints keep a dull edge and stop before the perforations',()=>{
     const decks=[];
     for(const {arguments:[mat,g,opt]} of surfaces.mock.calls) {
       if(mat!=='grating') continue;
@@ -287,6 +287,7 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       decks.push(b);
     }
     assert.equal(decks.length,10);
+    let edges=0;
     for(const {arguments:[g]} of details.mock.calls) {
       if(!g.attributes.color) continue;
       const p=g.attributes.position;
@@ -294,8 +295,17 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
         if(Math.abs(p.getY(i)-3.605)>.005) continue;
         const strip=new Box3().setFromArray(p.array.subarray(i*3,(i+4)*3));
         assert(!decks.some(b=>b.intersectsBox(strip)),'Solid wear or seam on open grating');
+        // The raised lip of each joint can be 0.15 px wide at 1080p.
+        // Bare zinc here reads as a dashed white line across the deck.
+        if(strip.max.z-strip.min.z<3 || strip.max.x-strip.min.x>.009) continue;
+        const c=g.attributes.color;
+        for(let j=i;j<i+4;j++) {
+          assert(.2126*c.getX(j)+.7152*c.getY(j)+.0722*c.getZ(j)<.08,'Bright lip on a dark panel');
+        }
+        edges++;
       }
     }
+    assert.equal(edges,5);
   });
   await t.test('Steam collars and shoes take the load without cutting through the roof braces', ()=>{
     // The mains run into walls at both ends. A connected-component

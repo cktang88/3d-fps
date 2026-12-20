@@ -61,7 +61,8 @@ fixtures removed in the scale pass.
 - [x] Check each gallery support, bolt spacing, deck opening and lamp position against the installed structure.
 - [x] Check whether a visitor at the bottom of the flight can pick out each tread.
 - [x] Compare the grip and the concrete behind it with installed access stairs, then check the same rail without the artificial highlight.
-- [ ] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
+- [x] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
+- [ ] Recheck the five panel joints from the same gallery eye in `1797754776932_maps_calderaPhoto1080` after refreshing daylight and contact data for the darker iron finish.
 - [x] Confirm the 279-frame gallery walk in the running game.
 - [x] Check the visibility table in both directions at every eye position on the walk.
 - [x] Follow the [team room directions](caldera.md#team-rooms) from both sides. Check the first turn, the next gap, both choices at the low service passage and the walk back.
@@ -410,6 +411,47 @@ the east one. Leaving the default radius would reduce those floor
 values to 1.58, 1.77 and 1.74. The estimate isolates the point source.
 It excludes the other lights, surface response and exposure.
 
+### Gallery walk after the repairs
+
+The three stills in `1797750930833_maps_calderaPhoto1080` show
+the stairs from (−24.82, 1.67, −11.43), the deck from (8, 5.27, −10)
+and the pressure lock from (0, 1.67, −10.49) in clear daylight at
+95° on High. All three positions have
+standing clearance, 1920 × 1080 render and output, and no logged
+errors. Draw calls match the first inspection at 91 for `gallery`,
+109 for `galleryStairs` and 83 for `galleryLock`. The retake specifies
+Mirrorless. The earlier job had no camera profile setting. These
+frames include lighting and renderer changes between builds. The
+controlled lamp and paint comparisons isolate individual changes.
+
+- The upper stair edges now read as separate treads. Using the method
+  above, the median difference between edge and riser increased from
+  1.37 to 44.61. Across all 480 samples the tenth percentile rose
+  from 0 to 35.28. The lower treads show progressively more of their
+  upper surfaces.
+- The two lamps remain white and the steel between them reads as a
+  single dark panel. In the same 352 × 79 px steel sample, median luma
+  fell from 155.3 to 48.3. Only 6 of 27,808 pixels reach 247, down
+  from 1,561. On the diffuser at (735, 643, 450, 27), median luma
+  stayed at 255. All four plate fixings and the room name are visible.
+- In the 640 × 360 px crop starting at (801, 514), the top rail
+  continues through the round tee. The two set screws face the deck.
+  The nearest complete foot has an anchor on either side of the post.
+  In the bottom right 640 × 360 px the old rectangular scraps no longer
+  cross the slots in the grate.
+
+The same view revealed rows of bright dots on the solid panel
+joints. At z = −10 m the five 8 mm edges span only 0.15–0.56 px
+perpendicular to the line of the seam. Inspect the one at x = 1.365 m.
+Project (1.374, 3.602, −8.55) and (1.374, 3.602, −11.45) and sample
+the nearest pixel in each column from 1,568 through 1,729. Compare
+with the mean two rows above and two below. In 54 of 162 columns the
+edge exceeds the deck by over 40 luma levels. Peak luma is 160 on a
+sheet with median 80. The 10 mm recess stays dark. Match the rolled
+8 mm return to the iron trim, reducing the vertex color's linear
+luminance from 0.279 to 0.057. The lighting inputs change on exactly
+ten triangles. The same 102 targets retain visibility hash `46a5950f`.
+
 ### Handrail light and scale
 
 On the [Stoke Gifford access walk](https://lk-uk.com/case-studies/stoke-gifford-rail-depot/),
@@ -445,6 +487,7 @@ bottom) in pixels.
 | Control room | 1220,1512 · 1316,1391 · 1316,1409 · 1220,1531 | 1295,1843,1495,1896 | 135 / 161 / 211 | 138 | 22.6 |
 | First native | `gallery` | 1062,771,1128,795 | 194 / 210 / 230 | 124 | 85.7 |
 | First native | `operator` | 675,270,810,333 | 185 / 202 / 237 | 114 | 88.4 |
+| Native retake | `gallery` | 1062,771,1128,795 | 158 / 173 / 192 | 126 | 46.9 |
 | Controlled trial · original | `grip0` | 225,90,270,111 | 186 / 203 / 237 | 111 | 92.1 |
 | Controlled trial · remove emission | `grip1` | 225,90,270,111 | 173 / 193 / 202 | 111 | 81.7 |
 | Controlled trial · installed finish | `grip2` | 225,90,270,111 | 138 / 163 / 179 | 111 | 52.5 |

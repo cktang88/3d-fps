@@ -672,7 +672,9 @@ function serviceAisles(d,mark) {
   for(let i=-2;i<=2;i++) {
     const x=1.365*i;
     strip(x,-10,.01,3.03,joint,0,3.602);
-    strip(x+.009,-10,.008,3.03,0x899199,0,3.602);
+    // At deck height the rolled edge is less than a pixel across.
+    // Match the dark sheet so it won't sparkle along the whole joint.
+    strip(x+.009,-10,.008,3.03,iron,0,3.602);
   }
   for(const s of sides) {
     channel(s*5,s*5.934,0,10,1.34);
