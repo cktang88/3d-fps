@@ -162,8 +162,9 @@ export function scan(level, eyes = null, extended = false) {
     const matrix = new Matrix4();
     const instances = mesh.isBatchedMesh ? mesh.instanceCount : mesh.isInstancedMesh ? mesh.count : 1;
     for (let k = 0; k < instances; k++) {
+      // A far LOD is an alternate draw of the same object.
       let start = 0,
-        count = (idx || p).count;
+        count = mesh.userData.mainCount ?? (idx || p).count;
       if (mesh.isBatchedMesh) {
         if (!mesh.getVisibleAt(k)) continue;
         ({ start, count } = mesh.getGeometryRangeAt(mesh.getGeometryIdAt(k)));

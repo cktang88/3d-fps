@@ -7,6 +7,10 @@ import { inspection } from './map_inspection.mjs';
 import { loadMap } from './depot_fixture.mjs';
 import { MAPS } from '../../src/world/Maps.js';
 
+// StaticBatch appends alternate far indices to the same buffer. Inventory the
+// authored geometry once, but validate all index bounds and charge all bytes.
+const primaryCount = mesh => mesh.userData.mainCount ?? (mesh.geometry.index ?? mesh.geometry.attributes.position).count;
+
 const profile = process.argv.includes('--profile');
 const selected = process.argv.slice(2).filter(k => k !== '--profile');
 const maps = selected.length ? selected : Object.keys(MAPS);
@@ -37,7 +41,7 @@ for (const id of maps) {
     assert(index.array.every(i => i < count));
     assert.equal(index.count % 3, 0);
     if (required.includes('uv')) checkCharts(mesh);
-    triangles += index.count / 3;
+    triangles += primaryCount(mesh) / 3;
     bytes += index.array.byteLength;
     vertices += count;
   });
@@ -71,7 +75,7 @@ function checkCharts(mesh) {
   }
 }
 
-// Count only DetailLayer submissions. Reconstruct each rejected triangle's
+// Check the full-detail single-range fallback used without BatchDraws. Reconstruct each rejected triangle's
 // bounds independently, using the two camera projections in alternating order.
 function checkDraws(id, batches) {
   const clip = new THREE.Matrix4(), view = new THREE.Frustum();
@@ -86,17 +90,18 @@ function checkDraws(id, batches) {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for (const mesh of batches) {
       const g = mesh.geometry, {index, attributes: {position}} = g;
-      if (view.intersectsObject(mesh)) before += index.count / 3;
+      if (view.intersectsObject(mesh)) before += primaryCount(mesh) / 3;
       let start = 0, end = 0;
       if (mesh.intersectsFrustum(view)) {
         mesh.onBeforeRender(null, null, camera, g, mesh.material);
         start = g.drawRange.start;
         end = Math.min(index.count, start + g.drawRange.count);
+        assert(end <= primaryCount(mesh), mesh.name + ' fallback range includes LOD indices');
         submitted += (end-start) / 3;
         mesh.onAfterRender(null, null, camera, g, mesh.material);
-        assert.deepEqual(g.drawRange, {start:0, count:Infinity});
+        assert.deepEqual(g.drawRange, {start:0, count:mesh.userData.mainCount ?? Infinity});
       }
-      for (let i = 0; i < index.count; i += 3) {
+      for (let i = 0, n = primaryCount(mesh); i < n; i += 3) {
         if (i >= start && i < end) continue;
         box.makeEmpty();
         for (let j = 0; j < 3; j++) box.expandByPoint(point.fromBufferAttribute(position,index.getX(i+j)));
@@ -117,7 +122,7 @@ function inventory(id, group) {
     if (!mesh.isMesh) return;
     const { geometry, material } = mesh;
     meshes++;
-    triangles += (geometry.index ?? geometry.attributes.position).count / 3;
+    triangles += primaryCount(mesh) / 3;
     for (const attr of [...Object.values(geometry.attributes), geometry.index]) {
       if (!attr || arrays.has(attr.array)) continue;
       arrays.add(attr.array);
@@ -148,8 +153,9 @@ function checkMotion(id, level) {
     if (mesh.isInstancedMesh) assert(mesh.boundingSphere, mesh.name);
     else if (!g.boundingSphere) g.computeBoundingSphere();
   });
-  // Orchard displaces existing vertices in its material shaders.
-  assert.equal(meshes.length, {depot:2, caldera:2, saffron:1, orchard:0, keel:3, tideway:4}[id], id);
+  // Orchard displaces existing vertices in its material shaders. Tideway's
+  // harbour surface and instanced wiper/clock arms are its two moving meshes.
+  assert.equal(meshes.length, {depot:2, caldera:2, saffron:1, orchard:0, keel:3, tideway:2}[id], id);
   const point = new THREE.Vector3(), matrix = new THREE.Matrix4(), wind = new THREE.Vector3();
   function seek(t) {
     wind.set(2.2,0,.9).multiplyScalar(1 + .6*Math.sin(t));

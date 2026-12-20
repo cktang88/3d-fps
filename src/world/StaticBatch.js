@@ -192,6 +192,46 @@ function closeGaps(list, blocked, max) {
   }
 }
 
+// A position-only collapse can flatten a UV triangle and leave its normal
+// map without a tangent basis. Restore just that connected component. Track
+// connectivity in both versions so a collapse across a seam can't leave a hole.
+function preserveCharts(uv, back, full, reduced) {
+  if (!uv) return reduced;
+  let bad;
+  for (let i = 0; i < reduced.length; i += 3) {
+    const a = back[reduced[i]], b = back[reduced[i+1]], c = back[reduced[i+2]];
+    const x = uv.getX(a), y = uv.getY(a);
+    if ((uv.getX(b)-x)*(uv.getY(c)-y) === (uv.getY(b)-y)*(uv.getX(c)-x)) {
+      (bad ??= []).push(reduced[i]);
+    }
+  }
+  if (!bad) return reduced;
+
+  const parent = new Uint32Array(back.length);
+  for (let i = 0; i < parent.length; i++) parent[i] = i;
+  function root(i) {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  }
+  for (const indices of [full, reduced]) {
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = root(indices[i]);
+      parent[root(indices[i+1])] = a;
+      parent[root(indices[i+2])] = a;
+    }
+  }
+  const restore = new Set(bad.map(root));
+  const out = [];
+  for (const indices of [full, reduced]) {
+    for (let i = 0; i < indices.length; i += 3) {
+      if (restore.has(root(indices[i])) === (indices === full)) {
+        out.push(indices[i], indices[i+1], indices[i+2]);
+      }
+    }
+  }
+  return out;
+}
+
 // Simplify every tile once at load (meshopt, absolute error, small parts
 // pruned) and append the results to the index buffer, in tile order. The
 // vertex buffer and the tiles' own runs are unchanged.
@@ -221,6 +261,7 @@ function addFarLod(mesh, ranges) {
     for (const v of back) remap[v] = -1;
     let res;
     try { [res] = MeshoptSimplifier.simplify(local, new Float32Array(xyz), 3, 0, LOD_ERROR, ['ErrorAbsolute', 'Prune']); } catch { res = null; }
+    if (res && res.length <= n * 0.85) res = preserveCharts(geometry.attributes.uv, back, local, res);
     if (res && res.length <= n * 0.85) for (let i = 0; i < res.length; i++) res[i] = back[res[i]];
     else res = src.slice(r.start, r.end);
     lists.push(res);
