@@ -142,8 +142,11 @@ export function crewFinish(level) {
     float lamp = abs(mod(ceiling.y+2.415,4.83)-2.415);
     float strip = (1.-smoothstep(.02,blur,lamp))*(1.-smoothstep(1.2,2.1,abs(abs(ceiling.x)-40.79)))
       * (1.-smoothstep(9.9,10.6,abs(ceiling.y)));
-    float film = (.12*damp+.88*pool)*(1.-crustEdge);
-    totalEmissiveRadiance += film*(door*vec3(.075,.127,.21)+strip*vec3(.126,.101,.076));
+    // Grit breaks up the return. The dark blast screen above the narrow
+    // band of outside snow limits the part of the gate that reflects.
+    float film = (.08*damp+.92*pool)*(1.-crustEdge)*(.61+.59*grit.g);
+    door *= 1.-.65*smoothstep(.12,1.48,t*ray.y);
+    totalEmissiveRadiance += film*(door*vec3(.041,.066,.102)+strip*vec3(.077,.062,.047));
   `);
   return mat;
 }

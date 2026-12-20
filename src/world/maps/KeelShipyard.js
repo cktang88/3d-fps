@@ -382,25 +382,34 @@ function crewTracks(d,s) {
     const tangent=Math.atan2(-s*3.28*Math.sin(t),6.34*Math.cos(t));
     const x=s*(36.97+3.28*Math.cos(t)+.18*grain)+side*.134*Math.cos(tangent);
     const z=6.34*Math.sin(t)+.13*Math.sin(1.21*i)-side*.134*Math.sin(tangent);
-    const yaw=tangent+.15*side+.24*grain;
+    const yaw=tangent+.13*side+.36*grain;
+    // A boot lands on one side of the heel and rolls off the opposite
+    // toe. Where little grit remains only part of that tread transfers.
+    const heel=variation(x*.76,z*1.45);
+    const roll=variation(z*.91,i*.53);
+    const size=.97+.23*grain;
     const faces=[];
     for(const k of [-.123,-.086,-.012,.028,.069,.107,.143]) {
       for(const v of sides) {
         const worn=variation(z*2.79+k*20,v*1.08+x);
-        if(worn<-.42) continue;
-        const w=(Math.abs(k)>.12?.049:.068)+.015*worn;
-        const h=Math.min(.031,.024+.012*worn);
+        const contact=worn-.13*grain+(k<0?heel:-heel)*.54+roll*v*k*4;
+        if(contact<-.21) continue;
+        const w=(Math.abs(k)>.12?.049:.068)+.014*worn;
+        const h=Math.min(.03,.019+.016*contact);
         const a=.008*v,b=w*v;
-        const lug=[[a,k],[b,k-.022],[b,k-.022+h],[a,k+h]];
+        const slit=.023+.011*heel;
+        const lug=[[a,k],[b,k-slit],[b,k-slit+h],[a,k+h]];
         for(const j of (v<0?[0,1,2,0,2,3]:[0,2,1,0,3,2])) {
           const [u,r]=lug[j];
-          faces.push(u,0,r);
+          faces.push(u*size,0,r*size);
         }
       }
     }
+    if(!faces.length) continue;
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(faces,3));
-    d.add(g.rotateY(yaw).translate(x,.0108,z),grain>.17?0x45382e:0x5e5247,'stone');
+    const stain=new THREE.Color(0x40352d).lerp(new THREE.Color(0x74675a),.48+.54*grain);
+    d.add(g.rotateY(yaw).translate(x,.0108,z),stain,'stone');
   }
 }
 

@@ -155,7 +155,15 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         const tooth=Math.min(section[r]/apex,(1-section[r])/(1-apex));
         const crest=0.38+0.62*ridges+0.37*chip-0.32*split
           +tooth*(0.67+0.48*Math.sin(7.5*block+x));
-        const crown=ledge ? 0.059+0.15*crest : Math.max(-0.03,crest);
+        // On the central spur a tilted slab has broken across the older
+        // vertical splits. Roll its high edge over onto a lower terrace.
+        // Taper before the corner so the return still shares its edge.
+        const spur=x===iceSpur[0] && edge==='F' ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.71,1) : 0;
+        const breakLine=f-.75+.16*u;
+        const shelf=THREE.MathUtils.smoothstep(breakLine,-.036,.08);
+        const cut=spur*THREE.MathUtils.smoothstep(f,.48,1);
+        const crown=ledge ? 0.059+0.15*crest
+          : Math.max(-.03,crest+cut*(.45*u-.34+.29*lean*tooth));
         let y=f*(h+crown)-0.043;
         const vein=noise.noise(px*0.22,2.31*y+0.41*ridges,pz*0.39);
         const reach=THREE.MathUtils.smoothstep(y,z<-31 ? 3.08 : 2.02,h-0.36);
@@ -164,7 +172,8 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         const shoulder=reach*(ledge ? 0.34 : 1);
         let bulge=anchor+foot+shoulder*(0.34+0.29*ridges)
           +(0.09+0.28*shoulder)*(chip+0.57*vein-0.82*split)
-          +0.41*shoulder*lean*tooth;
+          +0.41*shoulder*lean*tooth
+          +spur*shoulder*(.31-.46*shelf+.23*u+.14*lean*tooth);
         // Keep the valleys in front of the positive Z deflection of
         // iceFoot. Ease into the limit so the faults retain their shape.
         if (v===1) {
@@ -185,7 +194,8 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         const dx=u*(a===c ? 1 : Math.abs(u)**5);
         const dz=v*(b===e ? 1 : Math.abs(v)**5);
         p.setXYZ(k+(rows+2-j)*(n+1),px+bulge*dx,y,pz+bulge*dz);
-        const tone=0.5+0.28*f+0.45*vein+0.54*chip-0.42*split+(j>=rows ? 0.24 : 0);
+        const tone=0.5+0.28*f+0.45*vein+0.54*chip-0.42*split+(j>=rows ? 0.24 : 0)
+          -.38*spur*Math.max(0,1-Math.abs(breakLine-.08)*8);
         tint.copy(slate).lerp(frost,THREE.MathUtils.clamp(tone,0,1));
         colors.push(tint.r,tint.g,tint.b);
       }
