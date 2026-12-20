@@ -15,7 +15,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Trace waits outside the frame loop. Check the [minimap canvas change and threaded lamp bake](PERF.md#lamps-and-2d-canvases). Compare all lighting texture bytes and exposure values. Verify the blocked-worker and cache paths.
 - [x] Prepare the rain cover, splash and drip data on the loader. Verify one roof render and no repeated queries across 120 updates in the fixture.
 - [x] Prepare [room depths](PERF.md#glass-and-room-depth) before play. Compare both sides of 841 panes on six maps. Confirm a blast can open several panes without a synchronous survey, including after a reset.
-- [ ] Split reflection probe submission and check the first ten seconds and longer play in a complete WebGL load.
+- [x] [Split reflection probe submission and skip unused rigs](PERF.md#reflection-capture-and-weapons). Check a complete WebGL load followed by 181 simulated seconds of Tideway with 15 bots.
+- [ ] Repeat the route on isolated builds, compare long tasks by phase and inspect rendered action frames.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

@@ -96,6 +96,22 @@ weather update no longer builds textures or submits that pass.
 Run `node --test tools/qa/map_conditions.test.mjs` for the one-draw test,
 the visible glass roof and the transparent light proxies that let rain through.
 
+### Reflection capture and weapons
+
+On a cold load, the first cube face can see most of the level. Resolve
+linked uniforms and upload the world textures in groups first. Fence the
+queue before capture. Both capture and the optional warm-up of a restored
+atlas yield after 4 ms of work, or after a single operation on software
+WebGL. Clicking Play no longer raises the warm-up budget to 50 ms. A
+transition that bypasses the wait cancels the remaining warm-up and uses
+the complete atlas. A single GL call can still exceed the slice budget.
+
+The player requests two weapon slots. The roster requests only the variants
+bots can use. Choosing another weapon joins an existing request or starts
+one. The default loadout avoids downloading and parsing the AWM and M1911
+rigs (2,942,448 bytes of GLB data). Tests that need the full inventory can
+still call `gunModels.loadRest()` without an argument.
+
 ## FastRender in WebGL
 
 **Settings → Video → FastRender** is on by default at every quality level,
@@ -147,6 +163,13 @@ browser could not measure it. To see one location, inspect
 
 Press **Esc** to cancel. The test restores the live switches and leaves
 saved preferences alone. It interrupts play, so start it between matches.
+
+A short Tideway tour on software WebGL (two timed frames per view) averaged
+345 and 342 draws in the two runs with FastRender off. The default used 257
+draws and 746,182 triangles, down from 1,176,859 and 1,123,197 triangles.
+Optional triangle filtering reached 404,228. The two control runs had
+radically different frame times as the rasterizer queue filled. Use these
+figures to compare submitted work only. They cannot predict hardware FPS.
 
 Batching preserves tile order, LOD selection, vertex IDs and material bindings.
 Each multi-run index buffer uses an extra index copy. When the camera selects

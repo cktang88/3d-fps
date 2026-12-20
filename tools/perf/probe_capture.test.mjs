@@ -170,6 +170,34 @@ test('Play waits for a restored load\'s probe warm-up and an update outside the 
   delete window.__qaSkipRender;
 });
 
+test('warm captures stay sliced when Play waits and can be discarded on a direct transition', async t => {
+  const requested = [];
+  const previous = globalThis.requestAnimationFrame;
+  t.after(() => {
+    if (previous) globalThis.requestAnimationFrame = previous;
+    else delete globalThis.requestAnimationFrame;
+  });
+  globalThis.requestAnimationFrame = cb => { requested.push(cb); };
+  for (const software of [false,true]) {
+    const budgets = [];
+    let released = 0;
+    const game = Object.create(Game.prototype);
+    game.renderer = {renderer:{info:{},getContext:()=>({})},gpuInfo:{software}};
+    game._probeWaiters = 1;
+    game._warmProbes({
+      step(budget){budgets.push(budget); return false;},
+      cancel(){released++;},
+    });
+    requested.shift()();
+    game.finishProbes();
+    await game._probeWork;
+    requested.shift()();
+    assert.deepEqual(budgets,[software ? 0 : 4]);
+    assert.equal(released,1);
+    assert.equal(game._probeJob,null);
+  }
+});
+
 test('software reflections fit a quarter-sized atlas while keeping every room and mirror', () => {
   const defs = Array.from({ length: 9 }, (_, i) => ({
     pos: [i, 1, 0], min: [i-1, 0, -1], max: [i+1, 2, 1], mirror: i === 8 ? 7 : undefined

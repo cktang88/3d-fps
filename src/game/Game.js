@@ -3,7 +3,7 @@ import { mapIdFrom } from '../world/Maps.js';
 import { bootCompile, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
-import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
+import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareProbeScene, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
 import { Effects } from '../render/Effects.js';
 import { flashProfile } from '../render/FlashBurst.js';
 import { Perf } from '../render/Perf.js';
@@ -173,7 +173,7 @@ export class Game {
       lightingData('contacts',this.level.mapId,decodeContacts),
       this.materials.load(),
       this.level.loadProps(this.assets),
-      // FP rigs: only the player's loadout before the menu; the rest stream in after init (see below).
+      // FP rigs: load the player's two slots first. Bot models follow, other choices load on selection.
       this.gunModels.load([this.settings.loadout.primary, this.settings.loadout.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean)),
       this.assets.model('soldier', 'models/characters/soldier.glb'),
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
@@ -305,11 +305,18 @@ export class Game {
         // one uninterrupted capture would. Slices keep the loader painting.
         onProgress?.(0.993, 'Capturing reflections');
         await paintYield();
-        const job = probeCapture(this), gl = this.renderer.renderer.getContext();
-        while (!job.step(500)) {
+        if (!await prepareProbeScene(this)) return false;
+        this.perf.mark('reflection inputs ready');
+        const job = probeCapture(this), r = this.renderer.renderer, gl = r.getContext(), epoch = r.info;
+        const current = () => !gl.isContextLost?.() && !this.recovery?.blocked && r.info === epoch;
+        const software = this.renderer.gpuInfo?.software;
+        // A face or a convolution is indivisible. Yield after the first
+        // operation past 4 ms, or after each operation on a software GPU.
+        while (!job.step(software ? 0 : 4)) {
           onProgress?.(0.993 + 0.002 * job.progress, 'Capturing reflections');
+          if (software && current()) await waitForUploads(gl, 10000, current);
           await paintYield();
-          if (gl.isContextLost?.() || this.recovery?.blocked) { job.cancel(); break; }
+          if (!current()) { job.cancel(); return false; }
         }
         captured = job.done;
         if (captured) this.perf.mark('probes captured');
@@ -394,9 +401,9 @@ export class Game {
 
   /**
    * Run a restored load's probe warm-up (SceneProbes.probeCapture `warm`) in
-   * slices between menu frames. Nothing leaves the menu with it unfinished:
-   * startMatch waits for `_probeWork`, and an update outside the lobby (a
-   * closed menu, a running match) completes it at once (finishProbes).
+   * slices between menu frames. startMatch waits for `_probeWork`. If a
+   * direct transition bypasses that wait, discard the optional warm-up.
+   * The restored atlas already holds the complete reflections.
    */
   _warmProbes(job) {
     const r = this.renderer.renderer, epoch = r.info;
@@ -422,16 +429,14 @@ export class Game {
       }
       return false;
     };
-    this.finishProbes = () => step(Infinity);
-    // One cube face per slice on a software rasterizer (each takes ~0.1 s),
-    // a few milliseconds a frame otherwise; more once Play is waiting.
-    const budget = () => this._probeWaiters ? 50 : this.renderer.gpuInfo?.software ? 0 : 4;
+    this.finishProbes = () => done(false);
+    const budget = this.renderer.gpuInfo?.software ? 0 : 4;
     const tick = () => {
       let timer, id;
       const run = () => {
         clearTimeout(timer);
         if (id != null) cancelAnimationFrame(id);
-        if (!step(budget())) tick();
+        if (!step(budget)) tick();
       };
       // A hidden tab withholds animation frames. Keep going slowly on a timer.
       timer = setTimeout(run, 100);

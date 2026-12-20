@@ -194,7 +194,7 @@ export class GunModels {
   /**
    * Load weapon models. FP rigs (gun + posed gloved arms, tools/blender, docs/FP_FRAMING.md) replace the static gun
    * + rigidly mounted arms for the ids in models/fp/manifest.json. Only `priority` model keys (the player's loadout)
-   * are fetched here, before the menu; the rest stream in via loadRest() or on demand
+   * are fetched here, before the menu. Bot models stream in via loadRest(botKeys), other models on demand
    * via ensure() (gunsmith loadout changes).
    */
   async load(priority = null) {
@@ -249,12 +249,12 @@ export class GunModels {
     for (const a of [this.armsRifle, this.armsPistol, this.armsReload]) this._prepArms(a?.scene, false);
   }
 
-  /** Stream all remaining rigs. Give optional bot visuals a head start. */
+  /** Request just the roster. A full inventory sweep is opt-in for QA. */
   loadRest(botKeys) {
-    // Queue match assets first. ensureOne shares the requests with background streaming.
-    const ready = botKeys && this.ensure(botKeys);
-    this._rest ??= Promise.all(this.manifest.map(k => this.ensureOne(k)));
-    if (!ready) return this._rest;
+    if (!botKeys) return this.ensure(this.manifest);
+    // Queue match assets only. A player selecting another weapon calls
+    // ensure directly and shares any existing request for that model.
+    const ready = this.ensure(botKeys);
     // A stalled model would otherwise consume every 30s Play attempt.
     // Leave time for geometry and shaders. Bots can use a prepared fallback.
     // Explicit player selections still await the same in-flight download.

@@ -66,7 +66,7 @@
     g.update = () => {};
     window.__qaSkipRender = true;
     window.__qaFixedDt = dt;
-    await bounded(Promise.all([g._rigsLoading, g.gunModels._rest]), 'model loading', 45000);
+    await bounded(Promise.all([g._rigsLoading, g.gunModels.loadRest()]), 'model loading', 45000);
     check(g._rigsReady && g.gunModels.manifest.every(k => g.gunModels.fp[k]), 'incomplete model load');
     await bounded(drain('beforeMs'), 'pre-launch drain');
     check(!gl.getError(), 'preexisting GL error');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Texture } from 'three';
-import { prepareFrame, prepareLateModel, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
+import { prepareFrame, prepareProbeScene, prepareLateModel, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
   const token = {}, results = [2, 1];
@@ -28,6 +28,29 @@ test('polling yields and releases the GPU fence on completion, failure and timeo
   gl.fenceSync = () => null;
   await waitForUploads(gl);
   assert.equal(removed, 3);
+});
+
+test('a cold probe resolves live programs and unique world maps before a face draws', async () => {
+  const group = new Group(), map = new Texture({}), target = new Texture({});
+  target.isRenderTargetTexture = true;
+  group.add(new Mesh(undefined, new MeshStandardMaterial({map,roughnessMap:map,normalMap:target})));
+  const order = [];
+  const gl = {
+    fenceSync:()=>({}), flush(){}, clientWaitSync:()=>2, TIMEOUT_EXPIRED:1,
+    deleteSync(){order.push('fence');}, isContextLost:()=>false,
+  };
+  const program = {program:{}, getUniforms(){order.push('program');}};
+  const renderer = {
+    info:{programs:[program,{program:null,getUniforms(){assert.fail('disposed');}}]},
+    getContext:()=>gl, initTexture(t){assert.equal(t,map); order.push('texture');},
+  };
+  const game = {renderer:{renderer},level:{group}};
+  assert(await prepareProbeScene(game));
+  assert.deepEqual(order,['fence','program','texture','fence']);
+  order.length = 0;
+  program.getUniforms = () => { renderer.info = {}; };
+  assert.equal(await prepareProbeScene(game),false);
+  assert.deepEqual(order,['fence']);
 });
 
 test('compile with world lighting, upload both player slots and defer unused bot textures', async () => {

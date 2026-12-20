@@ -21,6 +21,27 @@ export async function waitForUploads(gl, budget = 5000, current) {
   }
 }
 
+// A cold reflection capture draws most of the level before prepareFrame.
+// Three resolves program metadata and uploads maps lazily. Do that work in
+// short groups first, so the first cube face need not also pay for all of it.
+export async function prepareProbeScene(game) {
+  const view = game.renderer, r = view.renderer, gl = r.getContext(), epoch = r.info;
+  const current = () => !game.recovery?.blocked && r.info === epoch && !gl.isContextLost?.();
+  const timeout = view.gpuInfo?.software ? 30000 : 5000;
+  if (!current()) return false;
+  await waitForUploads(gl, timeout, current);
+  await inBatches(epoch.programs, program => {
+    if (program.program) program.getUniforms();
+  }, current);
+  if (!current()) return false;
+  const textures = new Set();
+  collectTextures(game.level.group, textures);
+  await inBatches(textures, texture => r.initTexture(texture), current);
+  if (!current()) return false;
+  await waitForUploads(gl, timeout, current);
+  return current();
+}
+
 // Prime the actual skinned material variants with the world lighting. The
 // actor roster doesn't exist during loading, so compile on a detached copy
 // without creating an animation mixer, a physics actor or a shadow caster.

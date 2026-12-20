@@ -93,7 +93,20 @@ test('complete manifest skips both static arm downloads at startup and during st
   assert.deepEqual(arms(), ['arms_reload']);
 });
 
-test('Play waits for bot models and the current choice, leaving unused downloads in the background', async t => {
+test('preparing the roster skips every model outside it and the player slots', async t => {
+  const { models, calls } = await fixture(t);
+  await models.load(priority);
+  await models.loadRest(Bot.modelKeys);
+  const expected = new Set([...priority,...Bot.modelKeys]);
+  assert.deepEqual(Object.keys(models.fp).sort(),[...expected].sort());
+  for (const k of ids) assert.equal(calls.filter(c => c === 'fp_'+k).length,Number(expected.has(k)),k);
+  await models.ensure(['awm','m1911']);
+  assert(models.has(['awm','m1911']));
+  await models.loadRest();
+  for (const k of ids) assert.equal(calls.filter(c => c === 'fp_'+k).length,1,k);
+});
+
+test('Play waits for bot models and the current choice, skipping unused downloads', async t => {
   const { g, models, calls } = await fixture(t);
   await models.load(priority);
   g.gunModels = models;
