@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { worldBox } from './Geo.js';
-import { drySide, imprint } from './ContainerSkin.js';
+import { drySide, imprint, pressFinish, smoothRail } from './ContainerSkin.js';
 
 const sides = [-1,1], right = Math.PI/2;
 const opening = 2.292, sill = .160;
@@ -24,14 +24,14 @@ for (let i=0;i<5;i++) {
 }
 leafProfile.push([opening/2,0]);
 
-function backPanel() {
+function backPanel(seed) {
   const profile = [[-1.12,0]];
   for (let i=0;i<8;i++) {
     const x=(i-3.5)*.28;
     for (const [dx,z] of [[-.103,0],[-.038,.042],[.038,.042],[.103,0]]) profile.push([x+dx,z]);
   }
   profile.push([1.12,0]);
-  return imprint(2.24,opening,profile);
+  return pressFinish(imprint(2.24,opening,profile),.28,(seed%8)+.5,seed*.379%1);
 }
 
 // Keep a handful of broad collision surfaces. The relief, lugs, pipes and
@@ -45,14 +45,20 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   units.push({world,color,open,enamel:skin?.userData?.unify?.paint});
   const nc={rot,collide:false,nav:false,map:false,uv:2.44};
   const collider={rot,map:false,render:false,surface:'metal'};
-  const beam=(u,v,w,l,h,d)=>level.box(skin,...at(u,v,w),l,h,d,nc);
+  const seed=(Math.round(17*x+71*z+91*y)>>>0)%10007;
+  let stock=seed;
+  const beam=(u,v,w,l,h,d)=> {
+    const m=new THREE.Matrix4().makeRotationY(rot).setPosition(...at(u,v,w));
+    level.mesh(skin,smoothRail(l,h,d,stock++).applyMatrix4(m));
+  };
   const panel=(g,material=skin)=>level.mesh(material,g.applyMatrix4(world));
   for (const k of sides) {
     const [cx,cy,cz]=at(0,dryHeight/2,k*1.19);
     level.box(skin,cx,cy,cz,5.86,2.39,.06,collider);
     const phase=Math.round(cx*7+cz*3+y)&7;
-    panel(drySide(k,false,phase,.152,2.523));
-    if (open) panel(drySide(k,true,phase,.152,2.523),'containerWhite');
+    const offset=(seed*.617 + k*.156)%1;
+    panel(drySide(k,false,phase,.152,2.523,offset));
+    if (open) panel(drySide(k,true,phase,.152,2.523,offset+.37),'containerWhite');
     // Top tube and bottom channel with two actual 330 × 104 mm fork
     // openings. The inner web in the shadow of each opening is recessed.
     // The furthest rib is 1.220 m from centre. Let the lips of both
@@ -84,9 +90,9 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   level.box('woodDark',...at(0,.08,0),5.96,.16,2.34,{rot,map:false,render:false});
   level.box('woodDark',...at(0,.146,0),5.76,.028,2.35,{...nc,uv:2});
   level.box(skin,...at(-3,1.295,0),.06,dryHeight,2.44,collider);
-  panel(backPanel().rotateY(-right).translate(-2.975,sill+opening/2,0));
+  panel(backPanel(seed).rotateY(-right).translate(-2.975,sill+opening/2,0));
   if (open) {
-    const liner=backPanel();
+    const liner=backPanel(seed);
     const {index,attributes:{normal}}=liner;
     for (let i=0;i<index.count;i+=3) {
       const a=index.getX(i);
@@ -99,11 +105,12 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   for (const k of sides) {
     if (open) level.box(skin,...at(3.608,sill+opening/2,k*1.155),1.17,opening,.05,collider);
     const transform=world.clone().multiply(leafFrame(k,open));
-    const leaf=imprint(opening,1.108,leafProfile).rotateZ(right).translate(0,opening/2,0);
+    const blank=pressFinish(imprint(opening,1.108,leafProfile),.44,stock%8,stock*.57%1);
+    const leaf=blank.rotateZ(right).translate(0,opening/2,0);
     level.mesh(skin,leaf.applyMatrix4(transform));
     // Pressings terminate behind two boxed stiles and the EPDM weather lip.
     for (const e of sides) {
-      const rail=worldBox(.058,opening-.018,.038,2.44);
+      const rail=smoothRail(.058,opening-.018,.038,stock++);
       level.mesh(skin,rail.translate(e*.543,opening/2,.013).applyMatrix4(transform));
     }
     if (open) level.mesh('containerWhite',worldBox(1.138,opening-.018,.009,2.44)

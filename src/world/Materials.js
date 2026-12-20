@@ -321,6 +321,7 @@ if (uUnifyMode < 1.5) {
         float work = smoothstep(0.43, 0.87, g + handling * 0.19);
         exposed *= smoothstep(0.06, 0.57, marks.g) * mix(0.055, 0.88, work);
         oxide = max(oxide, marks.g * 0.35) * mix(0.28, 0.97, work);
+        oxide = max(oxide, oldOxide * (0.045 + work * (0.20 + 0.62 * disturbance)));
         residue *= 0.28 + 0.63 * work;
       #endif
       diffuseColor.rgb *= 1.0 - residue * vec3(0.48,0.62,0.71);
@@ -415,19 +416,20 @@ const TINT_SCAN = /* glsl */`
   diffuseColor.rgb *= mix(1.0, reflectance, 0.64);
 #endif`;
 
-// Re-paint: replace the scan's (red) paint with uPaint while keeping rust/grime areas of the texture.
+// Keep fine variation in the scanned enamel. The scan contains large dark
+// rust runs on one particular box. Admit these mostly where a separate,
+// world-space abrasion mask has broken through the new coat.
 const REPAINT_FRAG = /* glsl */`
+float oldOxide = 0.0;
 #ifdef USE_MAP
-  vec4 sampledDiffuseColor = texture2D(map, vMapUv);
   {
-    float tl = dot(sampledDiffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    float paintM = smoothstep(0.015, 0.07, sampledDiffuseColor.r - sampledDiffuseColor.g * 0.95) * smoothstep(0.025, 0.08, tl);
-    // Intact enamel in the scan has a median linear Y near 0.08.
-    // Normalise around that level so the swatch still sets the reflectance.
-    vec3 rp = uPaint * clamp(tl / 0.08, 0.22, 1.55);
-    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb * vec3(0.8, 0.72, 0.66), rp, paintM);
+    vec4 sampleCoat = texture2D(map, vMapUv);
+    float yCoat = dot(sampleCoat.rgb, vec3(0.2126, 0.7152, 0.0722));
+    oldOxide = 1.0 - smoothstep(0.014, 0.051, yCoat);
+    // Intact enamel in this scan centres on linear Y = 0.08.
+    float film = clamp(1.0 + 8.1 * (yCoat - 0.08), 0.79, 1.29);
+    diffuseColor *= vec4(uPaint * film, sampleCoat.a);
   }
-  diffuseColor *= sampledDiffuseColor;
 #endif`;
 
 // Pool copies of baked lamps carry a negative cutoff (LightPool): they add
@@ -647,11 +649,9 @@ export class Materials {
     const p = typeof preset === 'string' ? Materials.PRESETS[preset] ?? Materials.PRESETS.prop : preset;
     if (mat.transparent && !p.alphaOK) return;
     mat.userData.unify = p;
-    // Per-asset normalisation that is cheaper on the CPU: keep normal intensity in a common band.
-    if (mat.normalMap && mat.normalScale && !p.scanMean) {
-      const s = THREE.MathUtils.clamp(Math.abs(mat.normalScale.x), 0.6, 2.0);
-      mat.normalScale.set(s * Math.sign(mat.normalScale.x || 1), s * Math.sign(mat.normalScale.y || 1));
-    }
+    // Preserve authored low relief, neutral axes and handedness. In
+    // particular, freight shells already model the folds in geometry.
+    if (mat.normalMap && mat.normalScale && !p.scanMean) mat.normalScale.clampScalar(-2, 2);
     const uUni = { value: new THREE.Vector4(p.grime ?? 0.3, p.wet ?? 0.7, p.puddle ?? 0, p.rmin ?? 0.38) };
     const uUni2 = { value: new THREE.Vector4(p.sat ?? 0.86, p.contact ?? 1, p.streaks ?? 0.5, p.scanMean ?? 0) };
     const wear = p.wear && this.wear;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
-import { drySide, drySideProfile, imprint } from '../../src/world/ContainerSkin.js';
+import { drySide, drySideProfile, imprint, pressFinish, smoothRail } from '../../src/world/ContainerSkin.js';
 import { dryHeight, leafFrame, locks } from '../../src/world/DepotContainer.js';
 import { freightSerial } from '../../src/world/DepotStencils.js';
 import { Level } from '../../src/world/Level.js';
@@ -135,4 +135,41 @@ test('Timber and all nine blocks turn together and support the next pallet or lo
         Math.abs(a.u-b.u)<(a.w+b.w)/2 && Math.abs(a.v-b.v)<(a.d+b.d)/2));
     }
   }
+});
+
+test('narrow beams stay on a flat strip and sample the long axis at a constant scale',()=>{
+  for(const [w,h,d] of [[5.71,.062,.068],[.172,2.354,.047],[.151,.148,2.116]]) {
+    for(let seed=0;seed<10;seed++) {
+      const g=smoothRail(w,h,d,seed);
+      const {normal:n,uv}=g.attributes;
+      for(let i=0;i<24;i+=4) {
+        const extent=f=>{
+          const corners=[0,1,2,3].map(j=>f(i+j));
+          return Math.max(...corners)-Math.min(...corners);
+        };
+        const width=extent(j=>uv.getX(j)), length=extent(j=>uv.getY(j));
+        assert(width>0 && width<.0161);
+        near(length*2.44,Math.max(n.getX(i)?d:w,n.getY(i)?d:h));
+      }
+      g.dispose();
+    }
+  }
+});
+
+test('door scan follows five horizontal folds and opposite linings can age separately',()=>{
+  const g=pressFinish(imprint(2.292,1.108,[[-1,0],[-.44,.031],[0,.031],[.44,.031],[1,0]]),.44,3,.61);
+  const {uv,position}=g.attributes;
+  for(let i=0;i<uv.count;i++){
+    near(uv.getX(i)*8,3.375+position.getX(i)/.44);
+    near((uv.getY(i)-.61)*2.44,position.getY(i));
+  }
+  g.dispose();
+  const a=drySide(1,false,1,.152,2.523,.13), b=drySide(1,false,1,.152,2.523,.39);
+  for(let i=0;i<a.attributes.uv.count;i++){
+    near(a.attributes.uv.getX(i),b.attributes.uv.getX(i));
+    near(a.attributes.uv.getY(i)+.26,b.attributes.uv.getY(i));
+  }
+  assert.deepEqual(a.attributes.position.array,b.attributes.position.array);
+  a.dispose();
+  b.dispose();
 });

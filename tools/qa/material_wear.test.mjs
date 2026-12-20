@@ -38,3 +38,15 @@ test('wear affects hard finishes only and missing artwork uses the base shader',
   assert.notEqual(fallback.key, key);
   assert.doesNotMatch(fallback.sh.fragmentShader, /#define IRON_WEAR/);
 });
+
+test('authored normal scales preserve low amplitude, sign and independent axes',()=>{
+  const mats=new Materials({});
+  for (const [x,y] of [[.22,.22],[.1,-.26],[0,.075],[-.1,0],[3,-4]]) {
+    const mat=new THREE.MeshStandardMaterial({
+      normalMap:new THREE.Texture(), normalScale:new THREE.Vector2(x,y)
+    });
+    mats.applyUnify(mat,{});
+    assert.equal(mat.normalScale.x,THREE.MathUtils.clamp(x,-2,2));
+    assert.equal(mat.normalScale.y,THREE.MathUtils.clamp(y,-2,2));
+  }
+});

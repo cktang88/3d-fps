@@ -67,6 +67,12 @@ test('material finishes share aligned color, normal and roughness scans with ind
     const m = detailMaterial({mats}, kind);
     const src = [...maps.values()].find(s => s.map === m.map);
     assert(src && m.roughnessMap === src.roughnessMap && m.normalMap === src.normalMap);
+    if (kind==='paint') {
+      assert.equal(src,maps.get('metalPainted'));
+      assert.equal(m.userData.unify.scanMean,.156);
+      const roughness=m.userData.unify.rmin + (1-m.userData.unify.rmin)*.134*m.roughness;
+      assert(roughness>.49 && roughness<.62);
+    }
     scales.add(m.normalScale.x);
     const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
     m.onBeforeCompile(shader);

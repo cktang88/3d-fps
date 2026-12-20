@@ -11,7 +11,10 @@ const surfaces = {
   metal: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
   // Overhead wires: the metal finish, kept at least a pixel wide (WireAA.js).
   wire: ['metalDark', 0.74, 0.59, 0.81, 0.051, 0.21],
-  paint: ['containerRed', 0.19, 0.54, 0.46, 0.065, 0.24],
+  // Flat coated stock. The freight scan has a baked 286 mm corrugation
+  // which would bend every handrail and door frame. Metal063 has a mean
+  // roughness of 0.134, so keep the dry floor up for weathered paint.
+  paint: ['metalPainted', 0.19, 1, 0.46, 0.156, 0.48],
   // Smooth vehicle enamel: a flat painted-steel scan with faint staining.
   enamel: ['metalPainted', 0.3, 0.6, 0.25, 0.156, 0.14],
   stone: ['concreteDirty', 0, 0.93, 0.87, 0.25, 0.49],
@@ -113,9 +116,6 @@ export function detailMaterial(level, kind) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, metalness, roughness,
       normalMap: kind === 'stainless' ? brushedNormal() : null, normalScale: new THREE.Vector2(relief, relief) });
     level.mats.applyUnify(material, { grime: 0.03, wet: 0.15, rmin: roughness * 0.8, sat: 1, contact: 0.3, streaks: 0 });
-    // The shared pass lifts every normal map to at least 0.6; the brushed
-    // grain must stay a faint sheen.
-    material.normalScale.set(relief, relief);
     return material;
   }
   if (kind === 'veneer') {

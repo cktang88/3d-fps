@@ -22,7 +22,7 @@ export const drySideProfile = sideProfile();
 
 // An independent strip on the inside lets an open box show its lining.
 // Keep the broad collision planes and use the same UV phase at the seam.
-export function drySide(side, inside, phase, low = .151, high = 2.481) {
+export function drySide(side, inside, phase, low = .151, high = 2.481, offset = 0) {
   const points = drySideProfile;
   const positions = [], normals = [], uv = [], index = [];
   const sign = inside ? -1 : 1;
@@ -34,7 +34,7 @@ export function drySide(side, inside, phase, low = .151, high = 2.481) {
     for (const y of [low, high]) {
       positions.push(x, y, side * (z - (inside ? .002 : 0)));
       normals.push((b-d)*scale, 0, side*(c-a)*scale);
-      uv.push(((x+2.86)/pitch - .125 + phase)/8, y/2.44);
+      uv.push(((x+2.86)/pitch - .125 + phase)/8, y/2.44 + offset);
     }
     if (i > 0) {
       const k = i*2;
@@ -47,6 +47,39 @@ export function drySide(side, inside, phase, low = .151, high = 2.481) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g.setIndex(index);
+}
+
+// Sample a flat part of the enamel for the sill, frame and box section.
+// The scan is 1,024 texels wide. Each of these narrow strips avoids the
+// steep shoulders of the ribs and the largest continuous rust runs.
+// Rotate the long axis into V so no frequency of corrugation can appear
+// along the rails. Keep the existing draw, winding and contact vertices.
+const flats = [51,114,370,435,498,626,754,882,947,1010];
+export function smoothRail(w,h,d,seed) {
+  const g=new THREE.BoxGeometry(w,h,d);
+  const {normal,uv}=g.attributes;
+  for(let i=0;i<uv.count;i+=4) {
+    const across=normal.getX(i) ? d : w;
+    const along=normal.getY(i) ? d : h;
+    const span=Math.min(.016,Math.min(across,along)/2.44);
+    const shift=seed+i/4;
+    const u=flats[shift%flats.length]/1024;
+    const v=(shift*.618033989)%1;
+    for(let j=i;j<i+4;j++) {
+      const s=uv.getX(j)-.5,t=uv.getY(j)-.5;
+      if(across>along) uv.setXY(j,u-t*span,v+s*across/2.44);
+      else uv.setXY(j,u+s*span,v+t*along/2.44);
+    }
+  }
+  return g;
+}
+
+// Folded ends have a different pitch and orientation from the sides.
+// Place the crown of the rolled section over the crown in the scan.
+export function pressFinish(g,pitch,phase,offset) {
+  const {position:p,uv}=g.attributes;
+  for(let i=0;i<p.count;i++) uv.setXY(i,(p.getX(i)/pitch+.375+phase)/8,p.getY(i)/2.44+offset);
+  return g;
 }
 
 // A stencil touches the steel through the valleys and up each fold. Clip
