@@ -1,3 +1,4 @@
+import { chippedWindow, edgeGlass } from './GlazingEdge.js';
 import { fixtureUV } from './FixtureGlass.js';
 import { loadMapTextures } from './maps/MapTextures.js';
 import { ageSign } from './maps/Signage.js';
@@ -433,33 +434,13 @@ export class Level {
     }
   }
 
-  /** Broken-window glass: jagged shards hanging from the frame edges. */
+  /** Already-open windows. The remaining edges are outside the clear passage. */
   shards(c, dir, nrm, w, h, ym, vaultable) {
-    const pos = [];
-    const P = (s, y) => [c.x + dir.x * s, y, c.z + dir.z * s];
-    const edges = [
-      [(t) => P(-w / 2 + t * w, ym + h / 2), V(0, -1, 0)], [(t) => P(-w / 2 + t * w, ym - h / 2), V(0, 1, 0)],
-      [(t) => P(-w / 2, ym - h / 2 + t * h), dir], [(t) => P(w / 2, ym - h / 2 + t * h), dir.clone().negate()],
-    ];
-    for (const [f, inward] of edges) {
-      let t = 0;
-      while (t < 0.95) {
-        const t2 = Math.min(1, t + rand(0.15, 0.45));
-        if (rnd() < 0.7) {
-          const a = f(t), b = f(t2), tm = (t + t2) / 2, m = f(tm);
-          const depth = rand(0.05, 0.35) * Math.min(w, h) * (vaultable ? 0.2 : 1);
-          const tip = [m[0] + inward.x * depth + dir.x * rand(-0.05, 0.05), m[1] + inward.y * depth, m[2] + inward.z * depth + dir.z * rand(-0.05, 0.05)];
-          pos.push(...a, ...b, ...tip);
-        }
-        t = t2;
-      }
-    }
-    if (!pos.length) return;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const n = new Float32Array(pos.length); for (let i = 0; i < n.length; i += 3) { n[i] = nrm.x; n[i + 1] = 0; n[i + 2] = nrm.z; }
-    g.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-    this.mesh('glass', g, { cast: false });
+    const g = chippedWindow(c, dir, nrm, w, h, ym, vaultable, rnd);
+    if (!g) return;
+    const material = this.chippedGlass ??= edgeGlass(false);
+    this.mats.surfaceOf?.set(material, 'glass');
+    this.mesh(material, g, { cast: false });
   }
 
   /**
