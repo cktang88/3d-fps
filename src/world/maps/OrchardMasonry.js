@@ -14,7 +14,7 @@ const limewash = /* glsl */`
     vec3 relief = texture2D(estateRelief, courseUv).rgb * 2.0 - 1.0;
     float pits = clamp(0.57 - sampledDiffuseColor.g + 0.46 * (grain.g - 0.5), -0.5, 0.5);
     float scar = 0.48 * grain.r + 0.28 * n2.g + 0.16 * grain.g + 0.08 * n1.r
-      + 0.14 * pits + 0.24 * contact - estateCoat;
+      + 0.14 * pits + 0.24 * contact - estateCoat.x;
     float exposed = smoothstep(-0.012, 0.018, scar) * (1.0 - up);
     float rim = (1.0 - smoothstep(0.008, 0.055, abs(scar))) * (1.0 - up);
     // Old limewash mottles gently. A wide swing on this half-metre noise
@@ -43,6 +43,31 @@ const limewash = /* glsl */`
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.39,0.47,0.24), moss);
     float salt = smoothstep(0.78, 0.95, 0.69 * grain.g + 0.34 * block.r + 0.24 * n2.r);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72,0.60,0.43), salt * 0.24 * smoothstep(0.48, 0.85, sampledDiffuseColor.g));
+
+    // At the carriage entrances the eaves keep the upper limewash dry.
+    // Let the stain return near the paving and towards the open edge.
+    if (estateCoat.y > 0.) {
+      float depth = smoothstep(28.54,31.18,abs(P.x));
+      float shelter = depth * (1. - smoothstep(8.89,9.08,abs(P.z)))
+        * (1. - smoothstep(4.27,4.45,P.y)) * (1. - up);
+      float dry = shelter * smoothstep(.34,1.18,waterline);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * estateCoat.yzw, .56 * dry);
+      patina *= 1. - .69 * dry;
+      grain.g = mix(grain.g,.5165,.44 * dry);
+      outside *= 1. - .90 * dry;
+    }
+  #endif
+`;
+
+// The paver scan includes bright mineral chips and yellow-green seams.
+// On the court floor those chips fall below a pixel at a shallow angle.
+// Bias just the colour sample and temper its contrast around the scan
+// mean. Relief and roughness still describe the full cobble edge.
+const pavingColor = /* glsl */`
+  #ifdef USE_MAP
+    vec4 sampledDiffuseColor = texture2D(map,vMapUv,.36);
+    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb,vec3(.33,.303,.232),.17);
+    diffuseColor *= sampledDiffuseColor;
   #endif
 `;
 
@@ -50,12 +75,20 @@ export function masonry(l) {
   const paving = l.mats.get('paving');
   // Keep the PBR sets aligned. Tints also carry the palette on Low, which
   // skips the chipped finish and both of its extra texture reads.
-  paving.color.setHex(0xb6ad9e);
+  paving.color.setHex(0xb6b4b2);
+  const prepare=paving.onBeforeCompile, pavingKey=paving.customProgramCacheKey.bind(paving);
+  paving.customProgramCacheKey=()=>pavingKey()+'|orchardPavers';
+  paving.onBeforeCompile=(shader,renderer)=>{
+    prepare.call(paving,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',pavingColor);
+  };
   l.mats.get('ground').color.setHex(0xd3bcaa);
-  for (const [key, tint, coat] of [
+  // Mean linear reflectance of the two scans under the carriage roofs.
+  // Keep each room's tint and its normal map in the sheltered part.
+  for (const [key, tint, coat, wash = [0,0,0]] of [
     ['plaster', 0xe9d2b4, 0.92],
-    ['plasterWhite', 0xffe7c9, 0.802],
-    ['concreteDirty', 0xfce5cc, 0.95],
+    ['plasterWhite', 0xffe7c9, 0.802, [.687,.664,.640]],
+    ['concreteDirty', 0xfce5cc, 0.95, [.286,.249,.175]],
     ['concreteWall', 0xd6bc94, 0.635],
     ['chalk', 0xffe7c0, 0.95],
   ]) {
@@ -63,14 +96,14 @@ export function masonry(l) {
     mat.color.setHex(tint);
     if (!paving.map || !paving.normalMap || !mat.map || !mat.normalMap) continue;
     const compile = mat.onBeforeCompile;
-    const cache = mat.customProgramCacheKey() + '|estateStone';
-    mat.customProgramCacheKey = () => cache;
+    const cache = mat.customProgramCacheKey.bind(mat);
+    mat.customProgramCacheKey = () => cache() + '|estateStone';
     mat.onBeforeCompile = (shader, renderer) => {
       compile.call(mat, shader, renderer);
       shader.uniforms.estateBlock = { value: paving.map };
       shader.uniforms.estateRelief = { value: paving.normalMap };
-      shader.uniforms.estateCoat = { value: coat };
-      const uniforms = 'uniform sampler2D estateBlock, estateRelief; uniform float estateCoat;\n';
+      shader.uniforms.estateCoat = { value: new THREE.Vector4(coat,...wash) };
+      const uniforms = 'uniform sampler2D estateBlock, estateRelief; uniform vec4 estateCoat;\n';
       shader.fragmentShader = uniforms + shader.fragmentShader.replace('patina = broken * uUni2.z;', '$&' + limewash);
     };
   }
@@ -81,10 +114,120 @@ export function masonry(l) {
 // sky move at different speeds when the player walks past the glass.
 // Use the existing sky and hill radiance. No extra render or texture read.
 const courtyardReflection = /* glsl */`
+  // Match the actual cylindrical backdrop in OrchardDetail.valley.
+  // Rays from the four terrace sashes start at different places, even
+  // if they leave at the same angle. Keep the two slopes of the hill
+  // and the village at the height at which they appear in the world.
+  vec2 reflectedValley(vec3 p,vec3 ray) {
+    float horizontal=max(length(ray.xz),.001);
+    vec2 dir=ray.xz/horizontal;
+    float centre=dot(dir,p.xz);
+    float r=sqrt(max(0.,94.*94.+centre*centre-dot(p.xz,p.xz)))-centre;
+    vec2 horizon=p.xz+dir*r;
+    float t=fract(.5+(atan(horizon.y,horizon.x)+.13)/6.2831853);
+    float west=smoothstep(.21,.39,abs(t-.5));
+    float u=t<.3125 ? .5-1.6*t : (t>.6875 ? .5+1.6*(1.-t) : (t-.3125)/.375);
+    float h=clamp((p.y+ray.y*r/horizontal+5.)/(45.5-18.*west),0.,1.);
+    return vec2(u,mix(.435*west,.70,h));
+  }
+
+  // The gallery looks through three bays. Above the spring line the
+  // visible strips of hillside narrow until the arch blocks the view.
+  vec4 galleryLight(vec3 p, vec3 ray) {
+    vec3 slope=ray/max(.001,ray.z);
+    vec3 rim=p+slope*(-16.48-p.z);
+    vec3 arch=p+slope*(-9.53-p.z);
+    // From the tray, the second window sees the side of the tower.
+    // The third catches its face and the fourth clears the slate roof
+    // of the reception range. Fold the two sides of the estate onto +X.
+    float dx=max(.001,abs(slope.x));
+    float origin=p.x*sign(slope.x);
+    vec3 tower=p+slope*clamp((13.-origin)/dx,-7.91-p.z,-2.90-p.z);
+    float roof=smoothstep(7.96,8.39,tower.y);
+    float span=mix(2.59,max(0.,3.-max(0.,tower.y-8.4)*.514),roof);
+    float masonry=(1.-smoothstep(span-.17,span+.17,abs(abs(tower.x)-13.)))*(1.-smoothstep(13.19,13.57,tower.y));
+    vec3 office=p+slope*((35.95-origin)/dx);
+    float slate=(1.-smoothstep(6.01,9.08,abs(office.z)))*(1.-smoothstep(7.22,7.73,office.y));
+    // A grazing ray meets the intrados or the outer lip as much as
+    // 39 cm before the centre plane. Project that depth onto the radius.
+    float bay=arch.x-5.*clamp(floor((arch.x+2.5)/5.),-1.,1.);
+    vec2 radial=vec2(bay,max(arch.y-5.67,0.));
+    float radius=length(radial);
+    float band=.39*abs(dot(radial,slope.xy))/max(.001,radius);
+    float edge=smoothstep(1.71,1.97,radius+band)*(1.-smoothstep(2.34,2.55,radius-band));
+    float cover=max(edge,1.-smoothstep(3.78,4.07,min(arch.y,rim.y)));
+    // Looking through the bays, the lowest lights still pick up the
+    // splayed shoulders of the court and the roof of the press gate.
+    vec3 wing=p+slope*(-5.81-p.z);
+    float width=abs(wing.x);
+    float cap=4.49+.98*smoothstep(5.55,6.74,width);
+    float wall=(1.-smoothstep(10.31,10.82,width))*smoothstep(2.8,3.62,width)*(1.-smoothstep(cap-.143,cap+.245,wing.y));
+    vec3 gate=p+slope*(8.87-p.z);
+    float passage=(1.-smoothstep(2.36,2.85,abs(gate.x)))*(1.-smoothstep(5.32,6.01,gate.y));
+    float trellis=(1.-smoothstep(.31,.87,abs(arch.y-8.55)))*(1.-smoothstep(8.9,9.4,abs(arch.x)));
+    vec3 colour=mix(vec3(.195,.147,.103),vec3(.037,.051,.069),max(masonry*roof,slate)*(1.-cover));
+    colour=mix(colour,vec3(.041,.048,.019),trellis);
+    float skyline=max(max(masonry,slate),max(wall,passage));
+    return vec4(colour*estateSun,1.-max(max(cover,trellis),skyline));
+  }
+
+  // At eye level in the cooperage and at the foot of either stair, the
+  // lower lights see the opposite building. Above its eaves the existing
+  // distant reflection remains visible. Fold the stair runs onto +X.
+  vec4 laneLight(vec3 p, vec3 ray) {
+    bool stair = p.z < -7.8 && abs(p.x) > 10.5 && p.y<6.6;
+    bool loading = p.x > 16.2 && p.z > 11.;
+    bool bar = abs(p.x-8.6)<.22 && p.z>15.;
+    if (!stair && !loading && !bar) return vec4(0.,0.,0.,1.);
+    if (stair && p.x<0.) { p.x=-p.x; ray.x=-ray.x; }
+    vec2 lo = stair ? vec2(10.49,-22.99) : (loading ? vec2(16.26,9.29) : vec2(-7.84,9.26));
+    vec2 hi = stair ? vec2(23.11,-7.91) : (loading ? vec2(23.11,22.86) : vec2(8.74,22.86));
+    vec2 dt = abs(mix(lo,hi,step(vec2(0.),ray.xz))-p.xz)/max(abs(ray.xz),vec2(.001));
+    float t = min(dt.x,dt.y);
+    vec3 q = p + t*ray;
+    bool side = dt.x<dt.y;
+    float wall = side ? 3.82 : (ray.z>0. ? 5.62 : 3.62);
+    vec3 colour = vec3(.125,.094,.069);
+    if (stair) {
+      bool tower = !side && ray.z>0. && q.x<15.5;
+      wall = tower ? 8.4 : (!side && ray.z<0. ? 5.35 : 4.19);
+      if (tower) {
+        float edge = max(abs(q.x-13.)-1.23,abs(mod(q.y-.75,3.2)-1.6)-1.);
+        colour *= mix(vec3(.17,.33,.25),vec3(1.),smoothstep(-.31,.28,edge));
+      }
+      // Intersect the pitch of the stone flight before the back wall.
+      float r = (p.x-18.+p.y*7./3.)/max(.001,-ray.x-ray.y*7./3.);
+      vec3 stepPoint = p+r*ray;
+      if (r>0. && r<t && abs(stepPoint.z+13.)<2. && abs(stepPoint.x-14.5)<3.5)
+        return vec4(vec3(.19,.145,.098)*estateSun,0.);
+    } else if (bar) {
+      if (side) colour = vec3(.076,.036,.017);
+      else if (ray.z>0.) colour = vec3(.052,.066,.024);
+      float span = (3.89-p.y)/max(ray.y,.001);
+      vec2 canopy = p.xz+ray.xz*span;
+      if (span<t && abs(canopy.x+3.87)<3.13 && canopy.y>17.8)
+        return vec4(vec3(.047,.055,.019)*estateSun,.04);
+    } else {
+      // Reflections of the loggia's three posts slide across the lower
+      // lights, while the beams and leaves shade the top ones.
+      float span = (20.295-p.x)/max(ray.x,.001);
+      vec3 pier = p+ray*span;
+      float centre = 15.71+4.47*clamp(floor((pier.z-15.71)/4.47+.5),-1.,1.);
+      if (span<t && pier.y<4. && abs(pier.z-centre)<.29)
+        return vec4(vec3(.18,.132,.095)*estateSun,0.);
+      vec2 roof = p.xz+ray.xz*(4.21-p.y)/max(.001,ray.y);
+      if (roof.x<20.62 && abs(roof.y-15.71)<5.59)
+        return vec4(vec3(.067,.066,.023)*estateSun,.08);
+    }
+    vec3 ground = vec3(.082,.069,.047);
+    return vec4(mix(ground,colour,smoothstep(-.11,.16,q.y))*estateSun,smoothstep(wall-.56,wall+.54,q.y));
+  }
+
   vec4 courtyardLight(vec3 p, vec3 ray) {
+    if (abs(p.x)<5. && abs(p.z+17.84)<.21 && p.y>4.) return galleryLight(p,ray);
     bool team = abs(p.x) > 26.9 && abs(p.z) < 8.9;
     bool press = abs(p.x) < 6.7 && p.z > -5.5 && p.z < 8.5;
-    if (!team && !press) return vec4(0.,0.,0.,1.);
+    if (!team && !press) return laneLight(p,ray);
     // Fold the team rooms onto the same side. Their carriage gates
     // face the centre of the estate at x = 27.
     if (team && p.x < 0.) { p.x = -p.x; ray.x = -ray.x; }
@@ -109,11 +252,14 @@ const courtyardReflection = /* glsl */`
       float centre = side ? (ray.x < 0. ? 0. : 5.27*clamp(floor(u/5.27+.5),-1.,1.)) : 30.1;
       vec2 edge = abs(vec2(u-centre,y-2.06));
       float sash = 1.-smoothstep(-.26,.26,max(edge.x-1.31,edge.y-.97));
-      returnLight = mix(returnLight,vec3(.021,.036,.024),sash);
       if (side && ray.x < 0.) {
+        // A printed vineyard plan faces the courtyard glazing. The
+        // canopy stops short of the plan, so it catches more skylight.
+        float plan = 1.-smoothstep(.77,1.02,max(edge.x,edge.y));
+        returnLight = mix(returnLight,mix(timber,vec3(.18,.145,.091),plan),sash);
         float gate = 1.-smoothstep(-.09,.09,max(abs(abs(u)-5.41)-1.71,y-3.26));
         returnLight = mix(returnLight,stone*1.4,gate);
-      }
+      } else returnLight = mix(returnLight,vec3(.021,.036,.024),sash);
       // The timber canopy ends 1.53 metres short of the entrance wall.
       float span = (4.15-p.y)/max(.001,ray.y);
       vec2 roof = p.xz+ray.xz*span;
@@ -196,14 +342,15 @@ export function glazing(level,bottle=false) {
         float horizontal = length(glint.xz);
         float elev = glint.y / max(horizontal,.22);
         float uvHeight = clamp(.25+.64*elev,.015,.99);
-        vec4 valley = texture2D(estateValley,vec2(.5+.5*glint.z/max(horizontal,1e-6),uvHeight),.8);
+        vec3 world = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
+        vec2 panorama = ${bottle?'vec2(.5+.5*glint.z/max(horizontal,1e-6),uvHeight)':'reflectedValley(world,glint)'};
+        vec4 valley = texture2D(estateValley,panorama,.8);
         float fresnel = pow(1.-clamp(dot(normal,eyeDir),0.,1.),4.);
         float fade = smoothstep(-.78,-.29,elev)*(1.-smoothstep(.15,.5,elev));
         vec3 mirrored = valley.rgb*estateSun*vec3(.33,.4,.47);
         if (${bottle?'true':'false'}) {
           // Indoor shelves face the door to the south. Outdoors, look
           // through the open bays between the timber frames above the bar.
-          vec3 world = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
           vec2 opening = world.xz + glint.xz * (3.84-world.y)/max(glint.y,.08);
           float bay = abs(fract((opening.x+.95)/2.92)-.5);
           float highSky = smoothstep(.025,.37,glint.y);
@@ -220,10 +367,9 @@ export function glazing(level,bottle=false) {
           float sky = smoothstep(.085,.39,elev);
           float reflection = .23+.45*fresnel+.059*sin(pane)+.08*sky;
           vec3 reflected = mix(mirrored,estateSun*vec3(.24,.31,.43),sky*.69);
-          vec3 panelPoint = cameraPosition - (vec4(vViewPosition,0.) * viewMatrix).xyz;
           vec3 distant = mix(outgoingLight,reflected,reflection*max(valley.a*fade,sky));
           ${bottle?'':`
-          vec4 nearField = courtyardLight(panelPoint,glint);
+          vec4 nearField = courtyardLight(world,glint);
           // Keep a soft varying skylight contribution on the masonry.
           // Only the distant atlas uses the horizon and elevation masks.
           float shade = .69 + .58*dot(valley.rgb,vec3(.21,.72,.07));

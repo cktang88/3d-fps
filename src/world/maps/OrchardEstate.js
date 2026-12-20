@@ -1,6 +1,7 @@
 // Masonry shared by the cellar portico and the two carriage entrances.
 import * as THREE from 'three';
 import { gateDetails } from './OrchardGate.js';
+import { wallVine } from './OrchardJoinery.js';
 
 const sides=[-1,1], pi=Math.PI;
 
@@ -22,15 +23,36 @@ function vault(l, x, front, back, r, spring, rise, top, material) {
 }
 
 function hipRoof(l,x,y,z,w,d,h) {
-  const roof=new THREE.BoxGeometry(w,h,d);
+  const span=Math.max(w,d), depth=Math.min(w,d);
+  const roof=new THREE.BoxGeometry(span,h,depth);
   const p=roof.attributes.position;
   for(let i=0;i<p.count;i++) if(p.getY(i)>0) {
-    p.setXYZ(i,p.getX(i)*(w-d+.13)/w,h/2,p.getZ(i)*.13/d);
+    p.setXYZ(i,p.getX(i)*(span-depth+.13)/span,h/2,p.getZ(i)*.13/depth);
   }
   roof.computeVertexNormals();
+  if(d>w)roof.rotateY(pi/2);
   roof.translate(x,y+h/2,z);
   l.mesh('slate',roof,{worldUV:1.88});
   l.game.physics.addTrimesh(new THREE.Mesh(roof),{surface:'concrete'});
+}
+
+// At the edge of play the gate offices and upper store extend beyond
+// the court walls. Carry their masonry back to the far eave. These are
+// closed buildings, seen in profile over the screen from the gallery.
+function outerRooms(l,s,edge) {
+  const fixed={nav:false,map:false,uv:2.2};
+  const office=35.95*s, loft=15.72*s;
+  l.box('plasterWhite',36.15*s,2.9,0,5.04,5.8,17.62,fixed);
+  edge('woodDark',office,5.822,0,6.262,.146,17.716);
+  hipRoof(l,office,5.884,0,6.55,18.09,1.665);
+  for(const t of sides) {
+    // Lower side ranges run to the edge of the cut corners.
+    edge('woodDark',s*29.968,5.412,t*13.44,6.337,.143,9.493);
+    hipRoof(l,s*29.968,5.471,t*13.44,6.59,9.774,1.522);
+  }
+  l.box('plaster',loft,3.9,-26,10.29,7.8,4.67,fixed);
+  edge('woodDark',loft,7.828,-25.65,10.43,.146,5.618);
+  hipRoof(l,loft,7.887,-25.65,10.725,5.924,1.576);
 }
 
 // The press yard backs onto a locked pair of oak doors. The two faces
@@ -42,6 +64,7 @@ function pressGate(l,d,{edge,arch,sign,lantern}) {
   for(const face of sides) {
     const z=9.47+face*.602;
     arch(0,z,0,false,face);
+    l.box('wood',0,1.56,z+face*.051,3.68,3.12,.104,{render:false,nav:false,map:false});
     for(let i=-10;i<10;i++) {
       const x=(i+.5)*.184;
       const h=2.68+Math.sqrt(1.89**2-x*x);
@@ -97,9 +120,12 @@ function cellarPortico(l,{edge,lantern,sign,leaf}) {
     }
     edge('metalDark',s*2.106,2.01,back+.37,.068,.075,.428);
     lantern(s*2.106,1.765,back+.52);
-    edge('woodDark',s*2,1.796,-7.38,.107,.621,2.245);
-    sign(5,s*1.94,1.796,-7.38,-s*pi/2,2.13,.52);
   }
+  // Visitors need the name before choosing a passage. A single plate
+  // on the arch leaves the two side walls clear for people rolling casks.
+  edge('woodDark',0,3.518,back+.226,1.455,.375,.084);
+  sign(5,0,3.518,back+.271,0,1.39,.312);
+  for(const s of sides)edge('metalDark',s*.619,3.53,back+.098,.057,.295,.221);
 }
 
 function vinePassage(l,s,{edge,arch,window,lantern,leaf}) {
@@ -148,13 +174,13 @@ function courtBay(l,s,t,{window,edge,leaf}) {
 
 // At opposite corners the perimeter walk rounds two angled shoulders.
 // Each leaves the gate to the court on the other side of the turn.
-function shoulder(l,s,{window,edge,leaf}) {
+function shoulder(l,detail,s,{edge,leaf}) {
   const x=s*18.664,z=s*8.005;
   const yaw=Math.atan2(s,s), w=3.936,d=1.023;
   l.box('plaster',x,2.048,z,w,4.096,d,{rot:yaw});
   edge('chalk',x,4.096,z,w+.17,.171,d+.162,yaw);
   edge('concreteWall',x,.19,z,w+.08,.38,d+.117,yaw);
-  window(x+.366*s,2.1,z+.366*s,yaw);
+  wallVine(detail,leaf,x+.362*s,z+.362*s,yaw,w-.38,11*s);
   leaf(x,4.23,z,3.26,1.513,0,yaw);
 }
 
@@ -170,9 +196,10 @@ export function estate(l,d,parts) {
   pressGate(l,d,parts);
   cellarPortico(l,parts);
   for(const s of sides) {
+    outerRooms(l,s,edge);
     vinePassage(l,s,parts);
     for(const t of sides) courtBay(l,s,t,parts);
-    shoulder(l,s,parts);
+    shoulder(l,d,s,parts);
     if(s<0) {
       // The end wall shelters the open side of the tasting canopy.
       low(-8.43,20.275,1.18,5.61,3.82,'brick',.397);
@@ -183,7 +210,7 @@ export function estate(l,d,parts) {
     window(15.704*s,1.739,-18.823);
     for(const t of sides) leaf(s*15.704+1.164*t,3.466,-18.92,2.32,1.64,t>0?0:1);
     low(4.575*s,9.26,4.37,1.52,3.57,'brick',.366);
-    for(const t of sides) cypress((4.575+1.01*t)*s,9.26,4.66,3.64);
+    for(const t of sides) cypress((4.575+1.01*t)*s,9.26,3.054+.183*t*s,3.65);
     const side=s<0?5.35:3.019;
     low((14.675+side/2)*s,9.024,side,2.18,4.14,'plaster',.362);
     if(s<0) {

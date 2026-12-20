@@ -2,6 +2,7 @@
 // existing wall faces and bolt locations, in metres. All dressing stays
 // in the existing detail, decal and foliage batches.
 import * as THREE from 'three';
+import { geranium } from './OrchardDetail.js';
 
 const sides = [-1, 1];
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -16,12 +17,12 @@ function patch(d, kind, points, colors, faces) {
   d.add(g, 0xffffff, kind);
 }
 
-// Lamps on either side of the courtyard shutters. Shade the exposed
-// panes from a bright warm core out to the soot-darkened corners.
+// Lamps on either side of the courtyard shutters. Ground glass reflects
+// the pale court through a darker rim beneath the wrought iron cap.
 function lamp(d, x, z, face) {
   const at = (y, depth) => [x, y, z + face * depth];
   d.box(...at(2.583,.41),.075,.088,.336,iron,'metal');
-  d.box(...at(2.316,.532),.152,.36,.173,0xffce81,'light');
+  d.box(...at(2.316,.532),.152,.36,.173,0xd9c990,'paint');
   for(const a of sides){
     d.box(...at(2.316+.192*a,.532),.252,.061,.224,0x463835,'metal',.015);
     for(const t of sides)d.box(x+.083*a,2.316,z+face*.532+.091*t,.018,.36,.018,iron,'metal');
@@ -39,14 +40,13 @@ function lamp(d, x, z, face) {
     for (let i = 0; i < uv.count; i++) {
       const u = uv.getX(i), h = uv.getY(i);
       const rim = Math.abs(u - .5) * 2;
-      const heat = 1 - Math.abs(h - .44);
-      color.push((.45 + heat ** 3 * 4) * (1 - .64 * rim),
-        (.24 + heat ** 3 * 2) * (1 - .68 * rim), .06 + heat ** 3 * (.86 - .68 * rim));
+      const glaze=(.71-.24*rim)*(.91+.25*h);
+      color.push(glaze,glaze*.88,glaze*.7);
     }
     panel.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     const yaw = side ? side * Math.PI / 2 : face > 0 ? 0 : Math.PI;
     panel.rotateY(yaw).translate(x + .078 * side, 2.316, center + (side ? 0 : face * .089));
-    d.add(panel, 0xffffff, 'light');
+    d.add(panel, 0xffffff, 'paint');
   }
 }
 
@@ -129,11 +129,8 @@ function planter(d, leaf, s, z, rand) {
     const end = u + .15 * Math.sin(u * 9);
     d.pipe([[s*23.938,1.275,u], [s*24.07,1.197,u], [s*24.055,1.185-fall,end]], .01, 0x586226, 'leaf', 3, 4);
     leaf(s*24.055,1.18 - fall*.39, (u+end)*.5, .45, fall + .32, 0, side);
-    for (let i = 0; i < 4; i++) {
-      const bloom = new THREE.OctahedronGeometry(.046 + rand()*.029);
-      bloom.scale(1,.8,1).rotateY(i).translate(s*24.116, 1.395 + rand()*.094, u + i*.072 - .103);
-      d.add(bloom, cream ? (i%2 ? 0xffefca : 0xe1d6a7) : (i%2 ? 0xdc5253 : 0xfba287), 'leaf');
-    }
+    geranium(d,[s*23.938,1.275,u],[s*24.116,1.395+rand()*.094,u+.09*Math.cos(u)],
+      cream ? 0xffefca:0xdc5253,side);
   }
   for (const a of sides)
     leaf(s*23.89, 3.56, z + a * 1.27, .8, 1.28, 0, side);

@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { outlet } from './OrchardPress.js';
+import { solidParts } from './OrchardCollision.js';
+import { berry, fruitGeometry } from './OrchardFruit.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const pi = Math.PI, sides = [-1,1];
@@ -16,34 +19,41 @@ function hoop(d,x,y,z,r,t,shade) {
 
 // Lay the bunch on its side. The main stem tapers into a succession of
 // smaller whorls, each offset so the berries nest in the preceding row.
-function bunch(d,x,y,z,white) {
-  const hues = white ? [0x909d46,0xb3b35c,0xd4bc74] : [0x491b3c,0x351835,0x602651];
-  d.pipe([[x-.215,y+.12,z-.03],[x-.089,y+.10,z],[x+.072,y+.075,z+.018],[x+.15,y+.039,z]],.008,0x77522b,'wood',5,6);
-  for (let row=0;row<6;row++) {
-    const count = [6,8,7,5,3,1][row], r = [.064,.081,.067,.044,.027,0][row];
+function bunch(level,d,fruit,x,y,z,side) {
+  const pos=[],offsets=[],uv=[],indices=[];
+  const at=(dx,h,dz)=>[x+side*dx,y+h,z+side*dz];
+  d.pipe([at(-.168,.086,.034),at(-.087,.055,0),at(.072,.042,.015),at(.108,.018,0)],
+    .004,0x77522b,'wood',5,6);
+  const rows=[6,9,11,11,10,9,8,7,5,4,3,1];
+  rows.forEach((count,row)=>{
+    const r=count===1?0:.0036*count;
+    const dx=-.103+row*.019;
     for(let k=0;k<count;k++) {
-      const a = 2*pi*k/count + row*1.397;
-      const berry = new THREE.SphereGeometry(.032,7,5)
-        .scale(1,1.14,1).rotateZ(Math.sin(a))
-        .translate(x-.135+row*.056,y+.037+r*(1+Math.sin(a)),z+r*Math.cos(a));
-      d.add(berry,hues[(k+row)%3],'paint');
+      const a=2*pi*k/count+row*2.39;
+      const size=.0117+.0014*Math.cos(k*7+row*2);
+      const tint=(side>0?12:0)+(row*7+k)%4;
+      const center=at(dx+.002*Math.cos(a),size+r*(1+Math.sin(a)),r*Math.cos(a)+.009*Math.sin(row*.28));
+      berry(pos,offsets,uv,indices,...center,size,tint);
     }
-  }
+    if(count>=6)berry(pos,offsets,uv,indices,...at(dx,r+.01,.006),.012,side>0?13:2);
+  });
+  level.mesh(fruit,fruitGeometry(pos,offsets,uv,indices),{cast:false});
 }
 
-export function tasting(d,contacts) {
+export function tasting(level,d,contacts,fruit) {
   // Bake contact at the foot of each bottle and the shallow bronze dish
   // into the slab. A bevel catches the light around the broken edge.
-  contacts.push([-3.9,18.05,.31]);
+  contacts.push([-3.9,18.05,.159]);
   d.box(-4,1.031,18,4,.164,1.36,0xcbb088,'stone',.027);
+  level.box('chalk',-4,1.035,18,3.96,.17,1.325,{render:false,nav:false,map:false});
   const slab=new THREE.PlaneGeometry(3.95,1.31,80,24).rotateX(-pi/2).translate(-4,1.12,18);
   const points=slab.attributes.position, tint=[];
   for(let i=0;i<points.count;i++){
     const x=points.getX(i),z=points.getZ(i);
     let value=.94+.11*Math.cos(i*4.1);
-    for(const [u,w,r] of contacts){
+    for(const [u,w,r,strength=.92] of contacts){
       const edge=Math.max(0,Math.hypot(u-x,w-z)-r*.8);
-      value*=1-.92*Math.exp(-edge*edge/.0027);
+      value*=1-strength*Math.exp(-edge*edge/.0027);
     }
     const rim=Math.min(1.975-Math.abs(x+4),.655-Math.abs(z-18));
     if(rim<.028) {
@@ -56,10 +66,9 @@ export function tasting(d,contacts) {
   d.add(slab,0xdac39f,'stone');
   // Hammered serving dish and a carved edge on the tasting counter.
   const x=-3.9, z=18.05;
-  turned(d,x,1.122,z,[[0,0],[.31,.001],[.38,.04],[.41,.075],[.41,.085],[.39,.087],[.36,.056],[.293,.018],[0,.018]],0xb6803f,'metal',32);
-  hoop(d,x,1.205,z,.403,.012,brass);
-  bunch(d,x-.067,1.15,z-.115,true);
-  bunch(d,x+.057,1.15,z+.12,false);
+  turned(d,x,1.12,z,[[0,0],[.16,.001],[.211,.028],[.218,.042],[.197,.031],[.16,.014],[0,.014]],0xb6803f,'metal',32);
+  hoop(d,x,1.161,z,.216,.005,brass);
+  for(const s of sides)bunch(level,d,fruit,x+.013*s,1.134,z+.048*s,s);
   for (const s of sides) {
     d.box(-4,1.01,18+s*.641,3.88,.072,.042,oak,'wood',.012);
     d.box(-4,.317,18+s*.639,3.979,.048,.082,brass,'metal');
@@ -91,20 +100,21 @@ function spindle(d) {
   screw.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   screw.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
   screw.setIndex(faces);
-  d.add(screw,0x817565,'metal');
+  return d.add(screw,0x817565,'metal');
 }
 
 // The split in the rolled lip feeds a sloping channel that runs over
 // the corner of the press bed toward the grate on the vineyard side.
 function juiceTray(d) {
-  const yaw=-.745;
+  const yaw=outlet;
   const section=[[.812,.518],[.899,.518],[.909,.562],[.888,.562],[.884,.551],[.812,.546]];
   const tray=new THREE.LatheGeometry(section.map(p=>new THREE.Vector2(...p)),38,yaw+.094,2*pi-.188);
   d.add(tray.translate(4,0,5),0x8a5f3c,'metal');
   const at=(u,h,r)=>[4+r*Math.sin(yaw)+u*Math.cos(yaw),h,5+r*Math.cos(yaw)-u*Math.sin(yaw)];
-  d.box(...at(0,.542,1.153),.184,.013,.673,0x7c5032,'metal',0,yaw,.022);
-  for(const s of sides)d.box(...at(s*.082,.567,1.153),.018,.059,.673,0xb68251,'metal',.005,yaw,.022);
-  d.box(...at(0,.504,1.476),.179,.074,.023,0x986844,'metal',0,yaw,.28);
+  const channel=[tray,d.box(...at(0,.542,1.153),.184,.013,.673,0x7c5032,'metal',0,yaw,.022)];
+  for(const s of sides)channel.push(d.box(...at(s*.082,.567,1.153),.018,.059,.673,0xb68251,'metal',.005,yaw,.022));
+  channel.push(d.box(...at(0,.504,1.476),.179,.074,.023,0x986844,'metal',0,yaw,.28));
+  return channel;
 }
 
 export function press(d) {
@@ -133,8 +143,7 @@ export function press(d) {
   // Both halves of the cage release at the pinned lugs. The flared
   // collecting tray catches seepage between staves before it reaches stone.
   for(const y of [.527,.636,1.269,1.377])hoop(d,4,y,5,.842,.013,0x81664c);
-  juiceTray(d);
-  spindle(d);
+  const hardware=[...juiceTray(d),spindle(d)];
   for(const s of sides)for(const y of [.58,1.32]) {
     const z=5+s*.831;
     for(const t of sides)d.box(4+.066*t,y,z,.056,.092,.115,0x815a43,'metal',.008);
@@ -153,27 +162,20 @@ export function press(d) {
     d.box(4+s*1.1,3.058,5,.331,.39,.445,0x785f49,'metal',.018);
     for (const t of sides) {
       d.bolt(4+s*1.1,3.05,5+t*.224,.052,brass,0,0,t);
-      d.bolt(4+s*.524,2.96,5+t*.213,.036,brass,0,0,t);
-      d.bolt(4+s*.476,1.084,5+t*.911,.019,brass,0,0,t);
-      d.bolt(4+s*.476,.804,5+t*.911,.019,brass,0,0,t);
-      d.bolt(4+s*1.1,2.35,5+t*.19,.043,brass,0,0,t);
-      d.rod([4+s*1.1,2.35,5+t*.196],[4+s*.524,2.96,5+t*.211],.045,0x7d6857,'metal');
+      // A flattened strap bears on the wood at either end. Fasteners
+      // project beyond the washer so their heads are visible from below.
+      hardware.push(d.box(4+s*.812,2.655,5+t*.228,.088,.844,.032,0x705e50,'metal',0,0,0,s*.757));
+      for(const [u,h] of [[.524,2.96],[1.1,2.35]]) {
+        const x=4+s*u;
+        d.rod([x,h,5+t*.174],[x,h,5+t*.246],.067,0x544437,'metal',10);
+        d.rod([x,h,5+t*.245],[x,h,5+t*.256],.046,0x8e785b,'metal',10);
+        d.bolt(x,h,5+t*.256,.033,brass,0,0,t);
+      }
       d.box(4+s*1.1,.793,5+t*.194,.18,.136,.033,0x613113,'wood',.008);
     }
     d.box(4+s*1.1,.535,5,.406,.193,.48,iron,'metal',.018);
-    // Ribbed wooden handles on the turning bar.
-    const end=Math.cos(.21)*s;
-    d.rod([4+end*.76,3.455,5-s*.158],[4+end*1.35,3.455,5-s*.281],.087,oak,'wood',16,.067);
-    for(let j=0;j<5;j++){
-      const r=1.01+.057*j;
-      d.rod([4+end*r,3.455,5-s*r*.208],[4+end*(r+.016),3.455,5-s*(r+.016)*.208],.084,brass,'metal');
-    }
   }
-  // Copper runoff pipe, tap and hand wheel.
-  d.pipe([[4.71,.72,5.24],[4.96,.72,5.34],[5.06,.65,5.37],[5.06,.46,5.37]],.064,0xba6536,'metal',10,9);
-  d.rod([4.919,.725,5.321],[4.919,.913,5.321],.024,brass);
-  hoop(d,4.919,.919,5.321,.114,.018,0x862b28);
-  for(const s of sides)d.rod([4.849,.919,5.321+.079*s],[4.989,.919,5.321-.079*s],.012,iron);
+  solidParts(d.level,'metal',hardware);
 }
 
 export function archTrim(d,x,z,y) {
@@ -328,11 +330,13 @@ export function runner(d, x, y, z, dx, drop, dz, size=.14) {
   d.pipe(axis,size*.082,0x594222,'wood',4,n);
 }
 
+const joistPitch=2.44;
+
 export function cellar(d) {
   // Regularly spaced joists, with corbels beneath the bearing points.
   // Tops of the lamps and the clearance between the exits stay visible.
   for(let i=-4;i<=4;i++) {
-    const x=i*2.44;
+    const x=i*joistPitch;
     d.box(x,2.582,-13,.224,.205,6.94,0x68432b,'wood');
     for(const s of sides){
       const z=-13+s*3.29;
@@ -347,29 +351,6 @@ export function cellar(d) {
         d.box(x,h,z,w,.122,w-.13,0xa09170,'stone');
       for(const t of sides)
         d.box(x+t*.443,1.29,z,.16,1.81,1.065,0xc4b089,'stone');
-    }
-    // Diagonal bottle bins under the two long shelves. Solid backing
-    // separates the bright room from the darker recessed cubbies.
-    d.box(3*s,1.261,-17.891,4.6,2.395,.128,0x311809,'wood');
-    for(let j=0;j<7;j++){
-      const u=s*(1.064+j*.635);
-      // Recess the second diagonal where the two dividers cross.
-      for(const k of sides) d.box(u,.68,-17.59,.051,.807,k>0?.52:.49,0x876042,'wood',0,0,0,k*.792);
-      if(j===2 || j===5)continue;
-      for(const k of sides){
-        const xx=u+.181*k;
-        d.rod([xx,.672,-17.76],[xx,.672,-17.334],.074,0x2a4322,'paint',8);
-        d.rod([xx,.672,-17.337],[xx,.672,-17.244],.071,0x294222,'paint',8,.032);
-        d.rod([xx,.672,-17.253],[xx,.672,-17.194],.034,j%3 ? brass : 0x832433,'metal',7);
-      }
-    }
-    // The step fronts are narrow limestone inserts set into the risers.
-    for(let j=0;j<15;j++) {
-      const u=s*(18-j*7/15);
-      const h=(j+1)*.2;
-      d.box(u,h-.025,-13,.057,.052,3.99,0xd9b77e,'stone');
-      d.box(u,h-.083,-13,.017,.047,3.94,0x745443,'stone');
-      for(const k of sides)d.box(u-s*.218,h+.004,-13+k*1.887,.446,.012,.139,0x82765b,'stone');
     }
     // Jointed front fascia, with brackets projecting from the wall where
     // the parapet meets the lower beam.
@@ -397,32 +378,87 @@ export function cellar(d) {
   for(let i=-8;i<=8;i++)d.box(i*.672,8.45,-17.711,.18,.44,.648,0x78452b,'wood',0,0,-.32);
 }
 
+// Rounded pelargonium leaves and cupped florets on a common stalk.
+// The existing two-sided leaf batch also catches the underside of each
+// head as a player passes below the sill.
+export function geranium(d,root,tip,tint,yaw) {
+  d.rod(root,tip,.006,0x61702a,'leaf',4,.003);
+  const [x,y,z]=tip, seed=x*7.39+z*27.61+y*17;
+  const xyz=[], rgb=[], indices=[];
+  const point=(x,y,z,c,s)=>{
+    xyz.push(x,y,z);
+    rgb.push(c.r*s,c.g*s,c.b*s);
+  };
+  // Each fan starts at the stalk. Lift alternate blades and let the
+  // long outer ones turn down over the lip of the planter.
+  for(let j=0;j<6;j++){
+    const a=seed+2.4*j, t=.14+j*.091, c=Math.cos(a), s=Math.sin(a);
+    const p=root.map((v,i)=>v+(tip[i]-v)*t);
+    const k=xyz.length/3, size=.13+.031*Math.sin(a*3.72);
+    const leaf=new THREE.Color([0x405820,0x63702a,0x466322,0x718138][j%4]);
+    const lift=(j%2?.05:-.006)+.04*Math.sin(j*seed);
+    point(...p,leaf,.39);
+    point(p[0]+c*size*.54,p[1]+lift,p[2]+s*size*.54,leaf,.9);
+    for(let i=0;i<7;i++) {
+      const turn=(i-3)*.81;
+      const u=size*(.52+.51*Math.cos(turn)), w=.431*size*Math.sin(turn);
+      point(p[0]+c*u+w*s,p[1]+lift-.021-.063*u+.019*(i%2),p[2]+s*u-c*w,leaf,i%2?1.07:.73);
+    }
+    for(let i=0;i<8;i++)indices.push(k+1,k+(i?1+i:0),k+(i===7?0:2+i));
+  }
+  const petal=new THREE.Color(tint), throat=petal.clone().lerp(new THREE.Color(0xffefbb),.41);
+  for(let j=0;j<5;j++) {
+    const a=seed+2.41*j;
+    const u=.039*Math.cos(a), v=.039*Math.sin(a);
+    const size=.026+.007*Math.sin(51*a);
+    const k=xyz.length/3, face=yaw+.53*Math.cos(a), tilt=.73+.61*Math.sin(a);
+    const c=Math.cos(face),s=Math.sin(face),b=-Math.sin(tilt),h=Math.cos(tilt);
+    // The pale centre of each little flower faces a different direction.
+    const cx=x+u*c+v*s*b,cy=y+v*h,cz=z-u*s+v*c*b;
+    point(cx,cy,cz,throat,.98);
+    for(let i=0;i<15;i++) {
+      const t=i*pi*2/15+a;
+      const r=i%3?size:.49*size;
+      const m=r*Math.cos(t), n=r*Math.sin(t);
+      const ahead=.006+.14*n;
+      point(cx+m*c+(n*b+ahead*h)*s,cy+n*h-ahead*b,cz-m*s+(n*b+ahead*h)*c,
+        petal,.82+.19*Math.sin(a+i*.53));
+      indices.push(k,k+i+1,k+(i+1)%15+1);
+    }
+    // Join the five heads with split green bracts. Their tips tuck
+    // directly inside the pale centre, including on the reverse side.
+    const green=new THREE.Color(0x667632);
+    point(x-.004*c,y,z+.004*s,green,.42);
+    point(x+.004*c,y,z-.004*s,green,.76);
+    point(cx,cy,cz,green,.87);
+    indices.push(k+16,k+17,k+18);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  d.add(g,0xffffff,'leaf');
+}
+
 export function flowerBox(d,x,y,z,rot) {
   const sn=Math.sin(rot), cs=Math.cos(rot);
   const xyz=(u,h,t)=>[x+u*cs+t*sn,y+h,z+t*cs-u*sn];
   const scarlet=Math.sin(x*4+z)>0;
   d.box(...xyz(0,-.946,.293),1.28,.206,.27,0x98472b,'stone',0,rot);
   d.box(...xyz(0,-.85,.293),1.338,.064,.289,0xca6636,'stone',0,rot);
+  d.box(...xyz(0,-.817,.293),1.253,.006,.231,0x4d3922,'stone',0,rot);
   for(const s of sides) {
     d.box(...xyz(s*.511,-.968,.429),.057,.248,.052,iron,'metal',0,rot);
     d.box(...xyz(s*.511,-1.118,.299),.057,.052,.312,iron,'metal',0,rot);
   }
   const k=x*3+y+z*4;
-  for(let i=0;i<8;i++) {
-    const u=(i-3.5)*.152;
-    const h=-.671+.098*Math.sin(k+2.341*i);
-    const g=new THREE.IcosahedronGeometry(.155,0).scale(1,.85,1).rotateY(i*3).translate(...xyz(u,-.771,.305));
-    d.add(g,i%2?0x486528:0x60792a,'leaf');
+  for(let i=0;i<7;i++) {
+    const u=(i-3)*.172;
+    const h=-.574+.074*Math.sin(k+2.341*i);
     const bloom=i%3===0 ? 0xffdcaa : scarlet?0xdf2831:0xff6c95;
-    const stem=xyz(u,h,.398);
-    d.rod(xyz(u,-.795,.295),stem,.009,0x5d702b,'leaf',4,.005);
-    // Curved clusters of five little florets above the foliage.
-    for(let j=0;j<5;j++) {
-      const a=2.4*j+i*1.8;
-      const petals=new THREE.OctahedronGeometry(.039+.008*Math.sin(k+j));
-      petals.scale(1,.82,.85).rotateY(a).translate(...xyz(u+.052*Math.sin(a),h+.048*Math.cos(a),.398+.015*j));
-      d.add(petals,new THREE.Color(bloom).multiplyScalar(.6+.15*j),'leaf');
-    }
+    const stem=xyz(u+.044*Math.sin(u*39+k),h,.39+.073*Math.cos(k*9+i*14));
+    geranium(d,xyz(u,-.82,.295),stem,bloom,rot);
   }
 }
 
@@ -446,30 +482,36 @@ export function turret(d,x,z,h) {
 }
 
 export function galleryFloor(d) {
-  // Individual plank joints and staggered end grain visible on approach.
+  // Alternate two-bay lengths over the cellar joists. End joints and
+  // both pairs of fixing heads sit over the same timber below the deck.
+  const pitch=.278;
   for(let j=0;j<24;j++) {
-    const z=-16.27+j*.284;
+    const z=-13+(j-12)*pitch;
     const edges=[-10.98];
-    for(let k=-2;k<=2;k++) edges.push(k*4.3+1.68*Math.sin(5.1*j));
+    for(let k=-4+j%2;k<=4;k+=2)edges.push(k*joistPitch);
     edges.push(10.98);
+    const rows=[z,z+.014,z+pitch-.014,z+pitch];
     for(let k=1;k<edges.length;k++) {
-      const a=edges[k-1], b=edges[k], center=(a+b)/2;
+      const a=edges[k-1], b=edges[k], cols=[a,a+.017,b-.017,b];
       const age=.72+.21*Math.sin(k*12.37+j*23.24);
-      const plank=new THREE.PlaneGeometry(b-a-.012,.276,2,2);
-      // Run the long axis of the oak scan down each plank.
-      const tex=plank.attributes.uv;
-      for(let n=0;n<tex.count;n++) tex.setXY(n,j*.233+tex.getY(n)*.21,tex.getX(n)*(b-a)/1.65+.31*k);
+      // A shallow eased edge meets the next board. Exposed slivers
+      // of dark subfloor used to flicker at oblique viewing angles.
+      const plank=new THREE.PlaneGeometry(1,1,3,3);
+      const {position,uv}=plank.attributes, tint=[];
       plank.userData.detailUV=true;
-      const tint=[];
-      for(let n=0;n<9;n++){
-        const edge=n%3!==1 || n<3 || n>5;
-        const wear=age*(edge ? .72 : 1.05)*(.9+.1*Math.cos(n+j));
+      for(let n=0;n<16;n++) {
+        const u=n%4,v=Math.floor(n/4),edge=u===0||u===3||v===0||v===3;
+        position.setXYZ(n,cols[u],edge?3.003:3.006,rows[v]);
+        uv.setXY(n,j*.233+(rows[v]-z)*.75,(cols[u]-a)/1.65+.31*k);
+        const wear=age*(edge?.32:.94)*(.91+.09*Math.cos(n+j));
         tint.push(wear,wear,wear);
       }
+      plank.computeVertexNormals();
       plank.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-      d.add(plank.rotateX(-pi/2).translate(center,3.009,z+.142),0xba9170,'wood');
-      if((k+j)%3===0) for(const s of sides) {
-        d.rod([a+.067,3.006,z+.14+s*.087],[a+.067,3.011,z+.14+s*.087],.012,iron,'metal',5);
+      d.add(plank,0xba9170,'wood');
+      if(k>1) for(const s of sides) for(const t of sides) {
+        const cap=new THREE.ConeGeometry(.008,.0014,6,1,true);
+        d.add(cap.translate(a+.058*s,3.00655,z+pitch*.5+t*.082),iron,'metal');
       }
     }
   }

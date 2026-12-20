@@ -1,6 +1,7 @@
 // Surface work on the gatehouse and pergola walls. All the stone, wood
 // and hardware go through the estate's existing detail batches.
 import * as THREE from 'three';
+import { geranium } from './OrchardDetail.js';
 
 const sides = [-1, 1];
 const oak = 0x71482e, dark = 0x492e22, iron = 0x41332c, brass = 0xb08b52;
@@ -47,7 +48,7 @@ function carriageGate(d, side, end) {
 
 // Shuttered cellar vents raised above the plinth. Each one has a deep
 // shadow reveal, tilted timber blades and a pair of pegged stone jambs.
-function vent(d, x, z, yaw, width, height, paint) {
+export function vent(d, x, z, yaw, width, height, paint) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const at = (u,y,v) => [x+u*c+v*s, y, z+v*c-u*s];
   const part = (u,y,v,w,h,depth,color,kind,tilt=0) =>
@@ -64,6 +65,58 @@ function vent(d, x, z, yaw, width, height, paint) {
   }
 }
 
+// Thin garden walls have open paths on both sides. Train the vines on
+// wires held off the sunny face by short pins set into the masonry.
+export function wallVine(d,leaf,x,z,yaw,span,phase) {
+  const s=Math.sin(yaw), c=Math.cos(yaw);
+  const at=(u,h,w=.092)=>[x+u*c+w*s,h,z-u*s+w*c];
+  const start=.17*span*Math.sin(phase*2.1);
+  const trunk=[[start+.11,0,.112],[start+.067,.38,.098],[start,.86,.089],
+    [start-.08,1.23,.092],[start,1.68,.087],[start+.11,2.08,.094],
+    [start+.06,2.58,.096],[start-.06,3.18,.099],[start-.25,4.016,.069]];
+  d.pipe(trunk.map(p=>at(...p)),.039,oak,'wood',6,11);
+  for(const i of [0,1,2]) {
+    const h=1.34+i*.82;
+    const half=span/2-.059;
+    d.rod(at(-half,h,.047),at(half,h,.047),.006,iron,'metal',4);
+    for(const t of sides){
+      d.rod(at(half*t,h,0),at(half*t,h,.061),.017,iron,'metal',5);
+      const a=trunk[i*2+3];
+      const b=(t*half+a[0])*.5;
+      const end=t*half*(.78+.143*Math.cos(phase+i*3+t));
+      const tip=at(end,h+.163+.146*Math.sin(phase*4+i*t),.116);
+      d.pipe([at(...a),at(b-.06,h+.027,.089),at(b,h,.08),tip],.014,oak,'wood',4,5);
+      d.rod(at(b,h-.019,.054),at(b,h+.016,.096),.015,0x604e30,'metal',5);
+      if(i===0&&t*Math.sin(phase)<0)continue;
+      leaf(...tip,.81+.21*Math.cos(phase+t),.721+.15*i,i===1?1:0,yaw);
+    }
+  }
+}
+
+// Supply riser and short loop of hose under the crossbeam. Both ends
+// of the loop meet the rack, with the lower tail returning to the bib.
+function waterPoint(d,x,z,s) {
+  const at=(a,y,w)=>[x+s*w,y,z-s*a];
+  d.rod(at(-.389,0,.075),at(-.389,1.046,.075),.021,0x836342,'metal',8);
+  for(const h of [.26,.85]){
+    d.box(...at(-.389,h,.052),.1,.064,.079,iron,'metal');
+    d.rod(at(-.389,h-.013,.076),at(-.389,h+.013,.076),.032,0x73644e,'metal',8);
+  }
+  d.rod(at(-.389,1.04,.073),at(-.389,1.04,.173),.031,brass,'metal',8);
+  d.rod(at(-.389,1.065,.115),at(-.389,1.136,.115),.014,brass,'metal',6);
+  d.rod(at(-.451,1.136,.115),at(-.327,1.136,.115),.016,0x62452c,'wood',7);
+  d.box(...at(.066,1.37,.094),.192,.049,.266,iron,'metal');
+  d.box(...at(.066,1.39,.182),.031,.102,.245,iron,'metal');
+  const hose=[at(-.389,1.04,.175),at(-.371,.91,.175),at(-.206,.77,.156)];
+  for(let j=0;j<=53;j++) {
+    const a=-2.28+Math.PI*j/8;
+    hose.push(at(.062+.26*Math.cos(a),1.07+.339*Math.sin(a),.156-.0019*j));
+  }
+  hose.push(at(.356,.929,.072),at(.391,.743,.065));
+  d.pipe(hose,.014,0x304835,'paint',5,64);
+  d.rod(hose.at(-2),hose.at(-1),.021,brass,'metal',7);
+}
+
 // The two parallel garden walls carry a narrow grape arbour. Mortised
 // braces meet the crossbeams directly over the limestone end piers.
 function courtArbour(d,s,leaf) {
@@ -77,12 +130,16 @@ function courtArbour(d,s,leaf) {
       d.box(x*s,.566,u*s,width+.173,.087,.534,light,'stone');
       d.box(x*s,3.618,u*s,width+.17,.136,.558,shade,'stone');
       d.box(x*s,3.784,u*s,width+.225,.231,.61,light,'stone');
-      const face = s*(z+end*(depth/2+.064));
-      vent(d,x*s,face,s*end>0 ? 0 : Math.PI,.73,2.17,0x315540);
+      const face=s*(z+end*(depth/2+.054));
+      d.box(x*s,3.28,face,.398,.072,.019,iron,'metal');
+      d.box(x*s,3.28,face,.073,.383,.025,iron,'metal');
+      d.bolt(x*s,3.28,face+s*end*.019,.048,brass,0,0,s*end);
     }
-    for (const t of sides) {
-      vent(d,s*(x+t*width/2),z*s,s*t*Math.PI/2,x<15?1.98:2.34,2.159,s<0?0x295243:0x814638);
-    }
+    // The longer wall faces the planting beds. A working tap on the
+    // opposite side of the masonry stays in the shade of the arbour.
+    const outward=s*(x<15?-1:1);
+    wallVine(d,leaf,s*x+outward*width/2,s*z,outward*Math.PI/2,depth-1.138,x*s);
+    if(x>15)waterPoint(d,s*x-outward*width/2,s*2.015,-outward);
   }
   for (const k of sides) {
     const z = 1.98+k*.99;
@@ -169,15 +226,7 @@ function gateTrough(d,leaf,x,width) {
     leaf(u,.527,z-.023,width*.72,.533,t>0?0:1,.14*t);
     for(let j=0;j<3;j++) {
       const cx=u+.124*(j-1), y=.699+.107*Math.cos(cx*12.89);
-      d.rod([u,.39,z],[cx,y,z-.104],.009,0x71833f,'leaf',4);
-      for(let k=0;k<9;k++) {
-        const a=k*2.4+t;
-        const radius=.026*Math.sqrt(k);
-        const flower=new THREE.OctahedronGeometry(.043+.007*Math.cos(k*73));
-        flower.scale(1,.76,1).rotateY(a).translate(cx+radius*Math.cos(a),y+.06-.006*k,z-.104+radius*Math.sin(a));
-        const tint=x>0 ? (k%2?0xffefcc:0xd9d9a8) : (k%2?0xff7c95:0xf4bbce);
-        d.add(flower,tint,'leaf');
-      }
+      geranium(d,[u,.39,z],[cx,y,z-.104],x>0?0xffefcc:0xf35269,Math.PI);
     }
   }
 }

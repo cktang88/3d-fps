@@ -4,11 +4,16 @@ import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
+import { cellarStore, serviceDoor } from './OrchardCellar.js';
+import { orchardStairs, terrace } from './OrchardGallery.js';
+import { estatePrint, lots } from './OrchardLabels.js';
+import { pressDrive } from './OrchardPress.js';
+import { wineBottles, setTastingBench } from './OrchardTasting.js';
 import { cask } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
-import { berry, fruitMaterial } from './OrchardFruit.js';
+import { berry, fruitGeometry, fruitMaterial } from './OrchardFruit.js';
 import { cooperage } from './OrchardCooperage.js';
-import { estateJoinery } from './OrchardJoinery.js';
+import { estateJoinery, vent } from './OrchardJoinery.js';
 import { estate } from './OrchardEstate.js';
 import { patina } from './OrchardPatina.js';
 import { masonry, glazing } from './OrchardMasonry.js';
@@ -111,10 +116,30 @@ function fallbackBranches() {
   return map;
 }
 
+// Follow the shadow lookup of the directional sun. Local fixtures and
+// the sky already contribute to the diffuse shading of these sheets.
+function leavesInSun(chunk) {
+  const sun=chunk.indexOf('getDirectionalLightInfo(');
+  const diffuse=chunk.indexOf('RE_Direct(',sun);
+  if(sun<0 || diffuse<0)return chunk;
+  return chunk.slice(0,diffuse)+`
+    {
+      float underside = max(0.,-dot(geometryNormal,directLight.direction));
+      float through = max(0.,-dot(geometryViewDir,directLight.direction));
+      float glow = .22 * through*through*through*through;
+      vec3 backlight = directLight.color * vec3(1.,1.02,.49) * (.44*underside+glow);
+      reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * backlight;
+    }
+  `+chunk.slice(diffuse);
+}
+
 // The four quadrants hold two grape shoots, olive and cypress. Keep the
 // branch mesh identical in offline visibility bakes and in the browser.
 function foliage(l, detail) {
   const map = l.branchAtlas || fallbackBranches();
+  // Store exposure in the integer part of u, one value per spray.
+  // The shadow pass uses this same sampler and sees the original cutout.
+  map.wrapS=THREE.RepeatWrapping;
   const leaves = new THREE.MeshStandardMaterial({
     map, side:THREE.DoubleSide, alphaTest:.36, roughness:.83,
   });
@@ -123,28 +148,30 @@ function foliage(l, detail) {
   // Use shadowed incident light so the underside still responds to clouds,
   // masonry and other sprays. Vary chlorophyll between adjacent shoots.
   leaves.onBeforeCompile = shader => {
-    const lights = THREE.ShaderChunk.lights_fragment_begin.replace(/RE_Direct\( directLight,/g,
-      `reflectedLight.directDiffuse += material.diffuseColor * directLight.color * RECIPROCAL_PI
-        * vec3(1.,1.04,.42) * (.16 + .89 * max(0.,-dot(geometryNormal,directLight.direction))
-          + .56 * pow(max(0.,-dot(geometryViewDir,directLight.direction)),4.));
-       RE_Direct( directLight,`);
+    const lights=leavesInSun(THREE.ShaderChunk.lights_fragment_begin);
     // Shade tight whorls beneath the crown, leaving sunlit fringe leaves
     // silver. Work per vertex and let the folded surfaces interpolate it.
     const canopy='varying vec3 vLeafTint;\n';
     shader.vertexShader=canopy+shader.vertexShader.replace('#include <uv_vertex>', `
       #include <uv_vertex>
       vec2 margin=2.*fract(uv*2.)-1.;
-      float edgeLight=clamp(dot(margin,margin),0.,1.);
+      float edgeLight=clamp(.5*dot(margin,margin),0.,1.);
       float shoot=.5+.5*sin(dot(position,vec3(4.61,3.33,1.7)));
-      float oldTree=step(uv.y,.5)*step(uv.x,.5);
-      float openSky=.51+.38*shoot+.21*edgeLight;
-      vec3 green=vec3(1.11,1.29,.72)*openSky;
-      vec3 olive=mix(vec3(.3,.41,.26),vec3(1.04,1.12,.89),shoot*.58+edgeLight*.42);
-      vLeafTint=mix(green,olive,oldTree);
+      float oldTree=step(uv.y,.5)*step(fract(uv.x),.5);
+      float openSky=.44+.54*floor(uv.x)/15.+.09*edgeLight+.11*shoot;
+      vec3 green=vec3(1.08,1.18,.79);
+      vec3 olive=mix(vec3(.58,.67,.48),vec3(1.06,1.14,.91),shoot*.72+edgeLight*.28);
+      vLeafTint=mix(green,olive,oldTree)*openSky;
     `);
     shader.fragmentShader = canopy+shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vLeafTint;')
-      .replace('#include <lights_fragment_begin>',lights);
+      .replace('#include <lights_fragment_begin>',lights)
+      .replace('#include <lights_fragment_end>', `
+        #include <lights_fragment_end>
+        // Wax on each small blade catches light independently. Keep the
+        // glancing highlight of a single folded sheet from reading as foil.
+        reflectedLight.directSpecular *= .28 + .56*smoothstep(.04,.63,dot(geometryNormal,geometryViewDir));
+      `);
   };
   windMaterial(l,leaves,'vineCanopy',`
     vec2 edge = 2.*fract(uv*2.) - 1.;
@@ -171,11 +198,15 @@ function foliage(l, detail) {
       const g = new THREE.PlaneGeometry(width,height, close?2:1, close?2:1);
       const {position:p,uv}=g.attributes;
       const tile = i<2 && Math.sin(a*3.43)>.5 ? 1-i : i;
+      // Lower shoots sit behind the outer whorl. At a pergola the
+      // sheets are nearly horizontal, so radial distance dominates.
+      const air=.07+.66*r+(canopy?.071:.39)*t+(spire?-.08:.049);
+      const exposure=Math.round(15*THREE.MathUtils.clamp(air,0,1));
       for (let j=0;j<p.count;j++) {
         const s=uv.getX(j), v=uv.getY(j);
         p.setZ(j,width*(s*(1-s)*(.36+.28*Math.cos(phase+v*4)) + (v-.45)*(s-.48)*.46));
         const tx = Math.sin(phase)>0 ? 1-s : s;
-        uv.setXY(j, (tile%2+.006+.988*tx)*.5, (1-Math.floor(tile/2)+.006+.988*v)*.5);
+        uv.setXY(j, exposure+(tile%2+.006+.988*tx)*.5, (1-Math.floor(tile/2)+.006+.988*v)*.5);
       }
       g.computeVertexNormals();
       const spin = spire ? -.31*u : tree ? -1.45*u : -1.76*u + (q%3===1 ? P : .54*t);
@@ -208,9 +239,9 @@ function foliage(l, detail) {
 // Painted direction boards and the estate marque share one texture.
 function plaques(l) {
   const cv=document.createElement('canvas');
-  cv.width=512; cv.height=1280;
+  cv.width=512; cv.height=2048;
   const ctx=cv.getContext('2d');
-  const names=['CELLAR','CELLAR','VINES','VINES','ORCHARD','CAVE  •  1896','RÉSERVE','O','CUVÉE  •  12','DÉGUSTATION'];
+  const names=['CELLAR','CELLAR','VINES','VINES','ORCHARD','CAVE  •  1896','RÉSERVE','O','FOUDRE'];
   const gold='#cb9f60', cream='#f6e8be', ink='#432722';
   const letters=(label,x,y,size,w,color,style='bold')=>{
     ctx.fillStyle=color; ctx.textAlign='center'; ctx.font=style+' '+size+'px Georgia, serif';
@@ -227,7 +258,7 @@ function plaques(l) {
   };
   names.forEach((label,i)=>{
     ctx.save(); ctx.translate(0,128*i);
-    if (i===6 || i===7) {
+    if (i===6 || i===7 || i===8) {
       // Use both halves of each small label cell for different bottlings.
       // The barrel cards sit on wood. Only the bottle stamps wrap around glass.
       for(let lot=0;lot<2;lot++) {
@@ -238,12 +269,12 @@ function plaques(l) {
         if(i===7) {
           letters('O R C H A R D',128,36,25,212,ink);
           grapes(128,58,5,stamp);
-          letters(lot?'BLANC':'RÉSERVE',128,98,20,183,stamp);
+          letters(lots[lot].name,128,98,20,183,stamp);
           letters('Domaine fondé en 1896',128,113,13,199,ink,'italic');
         } else {
-          letters('O R C H A R D',128,31,18,207,ink);
-          letters(label,128,77,48,214,stamp);
-          letters(lot?'2019    •    LOT  21':'2017    •    LOT  08',128,105,20,207,ink);
+          letters(i===8?label+'   N° '+(lot+1):'O R C H A R D',128,31,18,207,ink);
+          letters(lots[lot].name,128,77,48,214,stamp);
+          letters(lots[lot].year+'    •    LOT  '+lots[lot].code,128,105,20,207,ink);
         }
         ageSign(ctx,0,0,256,128,717+4*i+lot,i===7?'paper':'wood');
         ctx.restore();
@@ -262,32 +293,32 @@ function plaques(l) {
       for(const [u,v] of [[11,-5],[0,-28],[42,0],[0,28],[11,5],[-42,5]]) ctx.lineTo(u,v);
       ctx.fill(); ctx.restore();
     }
-    const wide=i===9, size=wide?63:73, width=i<4?325:i===4?352:440;
+    const size=73, width=i<4?325:i===4?352:440;
     letters(label,center+1,82,size,width,'#291914');
     letters(label,center,80,size,width,cream);
     if(i===4) for(const x of [54,458]) grapes(x,54,6,gold);
-    const subtitle = i<2?'C H A I S':i<4?'V I G N E S':i===4?'É T A B L I   E N   1 8 9 6':
-      i===9?'V I N S   D U   D O M A I N E':'O R C H A R D';
+    const subtitle = i<2?'C H A I S':i<4?'V I G N E S':i===4?'É T A B L I   E N   1 8 9 6':'O R C H A R D';
     letters(subtitle,center,102,16,328,'#e0be85');
     ageSign(ctx,0,0,512,128,287+i,'wood');
     ctx.restore();
   });
-  const mat=signMaterial(cv,'estate',0.18,0.76);
+  const mat=signMaterial(cv,'estate',.12,.76);
   flagWind(l,mat);
-  return (id,x,y,z,r=0,w=2,h=w/4,columns=0)=>{
-    const small=id===7 || id===6;
+  const sign=(id,x,y,z,r=0,w=2,h=w/4,columns=0,lot=Number(Math.sin(x*7.15+z*2.63)>0))=>{
+    const small=id===7 || id===6 || id===8;
 
-    const lot=Number(Math.sin(x*7.15+z*2.63)>0);
+    const radius=lot?.0415:.0435;
     const g=columns ? new THREE.PlaneGeometry(w,h,columns)
       : id===6 ? new THREE.CylinderGeometry(.487,.506,h,12,1,true,-.415,.83)
-      : id===7 ? new THREE.CylinderGeometry(.067,.067,.11,9,1,true,-1.35,2.7) : signPanel(w,h);
+      : id===7 ? new THREE.CylinderGeometry(radius,radius,h,12,1,true,-1.33,2.66) : signPanel(w,h);
     const uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
       const u=uv.getX(i);
-      uv.setXY(i,small?(lot+0.01+u*0.98)/2:u,1-(id+0.99-0.98*uv.getY(i))/names.length);
+      uv.setXY(i,small?(lot+0.01+u*0.98)/2:u,1-(id+.99-.98*uv.getY(i))*128/cv.height);
     }
     l.mesh(mat,g.rotateY(r).translate(x,y,z),trim);
   };
+  return {sign,print:estatePrint(l,mat,ctx,128*names.length)};
 }
 
 export function build(l) {
@@ -297,7 +328,7 @@ export function build(l) {
   const pane=glazing(l);
   let seed=338390679; // Estate layout seed after the legacy canvas atlas.
   const rand = () => (seed=seed*16807%2147483647)/2147483647;
-  const leaf=foliage(l,detail), sign=plaques(l);
+  const leaf=foliage(l,detail), {sign,print}=plaques(l);
   const b=l.box.bind(l), c=l.cyl.bind(l);
   const edge=(m,x,y,z,w,h,d,r=0)=>b(m,x,y,z,w,h,d,{...trim,rot:r});
   // Weld the unit templates before projection replaces their seam UVs.
@@ -330,7 +361,7 @@ export function build(l) {
     edge('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07);
     l.blob(x,z,w+1.35,d+1.35);
   }
-  function lantern(x,y,z) {
+  function lantern(x,y,z,lit=false) {
     // Four glazed lights are brightest just below centre. The top
     // cap pitches out over the glass and sits on the corner posts.
     const glass=new THREE.BoxGeometry(.204,.35,.204,2,4,2);
@@ -338,10 +369,16 @@ export function build(l) {
     for(let i=0;i<p.count;i++) {
       const h=p.getY(i), radius=Math.hypot(p.getX(i),p.getZ(i));
       const fire=Math.exp(-42*(radius-.102)-90*(h+.029)**2);
-      tint.push(.83+3*fire,.32+2.1*fire,.073+1.3*fire);
+      if(lit)tint.push(.83+3*fire,.32+2.1*fire,.073+1.3*fire);
+      else {
+        // Frosted panes in daylight reflect the sky. Only the working
+        // cellar pendants are switched on beneath the gallery.
+        const haze=.61+.29*Math.max(0,fire)+.45*h;
+        tint.push(haze,haze*.911,haze*.757);
+      }
     }
     glass.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-    detail.add(glass.translate(x,y,z),0xffffff,'light');
+    detail.add(glass.translate(x,y,z),0xffffff,lit?'light':'paint');
     for(const s of S){
       edge(metal,x,y+s*.191,z,.289,.047,.289);
       for(const t of S)edge(metal,x+s*.108,y,z+t*.108,.023,.36,.023);
@@ -349,12 +386,25 @@ export function build(l) {
       detail.add(hood.translate(x,y+s*.269,z),0x635342,'metal');
     }
   }
-  function cypress(x,z,h,base=0) {
-    c(wood,v(x,base,z),v(x,base+h*0.65,z),0.15,7,{r2:0.07});
+  function cypress(x,z,h,base=0,potted=base>0) {
+    const phase=x*3.83+z*1.37;
+    if(potted) {
+      // Compact potted trees stand on the broad gate piers. Only the
+      // tall cypresses outside the wall are planted in open ground.
+      const pot=new THREE.LatheGeometry([[.27,0],[.295,.03],[.34,.444],
+        [.388,.461],[.388,.523],[.336,.525],[.336,.468]]
+        .map(p=>new THREE.Vector2(...p)),14);
+      detail.add(pot.translate(x,base-.009,z),0x985436,'stone');
+      detail.rod([x,base+.441,z],[x,base+.469,z],.34,0x4a3522,'stone',14);
+      base+=.454;
+    }
+    const girth=Math.min(.15,.021*h);
+    const trunk=c(wood,v(x,base,z),v(x,base+h*0.65,z),girth,7,{r2:girth*.45});
+    trunk.userData.cypressTop=base+h;
     sphere(green,x,base+0.53*h,z,0.061*h,0.395*h,0.06*h,1);
     for(let j=0;j<7;j++) {
-      const w=(0.33-0.024*j)*h;
-      leaf(x+0.17*Math.sin(j),base+(0.22+0.109*j)*h,z+0.12*Math.cos(2*j),w,w*1.37,3,j*0.85);
+      const w=(.33-.024*j+.018*Math.sin(phase+1.31*j))*h;
+      leaf(x+.019*h*Math.sin(j+phase),base+(.22+.109*j)*h,z+.015*h*Math.cos(2*j+phase),w,w*1.37,3,phase+j*.85);
     }
   }
   const bark=oliveBark(l);
@@ -375,7 +425,7 @@ export function build(l) {
   }
   function barrel(x,z,y=0,solid=true) {
     cask(detail,x,y,z);
-    if(z!==-15.55 || Math.abs(x)===4) for(const s of S){
+    if(!y) for(const s of S){
       const yaw=s>0?0:P;
       const plaque=new THREE.CylinderGeometry(.482,.504,.171,12,1,true,-.445,.89);
       detail.add(plaque.rotateY(yaw).translate(x,y+.837,z),0x502718,'wood');
@@ -388,27 +438,7 @@ export function build(l) {
     l.blob(x,z,1.75,1.75,0,y+0.01);
   }
   const counter=[];
-  function bottle(x,z,y) {
-    const profile=[[.046,0],[.06,.003],[.064,.014],[.064,.263],[.061,.283],[.05,.298],[.032,.311],[.023,.331],[.022,.395],[.027,.4],[.027,.415],[.019,.422],[0,.422]];
-    const neck=.046*Math.sin(x*42+z);
-    const bottle=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h+neck*THREE.MathUtils.smoothstep(h,.28,.35))),14);
-    if(z>0)counter.push([x,z,.063]);
-    else l.blob(x,z,.225,.211,0,y+.005);
-    l.mesh(glass,bottle.translate(x,y,z));
-    const color= Math.sin(9*x)>0 ? 0xf4d09b : 0xf5e7be;
-    // Even the flats of the paper clear the glass. The gold rules meet
-    // the printed edges without passing through the curved lettering.
-    const paper=new THREE.CylinderGeometry(.066,.066,.129,16,1,true);
-    detail.add(paper.translate(x,y+.1475,z),color,'paint');
-    for(const s of S){
-      sign(7,x,y+.146,z,(s>0?0:P)+.44*Math.sin(x*73+z*19));
-      const h=y+.146+s*.057;
-      const foil=new THREE.CylinderGeometry(.067,.067,.004,16,1,true);
-      detail.add(foil.translate(x,h,z),0xb5883a,'metal');
-    }
-    detail.rod([x,y+.353+neck,z],[x,y+.403+neck,z],.024,Math.cos(x*29)>0?0x701e2e:0xc69942,'metal');
-    c('burgundy',v(x,y+.402+neck,z),v(x,y+.455+neck,z),.028,12,trim);
-  }
+  const bottle=wineBottles(l,detail,glass,sign,counter);
   // A little of the powdery blue bloom rubs off the ripe skins. Project
   // each berry onto a 32 px swatch, darkening the side against the stalk.
   const pigment=[
@@ -441,18 +471,18 @@ export function build(l) {
   skins.generateMipmaps=true;
   skins.needsUpdate=true;
   const fruit=fruitMaterial(skins);
-  function cluster(x,h,z,s,phase,spur) {
+  function cluster(x,h,z,s,phase,spur,white) {
     // Grow several overlapping lobes off a curved rachis. Use a separate
     // sequence here so berry count never changes the rest of the vineyard.
     const lean=Math.sin(phase), size=.93+.13*lean;
-    const variety=Math.cos(phase)>.91 ? 3 : Math.floor(1.49+1.47*Math.cos(phase*2.7));
+    const variety=white?3:Number(Math.cos(phase*2.7)>0);
     const pos=[],normals=[],uv=[],indices=[],stems=[],petioles=[];
     let seed=1+Math.floor(Math.abs(phase)*61307);
     const jitter=()=>(seed=seed*16807%2147483647)/2147483647-.5;
     const anchor=[x+.047,h+.02,z+s*.476];
-    const drop=.316+.043*Math.sin(phase*7.5);
-    const core=[anchor,[anchor[0]+lean*.027,h-.096,anchor[2]+.014*s],
-      [anchor[0]+lean*.045,h-.215,anchor[2]],[anchor[0]+lean*.044,h-drop,anchor[2]+.012*s]];
+    const drop=.189+.031*Math.sin(phase*7.5);
+    const core=[anchor,[anchor[0]+lean*.013,h-.059,anchor[2]+.006*s],
+      [anchor[0]+lean*.024,h-.126,anchor[2]],[anchor[0]+lean*.028,h-drop,anchor[2]+.009*s]];
     function lobe(start,end,width,count,angle) {
       const root=stems.length/3;
       for(let j=0;j<4;j++) {
@@ -467,7 +497,7 @@ export function build(l) {
         const bx=start[0]+(end[0]-start[0])*t+Math.cos(a)*r;
         const by=start[1]+(end[1]-start[1])*t+.012*jitter();
         const bz=start[2]+(end[2]-start[2])*t+Math.sin(a)*r;
-        const radius=(.0188+.0045*jitter())*(.62+.38*size);
+        const radius=(.01155+.0034*jitter())*(.62+.38*size);
         const tone=variety<2 && jitter()>.41 ? 2 : variety;
         const tile=tone*4+Math.floor(2+4*jitter());
         berry(pos,normals,uv,indices,bx,by,bz,radius,tile);
@@ -479,36 +509,31 @@ export function build(l) {
         stems.push(bx,by,bz);
       }
     }
-    lobe([anchor[0],h+.021,anchor[2]],core[3],.055*size,83,phase);
+    lobe([anchor[0],h+.021,anchor[2]],core[3],.033*size,83,phase);
     // Inner berries fill the rachis between the shoulders. Their stems
     // would be completely occluded so keep these in the analytic batch.
     for(let i=0;i<18;i++){
       const t=(i+.5)/18;
-      berry(pos,normals,uv,indices,anchor[0]+.025*Math.cos(i*2.4)+lean*t*.04,
-        h-drop*.83*t,anchor[2]+.026*Math.sin(i*2.4),.018,variety*4+i%4);
+      berry(pos,normals,uv,indices,anchor[0]+.014*Math.cos(i*2.4)+lean*t*.025,
+        h-drop*.83*t,anchor[2]+.016*Math.sin(i*2.4),.0114,variety*4+i%4);
     }
     const shoulders=lean<-.44 ? 2 : 3;
     for(let i=0;i<shoulders;i++) {
       const a=phase*.19+i*P*2/shoulders+.26*jitter();
       const dx=Math.cos(a)*size,dz=Math.sin(a)*size;
-      const fork=[anchor[0]+.081*dx,h+.004+.057*jitter(),anchor[2]+.081*dz];
-      const end=[anchor[0]+.067*dx,h-.132+.071*jitter(),anchor[2]+.067*dz];
+      const fork=[anchor[0]+.048*dx,h+.004+.036*jitter(),anchor[2]+.048*dz];
+      const end=[anchor[0]+.04*dx,h-.081+.044*jitter(),anchor[2]+.04*dz];
       detail.pipe([spur,fork,end],.0033,0x957638,'leaf',3,3);
-      lobe(fork,end,.035*size,20,a);
+      lobe(fork,end,.021*size,20,a);
     }
-    const bunch=new THREE.BufferGeometry();
-    bunch.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-    bunch.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-    bunch.setAttribute('uv',new THREE.Uint16BufferAttribute(uv.map(t=>Math.round(t*65535)),2,true));
-    bunch.setIndex(indices);
-    l.mesh(fruit,bunch,{cast:false});
+    l.mesh(fruit,fruitGeometry(pos,normals,uv,indices),{cast:false});
     const stem=new THREE.BufferGeometry();
     stem.setAttribute('position',new THREE.Float32BufferAttribute(stems,3));
     stem.setIndex(petioles);
     detail.add(stem,0xa4883e,'leaf');
-    detail.pipe(core,.0065,0x886f2d,'leaf',3,6);
+    detail.pipe(core,.004,0x886f2d,'leaf',3,6);
   }
-  function vine(x,z,n,height=2.24) {
+  function vine(x,z,n,height=2.24,white=false) {
     low(x,z,n,1.02,0.65);
     understory(detail,x,z,n);
     trellis(detail,x,z,n,height);
@@ -520,7 +545,8 @@ export function build(l) {
       for (const s of S) {
         const h=height-0.39-rand()*0.2;
         const spur=cane(detail,xx,z,height,s,h);
-        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25,spur);
+        // The same cultivar grows on both sides of a trained cane.
+        cluster(xx,h,z,s,xx*4.51+z*3.04+s*1.25,spur,white);
       }
     }
   }
@@ -561,7 +587,11 @@ export function build(l) {
         // Keep shutters clear of the chateau and the west court return.
         if(z>-18 || s>0 || y>9.2) {
           const shift=z>-18 && x<0 && s>0 && y<3 ? .93 : 0;
-          window(x+shift,y,z+s*2.51,s>0?0:P);
+          // The bridge pier blocks the lower bay of the two rear towers.
+          // A shuttered air inlet, offset into the open return, serves
+          // the store without swinging a full pair of shutters into it.
+          if(z<-18&&s>0&&y<3) vent(detail,x+Math.sign(x)*1.329,z+2.51,0,.846,1.765,0x375347);
+          else window(x+shift,y,z+s*2.51,s>0?0:P);
         }
         if(x*s>0 || y>9.2) window(x+s*2.51,y,z,P*s/2);
       }
@@ -649,7 +679,10 @@ export function build(l) {
         leaf(x,5.4,z,3.92,2.31,(i+3)%2,angle);
         leaf(x,4.22,z,1.09,1.74,0,angle);
       }
-      for(let i=0;i<4;i++)cypress(s*(23+3*i),t*(23-3*i),6.5+rand()*4);
+      // The lower ranges occupy the old corner planting line. Keep
+      // their slate clear and root these trees in the raised earthwork.
+      for(const [x,z] of [[23,23],[26.34,20.89],[30.05,21.57],[35.41,16.71]])
+        cypress(s*x,t*z,2.44+rand()*2.56,5.982,false);
     }
     // Rear wall of the old cellar buildings visible from the stair landings.
     edge(stone,s*15.72,2.94,-22.98,10.28,0.28,0.51);
@@ -678,13 +711,28 @@ export function build(l) {
       l.beam(wood,v(s*32.94,3.12,k*2.01),v(s*31.86,4.13,k*2.01),.154,.17);
       if(k%2===0)leaf(s*28.524,4.55,k*2.01,4.56,1.82,0,1.34);
     }
-    for(const k of [-1,0,1]) {
+    serviceDoor(l,detail,print,s<0?'welcome':'office',s*33,0,-s*P/2,1.06,2.25);
+    for(const k of S) {
       const z=k*5.27;
       window(s*32.992,1.97,z,-s*P/2);
       leaf(s*32.72,3.622,z+1.47,2.22,1.47,0,1.51);
     }
+    // Two tie beams span the slot between canopy and carriage screen.
+    // Frame the estate name above the visitor map between their braces.
+    for(const k of S) {
+      edge(wood,s*27.874,3.947,k*2.01,2.103,.223,.182);
+      l.beam(wood,v(s*27.04,3.29,k*2.01),v(s*27.81,3.941,k*2.01),.11,.128);
+    }
     low(26.66*s,0,.67,7.4,4.19,'plaster');
-    window(s*27,2.08,0,s*P/2);
+    // A garden screen has no room behind it. Orient the vineyard plan
+    // to the actual view from this gate, under an eave over the print.
+    b(wood,27.035*s,2.014,0,.083,1.943,1.943,{...trim,collide:true});
+    edge(stone,27.131*s,3.042,0,.412,.118,2.21);
+    print(s<0?'west':'east',27.081*s,2.014,0,1.814,s*P/2);
+    for(const t of S){
+      edge('shutter',27.081*s,2.014,t*.927,.076,1.937,.057);
+      for(const h of [1.118,2.904])detail.bolt(27.119*s,h,t*.927,.022,0xac8957,s,0,0);
+    }
     edge(wood,s*27.057,3.67,0,.144,.607,2.36);
     sign(4,s*27.136,3.67,0,s*P/2,2.24,.534);
     for(const t of S) {
@@ -706,10 +754,9 @@ export function build(l) {
         l.beam(wood,v(s*x,3.022,t*8.85),v(s*x,3.933,t*7.853),.202,.222);
       }
       for(const z of [1.78,8.76])edge(wood,s*26.66,3.81,t*z,1.083,.32,.27);
-      cypress(s*26.66,8.82*t,5.4,4.15);
+      cypress(s*26.66,8.82*t,3.18+.14*t,4.27);
       for(let k=0;k<3;k++)leaf(s*26.95,4.15,t*(3.65+k*.75),1.96,1.17,0,1.47);
     }
-    cypress(s*26.66,0,5.4,4.15);
     for(const z of [-6.6,6.6]) {
       const north=z<0;
       // A shallow vine awning hangs from the lantern piers. Stagger the
@@ -727,8 +774,8 @@ export function build(l) {
         detail.rod([s*23.73,3.75,u],[s*25.18,3.68,u+.16*turn],.021,0x795538,'wood',5,.008);
         leaf(24.84*s,3.714,u+.16*turn,1.25+.29*turn,.93+.21*turn,j%2===0?0:1,1.38+turn*.23,false,true);
       }
-      sign((north?0:2)+(north!==(s<0)?1:0),s*23.827,1.95,z,s*P/2,3.1);
-      edge(wood,s*23.78,1.95,z,0.076,0.91,3.26);
+      sign((north?0:2)+(north!==(s<0)?1:0),s*23.827,2.053,z,s*P/2,2.25);
+      edge(wood,s*23.78,2.053,z,.076,.656,2.362);
       for(const k of S){
         edge(stone,s*23.79,1.85,z+k*1.98,0.19,3.62,0.38);
         edge(metal,s*24,2.44,z+k*1.98,0.52,0.12,0.155);
@@ -747,22 +794,22 @@ export function build(l) {
     olive(s<0?-16.96:17.835,s<0?4.34:4.085);
     barrel(s*9.37,s<0?-.16:-1.38);
     if(s<0) {
-      vine(-16.78,19,4);
+      vine(-16.78,19,4,2.24,true);
       vine(-9,13.23,6,2.43);
       olive(-15,14);
       barrel(-14.15,18.5);
       barrel(-14.15,19.59);
     } else {
-      vine(15.91,30.21,4);
+      vine(15.91,30.21,4,2.24,true);
       vine(8.925,30.17,5,2.43);
       olive(22.074,17.66);
       barrel(16.942,18.14);
       barrel(16.942,19.29);
     }
-    vine(3*s,20,5);
+    vine(3*s,20,5,2.24,s>0);
     olive(s<0?-4.32:3.991,s<0?2.38:-2.044);
     // Two flights and a bridge above a ground-level route to the cellars.
-    l.stairs(stone,18*s,-13,-s*P/2,4,3,7);
+    orchardStairs(l,detail,s);
     for(const z of [-16.48,-9.52]){
       low(s*7.8,z,1.13,1,2.75);
       b(stone,s*5.5,3.43,z,11,0.86,0.32);
@@ -771,26 +818,10 @@ export function build(l) {
     barrel(s*5.32,-14.61,3);
     barrel(s*4.61,-11.1,3);
     for(const x of [1.37,4.11]) window(s*x,5.46,-17.97);
-    for(const x of [1.5,4,7.4])barrel(s*x,-15.55);
-    for(const h of [0.36,1,1.64])edge(wood,s*3,h,-17.62,4.74,0.108,0.74);
-    for(const x of [0.68,3,5.35])edge(wood,s*x,1.35,-17.64,0.17,2.64,0.64);
-    for(let j=0;j<15;j++){
-      if(j===7 || (s<0 ? j===3 || j===4 || j===10 : j>7 && j<12)) continue;
-      const offset=.039*Math.sin(s*7+j*19);
-      bottle(s*(.98+.288*j)+offset,-17.51+.086*Math.sin(j*9+s),1.694);
-    }
-    sign(s<0?5:8,s*3,1.292,-17.31,0,2.07,0.426);
-    edge(wood,s*3,1.292,-17.47,2.24,0.54,0.29);
-    l.decalA('leak1',v(s*2.7,1.44,-17.99),v(0,0,1),5.24,2.56);
-    edge(metal,s*3.78,2.61,-14,0.045,0.31,0.045);
-    lantern(s*3.78,2.31,-14);
-    l.interiorLight(s*3.78,2.04,-14,0xffb467,18,8);
     l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,s<0?16:11.656));
   }
-  // The old hand press and the tasting counter are sheltered by a
-  // canopy of vines. Keep the central flag approach clear on both sides.
+  // Keep the central approach to the press clear on both sides.
   low(4,5,2.8,1.9,0.45,'brick');
-  l.game.physics.addStaticBox(v(4,0.98,5),v(0.66,0.48,0.66),null,{surface:'wood'});
   c('planks',v(4,0.45,5),v(4,1.45,5),0.81,24);
   // Keep the flats between vertices clear of the outer stave corners at r=.835.
   for(const y of [0.54,1.28]) c(metal,v(4,y,5),v(4,y+0.084,5),0.843,48);
@@ -799,12 +830,8 @@ export function build(l) {
     edge(metal,4+s*1.1,2.35,5,0.28,0.23,0.37);
     edge('brass',4+s*1.1,0.79,5,0.27,0.24,0.37);
   }
-  for(const s of S){
-    sign(4,4,0.944,5+0.908*s,s>0?0:P,0.96,0.329);
-    edge(wood,4,0.944,5+0.85*s,1.064,0.408,0.108);
-    edge(wood,-4,.742,18+.649*s,2.36,.451,.087);
-    sign(9,-4,.742,18+.697*s,s>0?0:P,2.27,.394);
-  }
+  edge(wood,-4,.742,17.351,1.391,.411,.087);
+  print('counter',-4,.742,17.303,1.307,P);
   // Quarter-turn the grain across the head of the press.
   const beam=new THREE.BoxGeometry(2.85,.29,.4);
   const {normal,position,uv}=beam.attributes;
@@ -815,15 +842,10 @@ export function build(l) {
   }
   beam.userData.detailUV=true;
   detail.add(beam.translate(4,3.05,5),0x8c6346,'wood');
-  edge(wood,4,3.45,5,1.89,0.1,0.12,0.21);
   b('wood',-4,.52,18,3.87,1.04,1.23,{uv:2.2});
   edge('concreteWall',-4,.16,18,3.94,.32,1.30);
   l.blob(-4,18,5.22,2.58);
-  for(let j=0;j<12;j++){
-    const oldZ=18+rand()*.66-.33;
-    const x=j<6?-5.31+j*.159:-3.34+(j-6)*.112;
-    bottle(x,j<6?Math.max(17.666,Math.min(18.30,oldZ)):18+(j%2?.296:-.16),1.12);
-  }
+  setTastingBench(l,detail,print,bottle,counter);
   // Extend vines on tensioned wires from the existing wall posts. The
   // sprays cast into the cached shadow map, so gaps follow the actual sun.
   for(const u of [-6.79,-3.87,-.95]) {
@@ -841,8 +863,9 @@ export function build(l) {
       detail.rod([u-.522,3.929,z],[u+.55,3.96,z+.035],.014,0x836339,'wood',4,.009);
     }
   }
-  tasting(detail,counter);
+  tasting(l,detail,counter,fruit);
   press(detail);
+  pressDrive(l,detail,print);
   drainage(detail);
   barrel(-1.39,18);
   const railHeights=[1.82,3.51,5.16];
@@ -888,15 +911,17 @@ export function build(l) {
     edge('concreteWall',0,3.91,z,22.08,0.16,0.46);
     edge('wood',0,2.61,z,22.08,0.2,0.47);
   }
-  b('wood',0,2.84,-13,22,0.32,7);
+  l.rainShelter(b('wood',0,2.84,-13,22,.32,7));
   low(0,-20.5,11,5,8.79,'plasterWhite',.36);
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
-  const masonryParts={edge,window,lantern,sign,arch,low,leaf,cypress};
+  const masonryParts={edge,window,lantern,sign,print,arch,low,leaf,cypress};
   estate(l,detail,masonryParts);
   cooperage(l,detail,masonryParts);
   estateJoinery(detail,leaf);
   cellar(detail);
+  cellarStore(l,detail,{print,bottle,glass,lantern});
+  terrace(l,detail,{print,bottle});
   galleryFloor(detail);
   valley(l);
   patina(l,detail,leaf);

@@ -2,6 +2,9 @@
 // At the eastern gate, turn west through the vaulted passage to the
 // tasting terrace or follow the cart road around the two great tuns.
 import * as THREE from 'three';
+import { serviceDoor } from './OrchardCellar.js';
+import { oakBoard, oakHead } from './OrchardCask.js';
+import { solidParts } from './OrchardCollision.js';
 
 const pi=Math.PI, sides=[-1,1];
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -35,34 +38,70 @@ function yard(l,{edge,cypress,leaf,low}) {
   }
 }
 
-// A full-size oak tun rests on two chocks. The body, inset stave ends,
-// forged iron hoops and draw tap all share the same horizontal axis.
-function tun(l,d,x,label,{edge,sign}) {
+// The head of a large cask needs bracing across the grain. Its low
+// inspection door has a removable yoke and a hand-tightened screw.
+function braceHead(d,x,bands,wood) {
+  for (const y of [1.787,2.46]) {
+    // Fit both corners of the batten inside the circular lip.
+    const half=Math.sqrt(1.105**2-(Math.abs(y-1.91)+.056)**2);
+    wood.push(oakBoard(d,x,y,25.174,2*half,.112,.084,0x855631,.008));
+    for (const s of sides) {
+      const a=x+s*(half-.166);
+      bands.push(d.box(a,y,25.219,.317,.072,.013,0x4c4541,'metal'));
+      for (const u of sides) bands.push(d.bolt(a+.105*u,y,25.225,.022,0xb49365));
+    }
+  }
+  const h=1.291;
+  const surround=new THREE.LatheGeometry([[.21,25.129],[.21,25.16],[.204,25.179],
+    [.184,25.184],[.17,25.173],[.164,25.157]].map(p=>new THREE.Vector2(...p)),24);
+  const lid=new THREE.CylinderGeometry(.171,.171,.035,24);
+  bands.push(d.add(surround.rotateX(pi/2).scale(1,1.36,1).translate(x,h,0),0xa39b8e,'metal'),
+    d.add(lid.rotateX(pi/2).scale(1,1.36,1).translate(x,h,25.144),0x696d6b,'metal'));
+  for (const s of sides) bands.push(d.box(x+.19*s,h,25.193,.037,.054,.067,0x595451,'metal'));
+  bands.push(d.box(x,h,25.232,.419,.042,.036,0x8c8072,'metal',.005),
+    d.rod([x,h,25.158],[x,h,25.302],.022,0xbe8f49,'metal',9),
+    d.rod([x-.055,h-.064,25.298],[x+.055,h+.064,25.298],.012,0xb58b55,'metal',8));
+}
+
+// A full-size oak tun rests on two chocks. The side tap and drip tray
+// leave the hatch accessible for washing out the lees.
+function tun(l,d,x,lot,{edge,sign}) {
   const body=new THREE.LatheGeometry([[1.23,22.96],[1.317,23.53],[1.361,24.08],
     [1.311,24.71],[1.228,25.215],[1.109,25.215],[1.109,25.125]]
     .map(p=>new THREE.Vector2(...p)),36).rotateX(pi/2).translate(x,1.91,0);
   l.mesh('wood',body,{worldUV:1.45});
-  const solid=new THREE.CylinderGeometry(1.239,1.355,2.18,24).rotateX(pi/2).translate(x,1.91,24.125);
-  l.game.physics.addTrimesh(new THREE.Mesh(solid),{surface:'wood'});
-  l.mesh('planks',new THREE.CircleGeometry(1.118,36).translate(x,1.91,25.134),{worldUV:1.94});
-  for(let j=-4;j<=4;j++){
-    const u=j*.231;
-    edge(dark,x+u,1.91,25.138,.011,2*Math.sqrt(1.1**2-u*u),.005);
-  }
+  const head=d.add(oakHead(1.118,x*9.41,10).rotateZ(lot?-.063:.117)
+    .translate(x,1.91,25.134),lot?0xae885e:0x9c7147,'wood');
+  const bands=[], wood=[body,head];
   for(const [z,r] of [[23.26,1.302],[24.08,1.39],[24.94,1.315],[25.164,1.26]]) {
     const band=new THREE.CylinderGeometry(r,r,.124,32,1,true);
     d.add(band.rotateX(pi/2).translate(x,1.91,z),0x544a40,'metal');
+    bands.push(band);
   }
   for(const s of sides) {
-    d.box(x+s*.87,.673,24.164,.327,.704,2.204,0x613919,'wood',.023,0,0,-s*.47);
-    d.box(x+s*.919,.533,25.285,.27,.13,.067,0x4d443e,'metal');
+    wood.push(d.box(x+s*.87,.673,24.164,.327,.704,2.204,0x613919,'wood',.023,0,0,-s*.47));
+    bands.push(d.box(x+s*.919,.533,25.285,.27,.13,.067,0x4d443e,'metal'));
   }
-  edge(dark,x,2.214,25.162,1.64,.512,.052);
-  sign(label,x,2.214,25.196,0,1.55,.417);
-  d.rod([x,1.222,25.138],[x,1.222,25.216],.137,0x563329,'metal',12);
-  d.pipe([[x,1.222,25.204],[x,1.222,25.34],[x,1.166,25.397],[x,1.086,25.397]],.054,0xcc904e,'metal',8,7);
-  d.rod([x,1.224,25.278],[x,1.476,25.278],.027,0xad7335,'metal',8);
-  d.rod([x-.131,1.476,25.278],[x+.131,1.476,25.278],.032,0x92512b,'wood',9);
+  braceHead(d,x,bands,wood);
+  wood.push(edge(dark,x,2.128,25.162,.723,.365,.052));
+  sign(8,x,2.128,25.196,0,.68,.327,0,lot);
+  for(const s of sides)d.bolt(x+.349*s,2.128,25.19,.01,0xa5906d);
+  const tap=x+.43;
+  bands.push(d.rod([tap,1.222,25.13],[tap,1.222,25.216],.137,0x563329,'metal',12));
+  bands.push(d.pipe([[tap,1.222,25.204],[tap,1.222,25.34],[tap,1.166,25.397],[tap,1.086,25.397]],.054,0xcc904e,'metal',8,7));
+  bands.push(d.rod([tap,1.224,25.278],[tap,1.476,25.278],.027,0xad7335,'metal',8));
+  wood.push(d.rod([tap-.131,1.476,25.278],[tap+.131,1.476,25.278],.032,0x92512b,'wood',9));
+  // A slotted drip tray just under the draw tap. The projecting brass
+  // brackets anchor in the plinth, clear of the removable stave head.
+  for(const s of sides){
+    bands.push(d.box(tap+s*.176,.511,25.352,.032,.031,.416,0x483831,'metal'));
+    bands.push(d.box(tap+s*.176,.479,25.44,.041,.148,.031,0x483831,'metal'));
+  }
+  bands.push(d.box(tap,.548,25.39,.47,.049,.337,0x554538,'metal'));
+  for(let j=-6;j<=6;j++)bands.push(d.box(tap+.034*j,.578,25.39,.019,.012,.329,0x8c7356,'metal'));
+  solidParts(l,'metal',bands);
+  solidParts(l,'wood',wood);
+  l.box('wood',x,1.91,24.08,1.68,1.68,2.07,{render:false,map:false,nav:false});
 }
 
 export function cooperage(l,d,parts) {
@@ -72,9 +111,9 @@ export function cooperage(l,d,parts) {
   // Its door looks into a pocket with only one exit towards the arbour.
   low(14.68,11.725,3.14,4.87,5.12,'plaster',.411);
   low(12.52,18.615,7.56,9.11,5.21,'plasterWhite',.428);
-  // The loggia return covers the eastern bay. Its corner takes the
-  // downpipe from the gable, leaving one full shuttered opening.
-  window(10.92,2.16,14.052,pi);
+  // Staff enter from the pocket beside the loggia return. Its corner
+  // takes the downpipe from the gable, beside the hinge side of the door.
+  serviceDoor(l,d,parts.print,'private',10.92,14.06,pi,1.14);
   for(let i=0;i<11;i++) {
     const wide=i%2===0;
     d.box(wide?13.266:13.357,.646+i*.416,wide?13.914:13.993,
@@ -89,7 +128,11 @@ export function cooperage(l,d,parts) {
     d.rod([12.987,y-.046,13.566],[12.987,y+.046,13.566],.079,0x403730,'metal',9);
   }
   for(const z of [16.52,20.79])window(8.731,2.14,z,-pi/2);
-  for(const z of [11.89,16.4,20.8])window(16.31,2.18,z,pi/2);
+  // A pair of outward-facing loading doors opens onto the cart road.
+  // The canopy posts leave room for both leaves to swing.
+  window(16.26,2.18,11.89,pi/2);
+  window(16.31,2.18,20.8,pi/2);
+  serviceDoor(l,d,parts.print,'workshop',16.3,16.2,pi/2,2.65,2.86);
 
   // The ridge runs along the cart road. Extrude both slopes together
   // so the end faces meet on a single seam above the overhanging gable.
@@ -118,12 +161,16 @@ export function cooperage(l,d,parts) {
     edge(iron,x,.864,25.21,.28,.336,.292);
     edge(dark,x,5.081,24.36,.249,.278,2.82);
     l.beam(dark,v(x,4.171,25.23),v(x,5.09,24.271),.175,.195);
-    edge(iron,x,4.226,25.492,.103,.087,.614);
-    lantern(x,3.956,25.728);
+    // One task lamp between the taps. The covered loading side has
+    // separate light along the path to the doors.
+    if(k===0) {
+      edge(iron,x,4.226,25.492,.103,.087,.614);
+      lantern(x,3.956,25.728);
+    }
     leaf(x,5.169,25.747,2.371,1.473,Math.abs(k));
   }
-  tun(l,d,10.842,5,parts);
-  tun(l,d,14.198,8,parts);
+  tun(l,d,10.842,0,parts);
+  tun(l,d,14.198,1,parts);
 
   // A vine-covered loggia along the loading side provides a shaded
   // approach with views into the sunlit yard between the posts.

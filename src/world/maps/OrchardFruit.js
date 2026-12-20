@@ -14,6 +14,17 @@ export function berry(pos, offsets, uv, indices, x, y, z, radius, tile) {
   indices.push(start,start+1,start+2, start+1,start+3,start+2);
 }
 
+// A picked bunch on a dish and fruit on a living cane use the same
+// radii, skin projection and visibility bounds. Pack both in one batch.
+export function fruitGeometry(pos,offsets,uv,indices) {
+  const bunch=new THREE.BufferGeometry();
+  bunch.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  bunch.setAttribute('normal',new THREE.Float32BufferAttribute(offsets,3));
+  bunch.setAttribute('uv',new THREE.Uint16BufferAttribute(uv.map(t=>Math.round(t*65535)),2,true));
+  bunch.setIndex(indices);
+  return bunch;
+}
+
 // Solve the near surface on the eye ray. The shader writes sphere depth
 // so a stem or neighbouring grape can emerge part way through the outline.
 export function fruitMaterial(map) {
@@ -41,10 +52,10 @@ export function fruitMaterial(map) {
         vec3 ray = normalize(-vViewPosition);
         vec3 toRay = dot(vFruit.xyz,ray)*ray-vFruit.xyz;
         float chord2 = vFruit.w*vFruit.w-dot(toRay,toRay);
-        if(chord2<=0.) discard;
-        vec3 surface = toRay-sqrt(chord2)*ray;
-        float viewZ = vFruit.z+surface.z;
-        gl_FragDepth = .5-.5*(vDepthTerms.x+vDepthTerms.y/viewZ);
+        // A 2×2 derivative group may straddle the silhouette. Give its
+        // outside samples finite normals for the swatch lookup and the
+        // roughness derivatives, or the neighbouring skin can turn black.
+        vec3 surface = toRay-sqrt(max(chord2,0.))*ray;
         vec3 fruitNormal = normalize(surface);
         #ifdef USE_MAP
         vec3 worldN = transformDirectionByInverseViewMatrix(fruitNormal,viewMatrix);
@@ -56,8 +67,16 @@ export function fruitMaterial(map) {
         vec4 skin = mix(front,side,weight);
         diffuseColor.rgb *= skin.rgb * (.91+.17*worldN.y);
         float bloom = skin.a;
-        vec3 powder = mix(vec3(.051,.067,.121), vec3(.083,.079,.041),step(.75,vMapUv.y));
-        diffuseColor.rgb += powder * bloom*bloom;
+        // Blue-grey bloom is strongest on the unhandled black grapes.
+        // Different coverage from berry to berry breaks the uniform plum
+        // colour even across a bunch turned away from the sun.
+        float white = step(.75,vMapUv.y);
+        float waxCover = .67 + .32*fract(3.47*vMapUv.x+2.65*vMapUv.y);
+        float waxDepth = waxCover * mix(bloom,bloom*bloom,.39);
+        // The wax partly hides the red in the dark cultivars. Give its
+        // blue side a broad diffuse response even out of direct sun.
+        vec3 coat = mix(vec3(.189,.279,.403),diffuseColor.rgb+vec3(.091,.088,.047),white);
+        diffuseColor.rgb = mix(diffuseColor.rgb,coat,waxDepth);
         #endif
       `)
       .replace('#include <normal_fragment_maps>', `
@@ -66,10 +85,15 @@ export function fruitMaterial(map) {
         // Bloom is rougher than the polished flesh beneath. Let the
         // swatch and highlights follow the same world-space meridian.
         #ifdef USE_MAP
-        roughnessFactor = .167+.29*bloom;
+        roughnessFactor = .21+.36*bloom;
         #endif
       `)
       .replace('#include <opaque_fragment>', `
+        // Derivatives are complete. Clip to the true sphere before
+        // writing depth so the transparent gaps and stalks still show.
+        if(chord2<=0.) discard;
+        float viewZ = vFruit.z+surface.z;
+        gl_FragDepth = .5-.5*(vDepthTerms.x+vDepthTerms.y/viewZ);
         // Small berries catch a broad upper-sky reflection. Bend it
         // around the true surface so it moves as the observer walks by.
         vec3 reflection = transformDirectionByInverseViewMatrix(reflect(ray,fruitNormal),viewMatrix);
@@ -77,6 +101,13 @@ export function fruitMaterial(map) {
         float facing = clamp(-dot(fruitNormal,ray),0.,1.);
         float fill = clamp(3.*reflectedLight.indirectDiffuse.b/max(.001,diffuseColor.b),0.,1.);
         float wax = (.064 + .063*(1.-facing)*(1.-facing))*fill;
+        // A thin skin returns diffuse skylight from the flesh. Drive the
+        // response with the same occluded irradiance as the neighbouring
+        // leaves. Rubbing away the bloom leaves a darker polished patch.
+        #ifdef USE_MAP
+        outgoingLight += reflectedLight.indirectDiffuse * mix(vec3(.21,.32,.42),vec3(.24,.25,.14),white)
+          * (.67 + .72*waxDepth);
+        #endif
         outgoingLight += vec3(.56,.77,1.) * sheen * wax * (1. - .77*roughnessFactor);
         #include <opaque_fragment>
       `);

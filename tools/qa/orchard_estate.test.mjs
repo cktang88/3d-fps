@@ -1,0 +1,431 @@
+// node --test tools/qa/orchard_estate.test.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Quaternion, Raycaster, RepeatWrapping, Vector3 } from 'three';
+import { G, groups } from '../../src/core/Physics.js';
+import { Ballistics } from '../../src/game/Ballistics.js';
+import { MOVE, Player } from '../../src/game/Player.js';
+import { cameraPose } from '../../src/world/MapViews.js';
+import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { oakBoard, oakHead } from '../../src/world/maps/OrchardCask.js';
+import { puncheons } from '../../src/world/maps/OrchardCellar.js';
+import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
+import { flight } from '../../src/world/maps/OrchardGallery.js';
+import { loadMap } from './depot_fixture.mjs';
+import { orchardCameras, orchardRoutes } from './orchard_work.mjs';
+
+test('the boards in every cask size meet without cracks or overlaid faces',()=>{
+  for(const [radius,boards] of [[.327,7],[.355,8],[.395,8],[.768,8],[1.118,10]]) {
+    const {index,attributes:{position:p}}=oakHead(radius,-47.507,boards);
+    const edges=new Map();
+    let area=0;
+    for(let i=0;i<index.count;i+=3) {
+      const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);
+      const piece=((p.getX(b)-p.getX(a))*(p.getY(c)-p.getY(a))-
+        (p.getY(b)-p.getY(a))*(p.getX(c)-p.getX(a)))/2;
+      assert(piece>0);
+      area+=piece;
+      for(const [start,end] of [[a,b],[b,c],[c,a]]) {
+        const u=[p.getX(start),p.getY(start)],v=[p.getX(end),p.getY(end)];
+        const key=[String(u),String(v)].sort().join('|');
+        if(!edges.has(key))edges.set(key,[]);
+        edges.get(key).push([u,v]);
+      }
+    }
+    assert(area>.99*Math.PI*radius**2 && area<=Math.PI*radius**2);
+    // Only the outside of the circle may have an unpaired edge.
+    for(const [first,...opposite] of edges.values()) {
+      if(opposite.length)assert.deepEqual(opposite,[[first[1],first[0]]]);
+      else for(const point of first)assert(Math.abs(Math.hypot(...point)-radius)<1e-6);
+    }
+  }
+});
+
+test('grain follows cask battens and table boards through the bevel and end cuts',()=>{
+  const d=new DetailLayer();
+  for(const [w,h,depth,r,a] of [[2,.112,.084,.008,0],[.56,.117,.025,0,-.74],[2.036,.058,.271,.005,0]]) {
+    const bar=oakBoard(d,10,1.7,25,w,h,depth,0x855631,r,a);
+    const {index,attributes:{position:p,uv}}=bar;
+    assert(bar.userData.detailUV);
+    for(let i=0;i<index.count;i+=3) {
+      const u=index.getX(i), v=index.getX(i+1), t=index.getX(i+2);
+      const area=(uv.getX(v)-uv.getX(u))*(uv.getY(t)-uv.getY(u))-
+        (uv.getX(t)-uv.getX(u))*(uv.getY(v)-uv.getY(u));
+      assert(Math.abs(area)>1e-8);
+    }
+    // Points mirrored across the centre vary along V, with constant U.
+    bar.translate(-10,-1.7,-25).rotateZ(-a);
+    let pairs=0;
+    for(let i=0;i<p.count;i++)for(let j=i+1;j<p.count;j++) {
+      if(Math.abs(p.getX(i)-p.getX(j))<w*.95 ||
+        Math.abs(p.getY(i)-p.getY(j))>.00001 || Math.abs(p.getZ(i)-p.getZ(j))>.00001)continue;
+      assert(Math.abs(uv.getX(i)-uv.getX(j))<.00001);
+      assert(Math.abs(uv.getY(i)-uv.getY(j))>w*.75);
+      pairs++;
+    }
+    assert(pairs>=4);
+  }
+});
+
+test('the terrace boards meet, with each end joint and fixing over a cellar joist',()=>{
+  const floor=new DetailLayer(), room=new DetailLayer();
+  galleryFloor(floor);
+  cellar(room);
+  const bounds=({geometry:g})=>{g.computeBoundingBox();return g.boundingBox;};
+  const joists=room.batches.get('wood').map(bounds).filter(b=>b.min.y<2.6 && b.max.z-b.min.z>6);
+  const supported=(x1,x2)=>joists.some(b=>x1>=b.min.x && x2<=b.max.x);
+  const rows=new Map();
+  for(const part of floor.batches.get('wood')) {
+    if(!part.geometry.userData.detailUV)continue;
+    const box=bounds(part), z=box.min.z;
+    if(!rows.has(z))rows.set(z,[]);
+    rows.get(z).push(box);
+    assert(box.min.y>3 && box.max.y<=3.007);
+    const n=part.geometry.attributes.normal;
+    for(let k=0;k<n.count;k++)assert(n.getY(k)>.95);
+  }
+  let far=-Infinity, joints=0;
+  for(const [z,row] of [...rows].sort(([a],[b])=>a-b)) {
+    if(!Number.isFinite(far))assert(z<=-16.32);
+    else assert.equal(z,far);
+    row.sort((a,b)=>a.min.x-b.min.x);
+    far=row[0].max.z;
+    assert(row[0].min.x< -10.66 && row.at(-1).max.x>10.66);
+    for(const [j,{min,max}] of row.entries()) {
+      assert.equal(max.z,far);
+      if(j) {
+        assert.equal(row[j-1].max.x,min.x);
+        assert(supported(min.x,min.x));
+        joints++;
+      }
+    }
+  }
+  assert(far>=-9.68);
+  const caps=floor.batches.get('metal').map(bounds).filter(b=>b.max.z-b.min.z<.04);
+  assert.equal(caps.length,4*joints);
+  for(const {min,max} of caps)assert(supported(min.x,max.x));
+});
+
+test('Orchard working areas',async t=>{
+  const game=await loadMap('orchard');
+  const {physics,level}=game;
+  t.after(()=>physics.world.free());
+  const player=game.player=new Player(game);
+  const stand=(x,y,z)=>{
+    player.spawn(new Vector3(x,y,z),0);
+    return player.canStand();
+  };
+  const cast=(p,dir,range,shot=true)=>physics.raycast(new Vector3(...p),
+    new Vector3(...dir),range,undefined,undefined,shot);
+  const down=[0,-1,0], back=[0,0,-1], front=[0,0,1];
+  const cover=p=>level.rainShelters.some(b=>b.containsPoint(new Vector3(...p)));
+
+  await t.test('all estate inspection views fit a standing player',()=>{
+    for(const [name,x,y,z] of orchardCameras)assert(stand(x,y+.02,z),name);
+  });
+
+  function walk(name,path) {
+    const [x0,z0,y0=0]=path[0];
+    assert(stand(x0,y0,z0),name+' blocked at start');
+    for(const [x,z,y=0] of path.slice(1)) {
+      const dt=1/60;
+      for(let i=0;i<480;i++){
+        const p=player.position;
+        if(Math.hypot(p.x-x,p.z-z)<.13)break;
+        player.yaw=Math.atan2(p.x-x,p.z-z);
+        player.update(dt,{moveX:0,moveY:1});
+        physics.step(dt);
+      }
+      const p=player.position;
+      assert(Math.hypot(p.x-x,p.z-z)<.13 && Math.abs(p.y-y)<.18,
+        name+' blocked at '+p.toArray()+' heading for '+[x,y,z]);
+    }
+  }
+  await t.test('the camera routes are walkable in both directions without jumping',()=>{
+    for(const [name,path] of Object.entries(orchardRoutes)) {
+      walk(name,path);
+      walk(name,[...path].reverse());
+    }
+  });
+
+  await t.test('a loaded cart can turn at the cooperage and reach both service stops',()=>{
+    // A 0.80 × 1.20 m deck has a half diagonal of 0.7212 m. The
+    // extra radius covers every orientation and half a sample step.
+    const cart=new physics.R.Cylinder(.66,.75), q=new Quaternion();
+    const center=new Vector3(), world=groups(0xffff,G.WORLD);
+    const road=[
+      [30.15,5.4],[25.1,5.4],[25.1,13.8],[24.45,14.55],[22.5,14.09],
+      [20.29,13.56],[18.6,13.5],[18.6,16.2],[18.6,21.1],
+      // Take a wider turn than a player at the projecting tun plinth.
+      [17.54,24.2],[17.4,25.5],[16.5,26.65],...orchardRoutes.delivery.slice(4),
+      // From the counter, use the east arch. The press gate is closed.
+      ...orchardRoutes.staff.slice(1,-2),[0,1.07],[0,-15.78],
+    ];
+    for(let i=1;i<road.length;i++){
+      const [x,z]=road[i-1],dx=road[i][0]-x,dz=road[i][1]-z;
+      const steps=Math.ceil(Math.hypot(dx,dz)/.04);
+      for(let j=0;j<=steps;j++){
+        center.set(x+dx*j/steps,.695,z+dz*j/steps);
+        assert(!physics.world.intersectionWithShape(center,q,cart,undefined,world),
+          'cart blocked at '+center.toArray());
+      }
+    }
+  });
+
+  await t.test('casks retain side vaults and reachable tops under the cellar joists',()=>{
+    function climb(x,y,z,yaw,type,finish,crouch=false) {
+      player.spawn(new Vector3(x,y+.02,z),yaw);
+      assert(player.canStand());
+      assert(player.tryMantle(true));
+      assert.equal(player.mantle.type,type);
+      assert.equal(player.mantle.crouchAfter,crouch);
+      for(let i=0;i<90&&player.mantle;i++){
+        player._updateMantle(1/60);
+        physics.step(1/60);
+      }
+      assert(!player.mantle);
+      assert(player.canStand(crouch?MOVE.crouchHeight:MOVE.standHeight));
+      for(let i=0;i<20;i++){
+        player.update(1/60,{moveX:0,moveY:0,crouch});
+        physics.step(1/60);
+      }
+      assert(player.grounded);
+      assert(Math.abs(player.position.y-finish)<.04);
+    }
+    for(const {x,z,i} of puncheons) {
+      for(const s of [-1,1]) {
+        climb(x+1.16*s,0,z,s*Math.PI/2,'vault',0);
+        assert((x-player.position.x)*s>.7);
+      }
+      climb(x,0,z+1.16,0,'climb',1.13,true);
+      // The last pair is against the stone piers, beyond the rack aisle.
+      if(i!==2)climb(x,0,z-1.16,Math.PI,'climb',1.13,true);
+    }
+    for(const s of [-1,1]) {
+      climb(4.3*s,3,-13.41,0,'climb',4.196);
+      climb(4.61*s,3,-12.22,Math.PI,'climb',4.187);
+    }
+    for(const x of [-4.85,-4,-3])climb(x,0,16.64,Math.PI,'climb',1.12);
+  });
+
+  await t.test('a standing player reaches the staff door and both banks of stock',()=>{
+    // Follow the arch, pass between the front casks, then turn into each
+    // aisle. The pillars stop the path before the third pair of casks.
+    for(const side of [-1,1]) {
+      walk('rack aisle',[[0,-4.7],[0,-16.792],[side*4.92,-16.792]]);
+      assert(player.canStand());
+      assert(!stand(side*3.09,0,-17.53));
+      assert(cover([side*4.7,1.62,-17.677]));
+    }
+    assert.equal(cast([0,1.04,-16.7],back,2).data.surface,'wood');
+    assert(!cover([0,4.7,-13]));
+  });
+
+  await t.test('vessels, cupboard doors and backing stop shots at the wood',()=>{
+    for(const {x,z,i} of puncheons) {
+      const head=cast([x+.219,.66,z+1],back,1);
+      assert.equal(head.data.surface,'wood');
+      assert(Math.abs(head.point.z-z-.516)<.002);
+      const card=cast([x,.71,z+1],back,1);
+      assert(Math.abs(card.point.z-z-.5345)<.002);
+      assert(Math.abs(cast([x,1.7,z],down,1).point.y-1.147)<.002);
+      const hoop=cast([x+.72,.666,z+(i===1?.124:.144)],[-1,0,0],.6);
+      assert.equal(hoop.data.surface,'metal');
+      assert(!stand(x,0,z));
+    }
+    const cupboard=cast([3,.475,-16.74],back,2);
+    const body=cast([4,1.27,-16.72],back,2,false);
+    const backing=cast([4,1.27,-16.72],back,2);
+    assert(body.data.clip);
+    assert(Math.abs(cupboard.point.z-(-17.684+.2745))<.002);
+    assert(Math.abs(body.point.z-cupboard.point.z)<.032);
+    assert.equal(backing.data.surface,'wood');
+    assert(body.point.z-backing.point.z>.5);
+  });
+
+  await t.test('press hardware and the wooden loading door report their own surfaces',()=>{
+    assert(stand(4.43,0,3.084));
+    assert.equal(cast([4,2.09,3.26],front,2).data.surface,'metal');
+    assert.equal(cast([4.34,1.36,3.26],front,.53).data.surface,'metal');
+    assert.equal(cast([4.31,1.41,3.26],front,.53).data.surface,'wood');
+    assert.equal(cast([3.01,.224,6.83],back,1).data.surface,'metal');
+    const pail=cast([3,.43,6.17],down,.5);
+    assert.equal(pail.data.surface,'metal');
+    assert(Math.abs(pail.point.y-.0705)<.002);
+    assert.equal(cast([2.9,1.84,3.87],front,2).data.surface,'wood');
+    assert.equal(cast([4,3.02,3.36],front,2).data.surface,'wood');
+    assert.equal(cast([20.2,1.1,16.97],[-1,0,0],4).data.surface,'wood');
+    assert(stand(11.212,0,11.99));
+    assert.equal(cast([10.92,1.1,12],front,3).data.surface,'wood');
+    assert(stand(-4.8,0,19.055));
+    const counter=cast([-4.21,1.32,17.68],down,.4);
+    assert.equal(counter.data.surface,'concrete');
+    assert(Math.abs(counter.point.y-1.12)<.002);
+  });
+
+  await t.test('both tuns have a reachable hatch and a tray below the tap',()=>{
+    for (const x of [10.842,14.198]) {
+      assert(stand(x,0,26));
+      assert(stand(x+.43,0,26));
+      assert.equal(cast([x,1.291,26],back,1).data.surface,'metal');
+      for (const y of [1.787,2.46]) {
+        const bar=cast([x+.234,y,26],back,1);
+        assert.equal(bar.data.surface,'wood');
+        assert(Math.abs(bar.point.z-25.216)<.002);
+      }
+      const tap=x+.43;
+      assert.equal(cast([tap,1.166,26],back,1).data.surface,'metal');
+      assert.equal(cast([tap,1.476,26],back,1).data.surface,'wood');
+      const grille=cast([tap,1.04,25.397],down,.6);
+      assert.equal(grille.data.surface,'metal');
+      assert(Math.abs(grille.point.y-.584)<.002);
+    }
+  });
+
+  await t.test('standing rounds strike the visible surfaces in the working views',()=>{
+    // Use the game projectile against the actual world. The comparison
+    // ray sees the render batches, including any thin paper over the wood.
+    const stats={velocity:900,penetration:1,damage:[30,20],range:[20,40]};
+    const expected={turn:'wood',welcome:'wood',bureau:'wood',deliveries:'wood',private:'wood',stamp:'wood',
+      rackEnd:'wood',bung:'wood',basket:'metal',pressHandle:'metal',
+      ratchet:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood'};
+    const impacts=[];
+    const shot=new Ballistics({physics,player,mode:{},actors:[],bots:[],
+      onBulletImpact:(point,normal,surface)=>impacts.push({point,surface})});
+    level.group.updateMatrixWorld(true);
+    for(const [name,surface] of Object.entries(expected)) {
+      const {pos,yaw,pitch}=cameraPose(orchardCameras.find(row=>row[0]===name));
+      player.spawn(new Vector3(...pos),yaw);
+      const eye=player.eyePosition.clone();
+      const dir=new Vector3(-Math.sin(yaw),Math.tan(pitch),-Math.cos(yaw)).normalize();
+      impacts.length=0;
+      shot.fire(player,eye,dir,stats);
+      shot.update(1/60);
+      assert.equal(impacts[0]?.surface,surface,name);
+      // Match the first 60 Hz step, including drop.
+      dir.multiplyScalar(stats.velocity);
+      dir.y-=9.81/60;
+      const ray=new Raycaster(eye,dir.normalize(),.01,8);
+      const visual=ray.intersectObjects(level.group.children,false)
+        .find(h=>h.object.visible && h.object.material.visible);
+      assert(visual && visual.point.distanceTo(impacts[0].point)<.007,name);
+      if(name==='bung')assert.equal(impacts.length,1,'full cask');
+    }
+  });
+
+  await t.test('tasting glasses keep one transparent pass and the rim, foot and stem UVs',()=>{
+    const glasses=level.group.children.filter(m=>m.material?.name==='tastingGlass');
+    assert.equal(glasses.length,1);
+    const {material,geometry}=glasses[0];
+    assert(material.transparent && !material.depthWrite && material.forceSinglePass);
+    assert(!material.transmission);
+    const {position,uv}=geometry.attributes;
+    const stations=new Map([[0,1.121],[1,1.124],[5,1.191],[10,1.277],[12,1.275]]);
+    const found=new Set();
+    for(let i=0;i<uv.count;i++) {
+      const ring=Math.round(uv.getY(i)*12);
+      if(!stations.has(ring))continue;
+      assert(Math.abs(position.getY(i)-stations.get(ring))<.0001);
+      found.add(ring);
+    }
+    assert.equal(found.size,stations.size);
+  });
+
+  await t.test('service leaves can swing clear of the stock and their approaches are usable',()=>{
+    // Sweep the opening arc from the hinge to the latch. Project down
+    // from the top of each moving leaf to catch even the lowest barrel.
+    for(const [x,z,yaw,width,height] of [[0,-18,0,1.17,2.22],
+      [10.92,14.06,Math.PI,1.14,2.22],[16.3,16.2,Math.PI/2,2.65,2.86]]) {
+      const c=Math.cos(yaw), s=Math.sin(yaw), pair=width>2;
+      const length=pair?width/2:width;
+      for(const hand of pair?[-1,1]:[-1])for(let i=1;i<=18;i++)for(let j=1;j<=12;j++) {
+        const angle=i*Math.PI/36, reach=length*j/12;
+        const u=hand*(width/2-reach*Math.cos(angle)), w=.158+reach*Math.sin(angle);
+        const p=[x+c*u+s*w,height,z-s*u+c*w];
+        assert.equal(cast(p,down,height-.045),null,'door blocked at '+p);
+      }
+    }
+    for(const s of [-1,1]) {
+      assert(stand(s*31.78,0,0));
+      assert.equal(cast([s*31.78,1.02,0],[s,0,0],1.4).data.surface,'wood');
+    }
+  });
+
+  await t.test('each glazed opening has room for the shutters and solid backing',()=>{
+    let count=0;
+    for(const [material,{geos}] of level.batches) {
+      if(material.userData.glass?.type!=='plate') continue;
+      for(const {g} of geos) {
+        // Vertex 16 starts the outward (+Z) face of each rotated box.
+        const outward=new Vector3().fromBufferAttribute(g.attributes.normal,16);
+        const along=new Vector3(outward.z,0,-outward.x);
+        const p=g.boundingBox.getCenter(new Vector3()).addScaledVector(outward,.043);
+        assert.equal(cast(p.toArray(),outward.toArray(),1.23),null,'blocked window at '+p.toArray());
+        for(const u of [-1.246,-.549,0,.549,1.246])for(const h of [-.876,0,.876]) {
+          const q=p.clone().addScaledVector(along,u);
+          q.y+=h;
+          const hit=cast(q.toArray(),outward.clone().negate().toArray(),.31);
+          assert(hit?.distance>.03,'unsupported or buried trim at '+q.toArray());
+          assert.equal(cast(q.toArray(),outward.toArray(),.32),null,'obstructed shutter at '+q.toArray());
+        }
+        count++;
+      }
+    }
+    assert.equal(count,64);
+  });
+
+  await t.test('the cypresses clear the roof slopes',()=>{
+    const roofs=level.group.children.filter(mesh=>mesh.material?.name==='slate');
+    const ray=new Raycaster();
+    let count=0;
+    for(const {geos} of level.batches.values())for(const {g} of geos) {
+      if(!g.userData.cypressTop)continue;
+      const p=g.boundingBox.getCenter(new Vector3());
+      p.y=g.userData.cypressTop;
+      ray.set(p,new Vector3(0,-1,0));
+      ray.far=p.y-g.boundingBox.min.y;
+      assert.equal(ray.intersectObjects(roofs,false).length,0,'tree through roof at '+p.toArray());
+      count++;
+    }
+    assert.equal(count,46);
+    assert(roofs.length>0);
+  });
+
+  await t.test('railings follow both stair slopes and leave line of sight through the gaps',()=>{
+    for(const s of [-1,1]) {
+      for(const t of [-1,1])for(const f of [.18,.54,.91]) {
+        const point=[s*(flight.bottom-f*flight.run),f*flight.rise+.71,flight.z];
+        const dir=[0,0,t], reach=flight.width/2+.02;
+        assert(cast(point,dir,reach,false)?.data.clip);
+        assert.equal(cast(point,dir,reach),null);
+        point[1]=f*flight.rise+1.061;
+        assert.equal(cast(point,dir,reach).data.surface,'wood');
+        point[1]=f*flight.rise+.434;
+        assert.equal(cast(point,dir,reach).data.surface,'metal');
+      }
+      const tabletop=cast([s*4.78,4.6,-14.57],down,1);
+      assert(Math.abs(tabletop.point.y-4.196)<.001);
+    }
+  });
+
+  await t.test('every leafy triangle has one exposure and stays inside one atlas cell',()=>{
+    const meshes=level.group.children.filter(mesh=>mesh.material?.name==='vineCanopy');
+    const exposures=new Set();
+    assert(meshes.length);
+    for(const {material,geometry} of meshes) {
+      assert.equal(material.map.wrapS,RepeatWrapping);
+      const {uv}=geometry.attributes, index=geometry.index;
+      for(let i=0;i<index.count;i+=3) {
+        const k=index.getX(i);
+        const column=Math.floor(uv.getX(k)*2),row=Math.floor(uv.getY(k)*2);
+        exposures.add(column>>1);
+        for(let j=1;j<3;j++) {
+          const b=index.getX(i+j);
+          assert.equal(Math.floor(uv.getX(b)*2),column);
+          assert.equal(Math.floor(uv.getY(b)*2),row);
+        }
+      }
+    }
+    assert(exposures.size>8);
+  });
+});
