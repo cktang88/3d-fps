@@ -14,7 +14,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.
-- [ ] Check the Keel recording at the bend and both impacts. Update the Depot skyline views.
+- [x] Check the [Keel recording](gameplay/keel-iceway.mp4) at the bend and both impacts. Verify all 100 decoded frames and player footing.
+- [ ] Update the Depot skyline views.
 - [x] Check the Tideway and Keel revision 087a111 on main. All 1,216 tests, production build, 11 lighting datasets, 13 WebGL checks and foreground asset check passed.
 - [ ] Repeat the full suite, build, lighting checks and WebGL stages after the loading and frame-time changes, then confirm the published revision on main.
 

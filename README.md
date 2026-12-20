@@ -24,7 +24,7 @@ npm run build    # static build in dist/
 | [![Eight targets at four distances on the west road](docs/screenshots/range.webp)](docs/screenshots/range.webp) | [![Looking across Depot from the yard bridge](docs/screenshots/sun.jpg)](docs/screenshots/sun.jpg) |
 | Press **F** to return to the firing line with a fresh loadout and score. | Hold the central yard with your squad. Hold **M** for the route map. |
 
-[Score twice and reload on the range](docs/gameplay/range-action.mp4) · [Walk through Orchard](docs/gameplay/orchard-walk.mp4)
+[Score twice and reload on the range](docs/gameplay/range-action.mp4) · [Walk through Orchard](docs/gameplay/orchard-walk.mp4) · [Aim down sights on Keel’s ice path](docs/gameplay/keel-iceway.mp4)
 
 These silent clips use scripted player input and the in-game Action camera. For earlier recordings with stereo sound, see the [sight demonstration](docs/gameplay/range.mp4) and the [bridge sprint](docs/gameplay/depot.mp4).
 Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),

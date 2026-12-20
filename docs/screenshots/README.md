@@ -60,7 +60,7 @@ Follow the crew doors to the shipway and then climb to the refrigeration deck. T
 
 ### Inside the ice passages
 
-Use the lamp at the bend to judge height, then follow the sloping fractures up to the snow line.
+Use the lamp at the bend to judge height, then follow the sloping fractures up to the snow line. [Walk to the bend and fire into the ice](../gameplay/keel-iceway.mp4).
 
 | West approach | At the turn |
 | --- | --- |
