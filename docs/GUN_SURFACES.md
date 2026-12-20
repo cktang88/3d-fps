@@ -21,7 +21,7 @@ Run [weapon_surfaces.mjs](../tools/lighting/weapon_surfaces.mjs) on the installe
 | MP5 body | 31, 31, 31 | 60.6% | 0.306 |
 | MP5 magazine | 22, 22, 22 | 96.1% | 0.314 |
 | P226 atlas | 0, 0, 0 | 99.9% | 0.329 |
-| M1911 first set | 83, 82, 79 | 0% | 0.294 |
+| M1911 first set | 83, 82, 79 | 0% | 0.290 |
 
 A linear value of 0.018 corresponds to roughly 36 in an 8-bit sRGB file. Raising each channel to that value removed the ratio between red and blue on a large part of the AK. On the P226 the atlas has very little diffuse signal, while a separate specular colour channel contains much of the visible variation. Lifting the black level across the finished frame could never recover those differences.
 
@@ -53,7 +53,7 @@ The [live shader check](../tools/qa/finish_gl.mjs) exercises representative inpu
 | Blued receiver | 0.040, 0.046, 0.047 | 0.466 |
 | M4 | 0.038, 0.040, 0.043 | 0.449 |
 | MP5 | 0.021, 0.021, 0.022 | 0.419 |
-| P226 | 0.019, 0.020, 0.020 | 0.468 |
+| P226 | 0.018, 0.019, 0.019 | 0.603 |
 
 Two differently scaled representations of one patch gave identical four-channel results. Check the actual moving model separately for edge flicker, missing fasteners, palm clearance, mismatched light and drift between a sight, its mount and the receiver. Native and upscaled game frames also need their own comparison. Keep camera response, weather, pose and output extent fixed within each pair.
 
@@ -76,7 +76,8 @@ The earlier surface samples weight by area, including the back.
 
 | Part | Visible samples | Median F₀ before | Median F₀ after | New 5th to 95th percentile | Median roughness |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| P226 atlas | 74,288 | 0.3991 | 0.0575 | 0.0347–0.0595 | 0.4964 |
+| P226 atlas | 74,288 | 0.3991 | 0.0472 | 0.0299–0.0488 | 0.6314 |
+| M1911 primary steel | 49,485 | 0.0858 | 0.0599 | 0.0391–0.0881 | 0.4719 |
 | AK receiver | 118,403 | 0.0450 | 0.0432 | 0.0426–0.0488 | 0.4873 |
 | AWM stock material | 31,438 | 0.0001 | 0.0400 | 0.0400–0.0400 | 0.6463 |
 
@@ -86,7 +87,7 @@ scales dielectric F₀ by a colour. The importer preserved an index of
 multiplied that by five and a texture. The green stock multiplied it by
 about 0.00171 and another texture. Either could look plausible in a
 diffuse-only check. A 1.5 index now gives the stock a 4% base. The pistol
-keeps the grip, serrations and engraved markings using 0.027 plus 0.38
+keeps the grip, serrations and model lettering using 0.024 plus 0.29
 times its linear mask, limited to 0.17. No pixels in the repeat crossed
 0.95 F₀. The former pistol reached that range on 1.64% of the sample.
 These are coating approximations. The shaders do not claim a measured
@@ -113,3 +114,56 @@ the linear pigment and F₀ in red and green. Blue is roughness. Check the
 actual moving gun against the sky and inside the operator's office as
 well. When a pair stays equipped, the inspection now uses the regular
 holster and draw. A model change waits for the requested slot to load.
+
+## Pistol close-ups
+
+- [x] Compare both sides, two inspection angles and four photographs.
+- [x] Check the installed texture charts and isolate each lighting contribution.
+- [x] Repair the blank panels, preserve the model lettering and test the shipped files in WebGL.
+- [x] Verify that the offline step reproduces the same files without changing other model data.
+- [ ] Repeat the full in-game captures with the final assets.
+
+The [outdoor P226](https://commons.wikimedia.org/wiki/File:SIGSAUER_MK25_AND_SUREFIREX300ULTRA.jpg) has a dark side below a narrow reflection. In [brighter light](https://commons.wikimedia.org/wiki/File:SIG_Sauer_P226_neu.jpg) the whole side can turn light grey. The two side and grip pairs measured 72/34 and 144/55. The [first](https://commons.wikimedia.org/wiki/File:Colt1991A1ORM-01.JPG) and [second](https://commons.wikimedia.org/wiki/File:Smith%26WessonSW1911.JPG) 1911 examples gave 79/37 and 101/37. These are median display values from selected regions, using Rec. 709 luma weights on 8-bit sRGB. The photographs show how much the angle and the finish matter. Their exposures differ.
+
+### Removing the rectangles
+
+The M1911 rectangles were already present in the 1024² `set1` colour and roughness images. The earlier removal of the manufacturer's marks had left rows of repeated pixels and abrupt changes of gloss. The largest texture footprint on each sampled fragment of the visible side had a median of about 2.4 texels per pixel at the second inspection pose. Trilinear filtering and 4× anisotropy left the broad discontinuities visible.
+
+[The repair](../tools/lighting/refinish_fp.py) continues the undamaged ends of each chart with a feathered transition and seeded, neutral grain. It retains the existing side normals and also cleans the small emblem. The primary panel's 95th percentile roughness in the source G channel dropped from 136 to 52 out of 255. Its median moved from 51 to 50. The reverse panel's 95th percentile dropped from 77 to 53. The second material is unchanged.
+
+The P226 maker marks, address and a mismatched donor airgun stamp survived in the 2048² tangent normal alone. Those four regions now carry the surrounding surface direction. The model, serial, other relief and separate occlusion map remain. The [credits](../README.md#credits--licences) identify Alexcanot and egorbelous and link the licensed originals.
+
+### Checking reflections in the range
+
+The initial control was `1797760689483_graphics_weaponFinish`. The instrumented repeat `1797770160409_graphics_gunEnergy` used the same Depot range at 1920 × 1080, High, Action, clear daylight, native resolution and a 52° vertical viewmodel field of view. Range mode keeps the original sky orientation. Applying the regular match's day rotation to a test scene missed the reflection. At 70% of the inspection, the sky reflection supplied 69% of outgoing side luminance on the P226 and 85% on the M1911. Direct specular added another 16% and 4% respectively.
+
+A controlled WebGL replay used the recorded object, camera and light transforms, the same cirrus environment, the game shader and the Action response. The side samples exclude the silhouette and stay on the same UV chart across variants. The replay omits the live local exposure field, shadow pass and final screen effects. Agreement here applies to these exposed regions. The table compares median display luma on the broad side, with each pair ordered by 36% then 70% inspection time.
+
+| Surface | Game before | Replay before | Repaired textures and roughness alone | Repaired textures and balanced finish |
+| --- | ---: | ---: | ---: | ---: |
+| P226 | 49.0 / 143.1 | 48.7 / 142.7 | 46.8 / 130.8 | 41.3 / 120.2 |
+| M1911 | 69.1 / 172.1 | 69.2 / 171.9 | 75.6 / 157.4 | 55.0 / 135.2 |
+
+The rougher finish alone spread the highlight into the dark M1911 side. The chosen finish also reduces the steel's linear colour and preserves a slight cool tint. On P226 the earlier atlas correction measured 0.0575 median F₀ in the studio. Reducing that to 0.0472 keeps a 0.0189 spread between the 5th and 95th percentiles. At 36% inspection the share of the primary material brighter than 185 fell from 11.3% to 5.5% on P226 and from 17.6% to 12.9% on M1911.
+
+### Reproducing the four image edits
+
+The offline repair expects the shipped atlases at the revision below. It checks each input WebP digest and writes to a separate directory. The untouched YUV samples are carried into the final encode. Lossy WebP at quality 88 still changed some pixels outside the masks. The 99th percentile maximum-channel difference there was 4–6 code levels. The two GLBs together shrank by 20,988 bytes. The comparison preserved all 92 compressed geometry spans, all unrelated image payloads, nodes, animations and material records.
+
+The verified toolchain used Python 3.12.14, NumPy 2.3.5, Pillow 13.0.0, SciPy 1.17.0 and FFmpeg 7.1.5 with libwebp. Other encoder versions may produce different bytes. The chart tests check local roughness, grain and normal relief directly.
+
+```sh
+study=$(mktemp -d)
+mkdir "$study/input"
+for id in m1911 p226; do
+  git show "ecf8dd06293aad8814c8e69fdd206d331da45cb3:public/assets/models/fp/$id.glb" > "$study/input/$id.glb"
+done
+python3 tools/lighting/refinish_fp.py "$study/input" "$study/output"
+for id in m1911 p226; do
+  cmp "$study/output/$id.glb" "public/assets/models/fp/$id.glb"
+done
+node --test tools/qa/pistol_finish.test.mjs
+node tools/qa/rig_gl.mjs
+node tools/qa/finish_gl.mjs
+node tools/qa/weapon_finish.mjs p226 m1911 --width=1920 --camera=action
+```

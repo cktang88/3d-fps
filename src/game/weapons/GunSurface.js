@@ -26,7 +26,7 @@ export function finishFor(id, name) {
   if (id==='p226' && n==='gun_atlas') return {
     // This atlas carries most of the slide's variation in the reflection
     // channel. Keep the sparse paint marks in its diffuse texture.
-    reflectedBase:.39, dark:.008, roughBias:.136, rmin:.412, wear:.18,
+    reflectedBase:.365, dark:.008, roughBias:.271, rmin:.46, wear:.18,
   };
   if (id==='mp5a5') return { tint:[1.4,1.44,1.5], roughBias:.11, rmin:.38, wear:.19 };
   if (id==='awm') return {
@@ -34,6 +34,12 @@ export function finishFor(id, name) {
     coatedStock:n==='lambert3'||n==='lambert2',
   };
   if (id==='scarl' && n==='set_4') return { tint:[1.6,1.6,1.62], rmin:.4, wear:.1 };
+  // The slide faces the sky for much of the second inspection turn.
+  // Limit the finish change to the primary steel chart. The second set
+  // carries its own colour and highlights.
+  if (id==='m1911' && n==='set1') return {
+    tint:[.64,.675,.70], rmin:.435, roughBias:.167, wear:.12, metalLimit:.76,
+  };
   if (id==='m1911') return { rmin:.29, roughBias:.055, wear:.12, metalLimit:.76 };
   if (id==='shotgun') return { rmin:.36, roughBias:.045, wear:.26 };
   return { rmin:.32, wear:.22 };
@@ -145,7 +151,7 @@ export const surfaceMetal = /* glsl */`
 // stronger return across the slide, with a shoulder on bright engravings.
 export const atlasReflection = /* glsl */`
   #ifdef USE_SPECULAR_COLORMAP
-    vec3 atlasF0 = vec3(.027) + .38 * specularColorFactor;
+    vec3 atlasF0 = vec3(.024) + .29 * specularColorFactor;
     material.specularColor = min(atlasF0, vec3(.17));
     material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
   #endif

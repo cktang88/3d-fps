@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FP_K,parseFP } from '../../src/game/weapons/FPRig.js';
 import { GunModels } from '../../src/game/weapons/GunModels.js';
 
-const parts={p226:'gun_atlas',ak47:'AK47BluedReceiverSteel',awm:'lambert3'};
+const parts={p226:'gun_atlas',m1911:'set1',ak47:'AK47BluedReceiverSteel',awm:'lambert3'};
 const luma='vec3(.2126,.7152,.0722)';
 const diag= /* glsl */`
   if (mode==1) gl_FragColor=vec4(

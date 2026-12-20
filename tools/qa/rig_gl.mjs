@@ -6,7 +6,7 @@ import { renderStage } from './render_stage.mjs';
 const images=process.argv.find(a=>a.startsWith('--images='))?.slice(9);
 if(images)await mkdir(images,{recursive:true});
 const sources={};
-for(const id of ['ak47','p226','awm'])
+for(const id of ['ak47','p226','m1911','awm'])
   sources[id]=await readFile(new URL('../../public/assets/models/fp/'+id+'.glb',import.meta.url),'base64');
 const maps={};
 for(const file of ['arms_normal.webp','arms_basecolor.webp'])
@@ -20,5 +20,12 @@ for(const [id,{png,...values}] of Object.entries(results)) {
   assert(f0[0]>.021 && f0[1]<.075 && f0[3]<.2, id+' reflectance');
   assert(pigment[1]>.02 && pigment[1]<.09 && roughness[1]>.4 && roughness[1]<.72);
   if(id==='ak47') assert(values.stripe<.001, 'Repeated stripes on cover');
-  if(id==='p226') assert(f0[2]>f0[0]+.016, 'Lost grip to slide contrast');
+  if(id==='p226') {
+    assert(f0[2]>f0[0]+.016, 'Lost grip to slide contrast');
+    assert(f0[1]>.039 && f0[1]<.055 && roughness[1]>.56, 'P226 coating outside the tested range');
+  }
+  if(id==='m1911') {
+    assert(f0[1]>.047 && f0[1]<.071 && roughness[1]>.43, 'M1911 steel outside the tested range');
+    assert(pigment[2]>pigment[0]+.04, 'M1911 lost steel variation');
+  }
 }
