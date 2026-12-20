@@ -579,6 +579,8 @@ image at each checkpoint. Dynamic scaling and automatic step-downs were
 held constant to keep the comparison at the same quality. This is a
 submission count on a software renderer, **not an M2 benchmark**.
 
+Before the shadow and projected detail changes, the medians were
+
 | Interval, seconds | Median draws | Median triangles | Texture writes | Buffer updates |
 | --- | ---: | ---: | ---: | ---: |
 | 1–5 | 143 | 339,135 | 13 | 3 |
@@ -593,6 +595,41 @@ before counting detached magazines, weapons and impacts. At 90, 120,
 150 and 180 seconds the sampled shader count held at 121 and textures
 at 269. Geometry rose once from 212 to 213. This does not establish the
 cause of a particular device's sustained FPS drop.
+
+After shadow rejection, projected detail and pose reuse (`31359bb`),
+the same route gave the following medians. The replay held the quality
+and internal scale fixed throughout. It measures the renderer's work
+including shadows, postprocessing and first-person equipment. Program
+and texture counts are sampled only at the ends of the intervals.
+
+| Interval, seconds | Draws | Triangles | Triangle reduction | Texture writes | Buffer updates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1–5 | 123 | 238,654 | 29.6% | 1 | 3 |
+| 15–30 | 211 | 326,107 | 40.0% | 7 | 9 |
+| 45–60 | 247 | 358,927 | 35.1% | 7 | 10 |
+| 60–90 | 247 | 334,074 | 34.7% | 7 | 9 |
+| 90–120 | 253 | 323,513 | 31.6% | 8 | 9 |
+| 120–150 | 234 | 305,699 | 45.1% | 7 | 10 |
+| 150–180 | 256 | 372,708 | 28.1% | 6 | 9 |
+
+The new run held 121 programs at all ten checkpoints, with 268–269
+textures after 90 seconds. The extra detail ranges use shared vertex
+data but distinct geometry objects. The renderer counted 261 of these
+at 90 seconds and 276 at 180. All 32 detail parts and eight shadow
+proxies were available. All checkpoints returned zero GL errors.
+
+**What remains.** The last interval still issued more than twice as
+many draws as the empty opening. Different opponents crossed the
+camera in each run. At 90 seconds the old and new scenes contained
+three and one lingering bodies respectively. Treat these as samples
+of the same scenario. Use paired frames below for exact image comparisons.
+For actual frame times on an M2 Air, compare the first and last minute
+with the same viewport, Auto Medium and FastRender on. Record the
+internal size, P10 FPS and slow-frame stages from Settings → Video.
+
+```sh
+node tools/perf/match_work.mjs --map=keel --apple --submissions --checkpoints=1,5,15,30,45,60,90,120,150,180
+```
 
 **Actor shadows.** The colors still use the original seams. The depth
 pass can share a corner split for UVs or normals if its position and all
