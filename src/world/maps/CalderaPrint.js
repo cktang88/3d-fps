@@ -1,9 +1,16 @@
 // Logical texels. The four instrument doors occupy the right two thirds of
 // the sheet at double density. Each projecting bezel shares its printed bounds.
 import { ageSign } from './Signage.js';
+import { printService } from './CalderaService.js';
 
 const ink = '#1f292b', bone = '#eee8cd', black = '#111919';
-const names = ['SYNCHRO', 'FEED WATER', 'LUBE OIL', 'EXCITER'];
+const names = ['SYNCHRO', 'COOLING WATER', 'LUBE OIL', 'EXCITER'];
+const controls = [
+  { pilot:['SYNC','FAIL'], trim:['V TRIM','HZ SET','PHASE','ANGLE','DELAY','GAIN'], settings:[2,2,2,2,1,3] },
+  { pilot:['PUMP A','PUMP B'], trim:['FLOW','LEVEL','INLET','BYPASS','DELAY','GAIN'], settings:[3,2,4,0,1,2] },
+  { pilot:['PUMP A','PUMP B'], trim:['PRESS','TEMP','FEED','RETURN','DELAY','GAIN'], settings:[2,2,3,3,2,1] },
+  { pilot:['FIELD','FAULT'], trim:['FIELD','VOLTS','TRIM','LIMIT','DELAY','GAIN'], settings:[3,2,2,3,1,2] },
+];
 const routes = [
   ['A','COLD RUN','#6ec9de','HEAT EXCHANGERS'],
   ['C','TURBINES','#edb24a','GENERATOR HALL'],
@@ -18,13 +25,17 @@ const routes = [
 // The projecting drum controls and printed rocker recesses use exactly
 // the same switch centres, throw and indexed pilot lamp states.
 export function switchPosition(id,row,col) {
-  const u = 35.5+37*col, v = 216+42*row, state = (id+col+row*3)%5;
+  const u = 35.5+37*col, v = 216+42*row;
+  // Running in automatic mode. The standby circuit, trip and reset
+  // indicators must not light at random on the same running machine.
+  const state = row===0 ? [2,0,0,0,2,0][col] :
+    row===1 ? [2,0,2,0,0,0][col] : controls[id].settings[col];
   return {u,v,state,depth:row===2?0.019:state?0.013:0.008};
 }
 
 export function calderaPrint() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1536; canvas.height = 1344;
+  canvas.width = 1792; canvas.height = 1344;
   const c = canvas.getContext('2d');
   const cells = [], instruments = [];
   const rect = (x,y,w,h,col) => { c.fillStyle=col; c.fillRect(x,y,w,h); };
@@ -68,9 +79,13 @@ export function calderaPrint() {
     const fg=unit?ink:bone;
     text(title,134,82,66,i===3 ? 286 : 351,fg,'bold','left');
     if (i===3) {
-      // Keep the stair arrow on the legend and the route letter in its tile.
-      line(459,31,459,78,8,fg);
-      line(438,50,462,26,8,fg); line(456,26,480,50,8,fg);
+      // Stairs identify the upper level. Leave travel direction to
+      // the separate arrow beside the legend at each junction.
+      for(let j=0;j<3;j++) {
+        const u=431+16*j, v=78-15*j;
+        rect(u,v,22,6,fg); rect(u+16,v-15,6,16,fg);
+      }
+      rect(479,33,19,6,fg);
     }
     rect(133,91,354,2.5,unit?'#914329':color);
     text(caption,135,110,14,220,fg,'bold','left');
@@ -80,7 +95,7 @@ export function calderaPrint() {
       text('HOT SURFACE',363,110,13,106,bone);
       asset(420,95,Number(id));
     } else {
-      text('CALDERA   /   G-'+(10+i),486,110,12,148,color,'mono','right');
+      text('CALDERA',486,110,12,108,color,'mono','right');
     }
     ageSign(c,0,0,512,128,225+i,unit?'salt':'enamel');
     c.restore();
@@ -94,6 +109,8 @@ export function calderaPrint() {
     c.moveTo(x,1088); c.lineTo(x+30,1024); c.lineTo(x+61,1024); c.lineTo(x+31,1088); c.fill();
   }
   ageSign(c,0,1024,512,64,316,'tape');
+  // These are service identifiers used along a line. Serial numbers
+  // belong on the individual machine, including its reverse face.
   ['CHILLER','SWITCHGEAR','CONDENSATE'].forEach((title,i)=>{
     const y=1088+i*84;
     cells[10+i]=[0,y,512,84];
@@ -102,13 +119,28 @@ export function calderaPrint() {
     fade(4,4,504,76,'#bcbdae','#e0dbc6','#c5bfa9');
     const color=['#346975','#484841','#813e2b'][i];
     rect(5,5,95,74,color);
-    text(['04','02','07'][i],53,61,56,66,bone,'mono');
-    text(title,113,53,45,289,ink,'bold','left');
-    rect(113,58,288,1.5,color);
+    if (i===1) {
+      c.fillStyle=bone; c.beginPath();
+      c.moveTo(55,13); c.lineTo(35,47); c.lineTo(52,47);
+      c.lineTo(47,72); c.lineTo(72,35); c.lineTo(55,35); c.closePath(); c.fill();
+    } else if (i===0) {
+      c.save(); c.translate(53,42);
+      for(let k=0;k<6;k++) {
+        line(0,0,0,29,4,bone); line(0,18,8,12,3,bone); line(0,18,-8,12,3,bone);
+        c.rotate(Math.PI/3);
+      }
+      c.restore();
+    } else {
+      for (const u of [31,53,75]) {
+        c.beginPath(); c.moveTo(u,65);
+        c.bezierCurveTo(u-18,47,u+18,37,u,18);
+        c.strokeStyle=bone; c.lineWidth=4; c.stroke();
+      }
+    }
+    text(title,113,53,45,359,ink,'bold','left');
+    rect(113,58,356,1.5,color);
     text(['COOLING WATER','ELECTRICAL SERVICES','STEAM RETURN'][i],114,72,12,224,color,'bold','left');
-    rect(411,13,1,58,'#49473872');
-    text('CALDERA',454,28,14,71,ink);
-    asset(420,36,13+7*i);
+    text('CALDERA',469,72,12,82,ink,'mono','right');
     ageSign(c,0,0,512,84,522+i,'salt');
     c.restore();
   });
@@ -145,7 +177,7 @@ export function calderaPrint() {
     rim(15,46,226,123);
     const electric=id===3, color=electric?'#c7cbb3':'#9cc7c6';
     rect(19,50,218,114,electric?'#1a2a29':'#183138');
-    text(electric?'FIELD SUPPLY':'FEED HEADER',28,65,8.5,82,bone,'mono','left');
+    text(electric?'FIELD SUPPLY':'PUMP HEADER',28,65,8.5,82,bone,'mono','left');
     text(electric?'110 V DC':'4.6 bar',227,65,9,56,'#b4dfa1','mono','right');
     rect(118,56,22,10,'#b8b6a7');
     text(electric?'E4':'P2',129,64,7.5,17,ink,'mono');
@@ -186,8 +218,8 @@ export function calderaPrint() {
       mimic(id);
       raised(15,46,226,123,0.019);
     } else {
-      meter(74,id?'bar':'Hz',id?6:60,id?0.61:0.823);
-      meter(182,id?'°C':'V',id?120:600,id?0.42:0.67);
+      meter(74,id?'bar':'Hz',id?6:60,id?0.61:50/60);
+      meter(182,id?'°C':'V',id?120:600,id?0.42:400/600);
       for(const u of [23,131]) raised(u,49,102,113,0.023);
     }
     rect(16,175,222,11,'#2c302b');
@@ -195,8 +227,8 @@ export function calderaPrint() {
     text('CAL.  07 / 2'+id,231,183,7.4,76,'#d5b377','mono','right');
     const labels=[
       ['RUN','HOLD','TEST','RESET','AUTO','MAN'],
-      ['MAIN','AUX','FAN 1','FAN 2','TRIP','ACK'],
-      ['A-1','A-2','B-1','B-2','LOCAL','REM'],
+      ['MAIN','AUX',...controls[id].pilot,'TRIP','ACK'],
+      controls[id].trim,
     ];
     for(let row=0;row<3;row++) for(let col=0;col<6;col++) {
       const {u,v,state,depth}=switchPosition(id,row,col);
@@ -219,5 +251,6 @@ export function calderaPrint() {
     ageSign(c,0,0,256,336,127+id);
     c.restore();
   }
-  return {canvas,cells,instruments};
+  const relief = printService(c,cells,{rect,text,dot,line,rim,fade});
+  return {canvas,cells,instruments,relief};
 }

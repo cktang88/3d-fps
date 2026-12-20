@@ -1,6 +1,7 @@
 // A separate visual layer over the cylinders used for collision and the
 // visibility bake. All low fittings sit on the existing 5.3 m square plinth.
-import { boilerOffset } from './CalderaBulkheads.js';
+import { boilerOffset, coldUnits, highWindows, windowCenter } from './CalderaBulkheads.js';
+import { relayFittings } from './CalderaRelays.js';
 import * as THREE from 'three';
 import { switchPosition } from './CalderaPrint.js';
 import { stationFittings, clerestory } from './CalderaStation.js';
@@ -76,9 +77,8 @@ export function dressGenerators(level, mark, sign) {
     };
     sleeve(2.317, 2.43, 2.58, enamel, 'paint');
     sleeve(2.217, 4.89, 1.63, iron);
-    // A continuous diffuser sits flush with the gold shoulder. Its old
-    // recessed lip showed through at isolated pixels when viewed from below.
-    sleeve(2.535,3.911,0.079,0x86e6f0,'light');
+    // A rolled lip closes the joint between the casting and louver bank.
+    sleeve(2.535,3.911,0.079,zinc);
     d.add(new THREE.RingGeometry(2.226,2.535,48)
       .rotateX(-pi/2).translate(x,3.95,z),iron,'metal');
     for (let i = 0; i < 11; i++) {
@@ -95,6 +95,8 @@ export function dressGenerators(level, mark, sign) {
       d.add(g.translate(x, y, z), i % 4 ? enamel : stripe, 'paint');
     }
     for (const y of [1.16, 3.63, 6.04]) sleeve(y > 5 ? 2.48 : 2.394, y, 0.081, zinc);
+    const gate = side>0 ? 3:11;
+    const access = gate*pi/8-pi/40;
     for (let i = 0; i < 16; i++) {
       const { point, box } = station(i * pi / 8);
       box(0, 4.91, 2.348, 0.141, 1.69, 0.137, iron);
@@ -109,17 +111,17 @@ export function dressGenerators(level, mark, sign) {
       d.bolt(...point(0, 6.302, 2.19), 0.076, zinc, 0, 1, 0);
       // Shoulder brackets under the inspection rail.
       d.rod(point(0, 5.62, 2.32), point(0, 6.1, 2.87), 0.07, iron, 'paint', 5);
-      d.rod(point(0, 6.16, 2.85), point(0, 7.23, 2.85), 0.037, caution, 'paint', 7);
+      if (i!==gate) d.rod(point(0, 6.16, 2.85), point(0, 7.23, 2.85), 0.037, caution, 'paint', 7);
     }
     // A maintenance balcony below the two steam outlets.
     const lip = new THREE.RingGeometry(1.83, 2.93, 48);
     d.add(lip.rotateX(-pi / 2).translate(x, 6.16, z), iron, 'metal');
     sleeve(2.93, 6.12, 0.155, iron);
     sleeve(2.937, 6.18, 0.047, caution, 'paint');
-    for (const y of [6.75, 7.22]) {
-      const g = new THREE.TorusGeometry(2.85, 0.04, 6, 48);
-      d.add(g.rotateX(pi / 2).translate(x, y, z), caution);
-    }
+    inspectionAccess(d,station(access),x,z);
+    // A flanged collar closes the penetration at the skylight edge.
+    d.rod([x,11.945,z],[x,12.54,z],1.061,iron,'metal',32);
+    d.rod([x,11.792,z],[x,11.951,z],.938,zinc,'metal',32);
     for (const y of [8.34, 10.61]) {
       sleeve(1.073, y, 0.085, zinc);
       for (let j = 0; j < 12; j++) {
@@ -204,26 +206,35 @@ export function dressGenerators(level, mark, sign) {
   // Cable ladders beneath the gallery and on the two switching walls.
   // Keep the centre clear beneath the deck for the long work lights.
   for (const s of sides) {
-    const z = -10 + 1.08*s;
-    for (const a of sides) d.box(0,3.021,z+0.314*a,23.8,0.137,0.043,zinc,'metal');
-    for (let i=-19;i<=19;i++) d.box(i*0.6,2.973,z,0.084,0.042,0.646,iron);
+    // From the middle of the return the edge of the shorter tray must
+    // clear the Turbines lettering. Both ends enter the inclined walls.
+    const z=s>0 ? -9.41 : -11.08, half=s>0 ? 6.48 : 11.87;
+    const y=s>0 ? 3.057 : 3.021;
+    for (const a of sides) {
+      const edge=z+.314*a;
+      d.box(0,y,edge,2*half,.137,.043,zinc,'metal');
+      // Pick up every fifth rung from the underside of the deck.
+      for(let i=1.8; i<half; i+=3) for(const dir of sides) {
+        d.box(dir*i,(y+3.21)/2,edge,.077,3.18-y,.054,iron,'metal');
+      }
+      if(s<0) d.box(a*11.845,3.043,z,.239,.279,.788,iron);
+    }
+    for (let i=-Math.floor(half/.6);i<=half/.6;i++) d.box(i*.6,y-.048,z,.084,.042,.646,iron);
     for (let k=-1;k<=1;k++) {
       const u = z+k*0.168;
-      d.rod([-11.86,3.067,u],[11.86,3.067,u],0.071,k===s?caution:joint,'paint',7);
-    }
-    for (const side of sides) {
-      const u = -10 + side*1.45;
-      d.box(11.776*s,1.31,u,0.093,1.33,0.078,brass,'metal');
-      for (const y of [0.79,1.82]) d.bolt(11.73*s,y,u,0.042,zinc,-s,0,0);
+      d.rod([-half,y+.046,u],[half,y+.046,u],.071,k===s?caution:joint,'paint',7);
     }
     for (const zz of [-19,-7,7,19]) for (const a of sides) {
       const u = zz + a*2.64;
-      // Segmented lamp guards replace the door-like strips on closed panels.
-      for(let k=0;k<6;k++) d.box(29.247*s,2.48+k*0.28,u,0.062,0.137,0.218,iron);
+      // Pick up the high header at each isolation wheel. A pair of
+      // saddles carries the riser down to the pressure gauge.
+      d.rod([29.247*s,1.97,u],[29.247*s,4.337,u],.081,zinc,'metal',8);
+      for(const y of [2.286,3.759]) d.box(29.272*s,y,u,.246,.092,.242,iron);
+      d.box(29.32*s,4.3,u,.343,.211,.219,iron);
       for(const offset of [-0.37,0.37]) {
         d.box(29.286*s,2.04,u+offset,0.086,3.74,0.069,zz<0?0x328297:brass);
       }
-      for(let k=0;k<3;k++) {
+      if(a===s || (s>0 && zz===-19)) for(let k=0;k<3;k++) {
         // Fan the leads out below the sign. The innermost lead runs
         // highest so its bend clears the two neighbouring sockets.
         const t = zz + (0.949+0.084*k)*a, y = 2.925-0.082*k;
@@ -234,6 +245,7 @@ export function dressGenerators(level, mark, sign) {
   }
   hallShell(d);
   relayBays(d,mark);
+  relayFittings(d,sign);
   serviceAisles(d,mark);
   returnLine(d);
   stationFittings(d,mark,sign);
@@ -241,7 +253,42 @@ export function dressGenerators(level, mark, sign) {
   d.finish();
 }
 
-// Drum and exciter doors share the same artwork. Fit the tilting rockers
+// Inspection ladder on the service side of each drum. The guard closes
+// over the lower rungs during operation. At the top a spring gate closes
+// into the rail, with the two uprights fixed to the deck rim.
+function inspectionAccess(d,{angle,box,bolt,point},x,z) {
+  const half=.122;
+  for(const y of [6.75,7.22]) {
+    const g = new THREE.TorusGeometry(2.85,.04,6,46,2*pi-2*half);
+    g.rotateZ(pi/2-angle+half).rotateX(pi/2);
+    d.add(g.translate(x,y,z),caution);
+    box(0,y,2.784,.672,.058,.063,0xe8bf58);
+    box(-.337,y,2.813,.118,.146,.131,iron);
+  }
+  for(const a of sides) {
+    const u=.247*a;
+    box(.346*a,6.692,2.829,.073,1.126,.078,caution);
+    box(u,3.552,3.066,.055,5.367,.084,zinc,0,'metal');
+    d.rod(point(u,6.163,3.066),point(.346*a,6.72,2.828),.033,caution,'paint',7);
+    for(const y of [.952,3.573,5.699]) {
+      box(u,y,2.683,.064,.078,.826,iron);
+      bolt(u,y,3.108,.023);
+    }
+  }
+  for(let i=0;i<18;i++) {
+    box(0,6.165-.283*i,3.063,.447,.031,.044,zinc,0,'metal');
+  }
+  box(0,2.146,3.127,.57,1.899,.052,0x757e7b,0,'metal');
+  for(const a of sides) {
+    box(.267*a,2.146,3.169,.038,1.91,.047,iron);
+    box(-.292,2.146+a*.674,3.137,.061,.152,.075,zinc,0,'metal');
+  }
+  box(.238,1.838,3.198,.187,.076,.044,iron);
+  box(.224,1.782,3.235,.074,.101,.058,brass);
+  bolt(.224,1.782,3.265,.016);
+}
+
+// Drum instrument doors share the same artwork. Fit the tilting rockers
 // to its scale, leaving the printed legends clear above each switch.
 function switchCaps(d,{point,angle,disk},id,w=1.21,h=1.34,center=2.04,face=2.619) {
   for(let row=0; row<3; row++) for(let col=0; col<6; col++) {
@@ -274,19 +321,6 @@ function relayBays(d, mark) {
     const yaw=-s*pi/2;
     const box=(x,y,z,depth,h,w,c)=>d.box(s*x,y,z,depth,h,w,c);
     const print=(name,x,y,z,w,h,spin=0)=>mark(name,[x*s,y,z],w,h,yaw,spin);
-    // The landing jamb carries the conduit down between the two displays.
-    box(11.836,1.25,-10,0.13,1.34,0.116,iron);
-    for (const k of sides) {
-      const z=-10+k*0.78;
-      if (k===s) print('scrape',11.825,1.85,z-0.232,0.638,0.061);
-      for (const y of [0.75,1.67]) {
-        box(11.787,y,-10+k*0.102,0.09,0.188,0.084,zinc);
-        d.bolt(11.742*s,y,-10+k*0.102,0.019,iron,-s,0,0);
-      }
-      d.pipe([[11.81*s,1.88,-10+k*0.03],[11.716*s,1.76,-10+k*0.023],
-        [11.698*s,1.43,-10+k*0.034],[11.718*s,0.794,-10+k*0.024],[11.902*s,0.59,-10+k*0.034]],
-        0.02,k===s?brass:joint,'metal',6,9);
-    }
     for (const z of [-19,-7,7,19]) {
       const board=z+s*1.05;
       for (const k of sides) {
@@ -314,13 +348,15 @@ function relayBays(d, mark) {
   // gland bar. The smaller insulated conductors terminate in crimp shoes.
   const z=-20.05;
   d.box(29.302,1.748,z,0.088,1.65,1.501,joint);
-  for (const y of [1.106,1.593,2.378]) d.box(29.222,y,z,0.103,0.105,1.46,zinc,'metal');
+  for (const y of [1.106,1.593]) d.box(29.222,y,z,0.103,0.105,1.46,zinc,'metal');
+  d.box(29.222,2.378,z,.103,.105,1.46,0x586663,'powder');
   for (const k of sides) d.box(29.244,1.736,z+k*0.735,0.244,1.77,0.065,iron);
   for (let i=0;i<8;i++) {
     const a=z-0.58+i*0.165;
     const b=z-0.197+i*0.057;
     const tint=[0x6b8884,0x983e28,0xb08850,0x384856][i%4];
-    d.pipe([[29.211,2.395,b],[29.13,2.191,b],[29.09-i*0.007,1.956,a],
+    d.box(29.175,2.316,b,.085,.043,.053,joint);
+    d.pipe([[29.174,2.31,b],[29.155,2.191,b],[29.09-i*0.007,1.956,a],
       [29.174,1.755,a],[29.189,1.587,a]],0.023,tint,'paint',6,9);
     d.box(29.168,1.571,a,0.167,0.238,0.117,ivory);
     d.bolt(29.085,1.571,a,0.024,iron,-1,0,0);
@@ -538,18 +574,23 @@ function hallShell(d) {
   const cool = 0x317785, rust = 0x9f462e;
   for (const s of sides) {
     const tint = s < 0 ? cool : rust;
-    for (const x of [-21,-10,0,10,21]) {
-      const w = Math.abs(x)===21 ? 8 : 6.45;
-      const y = 9.315;
-      d.box(x,y,13.56*s,w+0.21,1.795,0.155,joint);
+    for (const [x,w] of highWindows) {
+      const y = windowCenter;
+      // The former dark backing plate became a wall when the glass
+      // broke. Seat the panes in a real opening with individual steel
+      // mullions and a sill spanning the full depth of the concrete.
       for (let j=0;j<8;j++) {
         const u=x+((j+0.5)/8-0.5)*w;
         const glass = new THREE.PlaneGeometry(w/8-0.055,1.555);
         if (s>0) glass.rotateY(pi);
-        d.level.mesh(pane,glass.translate(u,y,13.439*s),{cast:false});
+        d.level.mesh(pane,glass.translate(u,y,14*s),{cast:false});
+        if(j) d.box(u-w/16,y,14*s,.064,1.578,.126,joint);
       }
-      d.box(x,y-0.461,s*13.41,w,0.058,0.098,iron);
-      for (const k of sides) d.box(x,y+k*0.846,s*13.4,w+0.19,0.124,0.41,zinc,'metal');
+      d.box(x,y-.461,s*14,w,.058,.098,iron);
+      for(const k of sides) {
+        d.box(x+k*w/2,y,s*14,.089,1.583,.875,iron);
+        d.box(x,y+k*.846,s*14,w+.19,.141,.948,zinc,'metal');
+      }
     }
     // Painted wall returns stop short of each open door. Each bank has a
     // skirting, cable route, fasteners and a pressure relief grille.
@@ -591,9 +632,6 @@ function hallShell(d) {
       }
       d.box(x-s*0.645,1.985,z,0.111,1.71,2.976,tint);
       d.box(x-s*0.704,1.345,z,0.055,0.094,2.97,ivory);
-      d.box(x-s*0.729,2.081,z,0.122,0.46,1.741,joint);
-      for(let j=-3;j<=3;j++) d.box(x-s*0.802,2.081,z+0.232*j,0.043,0.136,0.184,
-        j===-1 ? 0x874d24 : 0xffd895,'light');
     }
   }
 }
@@ -790,6 +828,19 @@ function serviceAisles(d,mark) {
 // runs. Steam cuts across the ceiling in pairs of lower-diameter tubes.
 function returnLine(d) {
   for(const s of sides) {
+    // The paired return lines drop back into the wall below each fan.
+    // Keep the elbows inside the concrete plinth's footprint in plan,
+    // with visible unions where the pipes pass through the casing.
+    for(const a of sides) {
+      const point = (r,y,u) => [6.5*s+a*r,y,20+2.23*s+u];
+      for(const y of [.91,1.23]) for(const j of sides) {
+        const u=j<0?-1.64:1.728;
+        const at=(r,d)=>point(r,y,u+j*d);
+        d.pipe([at(.88,-.017),at(.875,.036),at(.844,.072),
+          at(.795,.086),at(.748,.086)],.066,zinc,'metal',8,7);
+        d.rod(at(.745,.086),at(.786,.086),.106,iron,'metal',8);
+      }
+    }
     for(const u of [4.33,9.39,15.67,20.02,26.37,28.33]) {
       const x = u*s, dz = boilerOffset(x);
       d.box(x,1.385,25.944+dz,0.333,2.76,0.213,iron);
@@ -805,6 +856,7 @@ function returnLine(d) {
     }
     for(const z of [16.59,17.38,22.61,23.4]) {
       for(const i of [3.58,11.34,14.67,19.71,28.13]) {
+        if(i===19.71 && (s<0 || z<19)) continue; // Inside pump house
         const x=i*s;
         d.rod([x-0.06,4.51,z],[x+0.06,4.51,z],0.348,z<19?zinc:brass,'paint',12);
       }
@@ -818,12 +870,6 @@ function returnLine(d) {
     }
     for(const x of [2*s,12*s,24*s]) {
       const dz = boilerOffset(x);
-      if (Math.abs(x)===24) {
-        const point = (u,y,r) => [x-u,y,23.83+dz-r];
-        const disk = (u,y,r,depth,radius,color,kind,n) =>
-          d.rod(point(u,y,r),point(u,y,r+depth),radius,color,kind,n);
-        switchCaps(d,{point,disk,angle:pi},3,1.46,1.56,1.23,0);
-      }
       for(const t of sides) {
         const u=x+0.561*t;
         d.pipe([[u,2.1,24.74+dz],[u,2.74,24.74+dz],[u+0.29*t,3.03,24.74+dz],
@@ -836,9 +882,8 @@ function returnLine(d) {
     }
     // Vertical coolant manifolds in the outdoor aisle connect the top tanks
     // to the recessed filters. Preserve existing face labels and valves.
-    for(const [xx,z] of [[6,-19.2+2*s],[17,-21-2*s]]) {
-      const x=xx*s;
-      for(const k of sides) {
+    for(const {x,z,flanks} of coldUnits(s)) {
+      for(const k of flanks) {
         const face=x+1.47*k;
         for(const t of sides) {
           const u=z+t*0.81;

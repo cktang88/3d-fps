@@ -1,29 +1,40 @@
 // Local finishes and fittings at the gallery and exposed cooling trench.
-import { coldPumps } from './CalderaBulkheads.js';
+import { coldPosts, coldPumps, coldUnits, gantryStations } from './CalderaBulkheads.js';
+import { service } from './CalderaService.js';
 import * as THREE from 'three';
 import { markGlass } from '../GlassBreak.js';
 
 const sides = [-1,1], iron = 0x414547, zinc = 0xb2b1a6, blue = 0x34717a;
 const v = (x,y,z) => new THREE.Vector3(x,y,z);
 
-// The five high windows on each wall are at z = ±13.44. Reflect the eye
+// Contact and daylight data can finish loading after the material. Keep
+// those renderer variants in every local finish's program cache key.
+function finishKey(material,suffix) {
+  const prior=material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey=()=>prior()+suffix;
+}
+
+// The five high windows on each wall are at z = ±14. Reflect the eye
 // ray in the concrete, then intersect it with the window plane and roof
 // opening. Blur both footprints with the existing floor scan and wear.
 const hallLight = /* glsl */`
-  if (abs(P.x) < 29.5 && abs(P.z) < 13.4) {
+  if (abs(P.x) < 15.6 && abs(P.z) < 7.5) {
     vec2 ray = (P.xz-cameraPosition.xz) / max(cameraPosition.y-P.y,0.18);
     vec2 scatter = vec2(abrasion,n2.a-0.5)*0.86 + (vec4(normal,0.0)*viewMatrix).xz*0.35;
     vec2 roof = abs(P.xz + 12.4*ray + scatter*1.9);
     float skylight = (1.0-smoothstep(3.1,7.4,roof.x))*(1.0-smoothstep(5.6,10.3,roof.y));
-    float height = (13.44-sign(ray.y)*P.z) / max(abs(ray.y),0.05);
+    float height = (14.0-sign(ray.y)*P.z) / max(abs(ray.y),0.05);
     float u = abs(P.x + height*ray.x + scatter.x*1.7);
     float edge = min(min(u,abs(u-10.0))-3.225,abs(u-21.0)-4.0);
     float pane = (1.0-smoothstep(-1.2,1.1,edge))
       * (1.0-smoothstep(0.36,2.6,abs(height-9.315+scatter.y)));
     // Scuffing polishes small islands in the concrete. Break the reflected
-    // sky at saw cuts and fade under the deck on the north wall.
+    // sky at saw cuts. Solid roofs cover the switch rooms, gallery
+    // passage and boiler return, so the highlight stops at the jambs.
     float rubbed = smoothstep(0.21,0.74,0.51*n2.g+0.49*n1.r+abrasion*0.52);
-    float gloss = (0.26+rubbed*0.74)*(1.0-chip)*smoothstep(-8.7,-7.1,P.z);
+    float openHall = (1.0-smoothstep(13.5,15.6,abs(P.x)))
+      *(1.0-smoothstep(6.3,7.5,abs(P.z)));
+    float gloss = (0.26+rubbed*0.74)*(1.0-chip)*openHall;
     roughnessFactor *= 1.0-0.35*gloss;
     diffuseColor.rgb *= 1.0-0.22*gloss;
     totalEmissiveRadiance += vec3(0.68,0.83,1.0)*(pane*0.24+skylight*0.19)
@@ -35,8 +46,7 @@ const hallLight = /* glsl */`
 // tube normal and the original chipped paint map around the grip.
 function gripWear(yellow) {
   const compile = yellow.onBeforeCompile;
-  const key = yellow.customProgramCacheKey() + '|grip';
-  yellow.customProgramCacheKey = () => key;
+  finishKey(yellow,'|grip');
   yellow.onBeforeCompile = (sh,r) => {
     compile.call(yellow,sh,r);
     sh.fragmentShader = sh.fragmentShader.replace('float wash =', `
@@ -57,7 +67,7 @@ function gripWear(yellow) {
 }
 
 // Project the wet floor's reflected ray onto the four suspended diffusers,
-// the intake lamp and the openings at either end of the service bore.
+// and the openings at either end of the service bore.
 // Break up their edges with the concrete normal and the condensate mask.
 const trenchLight = /* glsl */`
   if (P.x > -23.15 && P.x < -8.5 && P.z < -20.72) {
@@ -67,9 +77,6 @@ const trenchLight = /* glsl */`
     vec4 dx = abs(lamp.x + vec4(22.95,18.98,13.85,8.70));
     float edge = min(min(dx.x,dx.y),min(dx.z,dx.w));
     float strip = (1.0-smoothstep(0.06,0.49,edge))*(1.0-smoothstep(1.22,1.72,abs(lamp.y+22.83)));
-    vec2 lens = P.xz + ray*2.91 + ripple;
-    float blue = (1.0-smoothstep(0.64,1.27,abs(lens.x+17.55)))
-      *(1.0-smoothstep(0.04,0.43,abs(lens.y+25.74)));
     vec2 roof = P.xz + ray*5.5 + 2.1*ripple;
     float openEnd = smoothstep(6.81,8.54,abs(roof.x+15.825));
     // Account for the wall on the left and the exchanger facing the east exit.
@@ -80,13 +87,38 @@ const trenchLight = /* glsl */`
     // The broad sky image survives mainly along the saturated channel.
     // Rough patches elsewhere still pick up the brighter fluorescent tubes.
     float gloss = smoothstep(0.52,0.72,pool+0.12*abrasion)*(0.68+0.32*n2.r);
-    float sheen = smoothstep(0.24,0.71,pool+0.24*abrasion);
-    totalEmissiveRadiance += gloss*vec3(0.57,0.76,1.0)*((0.09+0.29*channel)*light+0.36*strip)
-      +sheen*vec3(0.067,0.32,0.53)*blue;
+    totalEmissiveRadiance += gloss*vec3(0.57,0.76,1.0)*((0.09+0.29*channel)*light+0.36*strip);
   }
 `;
 
-export function plantFinishes(l) {
+// The west bypass starts at x = -27 with 218 mm sleeves. The main
+// aisle starts at x = ±1 with 200 mm sleeves. Both have a 3 m pitch.
+// A thin wet edge runs down the paint from the lower half of a gasket.
+// Raised steel uses another material and keeps its separate highlights.
+function gasketWear(steam) {
+  const compile=steam.onBeforeCompile;
+  finishKey(steam,'|steamGaskets');
+  steam.onBeforeCompile=(sh,r)=>{
+    compile.call(steam,sh,r);
+    sh.fragmentShader=sh.fragmentShader.replace('patina = broken * uUni2.z;', `$&
+      if (abs(P.y-4.51)<0.315 && P.z>16.25) {
+        bool bypass = P.z>26.5;
+        float collar = bypass ? -0.109 : 1.10;
+        float width = bypass ? 0.109 : 0.10;
+        float gap = abs(mod(abs(P.x)-collar+1.5,3.0)-1.5)-width;
+        float rim = 1.0-smoothstep(0.006,0.061,gap);
+        float trail = 1.0-smoothstep(0.006,0.043,abs(gap-0.078+0.046*(grain.r-0.5)));
+        float low = 1.0-smoothstep(4.37,4.69,P.y);
+        float seep = low * smoothstep(0.37,0.68,n1.g*0.42+n2.a*0.58);
+        float damp = min(1.0,0.28*rim+seep*(0.67*rim+0.49*trail));
+        diffuseColor.rgb *= mix(vec3(1.0),vec3(0.32,0.38,0.31),damp);
+        roughnessFactor *= 1.0-0.51*damp;
+      }`);
+  };
+}
+
+export function plantFinishes(l,steam) {
+  gasketWear(steam);
   const basalt = new THREE.MeshStandardMaterial({
     map:l.basaltAtlas, color:l.basaltAtlas ? 0xffffff : 0x565853, roughness:0.89,
   });
@@ -103,8 +135,7 @@ export function plantFinishes(l) {
   // showers. Reuse the world noise and wet reflection path on Medium+.
   const floor = l.mats.get('concreteFloor');
   const compile = floor.onBeforeCompile;
-  const key = floor.customProgramCacheKey() + '|trenchLight|highWindows';
-  floor.customProgramCacheKey = () => key;
+  finishKey(floor,'|trenchLight|highWindows');
   floor.onBeforeCompile = (sh,r) => {
     compile.call(floor,sh,r);
     sh.fragmentShader = sh.fragmentShader
@@ -116,7 +147,7 @@ export function plantFinishes(l) {
         float nearDrain = 1.0 - smoothstep(0.0, 3.0, abs(P.z + 22.11));
         float pool = n2.g * 0.54 + n1.g * 0.24 + n1.r * 0.22 + nearDrain * 0.15 + 0.31*abrasion;
         float channel = 1.0-smoothstep(0.36,0.87,abs(P.z+22.11)+abrasion*0.39);
-        pool += 0.11*channel;
+        pool += 0.11*channel - 0.17*(1.0-nearDrain);
         ${trenchLight}
         wet = max(wet, smoothstep(0.32, 0.66, pool));
         pud = max(pud, 0.79 * smoothstep(0.53, 0.765, pool));
@@ -139,10 +170,14 @@ export function plantFinishes(l) {
   return { basalt,yellow };
 }
 
-// The window frames stay on the wall. The distant peaks move behind
-// their mullions with the view ray, independent of pane width.
+// The ridge is a weak surface reflection over the actual opening. The
+// exterior, sky and steel reveals behind it stay visible through both
+// faces. Shattering a pane removes the tint and leaves the view intact.
 export function clerestory(l) {
-  const pane = new THREE.MeshBasicMaterial({map:l.ridgeAtlas, color:0xe7edef});
+  const pane = new THREE.MeshBasicMaterial({
+    map:l.ridgeAtlas, color:0xe7edef, transparent:true, opacity:.27,
+    side:THREE.DoubleSide, depthWrite:false, forceSinglePass:true,
+  });
   pane.name = 'ridgeView';
   // The clerestory lights break when shot (world/GlassBreak.js).
   markGlass(pane, 'plate');
@@ -155,8 +190,11 @@ export function clerestory(l) {
       vec3 ray = normalize(vRidgeRay);
       vec2 tex = vec2(0.5 - 0.318 * atan(ray.x * sign(ray.z), abs(ray.z)), 0.23 + ray.y * 1.43);
       vec2 edge = min(vMapUv, 1.0-vMapUv);
-      float shade = smoothstep(0.0,0.09,min(edge.x,edge.y));
-      diffuseColor.rgb *= (texture2D(map,tex).rgb * 1.18 + 0.069) * (0.76 + 0.24 * shade);`);
+      float rim = 1.0-smoothstep(0.0,0.056,min(edge.x,edge.y));
+      float grazing = pow(1.0-clamp(abs(ray.z),0.0,1.0),3.0);
+      vec3 ridge = texture2D(map,tex).rgb;
+      diffuseColor.rgb *= mix(vec3(0.10,0.17,0.19),ridge,0.35+0.5*grazing)*(1.0-.51*rim);
+      diffuseColor.a += 0.46*grazing+0.19*rim;`);
   };
   return pane;
 }
@@ -209,7 +247,8 @@ function hall(d,mark) {
     d.box(4.96*s,12.25,0,0.17,0.58,16.12,zinc,'metal');
     d.box(1.76*s,12.4,0,0.097,0.19,16,iron);
     for(let i=1;i<=4;i++) d.box(0,12.44,s*1.91*i,10,0.143,0.088,iron);
-    for(const x of [5.9*s,14*s,26.5*s]) {
+    for(const offset of gantryStations) {
+      const x=offset*s;
       d.box(x,10.194,0,0.54,0.054,27.33,0x985f3d);
       d.box(x,9.918,0,0.53,0.051,27.33,0x804f30);
       for(const k of sides) {
@@ -236,7 +275,7 @@ function hall(d,mark) {
     const x = 5*s;
     for (const dz of [6.1,10.1]) {
       const z = dz*s;
-      d.box(5.25*s,9.816,z,1.88,0.121,0.2,iron);
+      d.box(5.5*s,9.839,z,2.368,.145,.2,iron);
       d.box(x,7.29,z,1.36,0.098,0.231,zinc,'metal');
       for(const k of sides) {
         d.box(x+0.563*k,8.575,z,0.047,2.56,0.07,zinc,'metal');
@@ -274,8 +313,7 @@ function concrete(l) {
     const m = l.mats.get(name);
     m.color.setHex(name==='concreteWall' ? 0xbac0bc : 0xe1dfd1);
     const compile = m.onBeforeCompile;
-    const key = m.customProgramCacheKey() + '|tieHoles';
-    m.customProgramCacheKey = () => key;
+    finishKey(m,'|tieHoles');
     m.onBeforeCompile = (sh,r) => {
       compile.call(m,sh,r);
       sh.fragmentShader = sh.fragmentShader.replace('patina = broken * uUni2.z;', `$&
@@ -289,8 +327,12 @@ function concrete(l) {
         vec3 crust = mix(vec3(1.12),vec3(0.63,0.53,0.38),bleed);
         crust *= mix(0.73,1.0,smoothstep(0.0,0.018,joint + grain.g*0.006));
         crust += vec3(0.27) * (1.0-smoothstep(0.009,0.03,abs(joint-0.031))) * grain.r;
-        diffuseColor.rgb *= mix(vec3(1.0),crust,1.0-up);
-        diffuseColor.rgb += (1.0-up) * vec3(0.049,0.041,0.036)*lime;
+        // Sheltered concrete retains its shutter joints. Rain wash and
+        // efflorescence are weaker away from the cut and its wet plinths.
+        float exposed = (1.0-up)*(1.0-0.54*ind);
+        patina *= 1.0-0.46*ind;
+        diffuseColor.rgb *= mix(vec3(1.0),crust,exposed);
+        diffuseColor.rgb += exposed * vec3(0.049,0.041,0.036)*lime;
         // Recesses left by the two pairs of form ties in each pour.
         vec2 tie = course - vec2(0.82,0.42);
         float bore = length(tie)+0.007*(grain.r-0.5);
@@ -366,7 +408,24 @@ function chillerDoor(d,mark,x,z,k) {
   for (const h of [1.288,1.338]) d.rod(p(0.318,h,1.837),p(0.318,h+0.024,1.837),
     0.051,iron,'metal',7);
   box(-0.753,1.032,1.819,0.072,0.141,0.157,zinc,'metal');
-  coilGuard(d,x,z,k);
+
+  // Condensate outlet below the coil. A water trap and a visible air
+  // break discharge into a drain pot, clear of the opening door and
+  // the maintenance cable. The drain joins the channel below grade.
+  const drain=(u,h)=>p(u,h,1.928);
+  d.rod(p(.899,.697,1.75),p(.899,.697,1.807),.078,iron,'metal',8);
+  // Keep the drop straight inside the strap and at the end of the
+  // outlet. Long interpolated bends poke through the clamp at eye level.
+  d.pipe([p(.899,.697,1.797),p(.899,.697,1.861),p(.899,.677,1.908),
+    drain(.899,.635),drain(.899,.576),drain(.899,.514),drain(.899,.401),
+    drain(.87,.332),drain(.799,.305),drain(.728,.332),drain(.699,.401),
+    drain(.699,.429),drain(.676,.484),drain(.619,.507),drain(.562,.507),
+    drain(.505,.484),drain(.482,.429),drain(.482,.307),drain(.482,.103)],.031,zinc,'metal',9,32);
+  box(.899,.551,1.864,.092,.056,.217,iron,'metal');
+  d.rod(drain(.482,.103),drain(.482,.148),.038,iron,'metal',8);
+  d.rod(drain(.482,-.002),drain(.482,.014),.121,iron,'metal',12);
+  d.rod(drain(.482,.012),drain(.482,.016),.093,rubber,'paint',12);
+  for(const u of [-.052,0,.052]) box(.482+u,.018,1.928,.018,.009,.19,zinc,'metal');
 }
 
 function intakeBlades(d,x,z) {
@@ -396,6 +455,8 @@ function trenchLids(d) {
 // The most visible fasteners are on the underside, facing the aisle.
 function coolingMain(d,s) {
   for(let i=1;i<30;i+=3) {
+    // Two collars pass through a riser. Exposed flanges alone need bolts.
+    if(i===(s<0?7:16)) continue;
     const x=(i+0.065)*s;
     d.rod([x-0.013,4.95,-25.48],[x+0.013,4.95,-25.48],0.516,iron,'metal',12);
     for(const k of sides) for(let j=-4;j<=1;j++) {
@@ -407,7 +468,7 @@ function coolingMain(d,s) {
   // Keep the intermediate pipe shoes on concrete. The eastern pump
   // house opens twice onto a cliff walk with no wall to receive them.
   for (const span of [2,8.74,16.38,19.36,24.64]) {
-    if (s>0 && (span===8.74 || span===24.64)) continue;
+    if (s>0 && (span===8.74 || span===16.38 || span===24.64)) continue;
     const x=s*span;
     d.box(x,4.236,-25.946,0.537,0.832,0.144,iron,'metal');
     d.box(x,4.298,-25.397,0.269,0.117,1.145,blue);
@@ -426,7 +487,7 @@ function coolingTrench(d,mark) {
   trenchLids(d);
   // The western cables follow three spans of the wall. Seat each pair
   // in a common cleat with a spacer running back to the concrete.
-  for (const [a,b,sag] of [[5.1,12.9,0.84],[13.1,20.9,0.66],[21.1,27.9,0.93]]) {
+  for (const [a,b,sag] of [[4.1,12.9,0.84],[13.1,20.9,0.66],[21.1,27.9,0.93]]) {
     for (const t of [0.31,0.69]) {
       const x=-(a+(b-a)*t), y=3.87-4*sag*t*(1-t);
       d.box(x,y,-25.868,0.074,0.098,0.292,iron,'metal');
@@ -438,7 +499,7 @@ function coolingTrench(d,mark) {
     coolingMain(d,s);
     l.interiorLight(s*26.55,3.16,-19.75,0xc4e5ff,26,7.63);
     // The feed boxes sit over paired bends beneath the wall main.
-    for (const i of [5,13,21,28]) {
+    for (const i of coldPosts(s)) {
       const x = i*s;
       mark('runoff',[x-0.295,2.07,-25.995],1.16,4.02);
       d.box(x+0.618,3.54,-25.889,0.474,0.616,0.229,0x8f9b99);
@@ -455,20 +516,21 @@ function coolingTrench(d,mark) {
       intakeBlades(d,x-0.55,dz-25.78);
       d.box(x-0.54,0.346,dz-25.78,2.532,0.11,0.22,0x888781);
       for(const k of sides) d.box(x-0.54+k*1.217,1.514,dz-25.761,0.092,2.316,0.194,0x747a76);
-      for(const k of sides) d.box(x-0.55+k*0.913,2.91,dz-25.744,0.079,0.126,0.123,iron);
+      d.box(x-.55,2.91,dz-25.744,2.554,.082,.249,iron);
       if (s<0) {
         mark('runoff',[x-1.577,0.254,-25.662],0.428,0.292);
         mark('grease',[x-1.493,0.008,-25.617],1.184,0.697,0,0,true);
       }
       l.decalA('leak1',v(x-2.085,2.341,dz-26),v(0,0,1),0.953,4.65);
     }
-    for(const [x,z] of [[6*s,-19.2+2*s],[17*s,-21-2*s]]) {
+    for(const {x,z,front,flanks} of coldUnits(s)) {
       d.box(x,0.026,z,3.107,0.053,3.595,0x242627);
-      for(const k of sides) {
-        chillerDoor(d,mark,x,z,k);
+      chillerDoor(d,mark,x,z,front);
+      for(const k of flanks) {
+        coilGuard(d,x,z,k);
         const face = x + k*1.47;
         const yaw = k*Math.PI/2;
-        // Rigid lamp frame hung below the louver, clear of the pipes.
+        // Carrier frame below the louver, clear of the pipes.
         d.box(face,3.016,z,0.114,0.147,3.048,0x6f787a);
         d.box(face+k*0.069,2.976,z,0.047,0.126,0.089,iron);
         for(const t of sides) {
@@ -503,22 +565,22 @@ function vestibules(d,mark,sign) {
     const at = (u,h,r) => [x + end*u,h,end*(-8.13+r)];
     const box = (u,h,r,w,height,z,color,round=0) =>
       d.box(...at(u,h,r),w,height,z,color,'paint',round,yaw);
-    const panel = (id,u,y,r,w,h) => sign(id,...at(u,y,r),yaw,w,h,1);
+    const panel = (id,u,y,r,w,h,insert) => sign(id,...at(u,y,r),yaw,w,h,insert);
     const enamel = s<0 ? blue : 0x973d24;
     box(0,2.854,0.096,1.44,0.112,0.222,iron,0.018);
     d.box(...at(0,2.82,0.186),1.274,0.037,0.051,0xffe2b7,'light');
     box(0,2.524,0.031,1.415,0.388,0.083,iron);
-    panel(s<0?6:7,0,2.524,0.074,1.387,0.361);
+    panel(s<0?service.water:service.hot,0,2.524,0.074,1.223,s<0?.246:.184);
     // Both runs terminate in the wall box. Follow the inner side of
     // the edge strip so the caution triangle and warning band stay clear.
     const corner = -s*end*1.678;
     for (const j of sides) {
       const u = corner+j*0.043;
-      d.rod(at(u,0.98,0.084),at(u,5.18,0.084),0.028,zinc,'metal',6);
+      d.rod(at(u,0.98,.156),at(u,5.18,.156),0.028,zinc,'metal',6);
     }
     for(const y of [1.415,2.37,3.39,4.56]) {
-      box(corner,y,0.081,0.238,0.055,0.122,0x888b84);
-      d.bolt(...at(corner+0.095,y,0.142),0.018,zinc,0,0,end);
+      box(corner,y,.119,.238,.055,.15,0x888b84);
+      d.bolt(...at(corner+.095,y,.194),.018,zinc,0,0,end);
     }
     box(corner,0.908,0.092,0.264,0.281,0.179,0x9c9c91,0.015);
     for(const j of sides) d.bolt(...at(corner+j*0.102,1.012,0.181),0.015,zinc,0,0,end);
@@ -538,15 +600,21 @@ function vestibules(d,mark,sign) {
       d.rod([side,h+0.185,z1],[side,5.317,z1],0.039,iron,'paint',6);
     }
     d.box(30.526*s,3.555,z,0.213,0.416,0.49,0x657477);
-    d.box(30.626*s,3.575,z,0.042,0.326,0.418,0xa5a59c);
+    d.box(30.626*s,3.575,z,0.042,0.326,0.418,0xa5a59c,'powder');
     d.box(30.511*s,5.34,z-4.26*end,0.177,0.259,0.493,iron);
     for(const shift of [1.21,3.4]) d.box(30.5*s,4.36,z-shift*end,0.13,0.333,0.108,zinc,'metal');
     const lamp = at(-0.306,2.915,1.148);
     d.level.interiorLight(...lamp,s<0 ? 0xd4efff:0xffdabb,s<0?11.5:9,5.1);
     if(s<0) {
-      box(0,1.545,0.068,1.139,1.423,0.15,enamel,0.032);
+      d.box(...at(0,1.545,.068),1.139,1.423,.15,enamel,'powder',.032,yaw);
       box(0,1.545,0.149,1.016,1.312,0.021,iron);
-      panel(9,0,1.545,0.161,0.983,1.27);
+      // The local control and supply isolator are at opposite ends of
+      // the same intake room. Only the control has a process display.
+      if(end>0) panel(9,0,1.545,.161,.983,1.27,1);
+      else {
+        panel(service.feeder,0,1.529,.161,.673,.455);
+        panel(service.caution,0,1.959,.161,.214,.166);
+      }
       for(const k of sides) {
         box(-0.541,1.53+k*0.424,0.15,0.107,0.157,0.054,zinc);
         d.bolt(...at(0.543,1.53+k*0.451,0.141),0.026,zinc,0,0,end);

@@ -21,7 +21,7 @@ export function stationJunctions(d) {
 function intake(d,s) {
   const enamel = s < 0 ? blue : oxide;
   const box = (x,y,z,w,h,depth,c,kind) => d.box(s*x,y,z,w,h,depth,c,kind);
-  box(35.434,2.491,0,0.132,1.036,3.901,iron);
+  box(35.434,2.491,0,0.132,1.036,3.901,iron,'metal');
   box(35.519,3.049,0,0.339,0.091,4.024,zinc,'metal');
   box(35.473,4.606,0,0.368,0.224,8.07,iron);
   box(35.634,4.636,0,0.118,0.068,8.036,enamel);
@@ -39,9 +39,9 @@ function intake(d,s) {
     for (const h of [0.965,2.154]) d.bolt(s*35.532,h,-2.73+a*0.547,0.031,zinc,s,0,0);
   }
   for (const h of [2.847,3.926]) box(35.459,h,-2.73,0.216,0.084,0.791,enamel);
-  box(35.461,1.575,-2.73,0.209,1.495,0.987,enamel);
+  box(35.461,1.575,-2.73,0.209,1.495,0.987,enamel,'powder');
   box(35.526,0.815,-2.73,0.286,0.127,1.217,iron);
-  box(35.416,1.609,2.73,0.082,1.097,0.852,iron);
+  box(35.416,1.609,2.73,0.082,1.097,0.852,iron,'metal');
   d.rod([s*35.5,0.055,2.73],[s*35.5,1.31,2.73],0.102,enamel,'paint',10);
   for (const y of [0.58,0.739,1.086]) {
     d.rod([s*35.5,y-0.054,2.73],[s*35.5,y+0.054,2.73],0.136,zinc,'metal',10);

@@ -1,0 +1,443 @@
+# Caldera field review
+
+Review the [station](caldera.md) as a working facility from the position of
+an operator walking between the intake rooms, turbine floor, high gallery,
+cooling trench and boiler. The same openings carry combat traffic.
+
+## Checklist
+
+- [x] Trace both intake decisions and the gallery, cold, turbine and boiler routes in plan.
+- [x] Check lamps, structural support, cable paths, drains and finishes against photographs of working plants.
+- [x] Follow the recorded west walk and inspect the existing reverse views.
+- [x] Inspect the starts, inside turns, control labels, casings, rear valves and the gallery in the original field views.
+- [x] Check the installed faces against solid structures including the inclined walls, overhead trays and bolt-on covers.
+- [x] Inspect the four revised approaches, cross passages and return paths in game.
+- [x] Read the signs as a visitor. Trace each arrow to the actual destination and review scale, clearance and lighting at the decision.
+- [x] Read the equipment as a technician. Check each cabinet against the equipment or service it controls.
+- [x] Resolve the largest contradictions and check approach, close-up, side, reverse and neutral material views.
+- [x] Revisit the entrance glare, gallery turn, cabinet finish and the floor below the return lights.
+- [x] Shoot the clerestory glass, verify opening and reset, and inspect contact at the drain from prone.
+- [x] Cast standing eye rays to the equipment, directions and top of the gallery lock plate.
+- [x] Fit a player body at each control and shoot through each pane from the playable floors.
+- [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
+- [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
+- [ ] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
+- [ ] Inspect the tray repair, round controls, cable glands and discharge clamp again in the live build.
+- [ ] Compare the two adjacent arrow plates and the caution tape after repacking the atlas.
+- [x] Validate geometry, panel data and all-start traversal. Record costs, sources, limitations and repeatable checks.
+
+## Baseline
+
+The starting map code was on `4bba614`. Shared lighting was under active
+development. The captures below identify the snapshots used for each
+comparison. Earlier photos are listed in the [cooling trench study](studies/caldera/README.md)
+and [controls inspection](WEAR_REVIEW.md). The study's generated target
+remains separate from the working plant photographs.
+
+| Check | Finding |
+| --- | --- |
+| West door walk | Frames 0045, 0075 and 0104 from `1797730530346_graphics_intakeWalk` move from the blue door to a corrugated wall. The two illuminated arrows have equal weight and no names. The entrance faces east, so north is to the player's left. The same decision faces west on the other team. |
+| Floor plan | Both galleries start at x = ±20, z = −10. The first northbound opening at z ≈ −13 leads to the gallery stairs. Continue to z ≈ −24 for Cold Run. The central opening at z = 0 and the south service passage at z ≈ 13 both lead to the turbine floor. The opening at z ≈ 24 enters the boiler. |
+| Plant floor | `1797728076434_maps_calderaPhoto` · The two drums have a strong silhouette. The lower generator and the boiler extractor both carry the same exciter diagram. Two unrelated walls say 07 CONDENSATE with the same barcode. The 3.1 m wide intake exits each have a head light, colored strips and more lights behind them. |
+| Return paths | `1797729629151_maps_calderaPhoto` · In the narrow return passage and under the gallery, a light faces a light across every bay even beside a ceiling fitting. Twin service pipes in front of the boiler fan end in mid-air. |
+| Current graphics | `1797730658738_maps_calderaJoins` · Check **D** on the boiler sign. This supersedes the older **C**. Additional shading brings out the cable saddles. A wall and a label on both sides of the spawn still repeat W INTAKE. The cabinet on the west return shows excitation instead of condensate service. |
+| Eye level | `1797732552371_maps_calderaField` · All 18 field shots reported a standable location in clear daylight. At the central turn a flat poured block carries the identical switchgear plaque from the relay wall. Both its sides lead to the same door. The near chiller has a second control face buried against concrete. Looking down from the gallery, two upper decks have continuous rails but no way to reach them. |
+
+## Field references
+
+These are observations from the photos. No reference photography is included as game art.
+
+- The [5 MW ELIN machine](https://commons.wikimedia.org/wiki/File:Dampfturbine_5_MW_mit_ELIN_Generator.jpg)
+  has small equipment labels on large clean surfaces, notched mounting
+  rails, groups of cables feeding a terminal and an operator facing a small
+  control station at standing height. Preserve the clear working apron.
+- The [air handling unit](https://commons.wikimedia.org/wiki/File:Air_handling_unit.JPG)
+  has a drain trap dropping at the equipment toe. Follow the mechanical path
+  to the gutter. The [outdoor chiller](https://commons.wikimedia.org/wiki/File:Air_Cooled_Liquid_Chiller.jpg)
+  has a tall clean enclosure, mesh below, a deep plinth and rust biased to
+  the upper edges. Keep the controls on the side a worker can reach.
+- The [engine control room](https://commons.wikimedia.org/wiki/File:Engine_control_room_on_oil_tanker.jpg)
+  shows a few arrays of instruments separated by quiet panel doors. The
+  changing heights distinguish the standing and seated work.
+- [Industrial switchgear](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG)
+  has a different handle, breaker or dial pattern on each bay. Tall,
+  closely spaced doors and a continuous dark base make the whole bank
+  read as one machine. [Industrial PID controllers](https://commons.wikimedia.org/wiki/File:Industrial_PID_controllers_-_front_display.jpg)
+  show concise paired readings. The [Tyssedal room](https://commons.wikimedia.org/wiki/File:Kontrollrom_Tyssedal.jpg)
+  distinguishes a manned control wall from the local instrument stations.
+- The [800T flush button](https://www.rockwellautomation.com/en-us/products/details.800T-A1A.html)
+  has a 30 mm operator cap inside the fitting. The [pilot light](https://www.rockwellautomation.com/en-us/products/details.800T-P16G.html)
+  has a lens, gasket and metal collar. Compare the visible cap with the
+  part a finger touches, then check the outside diameter of the guard.
+- [Visual character height, table 703.5.5](https://www.access-board.gov/ada/chapter/ch07/#70355-character-height)
+  relates the cap height of a sign to the baseline and viewing distance.
+  Use that relationship as a scale check for the longest clear line to
+  a directory. The code measures distance from an obstruction limiting
+  approach. The game also needs the sign readable across an entire
+  intake room. The comparison does not establish code compliance.
+- The [Puhagan plant](https://commons.wikimedia.org/wiki/File:Puhagan_geothermal_plant.jpg)
+  and [Krafla](https://commons.wikimedia.org/wiki/File:Krafla_geothermal_power_station_wiki.jpg)
+  put the heat exchanger and steam systems on a site much larger than
+  the turbine hall. At Caldera the story continues through the roof and
+  behind the pressure walls. The plant's footprint and pipe arrangement
+  remain fictional.
+- Poly Haven's [boiler room](https://polyhaven.com/a/boiler_room) has painted
+  service lines at the edges, lighter floors and broad daylight from one
+  wall. In the [power plant](https://polyhaven.com/a/peppermint_powerplant),
+  corrosion concentrates on the leaky casing and its seams. The cleaner
+  enclosure beside it has long patches of uninterrupted paint.
+- The [distribution board room](https://polyhaven.com/a/distribution_board)
+  has bright glazing set well back from the tiled face, with a deep sill
+  and appreciable shadow under the head of each window. The high lights in
+  the [empty warehouse](https://polyhaven.com/a/empty_warehouse_01) have
+  a narrow steel division and sit below deeper load-bearing members.
+  Daylight remains visible all the way up to the frame. At Caldera the
+  heavy concrete reveal now occludes more sky when viewed obliquely.
+- [Winter Mail's surface shader](https://github.com/gokayfem/winter-mail/blob/d69ae2a968ba5ac9646994427cbccb9962e386ec/winter-mail.glsl#L1022-L1036)
+  locates oily streaks from the actual sleeve pitch and treats raised metal
+  separately. Caldera measures distance to its own 200 mm main collars and
+  218 mm bypass collars at 3 m intervals. A broken trail follows the lower
+  paint near a seal and changes gloss there. The steel fittings keep their
+  own material. The shader reuses the existing noise samples.
+- The [HSE lighting guide](https://www.hse.gov.uk/humanfactors/topics/lighting.htm)
+  distinguishes work lighting and walkway illumination. Equipment shadows
+  matter. [OSHA 1910.303](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.303)
+  addresses marking the purpose of disconnects and lighting the space in
+  front of them. A nearby fitting can already cover this. These references
+  informed the visual design only.
+
+## Cost and replay
+
+Before editing, `node tools/qa/map_detail.mjs --profile caldera` measured
+85 static meshes, 276,863 triangles, 16,862,674 bytes in geometry buffers
+and 3,117,056 canvas pixels. Two more animated meshes use 480 triangles.
+A plain sweep submits 1,603,810 detail triangles across the 20 cameras.
+These counts are independent of GPU frame time.
+
+| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls |
+| --- | ---: | ---: | ---: | ---: |
+| Meshes | 85 | 83 | 84 | 84 |
+| Triangles | 276,863 | 262,853 | 265,525 | 277,101 |
+| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 |
+| Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 |
+| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 |
+
+The new local panels fit a 256 px extension of the existing atlas. The
+animated fans remain two meshes and 480 triangles. Moving 16.58 m conduit
+runs into the existing structural steel batches saved 99,470 submissions
+in a 20-view **detail-only** fallback sweep. Their bounds had included
+distant small hardware within the same draw range. Rolled door edges and
+smooth powder coat cost a separate detail batch. With window reveals,
+mullions, raised buttons, clamp and tray fittings, the fallback detail
+count increased 5.4%. Static triangles increased 0.09%, while geometry
+memory fell 2.6%. Canvas area grew 11.0%. The new aperture treatment
+reuses the original ridge texture.
+
+Run these from the project root. The photo commands use the
+already-running QA runner and print queued job identifiers. The glass
+sequence adds a shot from each side of a clerestory window. The final
+command waits for a coverage report from the same runner.
+
+```sh
+node --test tools/qa/caldera_field.test.mjs tools/qa/signage.test.mjs
+node tools/qa/map_detail.mjs --profile caldera
+node tools/qa/map_overlap.mjs --extended --check caldera
+node tools/qa/map_routes.test.mjs --all-starts caldera
+node tools/qa/spawn_sightlines.mjs 0.5 2 caldera --ffa
+node tools/qa/caldera_field.mjs --clay
+node tools/qa/caldera_field.mjs --service --clay
+node tools/qa/caldera_field.mjs --glass
+node tools/qa/map_photo.mjs caldera
+node tools/qa/map_photo.mjs caldera --study
+node tools/qa/glass_coverage.mjs caldera
+```
+
+## Working notes
+
+| Place | Decision and measurement | Verify in the renderer |
+| --- | --- | --- |
+| Intake | Place the wall directory at eye level, center 1.903 m. Each 1.86 m rail carries one destination and a single arrow at the travel end. The first field board at z = −11.19 identifies the crossing before the turn. All projecting boards have at least 2.90 m of clearance. | Four thresholds and both directions of the aisle. Check lettering against cabinet edges, color and the actual openings. |
+| Relay rooms | Clear the double yellow arrows on the two walls people walk parallel to. Only the inner two banks directly face the exits. Use the outer two walls to bring supply and return down to the floor. One bracketed light covers each bank. Reserve the equipment apron for a rotary isolator, louvered door and mechanical latch. | Check the task light from behind. Inspect a door side and its shadow. |
+| Turbine turn | The block at x = ±24 houses a four-bay switch room. Two rear grilles take in cooling air. The hall side has lockable meter, feeder and service doors. The marker on the rear gives both ways to C. The labeled switch room is the destination from the opposite direction. | Check the printed arrows against both side openings and inspect operator height from the hall. |
+| Upper access | Add a guarded ladder with 283 mm rung spacing to the service side of each drum and replace a section of fixed rail with a gate. Close the stack opening with a sleeve. The first truss center moved to x = ±6.384. At the widest flange the steel faces now clear one another by 64 mm in plan. | Check from above and below the deck. The locked ladders are scenery. Walking space is unchanged. |
+| High windows | Five banks of eight on each side, aligned to the truss bays. Put each light in the middle of the 800 mm wall section at z = ±14. The steel sill runs from outside to inside. Use angle-dependent reflection over the opening. | Inspect the gap before and after shattering a pane. Check the same opening from the outside. |
+| Machinery | Keep excitation and synchronization on the generator housings. Use pump duty, level and return temperature on condensate panels. The extractor displays drive frequency and current. The cooling controller has supply and return temperatures. No live telemetry is implied. | Verify captions, signal states and display hardware at arm's length. |
+| Cooling trench | Identify CH01 through CH04 from west to east. The control, cable and discharge share the exposed side. Leave the opposite side free for the riser. Each 62 mm outlet drops through a trap and ends 87 mm above a slotted drain pot. | Check the gap at ground level, cabling, controller clearance, streaking below the seams and wetness along the channel. |
+| Boiler | The pair of 132 mm return pipes turns back into the casing through wall unions. A pressure gauge sits above each isolation valve. Offset the two extraction ducts away from the steam mains. | Look under and behind the paired pipes. Check direction of exhaust, support, forecourt lighting and duct clearance. |
+| Covered passages | Rely on the overhead fixtures in the narrow returns. Run conduit to the junction boxes on one side. Keep the high-window reflection on concrete that can actually see the turbine roof. Reduce lime and rainfall streaks in shelter. | Compare the covered returns with the outdoor trench and open turbine floor at grazing angles. |
+
+## Instruments and measurements
+
+- A first pass over `Level.box` found 26 signs partly or fully buried in
+  the surrounding structure. The two low gallery shutters were covered by
+  angled walls. The west chiller feed box disappeared into a riser. Both
+  inner Cold Run signs were above the service ceiling. Shallow registers,
+  handles and controllers now face real working space.
+- The follow-up check projects each front rectangle and upright box onto
+  both sets of horizontal axes and their common vertical. This also caught
+  tray crossbars cutting through the north turbine sign and two stiles
+  overlapping the guard tape. With the tray moved and the tape shortened,
+  272 printed faces cleared 4,548 boxes. Cylinders, sight lines, color
+  and text contrast still require camera checks.
+- The first route replay passed 48 objective walks, 16,124 ground and
+  367 upper standing samples, all 51 patrol positions and all ten doors.
+  The initial visibility mismatch cleared after the first rebuild with
+  visibility hash `a285f31c` and navigation `2cafb6a5`.
+  The second all-start replay passed all 11 tests. The second sightline
+  sweep reported 16/16 pads clear past 42 m in 746,851 pairs.
+- A positive clearance test alone allows a sign to float. The second pass
+  checks that the back is close to steel or concrete. It caught 22 lengths
+  of hazard film sitting 14–28 mm off the wall and four high rack panels
+  backed only by diagonal truss webs. Reuse the steel from the old strip
+  housings as a folded sheet and seat the film against the steel face. The
+  seven checks at that point covered 272 faces against 4,568 upright boxes, controller
+  states, UVs, shader composition and routes indicated from either side.
+- After opening the clerestory, the visibility hash was `9d08244a` for
+  103 targets. Navigation remains `2cafb6a5`. All 11 route checks passed
+  again. The spawn sweep still covers 746,851 pairs and all 16 pads clear
+  42 m. The eight fixture and signage tests cover 272 faces against
+  4,696 upright boxes, plus direct sight lines to controls, directions,
+  the turbine lock, and the glass interaction below. Restoring the old
+  tray position in a temporary fixture caused the expected upper letter
+  obstruction to fail the test.
+- A 309-eye overlap check found 18 hinge barrels sharing a plane with
+  the folded cabinet door. Advancing the barrels 8 mm cleared all 18.
+  The support check found four fluorescent strips 165 mm below the
+  ceiling, eight chiller rain caps 20 mm above their skirts and gaps
+  at the relay lamps and louvres. Seat the strips and lamps against
+  their supports and extend the backing steel. Lane paint now follows
+  the top of each threshold. The printed planes rise 3–5 mm off the
+  slab and have no vertical sides to catch light at a low angle.
+- Check the bounding boxes of opaque geometry and individual prop
+  instances before batching, allowing 18 mm for printed detail and
+  fasteners. All 8,928 parts joined one group connected to the floor.
+  This catches detached groups. Rotated parts and hollow shells may
+  still touch only in bounds, so inspect the joints in the field views.
+- The final contact record `7f3e7695075c546fd49db7c124638ca3` and daylight
+  grid `4f03551ae26caa9f6793599a6f369936` passed their input checks.
+  Visibility `dc33d7ae` covers 103 targets. Navigation remains
+  `2cafb6a5`. All 11 checks passed with shipping data, including 48
+  controller walks, 16,124 ground and 367 upper standing positions,
+  10 doorways in both directions and 51 patrol positions. The final
+  spawn survey found all 16 pads clear past 42 m in 746,851 pairs.
+
+### Camera log
+
+Use `node tools/qa/check_photos.mjs --strict <before> <after>` with locally
+available capture jobs. The IDs identify local review captures.
+Shared rendering changes occurred between captures.
+
+| Pass | Before | After | Matched views |
+| --- | --- | --- | ---: |
+| Thresholds, controls and return paths | `1797732552371_maps_calderaField` | `1797733483222_maps_calderaField` | 18 |
+| Spawn and route views | `1797728076434_maps_calderaPhoto` | `1797733483386_maps_calderaPhoto` | 8 |
+| Gallery and boiler reverse | `1797729629151_maps_calderaPhoto` | `1797733483612_maps_calderaPhoto` | 4 |
+| Trench, intake, crossing, boiler return | `1797730658738_maps_calderaJoins` | `1797733483509_maps_calderaJoins` | 4 |
+
+The earlier `1797728363266_maps_calderaJoins` had a browser 404. Its image
+illustrates the original color cast and was excluded from the strict
+comparison. The four later pairs passed with matching renderer, device,
+resolution, setup, eye position, posture clearance and camera sequence.
+The neutral material frame shows the supports and rail relief. It is
+excluded from standing image counts.
+
+The second pass included the following checks before the final daylight,
+contact and visibility records were ready. Use these images to inspect
+geometry and lettering. Visibility culling was unavailable, so the draw
+counts in this pass do not measure final performance.
+
+- `1797735529787_maps_calderaField` matched eight of the initial views
+  and added `galleryEntry` and `galleryStairs`. Both were clear for a
+  standing player. The neutral frame shows the stiles bridging the
+  corrugations and the small return where the cable turns into the wall.
+- `1797735530167_maps_calderaJoins` matched all four views in
+  `1797730658738_maps_calderaJoins` under the strict comparison. The
+  dark slashes under the boiler return lamps in the previous build
+  disappeared. Floor markings now turn around the equipment apron. On
+  the opposite side the gutter continues along the row of coolers.
+
+On the west cold approach, A and B point left. C points right. Across the
+map the order is unchanged and directions reverse. The hot vestibules have
+two rows because only C and D lead directly from that decision. The camera
+exactly under the gallery blade sees the right-hand jamb, so inspect again
+after travelling another 1.74 m in `galleryEntry`. On the other side of
+the turbine switch room both routes turn into the hall. Both arrows belong
+to C. Looking back under the gallery now reveals the A plate under the
+deck and a conduit entering a junction box on its approach.
+
+At x = ±41.6 and z = ±4.2, a standing player has clear rays to all the
+legend and arrow centers in the corresponding directory. The horizontal
+distances span 11.12–11.43 m. The 353 mm plate uses 124 vertical texels
+inside its bleed. A 66 px bold Liberation Sans capital I rises 46 texels,
+about 131 mm on the plate. For comparison, at the upper rows the visual
+character table gives about 123 mm if read from 11.43 m. Small service
+captions are intended for a reader already in the relay aisle.
+
+The old cool-blue indicator on each intake jamb and the small warm lights
+on every boiler post are gone. The condensate cabinet reads 62% and
+77 °C in the close view. The fan panel reads 42.0 Hz and 16.2 A. The
+rear pressure gauge remains readable beyond the red handwheel. A gap
+behind the chiller lets a technician see the riser at the end of the
+trench. There is now a gate at the top of the generator ladder.
+
+### Service inspection
+
+The 12 additional clear-day views in `1797733920967_maps_calderaField`
+reported standable positions, including two at prone height (0.54 m).
+All 40 expected contact records installed. The west return points
+left to the gallery and the two outer crossings point right to A and D on
+their respective approaches. The upper camera shows the support entering
+the roof and the handrail gate at the top of the ladder. At ground level,
+a straight view along the extractor pipes shows both elbows seated. It
+also exposes square relief behind round switches. The east chiller has
+a bright rail where the wiring enters the case. At the drain the pipe
+breaks through its dark clamp. The same orange oil spots used near the
+valves look too bright against the water outlet.
+
+Center rays from the operating aisles reached all 57 projecting control
+faces. Additional off-center rays caught a partial obstruction at the
+under-gallery pressure lock. From (0, 1.67, −10.49), the upper text near
+(±0.55, 3.065, −8.651) fell behind a tray lip. Route the tray 343 mm
+farther north and 36 mm higher, suspend it from the deck and connect
+both ends to the feeds. The regression includes both high rays and 20
+through the four vestibule doors, in addition to the panel center rays.
+
+The service revision gives each running pilot and switch a circular guard
+and rounded shoulder. A selector has a finger grip and an isolator stands
+74 mm proud of its mounting. The small 645 × 435 mm relay isolator now
+fits its cabinet. Each terminal wire enters a gland on a powder-coated
+bar. The extractor returns have seven segments around each bend. The
+drain tube now runs straight through the strap, with 32 intervals along
+its length. The valve oil decal was removed from the water outlet.
+
+The nine revised fixture and signage tests checked 272 printed faces
+against 4,594 upright boxes. All 57 projecting controls have clear
+sight lines from the aisle and 460 mm in front of the cabinet. At the
+closer position a standing player capsule fits on the floor, with
+both collision and visible geometry clear to the middle of the control.
+The panels are scenery. Their legends describe the machine state
+and do not operate the equipment.
+
+The first colored button spanned 24 of 252 usable atlas texels. On an
+820 mm wide enclosure that gave a 78 mm cap, larger than the entire
+operator in the reference. The revised artwork uses 9.3 texels for
+the colored cap, or 30.3 mm on the same box. Retain the deep guard,
+show a narrow collar around the lens, place each function legend on
+a dark insert and separate the two LCD readings with a dim rule.
+
+### Window interaction
+
+The first in-game glass coverage script in `1797733921021_maps_calderaGlass`
+hit, shattered and collapsed all 80 panes mounted in solid walls. Every
+follow-up shot and sight ray passed through the opening to the room
+behind. All 80 panes reset, with no residual openings or wall cuts.
+The 32 high and 48 narrow openings still keep bodies out. The wall
+colliders handle these panes directly. The test covers bullets and
+visibility through the wall. No walk or vault fits here.
+
+The next check exposed a problem from a player's position. At
+(−8.60, 5.27, −9.67) a ray aimed at (−9.597, 9.435, −13.439) hit the
+painted mountain view after 5.705 m. With the pane broken the ray hit
+the dark steel backing after 5.771 m, then concrete at 5.949 m. The
+backing started 43.5 mm behind the pane along the wall normal. The view
+changed from mountains to blank steel.
+
+Open the visible wall above the two cold doors and one boiler door.
+The original wall colliders remain in place so the glass system can
+open a single pane to shots and sound. Individual mullions replace the
+continuous backing plate, and a light tint covers the real opening.
+In the fixture, cast from 640 mm on each side of every pane. Both
+directions must give a clear path through the frame, hit the wall
+collider with the glazing intact, admit shots and sight when broken
+and meet the wall again after reset. All 160 checks passed. The paired
+camera views in `--glass` use the same pane at (8.791, 9.315, −14)
+from the high gallery and the eastern open section of the trench.
+
+In the projectile simulation the gallery shot reduces the pane from 80
+to 50 health. The third shot opens it, and the return view from Cold Run
+has both projectile and sight clearance. A reset restores the original
+obstruction. Three shots from Cold Run open the same pane to the gallery.
+
+An additional shot survey used the player capsule on the 0 and 3.6 m
+storeys, within 1.3 m of the navigation mesh. Start with a 400 mm
+grid and refine to 200 mm around the western bays. Test for a clear
+rendered opening, then fire three 30-damage shots at 900 m/s. Check
+that exactly the targeted light broke, sight and projectile paths
+opened through the wall, and reset before the next position. All 80
+lights admitted a shot from somewhere inside the station. A difficult
+angle was the southwest bay at (−19.5, 9.315, 14) from (−29.2, 1.67,
+5). The outside search found 34 shots from the trench. The main
+boiler aisle and part of Cold Run have roofs below the windows. A
+clear path across the glass itself does not guarantee a ground view
+from that side.
+
+### Color and texture check
+
+Use 832 by 468 sRGB frames, luminance proxy 0.2126 R + 0.7152 G + 0.0722 B,
+median (max RGB − min RGB) / (max RGB + 16), and median red minus blue
+among the brightest 30% of pixels. Fine detail is the median absolute
+residual after a 1.1 px Gaussian. The exposures and subjects differ.
+These values flag cast and contrast problems for inspection.
+
+| Image | Luma 5 / 50 / 95 | Saturation | Bright R − B | Fine residual |
+| --- | --- | --- | --- | --- |
+| Poly Haven boiler room, rectilinear 95° view | 35 / 124 / 208 | 20.0% | 18 | 1.7 |
+| Poly Haven peppermint power plant, 95° | 16 / 100 / 187 | 16.0% | 26 | 2.3 |
+| Old boiler return, `1797728363266_maps_calderaJoins` | 11 / 74 / 158 | 42.5% | 83 | 2.9 |
+| Before changing lamp color, `1797733217871_graphics_calderaFrequency`, base | 10 / 76 / 184 | 38.2% | 91 | 1.8 |
+| First revised boiler return, `1797733483509_maps_calderaJoins` | 16 / 83 / 195 | 25.0% | 59 | 1.9 |
+| Second boiler return, `1797735530167_maps_calderaJoins` | 15 / 85 / 199 | 21.6% | 51 | 1.9 |
+
+The old orange ceiling lights tinted the concrete almost as strongly as
+the red lines above it. Warm-white aisle lights now use a lower intensity,
+with amber for the local fan fittings. A warmer return than the cooling
+side of the plant still helps orientation.
+
+For lettering, use the original 1088 by 612 `westCold` view. Compare the
+90th minus 20th percentile of sRGB luma on the main words. The sampling
+boxes are A (548, 258, 90, 15), B (549, 295, 78, 15) and C (511, 336,
+89, 16) in left, top, width, height order. The first pass gave 42, 83
+and 105. The nearest light washed out A. Raise the source 107 mm, move
+it 90 mm toward the wall and use 10 instead of 24 candela over the sign.
+Use a rougher enamel to spread highlights and a smooth powder finish on
+the pressed doors. The original ribbed texture made the doors look like
+pieces of the corrugated wall.
+
+In `1797735529787_maps_calderaField`, the three measured contrasts rose to
+106, 125 and 133 respectively. The wall sample at (524, 164, 58, 48)
+fell from median 229 to 208. Changes to renderer exposure also affected
+the result. All four entrances show their complete directories. After
+turning left from A and B, the next plate points into the passage on
+the right. Looking back after the turn, B sits beside the real stairs.
+
+The 64° close view of the two left arrows in `westBranch` showed a
+repeated long scratch and screw stain. Each arrow now has 96 × 96 texels
+instead of 64 × 64. The second plate samples the opposite arrow in
+reverse horizontally, keeping both directions correct and staining
+below the fasteners. The smaller electrical caution decal uses 64 × 100
+texels to make room. Tests compare each printed arrow's final UV
+direction with the route plan.
+
+### Daylight at the glass
+
+Compare industrial interiors at 95° horizontal field of view, 832 × 468
+pixels, pitched 9° upward. The first number is the center of the
+rectilinear projection as a fraction of panorama width. Use the same
+sRGB luma calculation as above. For each photograph take the median in
+the glazing rectangle, then in the adjacent shaded wall rectangle.
+The values depend heavily on subject, exposure and camera position.
+Use them to check the relative brightness of the two surfaces.
+
+| View | Glazing and wall in x, y, width, height | Glass | Wall | Difference |
+| --- | --- | ---: | ---: | ---: |
+| 0.47 · Distribution board | 156,185,166,179 and 578,120,157,145 | 252 | 137 | 115 |
+| 0.449 · Empty warehouse | 351,215,129,30 and 293,216,38,53 | 252 | 107 | 145 |
+| 0.77 · Peppermint power plant | 42,96,141,159 and 5,302,161,69 | 253 | 123 | 130 |
+| Gallery before, `1797728076434_maps_calderaPhoto` | Projected opening and concrete | 102 | 61 | 40 |
+| First revised gallery, `1797733483386_maps_calderaPhoto` | Projected opening and concrete | 145 | 78 | 66 |
+
+For the 1088 × 612 gallery views, intersect each camera ray with the
+south window plane, originally z = 13.439 and now z = 14. Use the bay
+centered on x = −10. Stay within 3.14 m of center, sample the middle
+68% of each 806 mm light at y = 9.13–9.744, and compare with the wall
+at y = 7.74–8.16. Round the two medians and their difference separately.

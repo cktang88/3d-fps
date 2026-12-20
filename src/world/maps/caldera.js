@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { signMaterial, signPanel } from './Signage.js';
 import { calderaPrint } from './CalderaPrint.js';
+import { service, servicePanel } from './CalderaService.js';
 import { plantFinishes } from './CalderaStation.js';
 import { dressGenerators } from './CalderaDetail.js';
 import { fanBank } from '../FanBank.js';
 import { plantMarks } from './CalderaMaintenance.js';
-import { boilerOffset, buildBulkheads, coldPumps } from './CalderaBulkheads.js';
+import { boilerOffset, buildBulkheads, coldPosts, coldPumps, coldUnits, gantryStations, upperWall } from './CalderaBulkheads.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 const detail = { map: false, nav: false, collide: false, cast: false };
@@ -15,20 +16,24 @@ const P = Math.PI, SIDES = [-1, 1];
 
 // Single atlas for the illuminated wayfinding panels, switchboards and hazard bands.
 function labels(l) {
-  const { canvas, cells, instruments } = calderaPrint();
-  const mat = signMaterial(canvas, 'calderaPanels', 0.32);
+  const { canvas, cells, instruments, relief } = calderaPrint();
+  const mat = signMaterial(canvas, 'calderaPanels', 0.15, 0.72);
   return (id, x, y, z, ry = 0, w = 3.2, h = w / 4, insert) => {
-    // Keep paired inserts distinct. Alternate the banks beyond the turbine
-    // hall so the same instrument never fills a row of service cabinets.
-    const bank = (z > 0 ? 2 : 0) + Number(x > 0);
-    const alternate = Math.abs(z) > 12 ? Math.round((Math.abs(x) + Math.abs(z)) / 4) : 0;
-    const instrument = id === 9 ? instruments[insert ?? (bank + alternate) % 4] : null;
+    // Two arrows may be adjacent in a directory. Use the reverse
+    // plate's wear mirrored in U so both arrows still point correctly
+    // and streaks from the mounting screws still run downwards.
+    const mirror=insert==='mirror' && (id===service.left || id===service.right);
+    if (mirror) id=id===service.left ? service.right : service.left;
+    // An instrument belongs to the machine on its mounting wall.
+    const instrument = id === 9 ? instruments[insert] : null;
     const [u, v, width, height] = instrument ? instrument.cell : cells[id];
     const pad = instrument ? 4 : 2;
-    const g = id === 8 ? new THREE.PlaneGeometry(w,h) : signPanel(w,h,instrument?.reliefs);
+    const g = id === 8 ? new THREE.PlaneGeometry(w,h) :
+      relief[id]?.length ? servicePanel(w,h,relief[id]) : signPanel(w,h,instrument?.reliefs);
     const uv = g.attributes.uv;
     for (let j = 0; j < uv.count; j++) {
-      uv.setXY(j, (u + pad + (width - 2*pad) * uv.getX(j)) / canvas.width,
+      const s=mirror ? 1-uv.getX(j) : uv.getX(j);
+      uv.setXY(j, (u + pad + (width - 2*pad) * s) / canvas.width,
         1 - (v + pad + (height - 2*pad) * (1 - uv.getY(j))) / canvas.height);
     }
     l.mesh(mat, g.rotateY(ry).translate(x,y,z), detail);
@@ -48,18 +53,20 @@ export function build(l) {
     return mat;
   };
   const gold = paint('ochre', 0xffae26), teal = paint('coolant', 0x18bbd0), red = paint('boiler', 0xf6471c);
+  // Printed lines have no vertical edges. Keep long strips in short
+  // spans and separate layers slightly at color crossings. For a raised
+  // threshold, follow its top instead of lifting the entire approach.
+  function stripe(material,x,z,w,d,y=.005,angle=0) {
+    const g=new THREE.PlaneGeometry(w,d,Math.ceil(w/3),Math.ceil(d/3));
+    g.rotateX(-P/2).rotateY(angle).translate(x,y,z);
+    l.mesh(material,g,{worldUV:2,cast:false});
+  }
   const led = color => new THREE.MeshStandardMaterial({ color: 0x040406, emissive: color, emissiveIntensity: 4 });
   const hot = led(0xff4b0c), ice = led(0x2cceff);
   hot.name = 'hot'; ice.name = 'ice';
-  // A continuous lens with a mitred point avoids overlapping the two
-  // illuminated strokes at the tip of each vestibule arrow.
-  const lens = new THREE.Shape();
-  lens.moveTo(-0.075,0.38).lineTo(0.075,0.38).lineTo(0.435,0)
-    .lineTo(0.075,-0.38).lineTo(-0.075,-0.38).lineTo(0.285,0).closePath();
-  const chevron = new THREE.ExtrudeGeometry(lens,{depth:0.085,bevelEnabled:false}).translate(0,0,-0.0425);
   const dark = 'metalDark', steel = 'steel', wall = 'concreteWall';
   // Broken columnar basalt at the cut edge of the excavation.
-  const { basalt, yellow } = plantFinishes(l);
+  const { basalt, yellow } = plantFinishes(l,red);
   const formation = (x, z, y, width, depth, lean, foot=0) => {
     const rock = new THREE.CylinderGeometry(width * 0.83, width, y, 6, 3).toNonIndexed();
     const a = rock.attributes.position;
@@ -103,8 +110,11 @@ export function build(l) {
   l.doors = [];
   l.bounds = 43;
   const doorway = 5.65;
-  zone(0, 20, 60, 12, 5.6, [0.14,0.072,0.042]);
-  zone(-18.5,29.5,21,7,5.6,[0.14,0.072,0.042]);
+  // Warm-white task lights over the boiler aisle. Keep the amber
+  // inspection lights at the fans and the red paint on the steam mains.
+  const boilerWhite=0xffe6cf;
+  zone(0,20,60,12,5.6,[.14,.103,.078]);
+  zone(-18.5,29.5,21,7,5.6,[.14,.103,.078]);
   zone(-15.825,-20.2,14.65,11.6,5.6,[0.131,0.181,0.216]);
   zone(0, 0, 60, 28, 12.5, [0.22,0.245,0.265]);
   box('concreteFloor', 0,-0.25,0,85,0.5,53,{ uv: 3.5, baseGround: true, map: false });
@@ -120,15 +130,14 @@ export function build(l) {
   for(const x of [-28.65,-8.35]) {
     box(dark,x,1.318,25.699,0.804,2.636,0.85);
     trim(red,x,2.393,25.677,0.853,0.273,0.903);
-    sign(8,x,2.4,25.211,P,0.73,0.176);
+    sign(8,x,2.4,25.2215,P,.73,.176);
   }
   for(const x of [-26.9,-22.9,-18.5,-14.1,-10.1]) {
     trim(steel,x,5.294,29.47,0.4,0.416,7.06);
     trim(dark,x,5.029,29.335,0.348,0.14,3.11);
     trim('light',x,4.935,29.33,0.284,0.089,2.73);
-    l.interiorLight(x,4.37,29.55,0xffad73,32,8);
+    l.interiorLight(x,4.37,29.55,boilerWhite,27,8);
     for (const z of [27.25,31.82]) trim(steel,x,4.888,z,0.26,0.615,0.198);
-    for (const i of SIDES) trim(gold,x+0.423*i,0.013,29.464,0.495,0.019,0.095);
   }
   for (const z of [27.25,31.82]) {
     cyl(red,v(-29,4.51,z),v(-8,4.51,z),0.267,14);
@@ -138,18 +147,18 @@ export function build(l) {
   // run straight into the end walls, the route rejoins the boiler aisle.
   const west = -24.14, east = -16.22, turn = 26.24, exit = 22.03;
   for (const r of [1.34,4.045]) {
-    trim('paint',(east+west)/2,0.012,turn+r,east-west,0.012,0.12);
+    stripe('paint',(east+west)/2,turn+r,east-west,.12);
     for (const side of SIDES) {
       const x = side < 0 ? west : east;
       const bend = new THREE.RingGeometry(r-0.06,r+0.06,12,1,side<0?P:1.5*P,P/2);
-      l.mesh('paint',bend.rotateX(-P/2).translate(x,0.018,turn),{worldUV:2,cast:false});
-      trim('paint',x+r*side,0.012,(turn+exit)/2,0.12,0.012,turn-exit);
+      l.mesh('paint',bend.rotateX(-P/2).translate(x,.005,turn),{worldUV:2,cast:false});
+      stripe('paint',x+r*side,(turn+exit)/2,.12,turn-exit);
     }
   }
   // Short service bays flank the two cabinets outside the lane.
   for (const x of [-24,-12]) {
-    trim('paint',x,0.012,30.621,2.345,0.012,0.09);
-    for (const side of SIDES) trim('paint',x+side*1.127,0.012,31.273,0.09,0.012,1.214);
+    stripe('paint',x,30.621,2.345,.09);
+    for (const side of SIDES) stripe('paint',x+side*1.127,31.273,.09,1.214);
   }
   for (const s of SIDES) {
     zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
@@ -160,22 +169,32 @@ export function build(l) {
     // The cold circuit enters under the gallery from opposite ends. The
     // low boiler passage has one central exit into the return manifold.
     const z = s*14, tint = s < 0 ? teal : red;
+    const pier=upperWall(l,z);
     let from = -30;
     for (const x of s < 0 ? [-9,9] : [0]) {
       const half = 1.62;
-      box(wall,(from+x-half)/2,6,z,x-half-from,12,0.8,{uv:3.1});
-      box(wall,x,8,z,2*half,8,0.8,high);
+      pier(from,x-half);
+      pier(x-half,x+half,4,2);
       l.doors.push({name:s < 0 ? 'Cold Run' : 'Boiler', x, z, nx:0,nz:s,y0:0,top:3.8,w:2*half});
       for (const a of SIDES) {
         trim(tint,x+a*(half+0.13),2,z,0.27,4.15,1.03);
         trim(dark,x+a*(half+0.13),0.42,z,0.35,0.84,1.08);
         trim(tint,x,4,z+a*0.47,2*half+0.56,0.2,0.16);
         trim(s < 0 ? ice : hot,x,3.95,z+a*0.57,1.15,0.07,0.08);
-        sign(a === s ? 1 : s < 0 ? 0 : 2,x,4.68,z+a*0.415,a>0 ? 0:P,2.8);
+        if (a===s) sign(1,x,4.55,z+a*.415,a>0 ? 0:P,2.8);
+        else {
+          // The decks inside these doors are lower than the exterior
+          // lintels. Hang the route markers from their actual soffits.
+          const ceiling=s<0 ? 3.18:4.25;
+          const y=ceiling-.377;
+          trim(dark,x,y,z+a*.538,2.083,.496,.135);
+          for(const k of SIDES) trim(steel,x+k*.698,ceiling-.068,z+a*.538,.056,.186,.089);
+          sign(s<0 ? 0:2,x,y,z+a*.611,a>0 ? 0:P,1.866,.452);
+        }
       }
       from=x+half;
     }
-    box(wall,(from+30)/2,6,z,30-from,12,0.8);
+    pier(from,30,0,2);
     for (const k of [-27,-16,-5,5,16,27]) {
       trim(tint,k,1.32,z,3,0.55,0.843);
       trim(dark,k,0.26,z,3.12,0.48,0.92);
@@ -196,9 +215,9 @@ export function build(l) {
     for(let i=-4;i<=4;i++) trim(steel,35.561*s,3.8+i*0.129,0,0.103,0.06,3.478);
     // The isolator bolts into the supply pipe beside the intake grille.
     // Both instruments sit proud of the folded steel service panels.
-    sign(s<0?6:7,35.508*s,2.497,0,s*P/2,3.69,0.86);
+    sign(s<0?6:7,35.508*s,2.497,0,s*P/2,2.52,0.62);
     valve(35.43*s,1.31,2.73,s);
-    sign(9,35.574*s,1.57,-2.73,s*P/2,0.92,1.34);
+    sign(s<0?service.cooler:service.return,35.574*s,1.57,-2.73,s*P/2,.838,.925);
     l.decalA('leak2',v(35.39*s,3.5,2.87),v(s,0,0),1.82,6.86);
     for(const a of SIDES) {
       const z = a*doorway;
@@ -210,51 +229,57 @@ export function build(l) {
       for(const i of SIDES) {
         const u=z+i*half;
         trim(dark,x,1.98,u,0.97,3.96,0.21);
-        trim(s<0?ice:hot,35.5*s,2.1,u,0.045,3.17,0.057);
+        trim(a<0?teal:red,35.5*s,2.1,u,0.045,3.17,0.067);
         trim(gold,x,0.232,u,1,0.464,0.24);
         trim(steel,x,0.49,u,1,0.052,0.24);
-        trim('paint',35.82*s,0.024,z+i*1.18,4.1,0.016,0.074);
+        const edge=z+i*1.18;
+        stripe('paint',34.015*s,edge,.49,.074);
+        stripe('paint',x,edge,1.48,.074,.017);
+        stripe('paint',36.805*s,edge,2.13,.074);
       }
       trim(dark,x,4.191,z,0.98,0.916,3.43);
       trim('lightCool',x,3.705,z,0.4,0.063,1.73);
-      sign(a<0 ? 0 : 2,35.51*s,4.19,z,s*P/2,3.15);
-      l.interiorLight(35.91*s,3.27,z,s<0?0xb1e4ff:0xffb168,48,10);
+      sign(a<0 ? 0 : 2,35.51*s,4.19,z,s*P/2,2.39);
+      l.interiorLight(35.672*s,3.251,z,a<0?0xc4e6ff:0xffd0a3,22,10);
       l.decalA('oil1',v(34.1*s,0.013,z),v(0,1,0),2.44,1.67);
-      l.fluoroLamp(37.6*s,z,0,6.8);
+      // The mounted fluorescent has a 35 mm case under a 7 m soffit.
+      l.fluoroLamp(37.6*s,z,0,6.966);
       l.interiorLight(37.6*s,5.6,z,0xd8efff,43,11);
       trim(dark,38.53*s,0.28,a*8.108,6.123,0.56,0.112);
       trim(steel,37.74*s,3.38,a*8.092,0.207,6.76,0.156);
       trim(intake,36.572*s,1.421,a*8.106,2.016,0.782,0.095);
-      sign(8,36.572*s,1.452,a*8.049,a>0?P:0,1.878,0.19);
     }
     for (const zz of [-19,-7,7,19]) {
       for(const offset of [-2.51,2.51]) {
         trim(steel,30.45*s,1.76,zz+offset,0.18,3.35,1.24);
         trim(dark,30.55*s,1.76,zz+offset,0.09,3.18,1.09);
-        sign(9,30.61*s,2.21,zz+offset,s*P/2,0.93,1.13,(zz>0?2:0)+Number(offset>0));
-        for(let k=0;k<5;k++) trim(steel,30.61*s,0.46+k*0.1,zz+offset,0.09,0.058,0.84);
+        for(let k=0;k<3;k++) trim(steel,30.61*s,0.22+k*0.079,zz+offset,0.09,0.046,0.84);
       }
-      sign(8,30.47*s,0.61,zz,s*P/2,3.41,0.26);
-      l.interiorLight(s*32,3.04,zz,0xffdbad,23,8);
+      // Light the operator's apron without losing the top row of the
+      // directory to the wall reflection below the fitting.
+      const hasBoard = Math.abs(zz)<12;
+      l.interiorLight(s*31.15,3.447,hasBoard?zz-Math.sign(zz)*.37:zz,0xffe4c1,hasBoard?10:16,8);
       box(wall,s*30,6,zz,0.8,12,8.8);
       trim('corrugated',30*s,2.8,zz,0.9,5.6,7.7);
       // The inbound face is a relay room. A pair of conduits, isolation
       // wheels and handles tie the wayfinding to the plant infrastructure.
       const inward = -s * P / 2;
       const line = zz < -13 ? teal : zz > 13 ? red : gold;
-      const lamp = zz < 0 ? ice : hot;
       trim(dark, s*29.51, 2.15, zz, 0.12, 3.94, 4.12);
       trim(line, s*29.43, 3.99, zz, 0.09, 0.19, 4.16);
       sign(zz < -13 ? 10 : zz > 13 ? 12 : 11,s*29.425,3.42,zz,inward,3.35);
-      sign(8,s*29.422,0.47,zz,inward,3.84,0.18);
+      sign(8,s*29.446,.47,zz,inward,3.84,.18);
       for (const a of SIDES) {
         const u = zz + 2.64*a;
         trim(steel,s*29.48,2.18,u,0.19,4.33,0.89);
         trim(dark,s*29.355,2.18,u,0.09,4,0.73);
-        trim(lamp,s*29.29,3.19,u,0.055,1.7,0.089);
         valve(29.32*s,1.31,u,-s);
-        trim(line,s*29.393,1.73,zz+a*1.05,0.102,1.89,1.68);
-        if (a===s) sign(9,s*29.32,1.74,zz+a*1.05,inward,1.42,1.51);
+        trim(line,s*29.403,1.73,zz+a*1.05,0.122,1.89,1.68);
+        if (a===s) {
+          const id=zz===-19?service.cooler:zz===19?service.return:service.feeder;
+          const isolator=id===service.feeder;
+          sign(id,s*29.32,1.74,zz+a*1.05,inward,isolator ? .645 : .837,isolator ? .435 : .92);
+        }
         // The east chiller is missing one louver. Its service bay and
         // exposed terminal rails are built with the relay fittings.
         else if (!(s>0 && zz===-19)) {
@@ -268,14 +293,10 @@ export function build(l) {
       }
       trim(dark,s*29.51,4.59,zz,0.27,0.75,7.63);
       trim(line,s*29.355,4.59,zz,0.054,0.18,7.54);
-      trim(lamp,s*29.32,4.34,zz,0.08,0.075,2.66);
+      trim('lightCool',s*29.339,4.34,zz,0.08,0.065,1.59);
       l.blob(s*29.36,zz,2.51,8.28);
 
       for (const a of SIDES) trim(gold,30*s,2.9,zz+a*4,0.95,5.8,0.23);
-      for (const j of SIDES) for (let i=0; i<2; i++) {
-        const g = chevron.clone().rotateY(-j*P/2).translate(30.52*s,1.77,zz+(0.47+i*0.5)*j);
-        l.mesh(s<0 ? ice : hot,g,detail);
-      }
     }
     for (const zz of [-24,-13,0,13,24]) {
       trim(dark,s*30,6.8,zz,0.9,0.4,zz===0?5.3:3.7);
@@ -296,15 +317,22 @@ export function build(l) {
       prop('utilityBox2',16.69*s,zz,s*P/2,{mount:true,y:1.45});
     }
     box(wall,16*s,7.8,0,1.25,8.4,4.25,high);
-    for(const side of SIDES) sign(1,16*s+0.77*side,4.27,0,side*P/2,3.85);
-    // Lateral approach baffle isolates the two turbine entrances.
+    for(const side of SIDES) {
+      // Enter from the relay room, return from the hall to switchgear.
+      if (side===s) sign(1,16*s+0.77*side,4.27,0,side*P/2,3.23);
+      else sign(11,16*s+0.77*side,4.27,0,side*P/2,2.72,.496);
+    }
+    // A through-wall switch room isolates the two turbine entrances.
+    // The inner doors serve the hall and the louvered back serves the
+    // intake. Both paths around it go to the same turbine portal.
     box('concreteDirty',24*s,1.85,0,2.7,3.7,5.3);
     trim(dark,24*s,3.78,0,2.84,0.2,5.45);
-    trim(teal,24*s,1.34,0,2.84,0.34,5.4);
-    for (const side of SIDES) {
-      sign(11,24*s+side*1.36,2.5,0,side*P/2);
-      sign(8,24*s+side*1.36,0.53,0,side*P/2,3.8,0.22);
-    }
+    trim(dark,24*s,.169,0,2.823,.338,5.429);
+    trim(steel,25.378*s,2.833,0,.169,.561,2.998);
+    sign(1,25.469*s,2.833,0,s*P/2,1.946,.477);
+    sign(service.left,25.469*s,2.833,1.224*s,s*P/2,.457,.477);
+    sign(service.right,25.469*s,2.833,-1.224*s,s*P/2,.457,.477);
+    sign(11,22.64*s,2.769,0,-s*P/2,2.236,.392);
     prop('generator',20*s,5.21,0.04*s);
     prop('barrel2',21.34*s,5.46,0);
     prop('barrel1',18.73*s,5.41,0);
@@ -316,14 +344,10 @@ export function build(l) {
   // North gallery is a loop over the cold-run connections.
   box('metalPainted',0,3.39,-10,24,0.42,3.4);
   for (const s of SIDES) {
-    // Cable access under the landing, with a warning band following the pitch.
+    // The inclined wall terminates at the landing. A plain steel
+    // shutter covers the exposed edge without trapping controls behind it.
     trim(steel,s*11.97,1.52,-10,0.16,2.87,3.27);
-    trim(teal,s*11.87,2.39,-10,0.07,0.87,3.22);
-    sign(3,s*11.821,2.38,-10,-s*P/2,2.76);
-    sign(8,s*11.87,0.31,-10,-s*P/2,3.17,0.19);
     for(const a of SIDES) {
-      trim(dark,s*11.87,1.25,-10+a*0.78,0.088,1.28,1.43);
-      sign(9,s*11.81,1.25,-10+a*0.78,-s*P/2,1.25,1.14,a>0?2:1);
       const z=-10+1.78*a;
       beam(gold,v(s*12,3.28,z),v(s*19.24,0.05,z),0.103,0.115,detail);
       trim(steel,s*13.33,0.98,z,2.48,1.89,0.15);
@@ -331,21 +355,21 @@ export function build(l) {
       trim(ice,s*13.33,1.76,z,1.68,0.032,0.18);
     }
     for(const a of SIDES) {
-      const x=16*a, z=13.52*s, light=s>0?hot:ice;
+      const x=16*a, z=13.52*s;
       trim(steel,x,2.05,z,3.54,3.55,0.23);
       trim(dark,x,2.14,z-0.14*s,3.29,3.19,0.092);
       sign(s>0?12:10,x,3.21,z-0.22*s,s>0?P:0,2.64);
       for (const k of SIDES) {
         trim(s>0?red:teal,x+1.43*k,1.76,z-0.23*s,0.15,2.21,0.118);
-        trim(light,x+1.43*k,1.76,z-0.3*s,0.061,1.31,0.041);
-        sign(9,x+0.66*k,1.76,z-0.22*s,s>0?P:0,1.17,1.81,(s>0?2:0)+Number(k>0));
+        if (k<0) sign(s>0?service.return:service.cooler,x+0.66*k,1.574,z-0.22*s,s>0?P:0,.88,.97);
+        else sign(service.feeder,x+0.66*k,1.47,z-0.22*s,s>0?P:0,.689,.47);
         // Run the pipes beside the truss columns at x = ±14.
         const u = x+2.54*k;
         cyl(steel,v(u,0,z),v(u,6.06,z),0.108,10,detail);
         for(const y of [0.22,2.81,4.68]) trim(dark,u,y,z,0.34,0.16,0.32);
-        trim('paint',x+2.24*k,0.012,11.51*s,0.12,0.012,3.01);
+        stripe('paint',x+2.24*k,11.51*s,.12,3.01);
       }
-      for(let i=0;i<8;i++) trim(gold,x-1.83+i*0.52,0.013,12.33*s,0.17,0.012,1.16,0.51);
+      for(let i=0;i<8;i++) stripe(gold,x-1.83+i*.52,12.33*s,.17,1.16,.003,.51);
       trim(dark,x,5.99,z,5.46,0.48,0.44);
     }
     l.stairs('metalDark',20*s,-10,-s*P/2,3.4,3.6,8);
@@ -374,7 +398,7 @@ export function build(l) {
     }
     box('metalPainted',s*3,4.69,-10-0.67*s,2,2.18,1.72);
     trim(steel,s*3,5.84,-10-0.67*s,2.1,0.15,1.85);
-    sign(9,s*4.01,4.68,-10-0.67*s,s*P/2,1.41,1.62);
+    sign(9,s*4.01,4.965,-10-0.67*s,s*P/2,.924,1.22,2);
     l.patrolPoints.push(v(8*s,3.6,-10),v(22*s,0,-10));
   }
   l.patrolPoints.push(v(0,3.6,-10));
@@ -392,8 +416,8 @@ export function build(l) {
     cyl(dark,v(x,6.93,z),v(x,7.9,z),1.78,32,{r2:0.96});
     ring(0.87,7.89,4.5,'rustPipe');
     for (const [y,r] of [[1.3,2.37],[2.4,2.36],[3.75,2.52],[4,2.3],[5.76,2.34],[6.62,2],[8.36,1.05],[10.6,1.05]]) ring(r,y,0.14,gold);
-    ring(2.47,3.88,0.06,ice);
-    ring(2.38,5.78,0.045,hot);
+    ring(2.47,3.88,0.06,steel);
+    ring(2.38,5.78,0.045,dark);
     for(let i=0;i<16;i++){
       const a=i*P/8, c=Math.cos(a), d=Math.sin(a);
       cyl(steel,v(x+2.4*c,1,z+2.4*d),v(x+2.4*c,3.74,z+2.4*d),0.087,8);
@@ -408,7 +432,7 @@ export function build(l) {
       sign(s<0?4:5,x,2.91,z+side*2.57,side>0?0:P,3.1);
       sign(8,x,0.48,z+side*2.659,side>0?0:P,3.57,0.178);
       trim(dark,x+side*2.51,2.02,z,0.18,1.8,1.4);
-      sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34);
+      sign(9,x+side*2.61,2.04,z,side*P/2,1.21,1.34,s>0?3:0);
     }
     l.blob(x,z,9,9,0,0.012,1);
     l.interiorLight(x,5.41,z-s*4.48,0xc9e8ff,26,12);
@@ -417,7 +441,7 @@ export function build(l) {
       for(let i=4;i<14;i+=2) cyl(steel,v(x,y,s*i),v(x,y,s*(i+0.18)),0.41,16);
     }
     // Orange gantries frame the opening to the sky.
-    for(const k of [5.9,14,26.5]){
+    for(const k of gantryStations){
       const xx=k*s;
       trim(steel,xx,11.4,0,0.48,0.25,28);
       trim(gold,xx,10.06,0,0.44,0.28,28);
@@ -429,7 +453,7 @@ export function build(l) {
         trim('lightCool',xx,9.87,6*a,0.21,0.1,4);
       }
     }
-    for (let k=-13;k<14;k+=2) trim(gold,k*2,0.009,6.84*s,1.8,0.012,0.092);
+    for (let k=-13;k<14;k+=2) stripe(gold,k*2,6.84*s,1.8,.092);
     for (const x of [-14,0,14]) l.decalA('oil0',v(x,0.002,s*4.4),v(0,1,0),3.8,2.55,s);
     // Southern conduit. Full-height alternating baffles and open riser
     // links to the hall divide the corridor into three short encounters.
@@ -439,14 +463,19 @@ export function build(l) {
       trim(red,X*s,2.03,z,1.65,1.07,7.29);
       trim(dark,X*s,0.3,z,1.75,0.6,7.32);
       for (const a of SIDES) {
-        sign(8,X*s+a*0.835,1.69,z-0.07,a*P/2,3.87,0.19);
+        // The eastern return is cast into the pump house on one side.
+        if (X>10 && a>0) continue;
+        sign(service.hot,X*s+a*.834,1.69,z,a*P/2,.88,.131);
+        sign(service.valve,X*s+a*.888,2.28,z-2.36,a*P/2,.494,.108);
         if (X>10) sign(12,X*s+a*0.77,3.42,z,a*P/2,2.8);
         else {
-          // Two extraction fans at the turn. Ducts feed their drums into
-          // the overhead red steam lines, with guard cages over the rotors.
+          // Exhaust rises through the roof. Offset each branch towards
+          // the aisle to miss the neighbouring steam and return mains.
           const point = (depth, dy=0, dz=0) => v(X*s+a*depth, 3.14+dy, z+dz);
           cyl(dark,point(0.75),point(0.94),1.14,32);
-          cyl(steel,point(0.72,1.08),point(0.72,2.39),0.34,14);
+          const offset=-s*.472;
+          cyl(steel,point(.702,.863,offset),point(.702,2.39,offset),.267,14);
+          for(const y of [1.149,2.195]) cyl(dark,point(.702,y,offset),point(.702,y+.138,offset),.306,14,detail);
           extractors.push(new THREE.Matrix4().makeRotationY(a*P/2).setPosition(point(1.03)));
           cyl(red,point(0.93),point(1.12),0.27,14);
           for(const radius of [0.57,0.96,1.09]) {
@@ -461,25 +490,22 @@ export function build(l) {
           // is assigned to a neighbouring passage.
           trim(steel,X*s+a*1.08,3.89,z-1.92,0.74,0.16,1.62);
           trim('light',X*s+a*1.34,3.79,z-1.92,0.24,0.082,1.48);
-          trim(hot,X*s+a*0.893,2.41,z-2.36,0.045,0.054,0.42);
-          for (const edge of SIDES) {
-            const edgeLamp = new THREE.TorusGeometry(0.999,0.016,5,14,1.12)
-              .rotateZ(edge*P/2-0.56).rotateY(P/2).translate(X*s+a*1.091,3.14,z);
-            l.mesh(hot,edgeLamp,detail);
-          }
-          l.interiorLight(X*s+a*2.35,3.43,z-1.31,0xffb370,24,7);
+          l.interiorLight(X*s+a*2.35,3.43,z-1.31,0xffd3a2,22,7);
         }
       }
-      trim(hot,X*s,2.12,z-Math.sign(z-20)*3.66,1.34,0.062,0.08);
       for (const side of SIDES) {
+        trim(steel,X*s+side*0.79,1.32,z+2.46,0.16,2.48,1.04);
+        sign(X>10?service.return:service.fan,X*s+side*.88,1.526,z+2.46,side*P/2,.819,.914);
+        if (X>10 && side>0) continue;
         trim(dark,X*s+side*0.78,1.96,z-2.36,0.2,3.89,0.56);
         valve(X*s+side*0.88,1.15,z-2.36,side);
-        trim(steel,X*s+side*0.79,1.32,z+2.46,0.16,2.48,1.04);
-        sign(9,X*s+side*0.88,1.51,z+2.46,side*P/2,0.9,1.28);
+        const feed = h => v(X*s+side*.952,h,z-2.36);
+        cyl(steel,feed(-.005),feed(1.072),.076,8,detail);
+        for (const y of [.034,.797]) cyl(dark,feed(y),feed(y+.089),.11,8,detail);
       }
     }
     for (const x of [3,12,23]) {
-      l.interiorLight(x*s,4.32,20,0xffa373,33,12);
+      l.interiorLight(x*s,4.32,20,boilerWhite,28,12);
       trim(dark,x*s,5.12,20,0.4,0.38,11.6);
       trim('light',x*s,4.89,20,0.2,0.12,2.6);
       beam(steel,v(x*s,5,16.7),v(x*s,3.1,14.46),0.28,0.33);
@@ -490,7 +516,7 @@ export function build(l) {
       if (back < 30) beam(steel,v(x*s,5,back-2.5),v(x*s,3.1,back),0.28,0.33);
       else beam(steel,v(x*s,5.302,back-2.5),v(x*s,5.302,back+0.097),0.28,0.405);
       trim(dark,x*s,1.7,back,0.32,3.4,0.34);
-      trim(red,x*s,0.015,20,0.15,0.02,11.4);
+      stripe(red,x*s,20,.15,11.4,.003);
     }
     // Gland plates terminate overhead and floor mains against the outer wall.
     for(const z of [17,23]) {
@@ -516,57 +542,60 @@ export function build(l) {
     for (const x of [2,12,24]) {
       const dz = boilerOffset(s*x);
       box('metalPainted',s*x,1.12,24.46+dz,1.8,2.24,1.23);
-      sign(9,x*s,1.23,23.83+dz,P,1.46,1.56,x===24?3:undefined);
-      trim(hot,x*s,2.1,23.82+dz,1.52,0.043,0.05);
+      // The pumps run off the condensate header. The supplies have
+      // local disconnects. Only the generators carry field exciters.
+      if (x===12) sign(service.feeder,x*s,1.47,23.83+dz,P,.708,.479);
+      else sign(service.return,x*s,1.414,23.83+dz,P,.903,.99);
+      sign(service.hot,x*s,.519,23.83+dz,P,.633,.094);
     }
-    for(const z of [18.25,21.75]) trim('paint',s*14.6,0.009,z,29.2,0.01,0.118);
+    for(const z of [18.25,21.75]) stripe('paint',s*14.6,z,29.2,.118);
     prop('generator',s*14,16.1,0);
     prop('barrel1',s*12.4,16.13,0);
     prop('propane',s*11.72,16.16,0);
     l.decalA('oil1',v(s*13.2,0.007,16.8),v(0,1,0),3,2.7);
     // Cold run. Full-height heat exchangers hide the entry to each bend.
-    for (const [xx,z] of [[6,-19.2+2*s],[17,-21-2*s]]) {
-      const x=xx*s;
+    for (const {x,z,front,number,flanks} of coldUnits(s)) {
       box('concreteDirty',x,0.42,z,3.05,0.84,3.54);
       box('corrugated',x,2.25,z,2.82,2.86,3.3);
       for(const a of SIDES){
         trim(teal,x,2.29,z+a*1.63,2.9,2.96,0.24);
         trim(dark,x+a*1.4,2.29,z,0.2,2.92,0.19);
-        trim(ice,x+a*1.46,2.97,z,0.16,0.05,2.94);
-        sign(8,x+a*1.54,0.5,z,a*P/2,3.33,0.22);
       }
+      // Only the corner by the service door is on the walking route.
+      for(const k of flanks) sign(8,x+k*1.53,.66,z+1.309*front,k*P/2,.712,.127);
       trim(steel,x,3.79,z,3.1,0.25,3.56);
-      for(const side of SIDES) {
-        sign(9,x,2.09,z+1.893*side,side>0?0:P,0.84,1.09);
-        trim(steel,x,2.09,z+1.819*side,0.96,1.24,0.14);
-        sign(10,x,3.18,z+1.76*side,side>0?0:P,2.2);
-        valve(x+1.51*side,1.66,z,side);
-      }
+      const yaw=front>0?0:P;
+      trim(steel,x,2.09,z+1.819*front,.96,1.24,.14);
+      sign(service.cooler,x,2.018,z+1.893*front,yaw,.816,.894);
+      sign(10,x,3.18,z+1.76*front,yaw,1.721,.296);
+      sign(service.chiller+number-1,x+.737*front,2.174,z+1.762*front,yaw,.331,.187);
+      for(const side of flanks) valve(x+1.51*side,1.66,z-(number===1?.353:0),side);
       prop('aircon',x,z,0,{mount:true,y:3.92});
       l.blob(x,z,5.5,6.15);
     }
-    for (const z of [-16.1,-24]) trim(teal,s*14.58,0.022,z,29.16,0.014,0.135);
+    for (const z of [-16.1,-24]) stripe(teal,s*14.58,z,29.16,.135);
     cyl(teal,v(0,4.95,-25.48),v(s*30,4.95,-25.48),0.39,20);
     for(let i=1;i<30;i+=3) cyl(steel,v(i*s,4.95,-25.48),v((i+0.13)*s,4.95,-25.48),0.51,12);
-    for (const i of [5,13,21,28]) {
+    const posts=coldPosts(s);
+    for (const i of posts) {
       const x=i*s;
       trim(steel,x,3.22,-25.86,0.51,6.44,0.38);
       trim(dark,x,4.29,-25.26,0.37,0.23,1.51);
       beam(steel,v(x,3.27,-25.8),v(x,4.26,-24.76),0.16,0.17);
       trim(ice,x,4.14,-25.24,0.14,0.04,0.72);
       trim(teal,x,1,-25.7,0.54,0.29,0.15);
-      sign(8,x,0.75,-25.642,0,0.49,0.089);
+      sign(8,x,.75,-25.666,0,.49,.089);
       // The upper bracket is partly buried in the rock and pipe rack.
       // Mount the plate on the exposed upright below the cable run.
-      sign(10,x,2.29,-25.652,0,2.16);
+      if(i===posts[0] || i===28) sign(service.water,x,2.29,-25.652,0,1.081,.219);
       l.blob(x,-25.88,3.7,3);
     }
     for(const j of SIDES) {
       // Separate the two cable runs in depth and terminate each span
       // on its own side of the bracket, in front of the feed boxes.
       const socket = x => v(x*s,3.87,-25.692+j*0.022);
-      l.wire(socket(5.1),socket(12.9),0.84+j*0.09);
-      l.wire(socket(13.1),socket(20.9),0.66+j*0.09);
+      l.wire(socket(posts[0]+.1),socket(posts[1]-.1),0.84+j*0.09);
+      l.wire(socket(posts[1]+.1),socket(20.9),0.66+j*0.09);
       l.wire(socket(21.1),socket(27.9),0.93+j*0.09);
     }
     prop('barrier',s*12,-20.4,P/2);
@@ -607,8 +636,10 @@ export function build(l) {
         beam(teal, v(x, k % 2 ? 7.54 : 6.43, z+0.06), v(x, k % 2 ? 6.43 : 7.54, z + 1.18), 0.13, 0.13, detail);
       }
       cyl(steel, v(rack + a * 0.48, 7, -25.76), v(rack + a * 0.48, 7, -14.64), 0.39, 12, {...detail,open:true});
-      trim(ice, x, 6.32, -20, 0.078, 0.065, 1.78);
-      sign(10, x + a * 0.11, 6.99, -20, a * P / 2, 3.18);
+      // A sheet folded over the two diagonal webs closes the back of
+      // the location plate, visible from the other end of the ravine.
+      trim(steel,x+a*.074,6.99,-20,.065,.494,2.37);
+      sign(service.water,x+a*.11,6.99,-20,a*P/2,2.31,.469);
     }
     // Recessed pump housings with louvers, cable inlet and a sealed
     // power cabinet below the main. Avoid adding protruding collision.
@@ -618,22 +649,20 @@ export function build(l) {
       trim(teal, x, 2.94, dz-25.81, 3.66, 0.29, 0.082);
       // Sloped sheet-metal blades and folded lips follow the sill in coolingTrench.
       trim(steel, x + 1.23, 1.41, dz-25.77, 0.92, 1.93, 0.21);
-      sign(9, x + 1.23, 1.63, dz-25.65, 0, 0.74, 1.13);
-      sign(8, x + 1.23, 0.72, dz-25.65, 0, 0.82, 0.12);
-      trim(ice, x - 0.55, 2.91, dz-25.746, 1.8, 0.048, 0.046);
+      sign(service.cooler,x+1.23,1.476,dz-25.65,0,.704,.78);
+      sign(service.caution,x+1.23,.871,dz-25.649,0,.243,.189);
       l.blob(x, dz-25.64, 5.1, 1.99);
       l.decalA('crack', v(x, 0.011, dz-24.91), v(0, 1, 0), 2.69, 1.13, s * 0.13);
     }
-    for (const x of [6 * s, 17 * s]) {
-      const z = x === 6 * s ? -19.2 + 2 * s : -21 - 2 * s;
+    for (const {x,z,flanks} of coldUnits(s)) {
       // Two screened relief outlets, each with a rain cap and cooling fins.
       for (const a of SIDES) {
         const cx = x + a * 0.88;
-        cyl(dark, v(cx, 3.83, z), v(cx, 4.7, z), 0.32, 12, detail);
+        cyl(dark, v(cx, 3.83, z), v(cx, 4.73, z), 0.32, 12, detail);
         for (const y of [4.07, 4.42, 4.57, 4.72]) {
           cyl(y < 4.2 ? teal : steel, v(cx, y, z), v(cx, y + 0.064, z), 0.41, 12, detail);
         }
-        for (const j of SIDES) {
+        for (const j of flanks) {
           const u = x + 1.48 * j;
           trim(steel, u, 2.2, z + 1.21 * a, 0.07, 2.68, 0.14);
           trim(teal, u, 2.24, z + 0.87 * a, 0.1, 0.2, 0.49);
@@ -658,21 +687,15 @@ export function build(l) {
     for (const a of SIDES) {
       const x = 6.5 * s, z = 20 + s * 2.23;
       const px = x + a * 0.88;
-      sign(12, px, 3.15, z + 2.4, a * P / 2, 1.83);
+      trim(dark,x+a*.806,2.958,z+2.4,.139,.327,1.483);
+      sign(service.extract,px,2.958,z+2.4,a*P/2,1.44,.291);
       for (const dy of [0.91, 1.23]) {
-        cyl(steel, v(px, dy, z - 1.64), v(px, dy, z + 1.8), 0.066, 8, detail);
+        cyl(steel, v(px, dy, z - 1.64), v(px, dy, z + 1.728), 0.066, 8, detail);
         for (const dz of [-1.48, -0.62, 0.7, 1.54]) {
           cyl(gold, v(px, dy, z + dz), v(px, dy, z + dz + 0.09), 0.083, 8, detail);
         }
       }
       for (const dz of [-1.48, 1.54]) trim(dark, px, 1.06, z + dz, 0.19, 0.64, 0.1);
-      // Keep the light ring outside the moving tips to avoid a strobe.
-      for (let i = 0; i < 12; i++) {
-        const angle = i * P / 6;
-        const arc = new THREE.TorusGeometry(0.903, 0.022, 4, 5, 0.34);
-        arc.rotateZ(angle).rotateY(P / 2).translate(x + a * 0.964, 3.14, z);
-        l.mesh(hot, arc, detail);
-      }
       l.decalA('leak2', v(x + a * 0.758, 4.09, z + 1.57), v(a, 0, 0), 0.93, 2.43);
       l.blob(x + a * 0.9, z, 2.28, 8.36);
     }

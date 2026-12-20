@@ -9,8 +9,47 @@ const p = (x,y,z) => new Vector3(x,y,z);
 
 // The boiler main, cabinets and their fasteners all follow the same wall.
 export const boilerOffset = x => x < -8 && x > -29 ? 7 : 0;
-const eastPumps = [[14,-9.5],[17,0],[18.36,-9.5]];
+const eastPumps = [[14,-9.5],[18.36,-9.5]];
 export const coldPumps = side => side < 0 ? [[17,0]] : eastPumps;
+export const coldPosts = side => side<0 ? [4,13,21,28] : [5,12.5,21,28];
+// Allow the 1.05 m pipe flanges to clear both the lower chord and
+// diagonal members. The first window beyond the pier starts at 6.775 m.
+export const gantryStations = [6.384,14,26.5];
+// Five glazed openings per wall, between the vertical truss supports.
+// Share their center, width and height between concrete and steelwork.
+export const highWindows = [[-21,8],[-10,6.45],[0,6.45],[10,6.45],[21,8]];
+export const windowCenter = 9.315;
+
+export function upperWall(l,z) {
+  const sill=windowCenter-.84, head=windowCenter+.84;
+  const fill=(a,b,bottom,top,uv=3.1) => l.box(wall,(a+b)/2,(bottom+top)/2,z,b-a,top-bottom,.8,
+    { ...overhead,collide:false,uv });
+  // Keep the pressure wall's original solid spans and doorway clearances.
+  // Each pane cuts its own part of the host for sight, sound and rounds
+  // when shot. Draw only the concrete around the openings.
+  const pier=(a,b,bottom=0,uv=3.1)=>{
+    l.box(wall,(a+b)/2,(bottom+12)/2,z,b-a,12-bottom,.8,
+      { ...(bottom ? overhead : {}),render:false,uv });
+    fill(a,b,bottom,sill,uv);
+  };
+  let left=-30;
+  for(const [x,w] of highWindows) {
+    fill(left,x-w/2,sill,head);
+    left=x+w/2;
+  }
+  fill(left,30,sill,head);
+  fill(-30,30,head,12);
+  return pier;
+}
+
+// Number the chillers west to east. One side of each is an inaccessible
+// riser, so the controller, its cable and the drain belong on the other.
+export function coldUnits(side) {
+  return [
+    {x:6*side, z:-19.2+2*side, front:-side, number:side<0?2:3, flanks:sides},
+    {x:17*side, z:-21-2*side, front:side, number:side<0?1:4, flanks:[side]},
+  ];
+}
 
 export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   const box = l.box.bind(l);
@@ -26,11 +65,24 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     face(color,0,1.43,0.013,length-0.035,0.636,0.102);
     face(steel,0,1.815,0.02,length-0.048,0.059,0.096);
     const count=Math.ceil(length/3.5);
+    const service = h < 5 && n*(bx-ax)>0;
     for(let k=0;k<count;k++) {
       const u=length*((k+0.5)/count-0.5);
       face(steel,u,1.511,0.08,0.144,3.022,0.157);
-      face(dark,u,2.488,0.132,0.324,0.218,0.317);
-      face(color===teal?ice:hot,u,2.48,0.295,0.185,0.081,0.058);
+      if (service) face(dark,u,2.369,.191,.083,.282,.114);
+      else face(steel,u,2.95,.089,.302,.103,.185);
+    }
+    // The roof battens light these narrow passages. Take instrument
+    // conduit along one side to a terminal box at each change of bearing.
+    if (service) {
+      for (const a of sides) {
+        const u=a*(length/2-.43);
+        face(steel,u,2.369,.121,.376,.451,.276);
+        face(dark,u,2.369,.264,.305,.379,.022);
+        face(steel,u,2.369,.283,.273,.348,.032);
+        const y=2.369+a*.084;
+        l.cyl(a<0 ? dark:steel,point(.411-length/2,y,.193),point(length/2-.411,y,.193),.032,6,{cast:false});
+      }
     }
     if(h>5) for(const y of [3.23,3.712]) {
       l.cyl(y<3.5?color:steel,point(-length/2,y,0.19),point(length/2,y,0.19),0.173,12);
@@ -76,8 +128,9 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
         sign(a === Math.sign(z) ? 1 : route, x, 2.949, face(0.302), yaw, 1.95, 0.426);
         for (const b of sides) {
           const edge = x+b*(half+0.19);
-          trim(lamp, edge, 1.793, face(0.18), 0.066, 1.31, 0.041);
-          sign(8, edge, 0.701, face(0.177), yaw, 0.289, 0.28);
+          trim(dark, edge, 1.793, face(0.18), 0.066, 1.31, 0.041);
+          // On the hot side the inner jamb dies into an inclined wall.
+          if (z<0 || a<0 || b*x>0) sign(8, edge, 0.701, face(0.177), yaw, 0.289, 0.28);
           trim(gold, edge, 2.54, face(0.192), 0.36, 0.094, 0.092);
           l.beam(steel,p(x+b*1.077,2.66,face(0.065)),p(x+b*1.563,2.208,face(0.065)),0.12,0.217);
           trim(steel, x+1.319*b, 2.947, face(0.312), 0.432, 0.134, 0.049);
@@ -98,7 +151,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   // The switchgear now backs onto the deep west return.
   box(dark,-23.947,1.097,32.528,1.934,2.194,0.946);
 
-  // Plated service chase with an illuminated recessed equipment bay.
+  // Plated service chase with a recessed equipment bay.
   // One face follows the corridor and the other runs inside the hall.
   function trunk(x,z,width,facing,color) {
     const face = d => z+facing*d;
@@ -116,7 +169,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       trim(steel,u,1.533,face(0.184),0.103,2.981,0.048);
     }
     trim(dark,x,2.38,face(0.099),2.21,0.226,0.337);
-    trim('lightCool',x,2.297,face(0.268),1.846,0.084,0.074);
+    trim(steel,x,2.299,face(0.268),2.192,0.051,0.037);
   }
 
   // Only the eastern pump house protrudes into the ravine. The open
@@ -161,7 +214,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   }
   trim(dark,-14.51,0.31,-20.722,2.189,0.62,0.127);
   trim(teal,-14.51,1.523,-20.734,2.174,0.814,0.144);
-  sign(8,-14.51,1.522,-20.816,Math.PI,1.88,0.215);
+  sign(8,-14.51,1.522,-20.816,Math.PI,1.712,0.215);
   l.patrolPoints.push(p(-16,0,-23),p(-9.2,0,-21.6));
 
   // A full-height boiler housing sends the west approach around the
@@ -176,12 +229,30 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     sign(2,face+a*0.142,2.962,21.372,a*Math.PI/2,3.666);
     for (const z of [15.12,18.237,24.866]) {
       trim(steel,face+a*0.035,2.075,z,0.23,4.15,0.32);
-      trim(hot,face+a*0.158,2.09,z,0.033,2.64,0.077);
+      trim(red,face+a*0.158,2.09,z,0.033,2.64,0.077);
     }
   }
   l.patrolPoints.push(p(-26,0,28.5),p(-17,0,29),p(-11,0,27.5));
 
   for (const s of sides) {
+    // Route two conduits overhead from the intake to the far relay
+    // room. Batch the long runs with structural steel so their bounds
+    // do not force small equipment to draw from across the station.
+    for (const a of sides) {
+      trim(dark,32.855*s,.176,17.045*a,.107,.352,17.78);
+      for(const k of sides) {
+        const y=2.987+k*.109, x=32.746*s;
+        l.cyl(k<0?dark:steel,p(x,y,8.61*a),p(x,y,25.19*a),.058,8,{cast:false});
+      }
+      for(const u of [8.59,25.22]) {
+        trim(dark,32.779*s,2.987,u*a,.254,.587,.382);
+        trim(steel,32.635*s,2.987,u*a,.054,.513,.327);
+      }
+      for(const u of [10.74,13.78,16.82,19.86,22.9]) {
+        trim(dark,32.821*s,2.987,u*a,.138,.454,.096);
+        trim(steel,32.683*s,2.987,u*a,.048,.378,.057);
+      }
+    }
     // Short returns on the relay wall offset both exits from the hall.
     for (const a of sides) {
       const cx = 31.453*s;
@@ -209,7 +280,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       trunk(20.94*s,face,7.44,-a,left?teal:red);
       trim(steel,25.313*s,2.319,a*7.274,0.209,4.638,1.944);
       trim(left?teal:red,25.419*s,1.573,a*7.274,0.064,1.238,1.693);
-      sign(8,25.472*s,1.714,a*7.274,s*Math.PI/2,1.543,0.177);
+      sign(8,25.455*s,1.714,a*7.274,s*Math.PI/2,1.543,.177);
     }
     // Six radial faces fan out from the twin generators. Below the deck
     // the cold circuit converges; beyond the hall the paired hot chutes
@@ -244,8 +315,8 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
 
     // Back each condenser into a solid riser cabinet. Alternating which
     // bank is embedded forces a winding route along the open-air trench.
-    for(const [offset,z,bank] of [[6,-19.2+2*s,s],[17,-21-2*s,-s]]) {
-      const x = offset*s;
+    for(const {x,z,front} of coldUnits(s)) {
+      const bank=-front;
       const start = z+bank*1.593;
       const end = bank>0 ? -14.4 : -26;
       const depth = Math.abs(end-start);
