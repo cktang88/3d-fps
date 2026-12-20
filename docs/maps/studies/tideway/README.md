@@ -10,6 +10,6 @@ Passengers use the two windows to buy ferry tickets and check sailings. The depa
 
 ## In the game
 
-The [generated target](target.webp) used the original clear daytime view and this [prompt](prompt.txt). The current terminal already had glazed windows, monitors and a revised sailing schedule. The larger ticket sign now fills the hood. Each boarding sign hangs from the header above a warm recess with file shelves. The closed notice sits against the glass. Steel protects the bottom of the oak counter from luggage.
+The [generated target](target.webp) used the original clear daytime view and this [prompt](prompt.txt). The current terminal already had glazed windows, monitors and a revised sailing schedule. The larger ticket sign now fills the hood. The two counter signs identify Sales and Changes. They hang from the header above a warm recess with file shelves. The first retake repeated the Pier 06 boarding sign even though neither window was open. The closed notice sits against the glass. Steel protects the bottom of the oak counter from luggage.
 
-The board uses separate letter cells throughout the terminal. It keeps the current vessel names, 20:12 clock and disruption messages. The glass reflects the game's surroundings. The target's cyan light and painted navy walls differ from the current hall's white lighting and pale wall lining.
+The board uses separate letter cells with a blank flap between destination and vessel. It keeps the current vessel names, 20:12 clock and disruption messages. The glass reflects the game's surroundings. The target's cyan light and painted navy walls differ from the current hall's white lighting and pale wall lining.

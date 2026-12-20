@@ -4484,6 +4484,8 @@ const titles = {
   C: ['PIER 06', sand, 'Ferry departures'], D: ['EAST HALL', mint, 'East concourse'],
   E: ['WEST HALL', rose, 'West concourse'], T: ['TIDEWAY', mint, 'Passenger terminal'],
   '06': ['BOARDING', sand, 'Ferry departures'],
+  sales: ['SALES', mint, 'Tickets & fares', '1'],
+  changes: ['CHANGES', mint, 'Rebooking & refunds', '2'],
   // The quay doors and the west lobby's lift core. Each entry may give
   // the glyph drawn in its colour square.
   Q: ['QUAY', mint, 'Ferry piers 01–05 · Taxis'], L: ['LIFTS', sand, 'Stairs · Toilets · Level 1'],
@@ -4613,9 +4615,16 @@ function lightboxAtlas() {
     lamp.addColorStop(0, '#ffffff'); lamp.addColorStop(0.55, '#f7f7f7'); lamp.addColorStop(1, '#dedede');
     c.fillStyle = lamp; c.fillRect(-256, -220 * 128 / h, 512, 440 * 128 / h);
   };
+  // The small pier and counter displays share one slot. Keep the larger
+  // signs at full resolution and the entire atlas inside 1024 × 1024.
+  const small = ['06', 'sales', 'changes'];
+  const [sx, sy] = place('small', false);
   Object.entries(titles).forEach(([id, [title, col, caption, glyph = id]]) => {
-    const [x, y] = place(id, false);
-    c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, 512, 128); c.clip();
+    const i = small.indexOf(id);
+    const [x, y, w, h] = i < 0 ? place(id, false)
+      : (cells[id] = [sx + (i % 2) * 256, sy + Math.floor(i / 2) * 64, 256, 64]);
+    c.save(); c.translate(x, y); c.scale(w / 512, h / 128);
+    c.beginPath(); c.rect(0, 0, 512, 128); c.clip();
     // An even printed face: no painted rebates, the frame is real.
     rect(0, 0, 512, 128, '#13283a');
     rect(10, 10, 108, 108, col);
@@ -4626,7 +4635,7 @@ function lightboxAtlas() {
     if (id !== 'T') type('TIDEWAY', 424, 109, 12.5, col, 66);
     backlight(512, 128);
     c.restore();
-    ageSign(c, x, y, 512, 128, 0, 'clean');
+    ageSign(c, x, y, w, h, 0, 'clean');
   });
   for (const [id, isHalf, draw] of lightboxCells) {
     const [x, y, w, h] = place(id, isHalf);

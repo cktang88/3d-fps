@@ -158,7 +158,8 @@ function makeSigns(level) {
      ['22:20', 'North Light', 'GANNET', '06', 'ON TIME', '#e2f3ee']].forEach(([time, place, ship, pier, status, col], i) => {
       const y = 109 + i * 60;
       flap(time,29,y,148,sand,5);
-      flap(place.toUpperCase(),182,y,262,'#f3f1e5',12);
+      // Keep a blank drum between even the longest name and the vessel.
+      flap(place.toUpperCase(),182,y,262,'#f3f1e5',13);
       flap(ship,449,y,152,'#c9d3cf',7);
       flap(pier,606,y,80,mint);
       flap(status,691,y,306,col);
@@ -898,7 +899,7 @@ export function build(level) {
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
   lightbox('i',-16.7,3.55,-4.765,3.68,0.92,Math.PI);
-  for (const t of sides) lightbox('06',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
+  for (const t of sides) lightbox(t > 0 ? 'sales' : 'changes',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
   edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
   sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);
   light(-16.73,3.62,-6.47,0xffdbac,21,6);
