@@ -155,23 +155,49 @@ function ridge(d,s,t) {
   d.box(a,3.819,z-.192*t,.018,.725,.019,zinc,'metal');
 }
 
-// The lead turns up the west pole. The second stake is passive.
+// The path turns right at a blind wall. A single guarded task light
+// serves the bend. Its sleeve goes through the snow into the ground.
 function iceway(d) {
-  for (const x of [-27.92,-23.11]) {
-    const y=x<-27?3.094:2.979;
-    d.box(x,y,-30.27,.119,.026,.119,oxide);
-    d.box(x,y+.02,-30.27,.124,.025,.127,0xe2eff8,'stone');
+  const x=-27.92, z=-30.121;
+  const tube=(a,b,r,color,kind='metal',r2=r)=>d.rod([x,a,z],[x,b,z],r,color,kind,12,r2);
+  tube(-.082,.334,.036,iron);
+  tube(.329,.372,.041,zinc);
+  tube(.369,2.117,.024,oxide,'powder');
+  for(const y of [.44,1.898]) {
+    d.rod([x,y,-30.37],[x,y,z],.012,zinc,'metal',8);
+    tube(y-.016,y+.016,.028,zinc);
   }
-  const lead=[];
-  for (const z of [-23.78,-26.67,-29.84]) {
-    d.rod([-30,1.12,z],[-29.636,1.12,z],.034,zinc,'metal',6);
-    d.box(-29.686,1.12,z,.066,.124,.092,oxide);
-    d.box(-29.649,1.12,z,.017,.069,.063,amber);
-    if (lead.length) lead.push([-29.686,0.84,z+1.46]);
-    lead.push([-29.686,1.12,z]);
+  d.box(x,1.071,z,.095,.112,.078,iron,'powder',.006);
+  d.rod([x-.081,1.057,z],[x-.044,1.057,z],.015,zinc,'metal',8);
+  tube(2.101,2.164,.031,iron,'metal',.076);
+  tube(2.163,2.179,.077,iron);
+  d.level.cyl('light',new THREE.Vector3(x,2.176,z),new THREE.Vector3(x,2.356,z),.052,12,{cast:false});
+  for(let k=0;k<6;k++) {
+    const a=k*Math.PI/3-Math.PI/9;
+    const u=x+.066*Math.sin(a),v=z+.066*Math.cos(a);
+    d.rod([u,2.17,v],[u,2.365,v],.003,zinc,'metal',6);
   }
-  lead.push([-29.35,1.06,-30.083],[-28.66,0.88,-30.15],[-27.92,1.06,-30.244]);
-  d.pipe(lead,.015,amber,'paint',6,28);
+  tube(2.353,2.376,.089,iron);
+  tube(2.375,2.399,.087,oxide,'powder',.044);
+  tube(2.393,2.411,.052,0xe2eff8,'stone',.041);
+  d.level.interiorLight(x,2.265,z,0xffcd92,5,4.6);
+
+  // The supply comes up in conduit at the mouth of the cut. The cord
+  // hangs from clips and enters the gland on the side of the mast.
+  const u=-29.686, start=-23.78;
+  d.rod([u,-.064,start],[u,1.086,start],.016,zinc,'metal',8);
+  d.box(u,1.12,start,.105,.148,.13,iron,'powder',.009);
+  d.box(u+.053,1.12,start,.012,.136,.113,oxide,'powder');
+  let last=start;
+  for(const p of [start,-26.67,-29.84]) {
+    d.rod([-30,1.12,p],[u,1.12,p],.012,zinc,'metal',6);
+    if(p===start) continue;
+    d.box(u,1.12,p,.035,.055,.049,zinc,'metal');
+    d.pipe([[u,1.12,last],[u,.89,(last+p)/2],[u,1.12,p]],.007,amber,'powder',6,10);
+    last=p;
+  }
+  const lead=[[u,1.12,last],[-29.35,1.06,-30.058],[-28.66,.91,z],[x-.072,1.057,z]];
+  d.pipe(lead,.007,amber,'powder',6,12);
 }
 
 export function winterYard(d,plate) {

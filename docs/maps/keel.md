@@ -1,8 +1,8 @@
 # Keel · Arctic salvage yard
 
-[Iceway before and after](JOINS.md#keel) · [Player-height comparisons and prompts](KEEL_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#keel)
+[Current field notes and measurements](KEEL_FIELD.md) · [Equipment and route checks](KEEL_FIELD.md#repeat-the-inspection)
 
-[Compare the updated environment with the earlier build](SURFACES.md#keel).
+Earlier studies include [the iceway comparison](JOINS.md#keel), [player-height views and prompts](KEEL_PHOTO.md), [the independent review](PHOTO_REVIEW.md#keel) and [the surface study](SURFACES.md#keel).
 
 An icebreaker is being dismantled in a frozen dry dock. Its exposed red ribs frame the
 central yard. The raised deck lies north against the ice and the repair hall sits south,
@@ -16,16 +16,16 @@ run parallel to the ship.
 
 | Route | Length | Choices |
 | --- | ---: | --- |
-| Ice ridge | 118.1 m | From the west, follow the orange markers around the broken ice. The east stair has a clear approach. Cross the 3.4 m deck between the lift housings, or go underneath to score at Ridge. |
+| Ice ridge | 118.1 m | From the west, follow the cable to the light at the bend in the broken ice. Turn right and follow the gap back to the stair. On the 3.4 m deck pass north of the west drive and south of the east drive. The covered path below leads to Ridge. |
 | Rib yard | 91.9 m | Follow the two bends inside the hull. Each side has two cuts between the ribs. The cuts on the north side face solid plating to the south, so crossing the shipway takes a turn. |
-| Machine hall | 119.0 m | From the east, turn under the freight deck and around the transfer line. The west siding opens directly into the mill. Two loading bays lead back to the ship. |
+| Machine hall | 119.0 m | From the east, turn under the freight deck and around the transfer line. The west siding opens directly into the mill. To return to the ship, take either loading bay beside the closed central shutter. Round the east end of the red screen if you take the covered bay. |
 
 Lengths follow the west-to-east paths on the plan. Each team starts together in an
 open crew room. Two staggered rows of four face the exits. Beyond either door, turn
 inward toward the ribs or outward for the ice ridge or mill. A steel screen and
 canopy shield each opening from the yard and the winch shelters.
 
-The nearest crane marks the end of the hull. Crossing from the ridge underpass
+The two yellow crane towers stand just beyond the ends of the hull. Crossing from the ridge underpass
 to the machine hall takes you through all three Control sites. Ridge is 2.6 m east
 of the centerline and Machine Hall is 2.6 m west of it.
 
@@ -52,7 +52,8 @@ the navigation mesh to each scoring center.
 
 ## Modeling notes
 
-The shipyard uses original geometry and a shared atlas for door numbers and machine labels.
+The shipyard uses original geometry and one atlas for cargo codes, locker tags,
+instrument faces and machine labels. The crew openings and mill entrances have bare lintels.
 The beams use brushed steel under colored paint. The surviving hull sheets use the game's
 weathered metal scan. Three public three.js examples informed the construction.
 
@@ -62,9 +63,10 @@ weathered metal scan. Three public three.js examples informed the construction.
   elevation band. The cliff combines inclined melt channels with horizontal layers of ice.
   The relief narrows above both climbable shelves to leave space for jumping.
 - The [spline extrusion example](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_extrude_splines.html)
-  uses a tube around a curve. The winch cable follows a continuous 20-turn helix around the
-  drum. The two indoor winches use more segments for close views. The cables on the deck
-  and interior hook blocks curve through individual control points.
+  uses a tube around a curve. Each winch has a [54-turn winding](../../src/world/maps/KeelDetail.js)
+  with a 52 mm pitch. The four outdoor drums are stationary. The two indoor drums
+  rotate inside fixed bearing housings. The cable at the bend in the ice hangs
+  between clips and terminates at the work light.
 - The [shape extrusion example](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_shapes.html)
   shows how bevels catch the light. The equipment panels and winch supports use
   [RoundedBoxGeometry](https://github.com/mrdoob/three.js/blob/dev/examples/jsm/geometries/RoundedBoxGeometry.js)
@@ -73,7 +75,7 @@ weathered metal scan. Three public three.js examples informed the construction.
 
 ## Checks
 
-Run `node tools/qa/map_routes.test.mjs keel` to check the shipping bakes and walk the
+Run `node tools/qa/map_routes.test.mjs --all-starts keel` to check the shipping bakes and walk the
 routes. Tests cross 14 doorways both ways and check 16 patrol destinations. Early
 playtests found two ways to jump outside the yard, one via an ice shelf and another
 over the west crew berths. Both are covered by regression tests. The ice boundary now
@@ -84,10 +86,17 @@ rooms. The half-meter scan tested 931,177 long views and 5,184 pairs of starting
 positions with jitter. All 16 starts were clear beyond 45 m in this scan.
 Round outcomes depend on the players and chosen mode.
 
-## In-game views
+With the shared QA runner active, `node tools/qa/traverse.mjs keeldrive --file=tools/qa/keel_descent.json`
+follows the [west drive route](../../tools/qa/keel_descent.json) around the casing,
+looks down at the outer edge and turns into shelter. Append `--trace` to record
+the 232 simulation frames without capturing images.
 
-These player-height views were captured in Chromium at 1088 × 612 on Medium.
-Select a frame for the full image.
+## Earlier in-game views
+
+These Chromium captures at 1088 × 612 on Medium preserve the original yard.
+The numbered route boards, warning banners and glowing stair lights in the
+gallery have since been removed. Use the [current route plan](#reading-the-yard)
+and [field notes](KEEL_FIELD.md) for navigation. Select a frame for the full image.
 
 | | |
 | --- | --- |
@@ -96,13 +105,13 @@ Select a frame for the full image.
 | [![Salvage winch](keel/winch.webp)](keel/winch.webp) Salvage winch | [![Machine hall](keel/hall.webp)](keel/hall.webp) Machine hall |
 | [![Crew quarters](keel/crew.webp)](keel/crew.webp) Crew quarters | [![Hall exit](keel/millend.webp)](keel/millend.webp) Hall exit |
 
-[View the ice wall from the north passage](keel/northshore.webp)
+[Original ice wall from the north passage](keel/northshore.webp)
 
-### Checking the geometry
+### Earlier geometry comparison
 
-The second frame uses neutral clay shading on opaque level meshes. See
+The second frame uses neutral clay shading on the original opaque level meshes. See
 [how to repeat this comparison](MODELING.md).
 
 | | |
 | --- | --- |
-| [![In game](keel/winch.webp)](keel/winch.webp) In game | [![Geometry inspection](keel/clay.webp)](keel/clay.webp) Geometry inspection |
+| [![Original in-game winch](keel/winch.webp)](keel/winch.webp) Original winch | [![Original clay winch](keel/clay.webp)](keel/clay.webp) Original geometry |

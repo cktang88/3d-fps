@@ -121,17 +121,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     // A strip of dark granular fill insulates the prepared load bed.
     art('concreteDirty',shelf[0],shelf[3]+.014,-30.126,7.608,.072,6.477);
     for (const cut of iceCuts[s<0 ? 0 : 1]) iceFoot(level,ice,...cut);
-    if (s<0) {
-      // The wired pole carries the lamp. Its partner returns light
-      // from the stairs through three short retroreflective bands.
-      for (const x of [-27.92,-23.11]) {
-        const post=(m,y,h,r)=>level.cyl(m,new THREE.Vector3(x,y,-30.27),
-          new THREE.Vector3(x,y+h,-30.27),r,8,trim);
-        post(oxide,0,2.976,.038);
-        for(let j=0;j<3;j++) post(white,.594+j*.751,.122,.039);
-        if(x<-27) post('light',2.969,.117,.053);
-      }
-    }
     for (const t of sides) {
       box(teal,38.34*s,3.54,28.58*t,12.28,7.08,9.96);
       box(teal,40.68*s,3.31,17.9*t,7.6,6.62,11.4);

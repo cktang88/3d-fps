@@ -7,12 +7,14 @@ import { CatmullRomCurve3, Raycaster, ShaderLib, Texture, Vector3 } from 'three'
 import { G } from '../../src/core/Physics.js';
 import { Player } from '../../src/game/Player.js';
 import { DECAL_ATLAS } from '../../src/world/Materials.js';
+import { cameraPose } from '../../src/world/MapViews.js';
 import { contacts, decodeContacts, receiverKey } from '../../src/render/ContactAtlas.js';
 import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
 import { gearStores } from '../../src/world/maps/KeelOperations.js';
 import { intakeOffset } from '../../src/world/maps/KeelBerths.js';
 import { crewFinish, shipwayFinish, treadFinish } from '../../src/world/maps/KeelWeather.js';
 import { loadMap } from './depot_fixture.mjs';
+import { keelCameras } from './keel_field.mjs';
 
 test('Keel working routes', async t => {
   const game = await loadMap('keel');
@@ -21,6 +23,20 @@ test('Keel working routes', async t => {
   const { query } = game.nav;
   const sides = [-1, 1];
   game.level.group.updateWorldMatrix(true,true);
+
+  await t.test('the field cameras have unique names and room to stand at each eye point', () => {
+    const names = new Set();
+    for (const pose of keelCameras) {
+      const {name,pos,yaw,pitch} = cameraPose(pose);
+      assert(!names.has(name), 'Duplicate camera ' + name);
+      names.add(name);
+      assert([...pos,yaw,pitch].every(Number.isFinite), 'Bad pose for ' + name);
+      player.spawn(new Vector3(...pos),yaw);
+      assert(player.canStand(), 'Blocked camera ' + name);
+    }
+    for (const name of ['drive','cabinet','hose','walk','eastLocks','eastSide'])
+      assert(names.has(name), 'Missing field camera ' + name);
+  });
 
   function checkPanel(position,panel) {
     player.spawn(position,0);
@@ -128,6 +144,47 @@ test('Keel working routes', async t => {
       for (const t of sides) service(39.57*s,0,12.2*t,0,-t,'locker');
     }
     service(4.68,0,12.56,-1,0,'roller shutter controls');
+  });
+
+  await t.test('the ice bend has one guarded lamp visible from both approaches', () => {
+    const lights=game.level.interiorLights.filter(l=>l.position.z<-30 && l.position.x<-20);
+    assert.equal(lights.length,1);
+    const fixture=lights[0].position;
+    const parts=game.level.group.children.filter(m=>m.isMesh && !m.isBatchedMesh);
+    for(const [x,z] of [[-28.1,-19.85],[-22.25,-28.56]]) {
+      player.spawn(new Vector3(x,.02,z),0);
+      assert(player.canStand(),'Bad standing view at '+[x,z]);
+      const eye=new Vector3(x,1.67,z);
+      for(const h of [.12,.35,.72,1.071,1.58,1.898,2.15,fixture.y,2.37]) {
+        const target=fixture.clone().setY(h);
+        const ray=new Raycaster(eye,target.clone().sub(eye).normalize(),0,target.distanceTo(eye));
+        const [hit]=ray.intersectObjects(parts,false);
+        assert(hit && hit.point.distanceTo(target)<.095 && hit.object.name!=='detail-stone',
+          'Ice obscures the mast at '+h+' from '+eye.toArray());
+        if(h===fixture.y) assert.equal(hit.object.material.name,'light','Lens obscured at the bend');
+      }
+    }
+  });
+
+  await t.test('drive doors keep steel grain at scale without duplicating the adjacent leaf', () => {
+    const metal=game.level.group.getObjectByName('detail-metal');
+    for(const s of sides) {
+      const panel=(z,y)=>{
+        const p=new Vector3(4.87*s,y,deckHousing(s).z+z);
+        const ray=new Raycaster(p,new Vector3(-s,0,0),0,.03);
+        return ray.intersectObject(metal,false)[0].uv;
+      };
+      const directions=sides.map(a=>{
+        const origin=panel(.43*a,4.24);
+        const along=panel(.43*a,5.10).sub(origin);
+        const across=panel(.63*a,4.24).sub(origin);
+        assert(Math.abs(along.length()-1)<.0001 && Math.abs(across.length()*.86-.2)<.0001);
+        assert(Math.abs(along.dot(across))<.0001,'Stretched sheet');
+        assert(Math.abs(along.x)>.2 && Math.abs(along.y)>.2,'Vertical tile repeat');
+        return along;
+      });
+      assert(Math.abs(directions[0].dot(directions[1]))<.9,'Same scan orientation on both doors');
+    }
   });
 
   await t.test('short tyre marks stay on the pavement and clear of machinery', () => {
@@ -473,6 +530,39 @@ test('Keel working routes', async t => {
       }
     }
     t.diagnostic(checks+' foot positions, maximum navigation error '+worst.toFixed(3)+' m');
+  });
+
+  await t.test('the recorded walk passes the west drive, drops clear and ends under the deck', t => {
+    const route=JSON.parse(readFileSync(new URL('./keel_descent.json',import.meta.url),'utf8'));
+    const dt=1/24, deg=Math.PI/180;
+    let [x,y,z,yaw,pitch]=route.start;
+    player.spawn(new Vector3(x,y,z),yaw*deg);
+    const advance=(moveY,walk)=>{
+      player.update(dt,{moveX:0,moveY,walk});
+      game.physics.step(dt);
+    };
+    for(let i=0;i<14;i++) advance(0,false);
+    let passed=false, dropped=false, landed=false, frames=0;
+    for(const [count,az,el,...keys] of route.path) {
+      assert(keys.every(k=>k==='KeyW'||k==='AltLeft'),'Unexpected input on the descent');
+      for(let i=1;i<=count;i++) {
+        const u=i/count, blend=u*u*(3-2*u);
+        player.yaw=(yaw+(az-yaw)*blend)*deg;
+        player.pitch=(pitch+(el-pitch)*blend)*deg;
+        advance(+keys.includes('KeyW'),keys.includes('AltLeft'));
+        frames++;
+        const p=player.position;
+        if(p.x>-2.3 && p.y>3.3 && player.grounded) passed=true;
+        if(passed && !player.grounded && p.z<-24.9) dropped=true;
+        if(dropped && player.grounded && p.y<.08 && p.z<-25) landed=true;
+      }
+      yaw=az;
+      pitch=el;
+    }
+    const end=player.position;
+    assert(landed && player.grounded && player.canStand() && Math.abs(end.x)<1.5 &&
+      Math.abs(end.z+20)<1.3 && end.y<.08,'Bad descent at '+end.toArray());
+    t.diagnostic(frames+' simulation frames ending at '+end.toArray().map(v=>v.toFixed(2)));
   });
 
   await t.test('a player can follow each set of prints both ways and stand after crouching', t => {

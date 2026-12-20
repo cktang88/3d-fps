@@ -2,7 +2,9 @@
 // node tools/qa/keel_field.mjs ascent landing hoist walk --clay
 // node tools/qa/keel_field.mjs --sheds
 // node tools/qa/keel_field.mjs --freight
+// node tools/qa/keel_field.mjs --poses hose drive > /tmp/keel-poses.json
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { clayView } from './map_inspection.mjs';
 
@@ -28,8 +30,6 @@ const cameras = [
   ['millReturn', 23.64,0,22.81, 23.45,2.58,19.96],
   ['yard', 30.8,0,15.37, 16.23,2.4,19.77],
 ];
-const args = process.argv.slice(2);
-const sheds = args.includes('--sheds');
 const outside = [
   ['eastBerth', 28.3,0,2, 36.3,3.5,-2],
   ['westBerth', -30.9,0,-1.2, -36.3,3.5,-10.95],
@@ -67,32 +67,51 @@ const details = [
   ['bend', 10.49,0,9.31, 10.949,1.63,10.782],
   ['runway', -6.9,0,22.7, -10.4,5.72,22, 64],
 ];
-const names = args.filter(k => !k.startsWith('--'));
-const weather = args.includes('--rain') ? 'rain' : 'clear';
-const group = sheds ? outside : args.includes('--details') ? details
-  : args.includes('--freight') ? freight : cameras;
-const views = (names.length ? names : group.map(([name]) => name)).map(name => {
-  const pose = [...cameras,...outside,...details,...freight].find(v => v[0] === name);
-  if (!pose) throw Error('Unknown Keel view ' + name);
-  return { ...cameraPose(pose), frames:5,
-    eval:'__game.ambience.time=0;__game.settings.fov='+(pose[7] ?? 95),
-    read:'[__game.renderer.camera.position.toArray(),__game.renderer.lastFrameCalls,__game.player.canStand(),__game.level.conditions,__game.renderer.hdrExposure]',
-  };
-});
-if (args.includes('--clay')) views.push(clayView(views[0]));
-if (sheds) {
-  // Same camera placement and dusk sun as the sky review.
-  views.push({ ...cameraPose(['sunset-gantry',16,0,6.3,-3,6,-6]), frames:4,
-    eval:`{const g=__game;g.settings.timeOfDay='dusk';g.level.beginConditions();g.ambience.time=0;
-      const s=g.level.sunDir;g.player.yaw=Math.atan2(-s.x,-s.z);g.player.pitch=Math.asin(s.y);}`,
-    read:views[0].read,
+export const keelCameras = [...cameras,...outside,...details,...freight];
+
+function run(args) {
+  const names = args.filter(k => !k.startsWith('--'));
+  const sheds = args.includes('--sheds');
+  const group = sheds ? outside : args.includes('--details') ? details
+    : args.includes('--freight') ? freight : cameras;
+  const poses = names.length ? names.map(name => {
+    const pose = keelCameras.find(v => v[0] === name);
+    if (!pose) throw Error('Unknown Keel view ' + name);
+    return pose;
+  }) : group;
+  // map_photo.mjs --poses reads these metre coordinates and optional FOVs.
+  // Keep the sunset camera separate as it follows the current sun vector.
+  if (args.some(k => k.startsWith('--poses='))) throw Error('Use --poses and redirect stdout to a JSON file');
+  if (args.includes('--poses')) {
+    console.log(JSON.stringify({keel:poses}));
+    return;
+  }
+
+  const weather = args.includes('--rain') ? 'rain' : 'clear';
+  const views = poses.map(pose => {
+    return { ...cameraPose(pose), frames:5,
+      eval:'__game.ambience.time=0;__game.settings.fov='+(pose[7] ?? 95),
+      read:'[__game.renderer.camera.position.toArray(),__game.renderer.lastFrameCalls,__game.player.canStand(),__game.level.conditions,__game.renderer.hdrExposure]',
+    };
   });
+  if (args.includes('--clay')) views.push(clayView(views[0]));
+  if (sheds) {
+    // Same camera placement and dusk sun as the sky review.
+    views.push({ ...cameraPose(['sunset-gantry',16,0,6.3,-3,6,-6]), frames:4,
+      eval:`{const g=__game;g.settings.timeOfDay='dusk';g.level.beginConditions();g.ambience.time=0;
+        const s=g.level.sunDir;g.player.yaw=Math.atan2(-s.x,-s.z);g.player.pitch=Math.asin(s.y);}`,
+      read:views[0].read,
+    });
+  }
+  const job = {
+    map:'keel', tag:sheds?'keelSheds':'keelField', match:false, w:sheds?960:1088, h:sheds?540:612,
+    bootSettings:{ quality:args.includes('--low')?0:1, qualityAuto:false, adaptiveQuality:false,
+      dynamicRes:false, upscaling:'off', upscalingAuto:false, fpsCounter:false },
+    setup:`{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions();}`,
+    script:'__game.level.contactInfo', views,
+  };
+  console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
 }
-const job = {
-  map:'keel', tag:sheds?'keelSheds':'keelField', match:false, w:sheds?960:1088, h:sheds?540:612,
-  bootSettings:{ quality:args.includes('--low')?0:1, qualityAuto:false, adaptiveQuality:false,
-    dynamicRes:false, upscaling:'off', upscalingAuto:false, fpsCounter:false },
-  setup:`{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions();}`,
-  script:'__game.level.contactInfo', views,
-};
-console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  run(process.argv.slice(2));
