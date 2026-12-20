@@ -177,8 +177,9 @@ the western ruins and the south entrance. Four 800×450 Medium frames from Chrom
   (`PlayerBody.js`).
 - **Camera feel**: eased recoil kick, trauma-based shake, head bob from mocap-derived curves (`CamCurves.js`), landing
   dip, lean/slide roll, sprint FOV, ADS zoom with zoom-relative sensitivity. *Reduce camera motion* scales it down.
-* **Camera** in graphics settings offers Action, Mirrorless and Phone. Action adds contrast and uses restrained
-  turn blur. Switch off Motion blur or use Reduce camera motion to keep the image steady. See the
+- **Camera** in graphics settings offers Action, Mirrorless and Phone. Action adds contrast and a short
+  exposure blur when you turn or move past nearby objects. Switch off Motion blur or use Reduce camera motion
+  to keep the image steady. See the
   [camera comparisons and LUT exporter](docs/CAMERA_COLOR.md#three-camera-settings).
 - **Weapons (11)**: M4A1 and AK-47 (assault rifles), SCAR-L (battle rifle), MP5A5 (SMG), VSS Vintorez (marksman SMG),
   RPK-74 (LMG, drum), M870 MCS (pump shotgun), M24 SWS and AWM .338 (bolt-action), P226 and M1911A1 (pistols).

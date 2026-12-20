@@ -1,7 +1,7 @@
 // Browser fixture for camera_gl.mjs. Float measurements before display encoding.
 import * as T from 'three';
 import { EffectPass } from 'postprocessing';
-import { GradeEffect, LensEffect, SharpenEffect } from '../../src/render/Renderer.js';
+import { GradeEffect, LensEffect, Renderer, SharpenEffect } from '../../src/render/Renderer.js';
 import { cameraProfiles } from '../../src/render/CameraProfiles.js';
 import { FsrPass } from '../../src/render/Fsr.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -21,10 +21,64 @@ function testTexture(width,height,value) {
   return {texture,width,height};
 }
 
+// Draw an isolated column through the real first-person gate and lens.
+// Odd dimensions put one pixel exactly on the optical axis.
+function movingColumn(r,blank,w,h) {
+  const camera=new T.PerspectiveCamera(70,w/h,.05,1500);
+  const source=testTexture(w,h,x=>x===(w>>1)?1:0);
+  const depth=new T.DataTexture(new Float32Array(1),1,1,T.RedFormat,T.FloatType);
+  const lens=new LensEffect(blank,blank.texture), pass=new EffectPass(camera,lens);
+  const target=new T.WebGLRenderTarget(w,h,{type:T.FloatType,depthBuffer:false});
+  pass.initialize(r,false,T.HalfFloatType);
+  pass.setSize(w,h);
+  pass.setDepthTexture(depth);
+  const frame={
+    camera,lens,lensOn:true,settings:{},hdrExposure:1,grade:{look:cameraProfiles.action},
+    chroma:{offset:new T.Vector2()},damagePulse:0,ads:0,vignette:{},scene:{},
+    worldPass:{clearPass:{}},viewPass:{screen:{}},fsrPass:{},gpuTimer:{endFrame(){}},
+    renderer:{shadowMap:{},info:{render:{}}},_updateDynRes(){},_updateSun(){},
+    composer:{passes:[],render:dt=>pass.render(r,source,target,dt)},
+  };
+  const row=new Float32Array(w*4);
+  const step=({dx=.08,yaw=0,z=1,aim=0,live=true,dt=1/60}={})=>{
+    camera.rotateY(yaw);
+    camera.translateX(dx);
+    depth.image.data[0]=.5*new T.Vector3(0,0,-z).applyMatrix4(camera.projectionMatrix).z+.5;
+    depth.needsUpdate=true;
+    Renderer.prototype.render.call(frame,dt,0,false,aim,0,live);
+    r.readRenderTargetPixels(target,0,h>>1,w,1,row);
+    return row[(w>>1)*4];
+  };
+  const initial=step(), close=step();
+  const energy=row.reduce((s,v,i)=>s+(i%4===0?v:0),0);
+  camera.near=.018;
+  camera.updateProjectionMatrix();
+  const shortened=step(), far=step({z:9});
+  const off=[initial,step({z:camera.far}),step({dx:0})];
+  // A positive yaw opposes travel to the right in this camera basis.
+  const against=step({yaw:.005}), withTurn=step({yaw:-.005});
+  if(h<720) {
+    off.push(step({dx:2}),step({aim:.01}),step({aim:1}),step(),
+      step({dt:0}),step(),step({live:false}),step());
+    for(const settings of [{reduceMotion:true},{cameraShutter:false}]) {
+      frame.settings=settings;
+      off.push(step());
+      frame.settings={};
+      off.push(step());
+    }
+    frame.grade.look=cameraProfiles.phone;
+    off.push(step());
+  }
+  const offError=Math.max(...off.map(v=>Math.abs(v-1)));
+  for(const item of [pass,target,source.texture,depth])item.dispose();
+  return {h,close,energy,shortened,far,against,withTurn,offError};
+}
+
 export function run(samples) {
   const r=new T.WebGLRenderer({preserveDrawingBuffer:true});
   const cam=new T.PerspectiveCamera(70, 1.5, .01, 100);
   const blank=testTexture(1,1,()=>0);
+  const travel=[movingColumn(r,blank,321,181),movingColumn(r,blank,1279,721)];
   const lens=new LensEffect(blank,blank.texture);
   const grade=new GradeEffect(lens.field);
   const lPass=new EffectPass(cam,lens), gPass=new EffectPass(cam,grade);
@@ -177,6 +231,6 @@ export function run(samples) {
   }
   for (const o of [lPass,gPass,target,fsr,card.geometry,card.material,line.texture,split.texture,
     sPass,side.texture,chart.texture,mid.texture,gray.texture,black.texture,blank.texture,r]) o.dispose();
-  return {neutralError,shutterExtra,turnPeaks,energyError,resetError,shadowGain,highlightGain,gains,
+  return {neutralError,shutterExtra,turnPeaks,energyError,resetError,travel,shadowGain,highlightGain,gains,
     fieldDrift,dayShadow,nightShadow,pathError,cards,spreadError,falloff};
 }

@@ -130,6 +130,7 @@ export class LensEffect extends Effect {
       attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['sensorTurn', new THREE.Uniform(shutter.rotation)],
+        ['sensorTravel', new THREE.Uniform(shutter.travel)],
         ['sensorProjection', new THREE.Uniform(shutter.projection)],
         ['tBloom', new THREE.Uniform(bloom.texture)],
         ['tDirt', new THREE.Uniform(dirtTex)],

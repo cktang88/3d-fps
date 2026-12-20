@@ -1,5 +1,5 @@
-import { HalfFloatType, LinearFilter, Quaternion, RedFormat, ShaderMaterial, Uniform, Vector2,
-  Vector3, WebGLRenderTarget } from 'three';
+import { HalfFloatType, LinearFilter, Quaternion, RedFormat, ShaderMaterial, Uniform, Vector3,
+  Vector4, WebGLRenderTarget } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { ExposureClock, shelterStops } from './DayMeter.js';
 
@@ -14,13 +14,14 @@ export function shutterSeconds(night, clearDayGain) {
   return open * Math.pow(shaded / open, shelter);
 }
 
-// Estimate an angular exposure interval in the current camera basis. There
+// Estimate camera travel and turn in the current camera basis. There
 // is no rendered history to reproject. A new camera, a pause, a cut, or
 // disabling motion invalidates the previous pose instead of trailing it.
 export class Shutter {
   constructor() {
     this.rotation = new Vector3();
-    this.projection = new Vector2(1, 1);
+    this.travel = new Vector3();
+    this.projection = new Vector4(1, 1, 1, 0);
     this.previous = new Quaternion();
     this.position = new Vector3();
     this.delta = new Quaternion();
@@ -28,6 +29,7 @@ export class Shutter {
   }
   update(camera, dt, active, night, clearDayGain) {
     this.rotation.setScalar(0);
+    this.travel.setScalar(0);
     if (!active || !(dt > 0 && dt <= .10)) {
       this.valid = false;
       return;
@@ -45,9 +47,15 @@ export class Shutter {
         const duration = shutterSeconds(night, clearDayGain);
         this.rotation.set(d.x, d.y, d.z).multiplyScalar(2 * Math.sign(d.w) * duration / dt);
         if (this.rotation.lengthSq() < 1e-8) this.rotation.setScalar(0);
+        // Express world displacement in the camera basis used by the depth buffer.
+        this.travel.copy(camera.position).sub(this.position)
+          .applyQuaternion(this.delta.copy(q).invert()).multiplyScalar(duration / dt);
+        if (this.travel.lengthSq() < 1e-8) this.travel.setScalar(0);
       }
     }
-    this.projection.set(p[0], p[5]);
+    // Reciprocal depth is affine in perspective depth. Include the current
+    // near plane in case the player camera shortened it for clearance.
+    this.projection.set(p[0], p[5], 1 / camera.near, 1 / camera.far);
     this.previous.copy(q);
     this.position.copy(camera.position);
     this.night = night;
@@ -61,12 +69,33 @@ export class Shutter {
 // already filtered, out of the high-frequency difference.
 export const shutterShader = /* glsl */`
 uniform vec3 sensorTurn;
-uniform vec2 sensorProjection;
+uniform vec4 sensorProjection;
+uniform vec3 sensorTravel;
 vec3 shutterDelta(vec2 uv) {
-  if (dot(sensorTurn, sensorTurn) == 0.0) return vec3(0.0);
-  vec3 p = vec3((2.0 * uv - 1.0) / sensorProjection, -1.0);
+  bool moving = dot(sensorTravel, sensorTravel) > 0.0;
+  bool turning = dot(sensorTurn, sensorTurn) > 0.0;
+  if (!moving && !turning) return vec3(0.0);
+  vec3 p = vec3((2.0 * uv - 1.0) / sensorProjection.xy, -1.0);
   vec3 d = cross(sensorTurn, p);
-  vec2 du = .5 * sensorProjection * (d.xy + d.z * p.xy);
+  vec2 du = .5 * sensorProjection.xy * (d.xy + d.z * p.xy);
+  if (moving) {
+    float depth = readDepth(uv);
+    // Translation depends on the current surface depth. Bilinear taps already
+    // spread energy below one pixel, so taper short travel before adding it.
+    float invZ = depth < 1.0 ? mix(sensorProjection.z, sensorProjection.w, depth) : 0.0;
+    vec2 moveUV = .5 * sensorProjection.xy * (sensorTravel.xy + sensorTravel.z * p.xy) * invZ;
+    vec2 pixels = abs(moveUV / texelSize);
+    float limit = min(2.5, (2.5 / 720.0) / texelSize.y);
+    float weight = min(1.0, limit / max(length(pixels), 1e-5));
+    du += moveUV * min(vec2(1.0), pixels / 2.65) * weight;
+  }
+  if (!turning) {
+    // Travel alone keeps both taps on each side in a single bilinear cell.
+    // The linear and quadratic weights at .2 and .4 match one tap at 1/3.
+    vec3 sides = texture2D(inputBuffer, uv - du / 3.0).rgb
+               + texture2D(inputBuffer, uv + du / 3.0).rgb;
+    return .36 * (sides - 2.0 * texture2D(inputBuffer, uv).rgb);
+  }
   float span = length(du / texelSize);
   // Six source pixels at most, proportionally less at low resolution.
   float maxSpan = min(6.0, .006 / texelSize.y);

@@ -79,11 +79,41 @@ test('Action preserves fine detail through a clear-day turn and opens smoothly u
   }
 });
 
+test('Action follows camera travel at all shutter limits, including a turn and a shortened near plane',()=>{
+  for (const rate of [24,60,144,240]) for (const [night,gain] of [[false,1],[false,2**.83],[true,1]]) {
+    const s=new Shutter(), c=new PerspectiveCamera(67,16/9,.05,1500);
+    c.position.set(1,.6,3);
+    c.rotation.set(-.3,1.2,.18,'YXZ');
+    const dt=1/rate;
+    s.update(c,dt,true,night,gain);
+    assert.equal(s.travel.length(),0);
+    for (const turn of [false,true]) {
+      const velocity=new Vector3(.3,.04,-4.6);
+      if (turn) c.rotateY(.1);
+      c.position.addScaledVector(velocity.clone().applyQuaternion(c.quaternion),dt);
+      c.near=.018;
+      c.updateProjectionMatrix();
+      s.update(c,dt,true,night,gain);
+      close(s.travel.distanceTo(velocity.multiplyScalar(shutterSeconds(night,gain))),0,1e-10);
+      if (!turn) assert.equal(s.rotation.length(),0);
+      for (const z of [.05,.35,4,60,1500]) {
+        const d=.5*new Vector3(0,0,-z).applyMatrix4(c.projectionMatrix).z+.5;
+        close((1-d)*s.projection.z+d*s.projection.w,1/z,1e-9);
+      }
+    }
+    c.translateZ(-.00001);
+    s.update(c,dt,true,night,gain);
+    assert.equal(s.travel.length(),0);
+  }
+});
+
 test('disabled shutter, zero dt, a stall, map cut, teleport and zoom cannot leave stale motion',()=>{
   const v=new Shutter(), p=new PerspectiveCamera(73,1.6,.02,90);
   const step=(dt=1/60,on=true,night=false)=>{
     p.rotateY(.012);
+    p.translateZ(-.04);
     v.update(p,dt,on,night);
+    assert.equal(v.travel.length()>0,v.rotation.length()>0);
     return v.rotation.length();
   };
   for (const dt of [0,NaN,.3,-1]) {

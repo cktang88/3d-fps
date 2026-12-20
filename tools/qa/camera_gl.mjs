@@ -44,6 +44,19 @@ try {
   assert.ok(measures.shutterExtra > 2 && measures.shutterExtra < 6, 'finite horizontal shutter footprint');
   assert.ok(measures.resetError < 1e-5, 'no history on reset');
   assert.ok(measures.energyError < 1e-4, 'preserve integrated light');
+  for(const m of measures.travel) {
+    // The center of a unit-width column loses the bilinear weight at
+    // either side. A turn moves the sample in the opposite direction.
+    const f=.5*m.h/Math.tan(35*Math.PI/180), limit=2.5*Math.min(1,m.h/720);
+    const turn=f*2*Math.sin(.005/2)*60/110, far=f*.08*60/110/9;
+    const peak=s=>1-.4*Math.min(1,.2*s)-.4*Math.min(1,.4*s);
+    const expected={close:peak(limit),shortened:peak(limit),energy:1,
+      far:peak(far*far/2.65),against:peak(limit-turn),withTurn:peak(limit+turn)};
+    for (const [name,value] of Object.entries(expected)) {
+      assert.ok(Math.abs(m[name]-value)<.003,`Travel at ${m.h}p, ${name} gave ${m[name]}, expected ${value}`);
+    }
+    assert.ok(m.offError<.0005,'still, sky, cut, paused, aiming and disabled states preserve the column');
+  }
   const [open,partial,shelter]=measures.turnPeaks;
   assert.ok(open[0]>partial[0] && partial[0]>shelter[0] && open[0]>shelter[0]*1.8,
     'clear-day shutter retains more contrast in a turn');
