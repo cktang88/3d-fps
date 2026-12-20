@@ -90,15 +90,55 @@ export function palmTrunk(level,bark,x,z,h) {
     uv.push(.5+.13*sin(a),.5+.13*cos(a));
     indices.push(center,center+1+i,center+1+(i+1)%n);
   }
+  // Fibrous crown. Turn the scan so the grain follows the descending
+  // strands. Bury both ends against the trunk and the raised soil.
+  const fibres=64, collar=points.length/3;
+  for (let i=0;i<=fibres;i++) {
+    const u=i%fibres, a=u*2*PI/fibres+phase;
+    const tuft=.5+.5*sin(7*a+phase);
+    const fold=.006*cos(u*2.49+phase)+.003*sin(u*14.9);
+    const dy=.009*sin(4*a)+.007*cos(19*a);
+    const profile=[[.204,.801],[.192+.01*tuft+fold,.83+dy*.51],
+      [.179+.009*tuft+fold,.85+.021*tuft+dy],[.151,.875+.025*tuft+dy]];
+    for (let j=0;j<profile.length;j++) {
+      const [r,y]=profile[j], b=a+.018*sin(a*14+j*1.1);
+      const k=points.length/3;
+      points.push(x+r*sin(b),y,z+r*cos(b));
+      uv.push(.42+(y-.8)/.76,.11-2*i/fibres);
+      if(i<fibres && j+1<profile.length)indices.push(k,k+4,k+1,k+1,k+4,k+5);
+    }
+  }
   const g=surface(points,uv,indices), normal=g.attributes.normal;
   // The two sides of a repeating scan share the same shading normal.
   const a=new THREE.Vector3(), b=new THREE.Vector3();
-  for (let j=0;j<=rows;j++) {
-    const i=j*(n+1);
-    a.fromBufferAttribute(normal,i).add(b.fromBufferAttribute(normal,i+n)).normalize();
-    for (const k of [i,i+n]) normal.setXYZ(k,a.x,a.y,a.z);
+  function join(i,j) {
+    a.fromBufferAttribute(normal,i).add(b.fromBufferAttribute(normal,j)).normalize();
+    for (const k of [i,j]) normal.setXYZ(k,a.x,a.y,a.z);
   }
+  for (let i=0;i<=rows*(n+1);i+=n+1) join(i,i+n);
+  for (let j=0;j<4;j++) join(collar+j,collar+4*fibres+j);
   level.mesh(bark,g);
+}
+
+// The older roots at the foot of a date palm descend in small clumps.
+// Raise a little of the soil between them. Use the same world projection
+// as the bed so the aggregate continues across the edge of the mound.
+export function rootCrown(level,x,z,soil) {
+  const phase=x*2.13+z*.62, n=26;
+  const points=[], uv=[], indices=[];
+  for (let i=0;i<n;i++) {
+    const a=i*2*PI/n, b=phase+i*4.11;
+    const edge=.252+.017*cos(b)+.013*sin(3*a+phase);
+    const rise=.019+.008*cos(b*1.3)+.006*sin(5*a+phase);
+    for (const [r,y] of [[.149,rise+.007],[.194+.009*sin(b),rise],[edge,-.004]]) {
+      const u=x+r*sin(a), v=z+r*cos(a);
+      points.push(u,soil+y,v);
+      uv.push(u/.94,v/.94);
+    }
+    const k=3*i, next=3*((i+1)%n);
+    for (const j of [0,1]) indices.push(k+j,k+j+1,next+j,next+j,k+j+1,next+j+1);
+  }
+  level.mesh('ground',surface(points,uv,indices),{cast:false});
 }
 
 // Each flower has a raised disk, cupped petals and its own tilt. The

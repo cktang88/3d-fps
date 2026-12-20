@@ -1,8 +1,43 @@
 import * as THREE from 'three';
 import { ageSign } from './Signage.js';
 
-// One sheet for the removable tickets, returnable boxes, weighing scales
-// and small enamel street numbers. Only the printed face uses this material.
+// Ribbons of zest suspended in two batches of marmalade. The faint,
+// broader pieces lie behind the sharper ones next to the glass.
+function marmalade(c, orange) {
+  let seed=orange ? 87192 : 9427;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>8)/16777216;
+  c.fillStyle=orange?'#da5813':'#d98719';
+  c.fillRect(0,0,152,128);
+  c.lineCap='round';
+  for (let i=0;i<190;i++) {
+    const x=rand()*152, y=rand()*128, a=rand()*Math.PI;
+    const length=8+29*rand(), bow=(rand()-.5)*14;
+    c.save();
+    c.translate(x,y);
+    c.rotate(a);
+    c.strokeStyle=rand()<.33?'#8a2809':orange?'#ffa51b':'#ffe36a';
+    c.lineWidth=i<130 ? 4+rand()*9 : 1.4+rand()*3;
+    c.globalAlpha=i<130 ? .12 : .24+.37*rand();
+    c.beginPath();
+    c.moveTo(-length*.5,0);
+    c.quadraticCurveTo(0,bow,length*.5,0);
+    c.stroke();
+    c.restore();
+  }
+  // Meniscus and a few tiny bubbles directly below the surface.
+  c.fillStyle='#743007';
+  c.fillRect(0,0,152,4);
+  c.fillStyle=orange?'#ffa645':'#ffe587';
+  c.fillRect(0,4,152,1.5);
+  for (let i=0;i<80;i++) {
+    c.beginPath();
+    c.arc(rand()*152,5+rand()**3*115,.3+rand()*.92,0,2*Math.PI);
+    c.fill();
+  }
+}
+
+// One atlas for the removable tickets, returnable boxes, weighing
+// scales and small enamel numbers. Two spare cells hold the fruit gel.
 export function marketPrint(level) {
   const canvas = document.createElement('canvas');
   canvas.width = 768;
@@ -81,14 +116,14 @@ export function marketPrint(level) {
   });
 
   for (const i of [0,1]) cell('jam'+i,692,i*58,76,58,()=>{
-    fill(0,0,76,58,paper);
-    fill(2,2,72,54,i?red:green);
-    fill(4,4,68,50,paper);
-    c.beginPath(); c.ellipse(36,22,13,i?12:15,.67,0,Math.PI*2);
+    fill(0,0,76,58,'#e6d9b6');
+    fill(13,6,50,46,i?red:green);
+    fill(14.5,7.5,47,43,paper);
+    c.beginPath(); c.ellipse(36,24,10,i?9:12,.67,0,Math.PI*2);
     c.fillStyle = i?'#d96e22':'#e4ab14'; c.fill();
-    c.beginPath(); c.ellipse(51,11,10,4,-.27,0,Math.PI*2);
+    c.beginPath(); c.ellipse(48,14,8,3,-.27,0,Math.PI*2);
     c.fillStyle = green; c.fill();
-    text(i?'ARANCE':'LIMONI',38,48,12,ink,59);
+    text(i?'ARANCE':'LIMONI',38,46,10,ink,43);
   });
   for (let i=0;i<12;i++) cell('number'+i,i*64,202,64,54,()=>{
     fill(0,0,64,54,'#eee9da');
@@ -113,26 +148,38 @@ export function marketPrint(level) {
     ageSign(c,0,0,192,124,926);
   });
 
+  for (const i of [0,1]) cell('pulp'+i,464+152*i,256,152,128,()=>marmalade(c,i));
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new THREE.MeshStandardMaterial({name:'prices',map,roughness:.82});
-  return (id,x,y,z,w,h,yaw=0,roll=0) => {
+  // The optical path through a cylinder is shortest by its edge. Let
+  // a little more of the incident light through the thinner amber gel.
+  // Bound this approximation to the two cells below the address plates.
+  material.customProgramCacheKey=()=>'saffron-print';
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      #ifdef USE_MAP
+        if (vMapUv.x > .6042 && vMapUv.y < .3333) {
+          float thickness = clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          vec3 transmitted = exp(-vec3(.62,1.28,2.30)*thickness);
+          outgoingLight *= vec3(.36,.33,.32) + transmitted*vec3(1.27,1.99,2.30);
+        }
+      #endif
+      #include <opaque_fragment>
+    `);
+  };
+  function surface(id,g) {
     const [left,top,width,height] = cells.get(id);
-    const jar = id.startsWith('jam');
-    const panel = id==='dial' ? new THREE.CircleGeometry(w/2,20) : new THREE.PlaneGeometry(w,h,jar?5:1);
-    if (jar) {
-      const p=panel.attributes.position;
-      for(let i=0;i<p.count;i++) {
-        const theta=p.getX(i)/.044;
-        p.setXYZ(i,.044*Math.sin(theta),p.getY(i),.044*(Math.cos(theta)-1));
-      }
-      panel.computeVertexNormals();
-    }
-    const uv = panel.attributes.uv;
+    const uv = g.attributes.uv;
     for (let i=0;i<uv.count;i++) uv.setXY(i,
       (left+2+(width-4)*uv.getX(i))/canvas.width,
       1-(top+2+(height-4)*(1-uv.getY(i)))/canvas.height);
-    level.mesh(material,panel.rotateZ(roll).rotateY(yaw).translate(x,y,z),{cast:false});
-  };
+    level.mesh(material,g,{cast:false});
+  }
+  function print(id,x,y,z,w,h,yaw=0,roll=0) {
+    const panel = id==='dial' ? new THREE.CircleGeometry(w/2,20) : new THREE.PlaneGeometry(w,h);
+    surface(id,panel.rotateZ(roll).rotateY(yaw).translate(x,y,z));
+  }
+  return {print,surface};
 }

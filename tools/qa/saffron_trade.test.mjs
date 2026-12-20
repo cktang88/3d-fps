@@ -59,10 +59,10 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
   const glass = preserveGlass();
   let count = 0;
   for (const [x,z,face] of counters) {
-    const detail = new DetailLayer(), shells = [];
+    const detail = new DetailLayer(), shells = [], pulp = [], paper = [];
     fruitStand({mesh(material,g) {
       if (material===glass) shells.push(g);
-    }},detail,()=>{},null,x,z,face,glass);
+    }},detail,{print(){},surface(id,g){(id.startsWith('jam') ? paper : pulp).push(g);}},null,x,z,face,glass);
     // The six cases share one saw cut per component. Identify them by
     // width, which stays constant as the trays tip toward the customer.
     const part = geometry=>{
@@ -95,16 +95,55 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
       for (const lid of lids) contact(lid,sides,.281*s,0);
     }
     for (const foot of feet) contact(foot,risers,0,0);
-    const fillings=parts('leaf',.0792), caps=parts('stainless');
+    const fillings=pulp.map(part), wraps=paper.map(part), caps=parts('stainless');
     for (const jar of shells.map(part)) {
       count++;
       for (const u of [-.026,.026]) for (const v of [-.026,.026]) contact(jar,risers,u,v);
       const sameAxis = ({center})=>Math.hypot(center.x-jar.center.x,center.z-jar.center.z)<.0001;
-      const filling=fillings.find(sameAxis), cap=caps.find(sameAxis);
-      assert(filling && cap);
+      const filling=fillings.find(sameAxis), cap=caps.find(sameAxis), band=wraps.find(sameAxis);
+      assert(filling && cap && band);
       assert(Math.abs(filling.box.min.y-jar.box.min.y-.004)<.0001);
       assert(Math.abs(cap.box.min.y-filling.box.max.y-.00635)<.0001);
       assert(Math.abs(jar.box.max.y-cap.box.min.y-.0005)<.0001);
+      const ray=new Raycaster();
+      const p=new Vector3(), outward=new Vector3();
+      // A shopper faces the printed center, even on a turned jar.
+      const origin=band.center;
+      ray.set(p.copy(origin).addScaledVector(outward.set(0,0,face),.06),outward.negate());
+      const [ink]=ray.intersectObject(band.mesh,false);
+      assert(ink && Math.abs(ink.uv.x-.5)<.15);
+      // The paper must fit the glass all the way round.
+      for (let i=0;i<56;i++) {
+        const angle=i*Math.PI/28;
+        outward.set(Math.cos(angle),0,Math.sin(angle));
+        ray.set(p.copy(origin).addScaledVector(outward,.06),outward.negate());
+        const [outer]=ray.intersectObject(band.mesh,false);
+        const [inner]=ray.intersectObject(jar.mesh,false);
+        assert(outer && inner);
+        const depth=inner.distance-outer.distance;
+        assert(depth>.00028 && depth<.00031,'label thickness '+depth);
+        // The rolled lower edge of the cap must meet the neck.
+        // Trace the lip just inside both ends of their overlap.
+        for (const end of [0,1]) {
+          ray.ray.origin.y=end ? jar.box.max.y-.00004 : cap.box.min.y+.00004;
+          const [rim]=ray.intersectObject(jar.mesh,false);
+          const [lid]=ray.intersectObject(cap.mesh,false);
+          assert(rim && lid && (end ? rim.distance>lid.distance : lid.distance>rim.distance));
+        }
+      }
+      // Check through the curved shoulder at every meridian. The body
+      // and the glass can be rotated differently to vary the peel.
+      const {position}=filling.mesh.geometry.attributes;
+      for (let i=0;i<position.count;i++) {
+        p.fromBufferAttribute(position,i);
+        outward.subVectors(p,jar.center).setY(0);
+        if (outward.lengthSq()<1e-9) continue;
+        outward.normalize();
+        ray.set(p.addScaledVector(outward,.05),outward.negate());
+        const hit=ray.intersectObject(jar.mesh,false)[0];
+        const clearance=.05-(hit?.distance??Infinity);
+        assert(clearance>.001 && clearance<.01,'marmalade outside shoulder '+clearance);
+      }
     }
   }
   assert.equal(count,42);
@@ -113,7 +152,8 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
 test('Saffron market access, sightlines and support', async t => {
   const surrounds = [], thresholds = [], hangers = [], globes = [], hoods = [];
   const boards = [], plaques = [], rugs = [], mounts = [], pegs = [], guards = [], bars = [];
-  const beds = [], stems = [], tips = [], heads = [], trunks = [];
+  const beds = [], mounds = [], stems = [], tips = [], heads = [], trunks = [];
+  let preserves=0;
   // Measure individual hanging stock and sign faces before static merging.
   function panel(collection,g) {
     g.computeBoundingBox();
@@ -124,6 +164,20 @@ test('Saffron market access, sightlines and support', async t => {
   const mesh = Level.prototype.mesh;
   t.mock.method(Level.prototype,'mesh',function (m,g,...rest) {
     const name = typeof m==='string'?m:m?.name;
+    if (name==='prices') {
+      // Only the preserves should receive the edge transmission term.
+      const gel=g.type==='LatheGeometry', {uv}=g.attributes;
+      if (gel) preserves++;
+      for (let i=0;i<uv.count;i++) assert.equal(uv.getX(i)>.6042 && uv.getY(i)<.3333,gel);
+    }
+    if (name==='ground' && g.attributes.position.getY(0)>.8) {
+      const {position,uv}=g.attributes;
+      for (let i=0;i<uv.count;i++) {
+        assert(Math.abs(position.getX(i)-uv.getX(i)*.94)<1e-5);
+        assert(Math.abs(position.getZ(i)-uv.getY(i)*.94)<1e-5);
+      }
+      mounds.push(new Mesh(g));
+    }
     if (name==='palmBark') {
       g.computeBoundingBox();
       const root=g.boundingBox.getCenter(new Vector3());
@@ -245,6 +299,7 @@ test('Saffron market access, sightlines and support', async t => {
   });
   await t.test('the preserve glass uses one front surface pass for the four stands', () => {
     const jars=level.group.children.filter(o=>o.material?.name==='preserveGlass');
+    assert.equal(preserves,42);
     assert.equal(jars.length,1);
     assert.equal(jars[0].userData.treatAsOpaque,true,'the AO mask would draw all 42 shells again');
     const {material:m,castShadow}=jars[0];
@@ -313,7 +368,7 @@ test('Saffron market access, sightlines and support', async t => {
       g.computeBoundingSphere();
       crops[Math.floor(3*g.attributes.uv.getY(0))].push(g.boundingSphere.center);
     }};
-    fruitStand(stand,new DetailLayer(level),(...v)=>signs.push(v),null,x,z,face,preserveGlass());
+    fruitStand(stand,new DetailLayer(level),{print:(...v)=>signs.push(v),surface(){}},null,x,z,face,preserveGlass());
     const customer = [x,1.67,z+2.32*face];
     const prices = signs.filter(([id])=>id.startsWith('price'));
     assert.equal(prices.length,3);
@@ -368,6 +423,7 @@ test('Saffron market access, sightlines and support', async t => {
   await t.test('the stone rims retain soil around the palms and flower stems', () => {
     assert.equal(beds.length,14);
     assert.equal(trunks.length,beds.length);
+    assert.equal(mounds.length,beds.length);
     assert.equal(stems.length,189);
     for (const tip of tips) assert(heads.some(p=>p.distanceToSquared(tip)<1e-10),'unsupported bloom at '+tip.toArray());
     const inside = (x,z)=>beds.find(b=>Math.abs(x-b.x)<b.w/2 && Math.abs(z-b.z)<b.d/2);
@@ -378,6 +434,17 @@ test('Saffron market access, sightlines and support', async t => {
     for (const bed of beds) {
       const {x,z,w,d,top} = bed;
       assert(stems.some(([u,,v])=>inside(u,v)===bed));
+      // Soil should meet the palm on all sides. A ray just outside
+      // the shaft must find a mound and clear the neighboring flowers.
+      for (let i=0;i<16;i++) {
+        const angle=i*Math.PI/8;
+        const point=r=>new Vector3(x+r*Math.sin(angle),top+.1,z+r*Math.cos(angle));
+        const ray=new Raycaster(point(.2),new Vector3(0,-1,0),0,.1);
+        const hit=ray.intersectObjects(mounds,false)[0];
+        assert(hit && hit.point.y>top && hit.point.y<top+.04);
+        ray.ray.origin.copy(point(.29));
+        assert.equal(ray.intersectObjects(mounds,false).length,0);
+      }
       for (const [u,v] of [[w/2+.06,0],[-w/2-.06,0],[0,d/2+.06],[0,-d/2-.06]]) {
         const hit = sightline([x+u,top+.04,z+v],[x+u,top,z+v]);
         assert(hit && hit.point.y>top+.01 && hit.point.y<top+.04,'exposed soil edge');

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { plank, soukZ, citrus, exposedStone, eaves, runoff, roofBeams,
   belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
-import { flowers, gardenMaterials, palmTrunk } from './SaffronGarden.js';
+import { flowers, gardenMaterials, palmTrunk, rootCrown } from './SaffronGarden.js';
 import { marketPrint } from './SaffronPrint.js';
 import { fruitStand, preserveGlass } from './SaffronProduce.js';
 import { bellVent, cisternTap, citrusFront, entrance, potteryRack, shadeStays, streetPlan } from './SaffronFronts.js';
@@ -607,6 +607,7 @@ export function build(level) {
     box('ground',x,soil-.06,z,w-.218,.12,1.202,{...trim,uv:.94});
     const h = wide ? 4.2 : 2.9;
     palmTrunk(level,bark,x,z,h);
+    rootCrown(level,x,z,soil);
     box('woodDark', x, (0.83 + h) / 2, z, 0.26, h - 0.83, 0.26, { render: false, nav: false, map: false });
     palmCrown(level,palm,x,h,z,wide);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
@@ -618,7 +619,7 @@ export function build(level) {
     }
   }
 
-  const print=marketPrint(level), rind=citrus(level), jars=preserveGlass();
+  const atlas=marketPrint(level), {print}=atlas, rind=citrus(level), jars=preserveGlass();
   // Preserve the occlusion of the opaque filling beneath each clear
   // shell. Opt the merged mesh out of the extra transparency mask.
   level.group.addEventListener('added',function keepJarContact() {
@@ -651,7 +652,7 @@ export function build(level) {
     fabric('shade', n, x, 2.946, z - front, width, .148, PI);
     fabric('shade', n, x, 2.946, z + rear, width, .148);
     if (fruit) {
-      fruitStand(level,ornaments,print,rind,x,z,face,jars);
+      fruitStand(level,ornaments,atlas,rind,x,z,face,jars);
     } else {
       box('wood', x, 1.7, z, w - 0.15, 1.4, 1.26);
       for (let j = -1; j <= 1; j++) {

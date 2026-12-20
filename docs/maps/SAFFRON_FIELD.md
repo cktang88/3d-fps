@@ -4,13 +4,18 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
-Start with [the street changes](#what-remains-on-the-streets), [the current planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+Start with [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
 
 ## Checklist
 
+- [x] Compare preserve shoulders, lids, syrup and rind with close Italian and market photographs. Check the wall clearance at every ring of the filling.
+- [x] Check the palm's soil line against photographs of the root crown. Preserve the coping height and all 189 flower stems.
+- [x] Verify the new shapes, the cost, the contact between the paper and glass, the rolled cap and the palm's footing.
+- [x] Verify the light and contact data after fitting the last paper sleeves. Repeat route checks.
+- [ ] Inspect matching frames of the shorter, textured preserves and root collar. Check their actual draw counts.
 - [x] Replace the palm's geometric rows of cut fronds and the flowers' pointed paper leaves. Check for a source with the right growth habit, silhouette and scale.
 - [x] Check stem contact, bark seams and UVs. Measure the change in triangles, draw calls and texture memory.
-- [ ] Verify the crops at the trunk and the flower bed on the new surfaces.
+- [x] Verify the crops at the trunk and the flower bed on the new surfaces.
 - [x] Clear the route arrows, large workshop names, repeated trader emblems and their frames. Add back only signs with an actual reader and an actual use.
 - [x] Recheck the balcony bars, rail spacing, canopy cloth, ties and mounting iron, downpipes, cistern tap, lanterns and door hardware against ordinary construction sizes.
 - [x] Check mounting and sightlines at the smaller sizes, then repeat route, overlap and cost checks.
@@ -20,12 +25,12 @@ Start with [the street changes](#what-remains-on-the-streets), [the current plan
 - [x] Compare the large ceremonial rugs and stock samples with real retail sizes. Check where each smaller cloth hangs and how far it clears the ground.
 - [x] Reduce continuous tile strips and oversized repeated motifs, especially along the outer residential walls.
 - [x] Check that the rails and pegs touch every rug and all four corners of each rigid panel have a backing.
-- [ ] Test the revised sign sightlines and supports and inspect daylight, reverse and zoomed views after the scale pass.
+- [x] Test the revised sign sightlines and supports and inspect daylight, reverse and zoomed views after the scale pass.
 - [x] Read the original route brief, reference studies and prior surface checks.
 - [x] Inspect the current town plan and the approaches, back and close views of the stalls, tower and arcades. Record the unmodified cameras.
 - [x] Check the reveals of neighboring shutters against one another as well as against the roofs. Revisit the staggered pair above the pottery bend.
 - [x] Measure how much sky and sunlight the outdoor lamp receives on both sides of town. Compare the fixture with a daylight photograph.
-- [ ] Revisit both pottery entrances, the workshop on the silk route and the parapet after adjusting the openings.
+- [x] Revisit both pottery entrances, the workshop on the silk route and the parapet after adjusting the openings.
 - [x] Compare real photographs with game frames. Keep the generated study separate from site observations.
 - [x] Measure counter height, shutter and canopy clearance, vendor space, shelf supports, fruit size, price cards and direction signs.
 - [x] Check what each doorway, balcony and piece of street furniture serves. Verify the destinations from both directions.
@@ -44,16 +49,16 @@ Start with [the street changes](#what-remains-on-the-streets), [the current plan
 - [x] Read the Three.js bump shader and compile a shallow peel relief using the existing mipmapped sample.
 - [x] Check the peel in clear light, at the two closest inspection angles, and in the sunlit arcade.
 - [x] Break the repeated pattern of stem marks. Keep a calyx under every attached leaf.
-- [ ] Inspect the six matching peel views after the last texture adjustment.
+- [x] Inspect the six matching peel views after the last texture adjustment.
 - [x] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
 - [x] Study preserve jars and measure the projected headspace and the faceting of the scale at player height.
 - [x] Check the new glass, jam, labels and caps separately.
 - [x] Compare matching game frames with only the transparent wall of each jar hidden. Count actual submissions.
 - [x] Recheck the scale, preserves and bench at the two stalls after the new jar pass.
-- [ ] Confirm one added draw or less on a second controlled capture after excluding the jar walls from the ambient occlusion mask.
+- [x] Confirm one added draw or less on a second controlled capture after excluding the jar walls from the ambient occlusion mask.
 - [x] Check that the cloth roofs keep rain off a customer's order and that the uncovered aisle still receives rain.
 - [x] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
-- [ ] Repeat the rain check with all contact patches present.
+- [x] Repeat the rain check with all contact patches present.
 - [x] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
 - [x] Recess the flower beds below the stone rims, root the stems in soil and put a board top over each packing bench.
 - [x] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
@@ -180,7 +185,67 @@ The existing weather mask covered only 13 masonry roofs and halls. Sampling it a
 
 ## Test record
 
-The current measured level contains 387,101 triangles in 60 meshes. All 23 map tests and 10 route tests passed with visibility input `40101e2b`. The remaining visual checks are listed [above](#checklist). The following entries follow the previous revisions through each part of the market.
+The current measured level contains 407,961 triangles in 60 meshes. The remaining visual checks are listed [above](#checklist).
+
+### Standing retakes
+
+The two court entrances are free of route arrows. The gate and alley remain visible from each start. At the textile turn, the two palms frame a choice of paths. From the terrace, the pitchers and tap come into view without a board above them. The pale walls of the outer courts still repeat. The near canopy post still occludes a small portion of the display in `stalls`. The posts support the front rail and leave the aisle open.
+
+These are whole-frame calls on the matching game cameras immediately before and after the last street and planting changes. The counts also include changes to the renderer. The first eight frames measure 1088 × 612 and the returns 832 × 468.
+
+| Standing route | Draw calls in the same order |
+| --- | --- |
+| `westSpawn`, `eastSpawn`, `tower`, `stalls` | 77 → 74, 75 → 74, 82 → 85, 82 → 84 |
+| `arcade`, `souk`, `alley`, `terrace` | 74 → 77, 74 → 76, 83 → 85, 81 → 84 |
+| `arcTurn`, `teamCourt`, `coveredArcade`, `westBend` | 87 → 89, 81 → 80, 80 → 88, 80 → 82 |
+
+At `westBend` the outside lamp is off. In the patch at X 459–472, Y 132–146 the median display luma fell from 246 to 124. The neighboring wall at X 465–541, Y 206–292 fell from 228 to 149 with the revised camera response. The opposite bracket in `eastBend` is dark too. The luminaire in `coveredArcade` still has a clipped white core under the roof. The flower box clears the window at `westBays`. The workshop entrance and both parapet turns clear the neighboring shutters. At `arrival` the color frame and clay control take 85 and 80 calls. At `stair` only a few steps are visible to the left of the shutter. The street name recedes at the shallow `pottery` angle. At `waterTap` the warning is legible at the sink.
+
+With all 30 contact meshes installed, the rainy retakes at `worker`, `westFruit`, `delivery` and `waterTap` took 90, 76, 50 and 52 calls. The order and paper bag stay under cover. Rain streaks appear against the loading shutter. In clear weather `citrus`, `scale`, `silkShop`, `lemonInspect`, `orangeInspect` and `marketSun` took 77, 71, 81, 49, 50 and 45. The shopper, scale and shop angles matched the earlier control. The inside of the lemon, blond orange and Tarocco masks measured median RGB (143, 129, 54), (133, 75, 33) and (129, 68, 30) with the revised camera. Calyces now alternate with smoother blossom ends. The lemon outline remains faceted at 32°.
+
+### A closer look at the preserves
+
+The second six-frame glass comparison followed the change to the occlusion mask. The cameras, exposure and weather were fixed within each pair. All 30 contact meshes loaded. The table gives whole-frame submissions at 1088 × 612, Medium, with the front glass hidden and visible. Use the median absolute difference of display luma in each projected surface after removing a two-pixel margin.
+
+| View | Calls | Triangles | Glass pixels | Difference on glass | Difference on print |
+| --- | --- | --- | ---: | ---: | ---: |
+| `jam` | 66 → 62 | 115,169 → 61,962 | 39,090 | 8.15 | 1.00 |
+| `jamArcade` | 52 → 53 | 46,435 → 49,963 | 30,746 | 14.60 | 1.00 |
+| `citrus` | 71 → 72 | 100,399 → 103,927 | 5,432 | 6.79 | 0.28 |
+
+The first capture includes warm-up work. Both later pairs add one draw and 3,528 triangles, as predicted for the original three strips of glass on 42 jars. The remaining visual problem was clearest at `jamArcade`. The fill looked like an even, pale orange paste and almost the whole side was vertical. The clear band at the top had little curvature to catch the light.
+
+In [GialloZafferano, steps 11–12](https://ricette.giallozafferano.it/Marmellata-di-arance.html) the exposed shoulder curves into a narrowed neck and the metal lid has a rolled seam and recessed center. The right jar in the 600 × 450 step 12 photograph is about 172 pixels across the body. In [Orange marmalade](https://commons.wikimedia.org/wiki/File:Orange_marmalade-3.jpg) the nearest orange strips have sharp ends, with a second, softer layer farther inside. The [side view](https://commons.wikimedia.org/wiki/File:Potted........_\(Marmalade_making_-_jar_up_close\).jpg) and the [backlit heel](https://commons.wikimedia.org/wiki/File:Orange_Glow_\(Marmalade\).jpg) show how little blue light survives the syrup. The [stacked lemon jars](https://commons.wikimedia.org/wiki/File:Bonne_Maman_citron.jpg) put the paper band low enough to see the food above it.
+
+To compare local contrast, subtract display luma blurred with a Gaussian of σ = 2.5 pixels per 70 pixels of jar diameter. Divide the 95th percentile of the absolute residual by median display luma in the crop. This reduces the effect of broad shading. The photos differ in illumination, exposure, focus and recipe.
+
+| Sample | Left, top, width, height in pixels | Median RGB | Local contrast |
+| --- | --- | --- | ---: |
+| GialloZafferano, right jar | 318, 227, 90, 23 | 126, 81, 7 | 13.8% |
+| Orange marmalade, 768 px wide image | 223, 416, 125, 35 | 187, 78, 20 | 30.9% |
+| Side view, 768 px wide image | 326, 489, 292, 87 | 231, 54, 1 | 13.2% |
+| `jam`, front orange preserve before reshaping | 475, 454, 49, 22 | 95, 44, 32 | 5.1% |
+| `jamArcade`, front orange preserve before reshaping | 614, 459, 46, 21 | 212, 113, 78 | 3.4% |
+
+The two new jars measure 117 and 129 mm high, down from 142 and 163 mm. Each body is 86 mm across. A rounded heel, a shoulder reducing to 65 mm, a small bead and a rolled closure replace the straight profiles. As a separate check on scale, take [Bormioli Rocco's Quattro Stagioni 17 oz jar](https://bormioliroccousa.com/products/bormioli-rocco-quattro-stagioni-17-oz-canning-jar-set-of-4). In its 1920 × 1920 product photograph the body, cap and neck span about 554, 458 and 426 pixels at Y 1140, 750 and 894. The cap and neck are 83% and 77% of the body width. Here those ratios are 84% and 76%. Summing the volumes of the 14-sided truncated cones that form the marmalade gives about 429 and 486 mL. Both fits leave room in a half-liter class of container.
+
+A continuous 0.3 mm paper sleeve carries the ink directly. The older version placed a five-segment printed patch over a separate band. The new wrap turns with the jar. At 2,352 angles the measured paper thickness ranged from 0.291 to 0.300 mm. Rays bracketing the rolled seam confirm it meets the glass at all those angles.
+
+The marmalade starts 4 mm above the base and follows the shoulder to 6.35 mm below the cap. The gap to the outer glass measured 2.32–5.27 mm at the 3,150 sampled vertices around the filling. Two spare cells in the existing print sheet hold curved peel strips of two apparent depths, bubbles and the bright meniscus. Shorter paths at the edge attenuate less of the incident light. The term applies only to those cells. The filling remains a shaded opaque surface beneath a clear front wall. There is no refraction or movement of peel at different depths. The enlarged shell contains 9,408 triangles in one batch. Mesa OpenGL ES 3.2 compiled the material with the base shader, daylight and contacts.
+
+### The ground under the palms
+
+At 1920 × 1080 in High quality, the player cameras `seedling`, `trunk` and `grove` recorded 60, 80 and 86 calls. Project the earlier 1088 × 612 plant masks at the same angles, scale them to the capture and erode three pixels before sampling. The 5th, 50th and 95th percentiles of display luma were 18 / 53 / 117 on the near flowers, 42 / 140 / 187 on the sunlit shaft and 24 / 46 / 122 on the shaded shaft beyond the arch. The leaves now curl and the petals surround dark centers. Zooming to the contact with the soil exposed an abrupt, polygonal edge.
+
+At the base of a Canary Island date palm the fibers gather into [irregular clumps](https://commons.wikimedia.org/wiki/File:Root_crown_of_Phoenix_canariensis_-_CO2V01-23168408.jpg) and [turn downward into soil](https://commons.wikimedia.org/wiki/File:Root_crown_of_Phoenix_canariensis_-_CO2V01-23346238.jpg). Those mature trees have far more exposed roots. A first projection of separate tapering roots on the smaller market palms looked like evenly spaced spokes. A low, ribbed collar now follows the shaft. The existing scan turns with the grain at its base. An uneven bank of the same soil rises a few centimeters around it and blends into the bed with matching texture coordinates. Downward rays at 16 angles around each of the 14 palms meet the bank 200 mm from the axis and clear it at 290 mm. The coping, soil height, flower positions and collision remain unchanged.
+
+### Cost and placement
+
+The sleeves, jars, collars and banks add a net 20,860 triangles and 559,112 bytes to the earlier 387,101-triangle level. The collars and soil account for 6,832 triangles. Canvas area is unchanged at 1,642,496 pixels. The profile measures 167,916 detail triangles in seven batches. The 20-view culling check described under the scan credits gives 3,348,336 submitted triangles across 878 nonempty ranges, up 4.5% from 3,203,868 at the same range count. The overlap check found zero visible coplanar pairs from 345 eyes.
+
+With contacts `110b5864` on 30 meshes, daylight `df93180f` and visibility `40101e2b` on 47 targets, all 23 Saffron checks and 10 route tests passed. The route suite covered 48 player walks, 14,446 standing points, 22 doors in both directions and 40 patrol positions. The cistern, court and silk routes retain their lengths of 119.3, 111.7 and 116.0 m.
+
+### Earlier revisions
 
 The original geometry produced six detail batches, 165,201 detail triangles, 10,440,302 detail buffer bytes, 58 level meshes, 386,192 level triangles, 21,888,040 level buffer bytes and 1,611,008 canvas pixels. The moving pennants are a separate mesh with 450 triangles. The original visible overlap check reported zero pairs from 345 eye samples. This check catches coplanar faces. The intersecting door and window surrounds still required checking actual placement.
 
@@ -336,7 +401,7 @@ The textured grain now belongs to the worktop. The paper and the center of the p
 
 Look at the narrow clear heel in [the Mason jar array](https://commons.wikimedia.org/wiki/File:Mason_jar_array.jpg), the empty band above [preserved food](https://commons.wikimedia.org/wiki/File:PreservedFood1.jpg) and the orange edge of [homemade marmalade](https://commons.wikimedia.org/wiki/File:Homemade_marmalade,_England.jpg). The [National Center for Home Food Preservation](https://nchfp.uga.edu/how/make-jam-jelly/marmalades/orange-marmalade/) and [Ball](https://www.ballmasonjars.com/blog?cid=orange-marmalade) specify a quarter-inch space above the marmalade. This 6.35 mm gap projects to about 5 pixels at `jam` and 2 pixels at `citrus`. It should show as a short break below the cap.
 
-Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The filling is opaque, without peel strands or refraction. The fronts share one transparent mesh and no new texture. The fragment shader compiled in Mesa. The transparent shell uses the same shader with or without the daylight and contact atlases.
+In the first glass version, each of the 42 jars had a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar tested the glass. The tests also located the filling and lid on the same axis, measured the air gap and checked that the shoulder met the cap. The filling was opaque, without peel strands or refraction. The fronts shared one transparent mesh and no new texture. The fragment shader compiled in Mesa. The transparent shell used the same shader with or without the daylight and contact atlases.
 
 The first matching captures at `jam`, `jamArcade` and `citrus` switched only the glass material on or off. Exposure and camera positions matched exactly. Projecting the actual jars into the capture and removing a two-pixel margin left 39,090, 30,746 and 5,432 pixels of visible glass respectively. The median absolute change in display luma was 15.5, 28.8 and 14.4 codes, compared with 0.9, 1.0 and 0.7 over the printing. Under the arcade the filling looked too pale. The next version uses 0.041 opacity at the center and 0.411 at a tangent and reduces the environment reflection from 1.54 to 1.24.
 
@@ -380,11 +445,19 @@ magick palm_bark_nor_gl_1k.jpg -strip -resize 768x768 -define webp:method=6 -qua
 magick flower_gazania_diff_1k.jpg flower_gazania_alpha_1k.png -alpha off -compose CopyOpacity -composite -define webp:method=6 -quality 90 gazania.webp
 ```
 
-The Saffron-only import totals 723,856 bytes and about 13.67 MiB of RGBA8 texels at full resolution with mipmaps. It adds two material batches to the level. The new profiles contain 8,672 triangles of trunk and 29,076 of leaves and flowers. Removing the old geometry brought the total change to 79 triangles, from 387,022 to 387,101 across 60 level meshes. Geometry buffers fell from 21,422,544 to 20,440,738 bytes. All 345 eye samples were clear of visible coplanar pairs. Both sets of UVs have valid area on every face.
+The Saffron-only import totals 723,856 bytes and about 13.67 MiB of RGBA8 texels at full resolution with mipmaps. It adds two material batches to the level. The first scanned planting contained 8,672 triangles of trunk and 29,076 of leaves and flowers. Removing the old geometry brought the total change to 79 triangles, from 387,022 to 387,101 across 60 level meshes. Geometry buffers fell from 21,422,544 to 20,440,738 bytes. The later fibrous collars bring the trunk batch to 14,048 triangles. All 345 eye samples remained clear of visible coplanar pairs. Both sets of UVs have valid area on every face.
 
-For a culling check, load the six map views and four inspection views at 66° and 19° vertical FOV. After shadow consolidation and static range preparation, count the submitted index ranges on the `lvl_` and `detail-` meshes. The total across 20 frustums fell from 3,300,741 to 3,203,868 triangles. The number of nonempty ranges rose from 849 to 878. These figures exclude the visibility cells, multi-draw, props and postprocessing. The standard detail profile alone misses the new plant batches.
+For a culling check, load the six map views and four inspection views at 66° and 19° vertical FOV. After shadow consolidation and static range preparation, count the submitted index ranges on the `lvl_` and `detail-` meshes. The first scanned planting brought the total across 20 frustums from 3,300,741 to 3,203,868 triangles. The number of nonempty ranges rose from 849 to 878. The [root and jar revision](#cost-and-placement) kept the same range count. These figures exclude the visibility cells, multi-draw, props and postprocessing. The standard detail profile alone misses the new plant batches.
 
-The planting revision uses visibility input `40101e2b` with 47 targets, contacts `439bcc6d` on 30 meshes and daylight `7825451e`. All 23 Saffron checks and all 10 route tests passed after the refresh. These include map loading when all four planter textures fail, closed UV seams on all 14 trunks and contact between all 189 stems and the center of a bloom. The routes still cover 48 player walks from team starts, 22 doorways in both directions, 14,446 standing samples and 40 patrol destinations.
+The three asset revisions share visibility input `40101e2b` with 47 targets and contact patches on 30 meshes.
+
+| Geometry used for baking | Level triangles | Contacts | Daylight |
+| --- | ---: | --- | --- |
+| First bark and flower scans, level soil | 387,101 | `439bcc6d` | `7825451e` |
+| Root collars, raised soil and reshaped jars with separate labels | 408,381 | `cc976751` | `43398228` |
+| Current geometry with fitted sleeves and sealed caps | 407,961 | `110b5864` | `df93180f` |
+
+All 23 Saffron checks and all 10 route tests passed with the current assets. These include map loading when all four planter textures fail, closed UV seams on all 14 trunks and contact between all 189 stems and the center of a bloom. The routes still cover 48 player walks from team starts, 22 doorways in both directions, 14,446 standing samples and 40 patrol destinations.
 
 Before the game retake, project only the plant meshes at `trunk`, `seedling` and `grove` to check where the silhouettes and alpha edges fall. At 1088 × 612 the shaft occupies 128,763 samples of the trunk view and the cutout leaves and blossoms 99,311 in the near bed. The same flowering material covers 27,853 samples at the opposite bed. The isolated projections show the outlines of petals overlapping and tips curling downward. They exclude other occluders, lighting and the camera response.
 

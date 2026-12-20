@@ -7,9 +7,8 @@ const sides = [-1,1], { sin, cos, PI } = Math;
 const iron = 0x4a4237, paper = 0xe6d9b6, chrome = 0xc5c6b9, timber = 0xa6744c;
 const spacing = .088, bottom = .014;
 
-// One convex front surface per jar. The opaque filling, paper and cap
-// resolve depth before the glass. Keep the reflection at the curved
-// edges without rendering another view of the scene for transmission.
+// One front surface per jar. The filling, paper and cap resolve depth
+// before the glass. The bright shoulder and heel use the same reflection.
 export function preserveGlass() {
   const glass = new THREE.MeshStandardMaterial({
     name:'preserveGlass', color:0x77948c, roughness:.064, envMapIntensity:1.24,
@@ -77,7 +76,7 @@ export function fruitStack(variety, seed) {
 // The 1 m high bench and its apron share the existing collision body.
 // Positive V points to the customer. U is the customer's right, so the
 // open end of the arcade is always on the left of the scale.
-export function fruitStand(level,d,print,rind,x,z,face,glass) {
+export function fruitStand(level,d,{print,surface},rind,x,z,face,glass) {
   const yaw = face<0?PI:0;
   const aisle = Math.abs(z)>8;
   const point = (u,h,v) => [x+face*u,1+h,z+face*v];
@@ -180,17 +179,48 @@ export function fruitStand(level,d,print,rind,x,z,face,glass) {
   for (let j=0;j<4;j++) for (let k=0;k<3;k++) {
     if (k===0 && sin(j+seed)<-.35) continue;
     const u=1.156+j*.107+.005*sin(j+k*7.7), v=.405-k*.184+.006*cos(j*8);
-    const base=k===0 ? -.0005 : .142, lid=j%2 ? .13 : .151;
+    const base=k===0 ? -.0005 : .142, lid=j%2 ? .107 : .119;
     const end = y => point(u,base+y,v);
-    // Clear heel and shoulder. Leave 1/4 inch of air below the lid.
-    const profile = [[.038,0],[.043,.005],[.043,lid-.012],[.037,lid+.0005]];
-    const jar = new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),14);
-    level.mesh(glass,jar.translate(...end(0)),{cast:false});
-    const filling = [0xe69b21,0xcd5218,0xe6ad28,0xdb651a][j];
-    d.rod(end(.004),end(lid-.00635),.0396,filling,'leaf',12,.0384);
-    const band = new THREE.CylinderGeometry(.044,.044,.048,14,1,true);
-    d.add(band.translate(...end(.062)),paper,'leaf');
-    print('jam'+(j%2), ...point(u,base+.062,v+.0448),.051,.039,yaw);
-    d.rod(end(lid),end(lid+.012),.04,j%2?0xb75c39:0xd9ad63,'stainless',14,.039);
+    const phase=seed+j*5.1+k*2.84, turn=yaw+.19*sin(phase);
+    // Center a flat on the label. Turn the paper, glass and cap together.
+    const align=(g,y=0)=>g.rotateY(turn+PI/14).translate(...end(y));
+    // Rounded heel, shoulder and the bead below the screw closure.
+    const jar = turned([[.034,0],[.041,.0025],[.043,.007],[.043,lid-.026],
+      [.041,lid-.019],[.0325,lid-.011],[.0345,lid-.008],[.0325,lid-.005],[.0325,lid+.0005]]);
+    level.mesh(glass,align(jar),{cast:false});
+    // Leave a quarter inch below the lid and follow the narrowing
+    // shoulder inside the glass. Map each half onto a full cell.
+    const top=lid-.00635;
+    const gel=turned([[.037,.004],[.0396,.008],[.0396,lid-.026],[.029,lid-.012],
+      [.028,top],[0,top-.001]]);
+    const {position,uv}=gel.attributes;
+    for (let i=0;i<uv.count;i++) uv.setXY(i,Math.abs(2*uv.getX(i)-1),(position.getY(i)-.004)/(top-.004));
+    surface('pulp'+(j%2),gel.rotateY(phase).translate(...end(0)));
+    // The ink is on the paper. Use the front three flats of the
+    // 0.3 mm wrap for the print and the unmarked margins for the back.
+    const band = new THREE.CylinderGeometry(.0433,.0433,.041,14,1,true,-PI);
+    const sheet = band.attributes.uv;
+    for (let i=0;i<sheet.count;i++) {
+      const x=sheet.getX(i);
+      const front=THREE.MathUtils.clamp((x*14-5)/3,0,1);
+      sheet.setX(i,.05+.14*x+.77*front);
+    }
+    surface('jam'+(j%2),align(band,.052));
+    // Rolled bottom seam and the shallow stamped recess on the top.
+    const cap=turned([[.0315,lid],[.036,lid+.0015],[.035,lid+.0035],
+      [.035,lid+.0085],[.033,lid+.01],[.029,lid+.01],[.027,lid+.0085],[0,lid+.0085]]);
+    d.add(align(cap),j%2?0xb75c39:0xd9ad63,'stainless');
   }
+}
+
+function turned(profile) {
+  const g=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),14);
+  // At a closed end both corners of the final quad touch the axis.
+  // Keep just its first triangle and normalize the short end normals.
+  if (profile.at(-1)[0]===0) {
+    const count=6*(profile.length-1);
+    g.setIndex(new THREE.BufferAttribute(g.index.array.filter((_,i)=>i%count<count-3),1));
+  }
+  g.normalizeNormals();
+  return g;
 }
