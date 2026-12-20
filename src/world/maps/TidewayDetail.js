@@ -4,8 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
 import { stationPaperwork } from './TidewayPrint.js';
 import { pierFittings, platformFittings } from './TidewayPier.js';
-import { gateOffset, raiseDetail, stopFloor } from './TidewayFinish.js';
+import { raiseDetail, stopFloor } from './TidewayFinish.js';
 import { seaMaterial } from './TidewayHarbour.js';
+import { exteriorSeats } from './TidewayStreet.js';
 
 const silver = 0xb3c7cd, steel = 0x556a74, black = 0x111e29, ink = 0x08121c;
 const cream = 0xf3e8cb, brass = 0xe4ac55, hot = 0xffefd0, blue = 0x176080;
@@ -54,7 +55,7 @@ function stationInserts(level) {
   const { sheet, cells } = stationPaperwork();
   const pieces = [];
   const clock = { value: -1 };
-  const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, curl = 0, mirror = false, crop, wipe } = {}) => {
+  const put = (id, x, y, z, w, h, yaw = 0, { pitch = 0, roll = 0, shearY = 0, curl = 0, mirror = false, crop, wipe } = {}) => {
     const [u, v, a, b] = cells[id];
     const [left, top, width, height] = crop || [0, 0, 1, 1];
     const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1);
@@ -63,6 +64,8 @@ function stationInserts(level) {
     g.setAttribute('glass', new THREE.Int8BufferAttribute(new Int8Array(position.count).fill(glass),1));
     for (let i = 0; i < uv.count; i++) {
       const t = uv.getX(i);
+      // A ramp window needs plumb end cuts even as its sill slopes.
+      if (shearY) position.setY(i, position.getY(i) + shearY * position.getX(i));
       if (curl) position.setZ(i, curl * (t * 2 - 1) ** 2);
       uv.setXY(i, (u + 3 + (left + (mirror ? 1-t : t)*width) * (a - 6)) / sheet.width,
         1 - (v + 3 + (top + (1 - uv.getY(i))*height) * (b - 6)) / sheet.height);
@@ -310,7 +313,6 @@ function cafe(d, put) {
   d.rod([tx-0.159,1.18,tz+0.427],[tx-0.159,1.19,tz+0.427],0.029,steel);
   for (const [i, a] of [0.46,0.359].entries()) d.box(-8.889+i*0.071,1.184,5.371,
     0.185,0.006,0.013,0xe3b678,'wood',0,a);
-  // The café poster is a clean print (TidewayHall wallPrints).
 }
 
 // Keep one surface draw. Only the strip between quay and hull needs metre
@@ -489,17 +491,19 @@ function ticketOffice(d) {
   d.box(-16.66,4.41,-5.02,6.23,0.055,0.09,0xa7adb0,'glass');
   d.box(-16.66,4.38,-5.02,6.17,0.006,0.06,new THREE.Color(0xfff1dc).multiplyScalar(1.5),'light');
   for (const s of sides) d.box(-16.66+s*3.117,4.41,-5.02,0.012,0.06,0.096,0x3a3e42,'laminate');
-  // End the return before the Pier 06 lightbox and its jamb.
+  // End the return before the Pier 06 jamb.
   d.box(-13.779,4.497,-7.218,0.702,0.151,4.14,steel,'metal');
   d.box(-13.895,4.395,-7.218,0.09,0.055,3.94,0xa7adb0,'glass');
   d.box(-13.895,4.366,-7.218,0.06,0.006,3.9,new THREE.Color(0xfff1dc).multiplyScalar(1.5),'light');
   d.box(-13.566,0.21,-7.161,0.138,0.377,5.214,steel,'metal');
   d.box(-13.574,0.419,-7.151,0.159,0.044,5.235,brass,'metal');
+  // Wrap the ticket hall's 2.12 × 1.06 m display. The vertical stiles
+  // carry the full height and the shorter rails fit between them.
   for (const s of sides) {
-    for(let k=-3;k<=3;k++) d.bolt(-13.637,2.073+s*1.05,-6.82+k*0.603,0.013,silver,-1,0,0);
-    d.box(-13.627,2.073+s*1.05,-6.82,0.022,0.057,3.919,0xb0afac,'metal');
-    d.box(-13.563,2.073,-6.82+s*2.011,0.129,2.127,0.089,steel,'metal');
-    d.box(-13.56,2.073+s*1.05,-6.82,0.135,0.061,3.919,steel,'metal');
+    const y = 2.07 + s * 0.541;
+    d.box(-13.548,y,-6.82,0.08,0.022,2.12,steel,'metal');
+    d.box(-13.548,2.07,-6.82+s*1.071,0.08,1.104,0.022,steel,'metal');
+    for (let k=-2;k<=2;k++) d.bolt(-13.588,y,-6.82+k*0.506,0.0045,silver,-1,0,0);
   }
 }
 
@@ -522,9 +526,7 @@ function entranceCases(d, put) {
       put('spray',x+t*0.27,0.283,z,2.612,0.499,t*halfPi,{mirror:s===t});
     }
 
-    // A common sill and lintel connect the doors and departures display
-    // on the long face of each forecourt.
-    d.box(s*20.212,2.12,0,0.077,s < 0 ? 2.289 : 1.249,4.364,steel,'metal');
+    // A common sill and lintel tie the doorways into the gable cladding.
     d.box(s*20.214,5.291,0,0.152,0.236,19.931,steel,'metal');
     d.box(s*20.214,5.154,0,0.121,0.047,19.891,black);
     for (const [start, end] of (s < 0
@@ -544,29 +546,22 @@ function entranceCases(d, put) {
     }
     for (const t of sides) {
       const u = t*2.768;
-      // Galvanised channel fins framing the route board; the profiled
-      // cladding either side is in TidewayHarbour.
+      // Galvanised channel fins at the joints between the three runs
+      // of profiled sheet in TidewayHarbour.
       for (let j=-1;j<=1;j++) d.box(s*20.216,2.843,u+j*0.153,0.115,4.593,0.095,0x7b8287,'metal');
     }
   }
 }
 
-function departureLobbies(d, put) {
+// The east approach uses the oak returns to finish the tiled wall.
+// No high title board or dedicated floodlight above the passengers.
+function departureLobbies(d) {
   d = indoors(d);
-  // East lobby only: the west gate wall is the core's porcelain service
-  // wall (TidewayHall westGateWall).
-  for (const s of [1]) {
-    // The back wall's upper panels and the gate wall lining are in
-    // TidewayHall. A shallow light tray caps the lettering.
-    d.box(33.278*s,0.764,0,0.057,0.164,4.783,ink);
-    d.box(33.347*s,3.219,0,0.227,0.094,4.733,black);
-    d.box(33.41*s,3.165,0,0.082,0.029,4.285,hot,'light');
-    for (const t of sides) {
-      const z = 3.11*t;
-      d.box(33.269*s,2.741,z,0.062,4.096,0.974,ink);
-      flutes(d,33.3*s,2.749,z,0.95,4.135,s*halfPi);
-      d.box(33.281*s,4.75,4.365*t,0.079,0.226,4.02,0x8d9397,'stainless');
-    }
+  for (const t of sides) {
+    const z = 3.11*t;
+    d.box(33.269,2.741,z,0.062,4.096,0.974,ink);
+    flutes(d,33.3,2.749,z,0.95,4.135,halfPi);
+    d.box(33.281,4.75,4.365*t,0.079,0.226,4.02,0x8d9397,'stainless');
   }
 }
 
@@ -581,17 +576,17 @@ function clockHalls(d, put) {
   // this as a service bay, distinct from the illuminated arrivals arch.
   d.box(14.05,1.817,9.705,0.096,3.12,0.084,steel,'metal');
   d.box(14.05,1.208,9.693,3.721,0.158,0.075,brass,'metal');
-  d.box(14.05,1.847,9.658,1.086,0.593,0.071,black);
-  put('clear',14.05,1.847,9.616,1.004,0.502,Math.PI);
+  d.box(14.05,1.526,9.681,.263,.144,.028,black);
+  put('clear',14.05,1.526,9.665,.246,.123,Math.PI);
   for (const s of sides) {
     d.box(14.05+s*1.899,1.746,9.715,0.098,3.364,0.134,silver,'metal');
     // Brass corner posts close the saw cut where each angled storefront
     // meets the plaster. Recess the poster beside the reader.
     d.box(11.919*s,2.55,-1.278*s,0.153,4.36,0.146,steel,'metal');
     d.box(11.942*s,2.226,-1.203*s,0.069,3.22,0.038,brass,'metal');
-    d.box(11.914*s,2.368,-0.08*s,0.099,1.579,1.103,steel,'metal');
+    d.box(11.905*s,1.576,-0.08*s,0.059,.650,.348,steel,'metal');
     // The recess holds a clean poster (TidewayHall wallPrints).
-    d.box(11.962*s,2.368,-0.08*s,0.038,1.531,1.055,ink);
+    d.box(11.935*s,1.576,-0.08*s,0.015,.627,.325,ink);
   }
 }
 
@@ -604,24 +599,7 @@ function concourse(d, put) {
   const inlay = (x,y,z,w,depth,color,kind='paint') =>
     d.add(new THREE.PlaneGeometry(w,depth).rotateX(-halfPi).translate(x,y,z),color,kind);
   for(const s of sides) {
-    const u=6.3*s,v=-s*2.25;
-    // The check-in desks and the pylon's head are built in TidewayHall.
-    // Split-flap board enclosures, overhead service spine and a line of
-    // recessed downlights follow the trusses on either side of the hall.
-    // Suspended linear luminaires: white powder-coated bodies on drop rods
-    // with an opal diffuser underneath.
-    for(let j=-9;j<=9;j++) {
-      const x=j*2;
-      d.box(x+0.164,5.36,s*4.73,0.11,0.075,1.2,0xe6e8e4,'powder');
-      d.box(x+0.164,5.32,s*4.73,0.092,0.01,1.16,new THREE.Color(0xfff1dc).multiplyScalar(1.6),'light');
-      for(const k of sides) d.rod([x+0.164,5.4,s*4.73+k*0.45],[x+0.164,5.5,s*4.73+k*0.45],0.005,black,'metal',4);
-    }
-    for (const z of [4.24,5.08]) d.box(0,5.54,s*z,39.88,0.117,0.085,0xe6e8e4,'powder');
-    for(const z of [-2.683,2.683]) {
-      d.box(s*0.295,4.91,z,0.062,2.66,0.091,silver,'metal');
-      for(let i=-3;i<=3;i++) d.bolt(s*0.329,4.91+i*0.392,z,0.029,brass,s,0,0);
-    }
-    // Ribbed thresholds sit below the illuminated guide at each doorway.
+    // Ribbed thresholds sit beneath the luminaires in each doorway.
     // The exterior doors have their own entrance matting (TidewayHall).
     for (const [x,z] of [[11.7,3.05]]) {
       for (const k of sides) inlay(s*x+k*0.18,0.0145,s*z,0.031,2.82,brass,'metal');
@@ -630,13 +608,6 @@ function concourse(d, put) {
         inlay(s*x,0.016,s*z+i*0.31+0.078,0.31,0.027,steel,'metal');
       }
     }
-    // Add return edges and stand-off brackets to platform sign boxes.
-    for (const [x,y,w,t] of [[s>0?14.05:-15.6,4.24,3.83,-s],
-      [-gateOffset*s,4.16,4.67,1], [-gateOffset*s,4.16,4.67,-1]]) {
-      const z=s*10+t*0.235;
-      d.box(x,y-0.53,z,w-0.066,0.061,0.14,steel,'metal');
-      for (const k of sides) d.box(x+k*w/2,y,z,0.066,1.06,0.14,steel,'metal');
-    }
     // A clerestory rail, timber jambs and card readers give both sides
     // of ticket control a finished edge.
     const wall = 11.7*s;
@@ -644,20 +615,14 @@ function concourse(d, put) {
     d.box(wall,4.8,0,0.54,0.18,19.58,0xe6e8e4,'powder');
     for (const t of sides) {
       const x = wall + 0.205*t;
-      // Wall-mounted linear fitting under the rail: aluminium U-channel,
-      // recessed opal diffuser and end caps. The wall lining is in TidewayHall.
-      for (const z of [-4.9, 4.9]) {
-        d.box(x+t*0.012,4.585,z,0.09,0.05,9.7,0xa7adb0,'glass');
-        d.box(x+t*0.012,4.556,z,0.07,0.012,9.66,s<0 ? 0xffdcb8 : 0xdcebff,'light');
-        for (const k of sides) d.box(x+t*0.012,4.583,z+k*4.856,0.096,0.056,0.012,0x3a3e42,'laminate');
-      }
+      // The validation light belongs over the actual opening.
       d.box(x,3.289,3.05*s,0.123,0.064,3.2,steel,'metal');
       d.box(x+t*0.046,3.236,3.05*s,0.036,0.048,2.91,hot,'light');
-      const reader = s*0.77;
-      d.box(x,1.38,reader,0.131,0.62,0.44,steel,'metal');
-      d.box(x+t*0.077,1.38,reader,0.04,0.543,0.374,black);
-      put('tap', x+t*0.1,1.428,reader,0.314,0.314,t*halfPi);
-      d.box(x+t*0.103,1.188,reader,0.024,0.032,0.228,mint,'light');
+      const reader = s*.87;
+      d.box(x+t*.014,1.17,reader,.046,.246,.151,steel,'metal');
+      d.box(x+t*.044,1.17,reader,.024,.229,.138,black);
+      put('tap', x+t*.057,1.185,reader,.114,.114,t*halfPi);
+      d.box(x+t*.057,1.090,reader,.003,.006,.057,mint,'light');
     }
     // The entry doors are framed with fluted timber panels, leaving the
     // centre of the ticket map and the self-service kiosks unobstructed.
@@ -665,20 +630,6 @@ function concourse(d, put) {
       d.box(s*32.72,1.87,t*1.871,0.06,2.546,1.3,ink);
       flutes(d,s*32.69,1.87,t*1.871,1.29,2.546,-s*halfPi);
       for (const h of [0.571,3.159]) d.box(s*32.565,h,t*1.875,0.222,0.066,1.32,brass,'metal');
-      const tx=s*31.16,tz=t*3.47;
-      for(const q of sides) {
-        inlay(tx,0.013,tz+q*0.69,2.35,0.039,brass,'metal');
-        inlay(tx,0.0145,tz+q*0.618,2.35,0.063,0xc49155);
-      }
-      for(let j=0;j<7;j++) {
-        inlay(tx+s*(0.92-j*0.184),0.017,tz,0.084,1.11,steel,'metal');
-      }
-      // Four marker lights at each sill; on the east forecourt one has
-      // failed (a dark lens) and one was lost and plated over.
-      for(let j=0;j<4;j++) {
-        const dead = s > 0 && ((t > 0 && j === 1) || (t < 0 && j === 3));
-        inlay(tx-1.21*s,0.0195,tz+0.27*(j-1.5),0.073,0.139,dead ? (t < 0 ? steel : 0x1c2a2e) : mint,dead ? 'metal' : 'light');
-      }
       // Upper deck access panels and recessed rail brackets.
       for (const delta of [0,1]) {
         const px=s*(4.26+3.618*delta),pz=-20+2.226*t;
@@ -698,69 +649,40 @@ function waitingAreas(detail, inserts, benches) {
     put.flat = (id, x, y, ...rest) => inserts.flat(id, x, y + lift, ...rest);
     return [raiseDetail(detail, lift), put];
   };
-  // Hall benches are beam seating, built in TidewayHall.
-  for (const { x, z, dir, y: lift = 0 } of benches.filter(b => !b.hall)) {
-    const [d, put] = on(lift);
-    const yaw = face(dir);
-    const exterior = Math.abs(z) > 10;
-    const back = z - dir*0.279;
-    // Only the street benches carry graffiti and weathered seat pans.
-    if (exterior) put('spray', x,0.277,z+dir*0.424,3.067,0.472,yaw,{ mirror: x < 0 });
-    put.flat('shadow',x,exterior?0.01:0.015,z+dir*0.225,4.331,1.334,yaw);
-    for (const s of sides) {
-      const a = x+s*1.559;
-      // A continuous arm rail, powder coated graphite like the cheeks, plugs
-      // into the steel cheek at both ends. Bright stainless read as plastic.
-      d.pipe([[a,0.77,z-dir*0.331],[a,0.884,z-dir*0.29],[a,0.896,z+dir*0.237],
-        [a,0.869,z+dir*0.318],[a,0.766,z+dir*0.339]],0.029,0x33383c,'powder',6,8);
-      d.box(a,0.793,z+dir*0.33,0.081,0.031,0.089,black);
-    }
-    for (let i = -2; i <= 2; i++) {
-      const u = x+i*0.63;
-      // Retain some newly replaced planks among the older split veneers.
-      if (exterior && (i+Math.round(x))%3) {
-        const crop = [[0.45,0.04,0.49,0.68],[0.17,0.08,0.75,0.92],[0.08,0,0.92,1],
-          [0.29,0.01,0.69,0.69],[0,0.52,0.69,0.48]][i+2];
-        put('spray',u,0.83,back,0.594,0.452,yaw,{ mirror: i < 0, crop });
-        put('spray',u,0.602,z+dir*0.241,0.593,0.212,yaw,{ pitch:-halfPi, crop });
-      }
-      for (const side of sides) {
-        const screw = new THREE.CircleGeometry(0.018,8);
-        const y = 0.984 + side*0.006;
-        d.add(screw.rotateY(yaw).translate(u+side*0.229,y,back+dir*0.004),silver,'metal');
-      }
-      channel(d,u,0.574,z+dir*0.35,0.593,0.027,0.018,yaw);
-    }
-  }
-  // One passenger has left a worn weekender and a folded evening paper.
-  const x = 6.924, z = 14.731, [d, put] = on(stopFloor(x, z));
-  put.flat('shadow',x,0.603,z,0.88,0.61);
-  d.box(x,0.774,z,0.562,0.348,0.347,0x85664b,'paint',0.086);
-  d.box(x,0.941,z,0.403,0.022,0.027,black);
-  d.box(x+0.167,0.959,z,0.051,0.021,0.034,brass,'metal');
-  d.box(x+0.024,0.756,z+0.166,0.249,0.188,0.058,0x6f4b38,'paint',0.027);
-  d.box(x+0.024,0.792,z+0.19,0.225,0.019,0.019,black);
-  d.box(x-0.063,0.782,z+0.202,0.016,0.039,0.01,brass,'metal',0,0,0,-0.305);
-  put('claim',x+0.049,0.736,z+0.198,0.132,0.038,0,{roll:-0.048});
+  // The hall's own seating is separate. Both outdoor rows use the
+  // same perforated shells, including the pair facing the water.
+  exteriorSeats(detail, benches.filter(b => !b.hall));
+
+  // Luggage and newspaper rest inside the arm rails on neighbouring
+  // seats of the eastern bench. The ticket and cup share the next one.
+  const x = 7.58 - 0.54, z = 14.716, [d, put] = on(stopFloor(x, z));
+  put.flat('shadow',x,0.473,z,0.486,0.334);
+  d.box(x,0.614,z,0.456,0.278,0.27,0x85664b,'paint',0.062);
+  d.box(x,0.752,z,0.34,0.011,0.014,black);
+  d.box(x+0.14,0.762,z,0.026,0.011,0.018,brass,'metal');
+  d.box(x+0.016,0.604,z+0.142,0.19,0.137,0.036,0x6f4b38,'paint',0.017);
+  d.box(x+0.016,0.64,z+0.16,0.17,0.008,0.008,black);
+  d.box(x-0.048,0.634,z+0.166,0.008,0.025,0.005,brass,'metal',0,0,0,-0.305);
+  put('claim',x+0.039,0.597,z+0.161,0.103,0.03,0,{roll:-0.048});
   for (const k of sides) {
-    const u = x+k*0.164;
-    d.box(u,0.773,z,0.047,0.357,0.357,0x392822,'paint',0.021);
-    d.box(u,0.859,z+0.18,0.058,0.048,0.018,brass,'metal');
-    d.box(u,0.861,z+0.19,0.045,0.018,0.011,0x42362a);
-    const v = z+k*0.126;
-    d.pipe([[x-0.16,0.921,v],[x-0.124,1.039,v],[x-0.027,1.085,v-k*0.039],
-      [x+0.115,1.058,v],[x+0.16,0.919,v]],0.014,0x34201a,'paint',6,11);
+    const u = x+k*0.136;
+    d.box(u,0.614,z,0.03,0.283,0.278,0x392822,'paint',0.014);
+    d.box(u,0.672,z+0.141,0.036,0.03,0.012,brass,'metal');
+    d.box(u,0.673,z+0.148,0.025,0.013,0.006,0x42362a);
+    const v = z+k*0.097;
+    d.pipe([[x-0.129,0.741,v],[x-0.097,0.819,v],[x-0.02,0.857,v-k*0.032],
+      [x+0.092,0.832,v],[x+0.13,0.74,v]],0.009,0x34201a,'paint',6,11);
   }
-  put.flat('shadow',7.592,0.604,z,0.778,0.577);
-  d.box(7.591,0.607,z,0.486,0.014,0.389,0xb0a48e,'paint',0,-0.156);
-  put.flat('paper',7.59,0.635,z,0.487,0.399,-0.162,-0.019);
-  put.flat('slip',8.244,0.606,14.813,0.089,0.181,0.531,0.006);
-  put.flat('shadow',8.476,0.603,14.647,0.289,0.271);
-  turn(d,8.476,0.6,14.647,[[0.052,0],[0.075,0.176],[0.079,0.185],[0.069,0.185],[0.063,0.131]],cream,'paint',14);
-  d.rod([8.476,0.727,14.647],[8.476,0.739,14.647],0.065,0x452218,'paint',12);
-  turn(d,8.476,0.6,14.647,[[0.06,0.041],[0.071,0.122]],0xa82d3c,'paint',14);
-  put('roast',8.476,0.683,14.717,0.086,0.035,0,{curl:-0.014,pitch:0.125});
-  put.flat('spill',8.398,0.601,14.625,0.397,0.238,-0.277);
+  put.flat('shadow',7.58,0.474,z,0.425,0.32);
+  d.box(7.58,0.478,z,0.326,0.008,0.255,0xb0a48e,'paint',0,-0.156);
+  put.flat('paper',7.58,0.483,z,0.326,0.255,-0.156,0.002);
+  put.flat('slip',8.015,0.474,14.755,0.069,0.118,0.37,0.003);
+  put.flat('shadow',8.197,0.4715,14.674,0.125,0.113);
+  turn(d,8.197,0.471,14.674,[[0.029,0],[0.043,0.106],[0.045,0.109],[0.045,0.112],[0.042,0.112],[0.039,0.086]],cream,'paint',16);
+  d.rod([8.197,0.554,14.674],[8.197,0.56,14.674],0.039,0x452218,'paint',16);
+  turn(d,8.197,0.471,14.674,[[0.033,0.024],[0.039,0.07]],0xa82d3c,'paint',16);
+  put('roast',8.197,0.519,14.711,0.043,0.02,0,{curl:-0.007,pitch:0.125});
+  put.flat('spill',8.143,0.472,14.661,0.158,0.104,-0.277);
   // Scraps gather against shelter bases and at the ends of the queues.
   // Place each cluster on the local walking surface, including the tile lip.
   for (const [u,v,y,angle] of [[5.524,15.143,0.006,0.693],[-11.927,18.428,0.006,-0.373],
@@ -777,52 +699,53 @@ function waitingAreas(detail, inserts, benches) {
   }
 }
 
-function ticketMachine(d, put, s, z) {
-  // The display and reader share the printed face's 384 x 640 grid.
-  // Looking out from the machine, local +Z always points at the customer.
-  const yaw = -s*halfPi, x = s*32.427;
-  const right = u => z+s*(u-192)*1.02/384;
-  const up = v => 1.9-(v-320)*1.7/640;
-  const part = (u, v, depth, w, h, length, color, kind = 'metal') =>
+export function ticketMachine(d, put, s, z) {
+  // The operating face is 510 × 850 mm. Use its artwork coordinates
+  // throughout so the bezel, ticket slot and bank card align at any FOV.
+  const yaw = -s*halfPi, x = s*32.427, yc = 1.10;
+  const right = u => z+s*(u-192)*.51/384;
+  const up = v => yc-(v-320)*.85/640;
+  const part = (u,v,depth,w,h,length,color,kind='metal') =>
     d.box(x-s*depth,up(v),right(u),length,h,w,color,kind);
-  part(192,320,-0.063,1.081,1.774,0.126,steel);
-  put('fare',x-s*0.003,1.9,z,1.02,1.7,yaw);
-  part(192,177,0.039,1.05,0.034,0.113,silver);
-  part(192,184,0.051,0.948,0.011,0.036,0xffe5bb,'light');
+  const offline = s>0 && z<0;
+  // Cabinet, recessed plinth and a folded rear edge against the wall.
+  d.box(x+s*.153,.85,z,.298,1.56,.589,steel,'metal');
+  d.box(x+s*.155,.039,z,.242,.078,.521,black,'laminate');
+  d.box(x+s*.302,.862,z,.049,1.40,.561,ink,'laminate');
+  part(192,320,-.0315,.541,.887,.063,steel);
+  put('fare',x-s*.0018,yc,z,.51,.85,yaw);
+  part(192,177,.018,.52,.016,.056,silver);
+  part(192,184,.025,.474,.005,.018,offline?ink:0xffe5bb,offline?'laminate':'light');
   for (const side of sides) {
-    part(144+side*122,333,0.011,0.024,0.47,0.029,ink);
-    part(144,333+side*89,0.01,0.671,0.022,0.028,black);
-    part(192+side*195,325,0.006,0.029,1.759,0.059,silver);
-    d.bolt(x-s*0.037,1.082,z+s*side*0.517,0.014,brass,-s,0,0);
+    part(144+side*122,333,.0055,.012,.235,.0145,ink);
+    part(144,333+side*89,.005,.3355,.011,.014,black);
+    part(192+side*195,325,.003,.0145,.88,.0295,silver);
+    d.bolt(x-s*.0185,.691,z+s*side*.2585,.006,brass,-s,0,0);
   }
-  part(322,300,0.016,0.219,0.029,0.04,black);
-  part(322,301,0.043,0.173,0.007,0.023,0x7dd598,'light');
-  part(296,512,0.024,0.287,0.278,0.053,steel);
-  part(296,512,0.054,0.259,0.25,0.048,black,'paint');
-  part(296,468,0.08,0.149,0.012,0.008,0x6bffd1,'light');
-  put('tap',x-s*0.081,up(512),right(296),0.185,0.185,yaw);
-  part(207,512,0.019,0.071,0.145,0.05,silver);
-  part(207,512,0.041,0.011,0.111,0.015,ink);
-  // Recessed ticket return and worn stainless lip beneath the panel.
-  d.box(x+s*0.014,0.88,z,0.201,0.211,0.917,0x795334,'metal');
-  d.box(x-s*0.086,0.878,z,0.037,0.144,0.807,black);
-  d.box(x-s*0.113,0.834,z,0.099,0.057,0.824,silver,'metal');
-  put('spray',x-s*0.166,0.834,z,0.809,0.052,yaw,{ mirror: z > 0 });
-  put('spray',s*32.531,0.641,z,1.118,0.24,yaw,{ mirror: s < 0 });
-  put.flat('shadow',s*32.391,0.005,z,1.452,0.756,yaw);
-  // The east lobby's south machine is out of order, bagged and taped.
-  if (s > 0 && z < 0) hoodMachine(d, x, z, s);
-  if (z > 0 && s > 0) {
-    put('repair',s*32.744,1.659,4.792,0.593,0.593,yaw,{ roll: -0.061, curl: 0.009 });
-    put('edge',x-s*0.052,up(512),right(206),0.068,0.031,yaw,{ roll: -0.132 });
-    put('flysheets',s*32.526,1.583,2.025,0.736,1.106,yaw,{ roll: 0.052 });
+  part(322,300,.008,.11,.0145,.02,black);
+  part(322,301,.0215,.0865,.0035,.0115,offline?ink:0x7dd598,offline?'laminate':'light');
+  part(296,512,.012,.1435,.139,.0265,steel);
+  part(296,512,.027,.1295,.125,.024,black,'laminate');
+  part(296,468,.04,.0745,.006,.004,offline?ink:0x6bffd1,offline?'laminate':'light');
+  put('tap',x-s*.0405,up(512),right(296),.0925,.0925,yaw);
+  part(207,512,.0095,.0355,.0725,.025,silver);
+  part(207,512,.0205,.0055,.0555,.0075,ink);
+  // Returned ticket tray below the fascia with a stainless folded lip.
+  d.box(x-s*.002,.592,z,.039,.119,.356,0x263036,'laminate');
+  d.box(x-s*.028,.55,z,.065,.012,.368,silver,'metal');
+  for(const i of sides) d.box(x-s*.028,.575,z+i*.181,.063,.038,.006,steel,'metal');
+  put.flat('shadow',x+s*.13,.005,z,.775,.431,yaw);
+  if (offline) {
+    // A dark display and one A5 landscape sheet held by clear tape.
+    part(144,333,.003,.31,.222,.004,0x080907,'laminate');
+    const notice = new THREE.PlaneGeometry(.21,.148).rotateY(yaw)
+      .translate(x-s*.006,up(333),right(144));
+    d.level.mesh(oooNotice(d.level),notice,{cast:false});
+    for (const t of sides) d.box(x-s*.007,up(333)+.069,right(144)+t*.084,
+      .0015,.022,.032,0xb6ad93,'laminate');
   }
 }
 
-// A machine taken out of use: black polythene drawn over its whole face,
-// sagging into the screen and keypad recesses and gathered round the
-// sides, held by hazard tape across the top, the middle and the foot, with
-// a printed OUT OF ORDER notice taped over the screen.
 const oooMats = new WeakMap();
 function oooNotice(level) {
   if (oooMats.has(level)) return oooMats.get(level);
@@ -837,7 +760,7 @@ function oooNotice(level) {
   g.fillText('This machine is not in use', 256, 165, 450);
   g.font = '28px "DejaVu Sans", sans-serif';
   g.fillText('Please use the machine to the right', 256, 215, 460);
-  g.fillText('or buy on board with a card.', 256, 252, 460);
+  g.fillText('or visit the ticket desk.', 256, 252, 460);
   g.font = 'italic 22px "DejaVu Sans", sans-serif'; g.fillStyle = '#4a4f55';
   g.fillText('Tideway Station Services  ·  ref TW-2231', 256, 318, 460);
   // Rain has got under the tape at one corner.
@@ -848,59 +771,10 @@ function oooNotice(level) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   // The white sheet catches what light there is on the dark wall.
-  const m = new THREE.MeshStandardMaterial({ name: 'tideway-ooo-notice', map: t, roughness: 0.75, metalness: 0,
-    emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.22 });
+  const m = new THREE.MeshStandardMaterial({ name: 'tideway-ooo-notice', map: t, roughness: 0.75, metalness: 0 });
   oooMats.set(level, m);
   return m;
 }
-function hoodMachine(d, x, z, s) {
-  const W = 1.17, H = 1.86, yc = 1.9;
-  // Sag (+ out toward the customer) over the face, local u along the
-  // machine (world z), v up.
-  const sag = (u, v) => {
-    const au = Math.abs(u), edge = Math.max(0, au - 0.5) / 0.085;
-    // Clear of the face, and drawn out over the card reader's hood.
-    let w = 0.06 + 0.012 * Math.sin(u * 23 + v * 3) * (0.5 + 0.5 * Math.sin(v * 7.3));
-    w += 0.075 * Math.exp(-(((s * u - 0.276) / 0.17) ** 2) - ((v + 0.51) / 0.17) ** 2);
-    w += 0.018 * Math.exp(-(((v + 0.62) / 0.12) ** 2)) * (au < 0.4 ? 1 : 0.3);
-    w -= 0.03 * Math.exp(-(((u + 0.06) / 0.24) ** 2) - ((v - 0.05) / 0.2) ** 2);
-    w -= 0.012 * Math.exp(-(((u + 0.33) / 0.1) ** 2) - ((v + 0.35) / 0.1) ** 2);
-    w += 0.004 * Math.sin(v * 41 + u * 9) * Math.exp(-(((v + 0.85) / 0.12) ** 2));
-    return w - 0.06 * Math.min(edge, 1) ** 2;
-  };
-  const place = g => g.rotateY(-s * halfPi).translate(x - s * 0.004, yc, z);
-  const sheet = new THREE.PlaneGeometry(W, H, 30, 44), p = sheet.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i), v = p.getY(i);
-    p.setZ(i, sag(u, v));
-    p.setX(i, u * (1 - 0.035 * Math.exp(-(((v + 0.93) / 0.06) ** 2))));
-  }
-  sheet.computeVertexNormals();
-  d.add(place(sheet), 0x0e0f10, 'laminate');
-  // Hazard tape: bands of the same sheet lifted a little, yellow with
-  // black chevrons in short runs.
-  for (const [v0, k] of [[0.84, 0], [-0.1, 1], [-0.86, 2]]) {
-    for (let i = 0; i < 12; i++) {
-      const u0 = -W / 2 - 0.02 + i * (W + 0.04) / 12, u1 = u0 + (W + 0.04) / 12;
-      const g = new THREE.PlaneGeometry(u1 - u0, 0.048, 3, 1), q = g.attributes.position;
-      for (let j = 0; j < q.count; j++) {
-        const u = (u0 + u1) / 2 + q.getX(j), v = v0 + q.getY(j) + 0.012 * Math.sin(u * 3 + k);
-        q.setXYZ(j, u, v, sag(Math.max(-0.58, Math.min(0.58, u)), v) + 0.003);
-      }
-      g.computeVertexNormals();
-      d.add(place(g), (i + k) % 2 ? 0x15130f : 0xd8b21c, 'laminate');
-    }
-  }
-  // The notice over the screen, its corners under clear tape.
-  const n = new THREE.PlaneGeometry(0.36, 0.25, 6, 4), q = n.attributes.position;
-  for (let j = 0; j < q.count; j++) {
-    const u = -0.05 + q.getX(j), v = 0.15 + q.getY(j);
-    q.setXYZ(j, u, v, sag(u, v) + 0.005 + 0.004 * Math.sin(q.getX(j) * 12));
-  }
-  n.computeVertexNormals();
-  d.level.mesh(oooNotice(d.level), place(n), { cast: false });
-}
-
 // Both clock pointers and intermittent wiper arms rotate in a vertical plane.
 // The same stepped strip works at both scales, one instance per pivot.
 function rotatingArms(level,wipers,hands,clock) {
@@ -997,7 +871,7 @@ export function tidewayDetail(level, benches, wipers, streetcars) {
   platformFittings(d,put);
   ticketOffice(d);
   entranceCases(d,put);
-  departureLobbies(d,put);
+  departureLobbies(d);
   clockHalls(d,put);
   concourse(d, put);
   terminal(d, put, wipers);

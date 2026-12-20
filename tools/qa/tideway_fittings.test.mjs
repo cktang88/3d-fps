@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Box3, Vector3 } from 'three';
+import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { ticketMachine } from '../../src/world/maps/TidewayDetail.js';
+import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
+import { bikeStands } from '../../src/world/maps/TidewayPier.js';
+import { canvasDocument } from './depot_fixture.mjs';
+
+function bounds(g) {
+  g.computeBoundingBox();
+  return g.boundingBox;
+}
+const center = b => b.getCenter(new Vector3());
+const size = b => b.getSize(new Vector3());
+const near = (a,b) => assert.ok(Math.abs(a-b)<1e-5, a+' differs from '+b);
+
+test('the payment controls face approaching users and only the failed unit is dark', t => {
+  const old = globalThis.document;
+  t.after(() => { if(old) globalThis.document=old; else delete globalThis.document; });
+  globalThis.document = canvasDocument();
+  let faults = 0;
+  for (const s of [-1,1]) for (const z of [-3.47,3.47]) {
+    const stickers = [], notice = [];
+    const d = new DetailLayer({mesh(m,g){ notice.push([m,bounds(g)]); }});
+    const put = (...args) => stickers.push(args);
+    put.flat = ()=>{};
+    ticketMachine(d,put,s,z);
+    const [,x,y,,w,h,yaw] = stickers.find(a=>a[0]==='fare');
+    assert.ok(s*x>32 && Math.sin(yaw)*s<0);
+    near(w,.51); near(h,.85); near(y,1.1);
+    const [,rx,ry,,rw,rh] = stickers.find(a=>a[0]==='tap');
+    assert.ok(s*(rx-x)<0 && rw<.10 && ry-rh/2>.38 && ry+rh/2<1.22);
+    const offline = s===1 && z<0;
+    assert.equal(d.batches.has('light'), !offline);
+    if (offline) {
+      faults++;
+      assert.equal(notice.length,1);
+      const [m,b] = notice[0];
+      near(size(b).z,.21); near(size(b).y,.148);
+      assert.ok(m.emissive.getHex()===0);
+      assert.ok(center(b).x<x);
+    } else assert.equal(notice.length,0);
+  }
+  assert.equal(faults,1);
+});
+
+test('wall terminals sit on the substrate with reachable keys and a return lip', () => {
+  for (const [z,yaw] of [[5.286,Math.PI],[-12.493,0]]) {
+    const d = new DetailLayer(), hardware = new Box3(), labels = [];
+    const data = { add(_,g){ hardware.union(bounds(g)); } };
+    const print = (id,w,h,m) => labels.push({id,w,h,pos:new Vector3().setFromMatrixPosition(m)});
+    recessedTicketMachine(d,data,print,0,z,yaw);
+    for (const parts of d.batches.values()) for (const {geometry} of parts) hardware.union(bounds(geometry));
+    near(yaw ? hardware.max.z : hardware.min.z,z);
+    near(size(hardware).z,.065);
+    assert.equal(labels.filter(l=>l.id.startsWith('tvmKey')).length,16);
+    for (const {h,pos} of labels) {
+      assert.ok(pos.y-h/2>=.38 && pos.y+h/2<=1.22);
+      assert.ok((pos.z-z)*Math.cos(yaw)>0);
+    }
+    const trims = d.batches.get('stainless').map(p=>bounds(p.geometry));
+    const lip = trims.find(b=>size(b).z<.005);
+    assert.ok(lip && center(lip).y>.53);
+    assert.ok(trims.some(b=>size(b).z>.03 && b.intersectsBox(lip)));
+  }
+});
+
+test('both wheels meet the paving, clear the frame and reach the hub on 2 mm spokes', () => {
+  const d = new DetailLayer();
+  bikeStands(d);
+  const tires = d.batches.get('rubber').map(p=>p.geometry).filter(g=>g.type==='TorusGeometry');
+  assert.equal(tires.length,2);
+  const centers = tires.map(g=>center(bounds(g)));
+  near(centers[0].distanceTo(centers[1]),1.04);
+  for (const tire of tires) {
+    near(tire.boundingBox.min.y,0);
+    near(size(tire.boundingBox).x,.028);
+  }
+  const wires = d.batches.get('wire');
+  assert.equal(wires.length,64);
+  for (const {geometry:g} of wires) {
+    near(g.parameters.radiusTop,.001);
+    const p = g.attributes.position;
+    const distances = Array.from({length:p.count},(_,i)=>{
+      const v = new Vector3().fromBufferAttribute(p,i);
+      return Math.min(...centers.map(c=>v.distanceTo(c)));
+    });
+    assert.ok(Math.min(...distances)<.04 && Math.max(...distances)>.301);
+  }
+  // Signed distance to the actual tyre surface catches a single tube
+  // through the centre of a fork as well as stays pinching the tread.
+  for (const {geometry:g,tint} of d.batches.get('enamel')) {
+    if (tint.getHex()!==0x2b5367) continue;
+    const p = g.attributes.position;
+    for (let i=0;i<p.count;i++) for (const c of centers) {
+      const radial = Math.hypot(p.getY(i)-c.y,p.getZ(i)-c.z);
+      assert.ok(Math.hypot(radial-.325,p.getX(i)-c.x)>.014,'frame clips a tyre');
+    }
+  }
+});

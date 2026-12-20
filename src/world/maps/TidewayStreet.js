@@ -1,9 +1,11 @@
 import { bulletin, junctionCallingAt, nightLine, salesHours, stops, tramFares } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands, tramAds } from './TidewayFinish.js';
+import { STOP, stopFloor, raiseDetail, platformPosts, gateOffset, ticketIslands } from './TidewayFinish.js';
 import { signMaterial } from './Signage.js';
-import { drawKeypad, drawPoster, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
+import { drinkBottle, drinkCrop, drinkPrint } from './TidewayNews.js';
+import { matrixDots } from './TidewayLettering.js';
+import { drawKeypad, drawReader, drawTicketScreen, marksFor } from './TidewayArtwork.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { probeGlass } from '../../render/SceneProbes.js';
 
@@ -15,6 +17,15 @@ import { probeGlass } from '../../render/SceneProbes.js';
 // strip behind the car at both ends, so nobody can walk in behind it.
 export const STREET = { kerb: 22.95, face: 25.64, foot: 0.12, x0: -33.25, x1: 33.25, fence: 24.15 };
 export const CONTACT_WIRE = { height: 5.71, radius: 0.0065 };
+// Two reversing services share the straight track. The east car turns
+// back towards Junction, the west car towards Old Port. Use these same
+// departures on the cars and on the platform above the ticket machines.
+export const tramService = side => {
+  const [, destination, , platform] = nightLine.find(row => row[1] === (side > 0 ? stops.at(-1) : stops[0]));
+  const via = side > 0 ? junctionCallingAt : stops.slice(1, stops.indexOf('Pier 06')).reverse().join(' · ');
+  return { destination, via, platform, cell: 'dest' + platform };
+};
+
 const { kerb: KERB, face: FACE, foot: FOOT } = STREET;
 // Boarding kerb along the west car's doors: its edge 8 cm from the body and
 // 50 mm below the car floor. The footway falls back to 0.12 m at
@@ -30,6 +41,9 @@ const boardY = (x, z) => FOOT + (BOARD.top - FOOT) * boardAlong(x) * clamp01((BO
 // The upper floors oversail the shopfront line by 14 cm.
 const FRONT = FACE - 0.14;
 const END_WALL = 32.61, END_START = 12.9;
+const TRACK = { z: 21.5, halfGate: 1.85, head: 6.1, stop: 31 };
+const OFFICE = { start: 1.55, counter: 5.17, end: 6.4 };
+const officeWidth = OFFICE.counter - OFFICE.start + 0.4, salesWidth = OFFICE.end - OFFICE.counter + 0.5;
 const sides = [-1, 1];
 const north = Math.PI;
 const ground = 4.1;
@@ -50,6 +64,12 @@ const WET_GLASS = {
   open: { drops: 1, runs: 1 },
   sheltered: { drops: 0.45, runs: 0.3 },
   cover: { drops: 0.5, runs: 0.3, opacity: 0.12 },
+  // A windbreak and a low-glare notice cover under the same lamp. The
+  // lamp still moves across both surfaces, but its reflection spreads
+  // over the etched cover. The sheltered side faces the windbreak.
+  screen: { drops: 0.45, runs: 0.3, opacity: 0.135, roughness: 0.245 },
+  notice: { drops: 0.34, runs: 0.22, opacity: 0.105, roughness: 0.3 },
+  noticeDry: { drops: 0.07, runs: 0.025, opacity: 0.105, roughness: 0.3 },
   // Shopfront panes and doors: the street mirrored from the probes, the
   // near trams and lamps traced (STREET_NEAR), grime along the foot.
   shop: { drops: 1, runs: 1, shop: true },
@@ -59,11 +79,15 @@ const wetGlass = new WeakMap();
 export function streetGlass(level, exposure = 'open') {
   const set = wetGlass.get(level) ?? wetGlass.set(level, {}).get(level);
   if (!set[exposure]) {
-    const { drops, runs, opacity, shop } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
+    const { drops, runs, opacity, roughness, shop } = WET_GLASS[exposure], m = level.mats.get('glass').clone();
     m.name = `tideway-glass-${exposure}`;
     if (opacity !== undefined) m.opacity = opacity;
     else if (shop) shopGlass(m);
     else nightStreet(m);
+    if (roughness !== undefined) {
+      m.roughness = roughness;
+      m.forceSinglePass = true;
+    }
     level.mats.surfaceOf?.set(m, 'glass');
     set[exposure] = rainGlass(m, { drops, runs });
   }
@@ -109,33 +133,127 @@ float snNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
   return mix(mix(snHash(i), snHash(i + vec2(1.0, 0.0)), u.x), mix(snHash(i + vec2(0.0, 1.0)), snHash(i + 1.0), u.x), u.y);
 }
-vec3 snTram(float u, float y, bool leavesShut, float halfShift) {
-  float au = abs(u);
-  for (int i = 0; i < 3; i++) {
-    float du = u - (float(i) - 1.0) * 5.3, dd = abs(du);
-    if (dd < 0.65 && y < 2.41 && y > 0.3) {
-      if (dd > 0.6 || y > 2.36) return vec3(0.02);
-      vec3 saloon = y < 1.0 ? vec3(0.18, 0.17, 0.15) : vec3(0.42, 0.4, 0.34);
-      if (!leavesShut) return y < 0.36 ? vec3(0.12) : saloon;
-      // The two 500 mm windows in TidewayTram.leaf have a rubber
-      // surround and a solid maroon panel below the glass.
-      if (y < 0.64 && dd > 0.02) return vec3(0.05, 0.009, 0.009);
-      // Both ends of the ray through the 22 mm reveal must fit inside
-      // the same gasket. Test its midpoint plus the half-width.
-      float edge = abs(abs(du + halfShift) - 0.3225) + abs(halfShift);
-      if (edge > 0.24 || y < 0.69 || y > 2.29) return vec3(0.02);
-      return saloon * 0.8;
+// Signed distance inside the saloon lights on one half of the car.
+// End piers, the two 340 mm articulations and hopper transoms determine
+// the openings. Use the same cuts for the second wall across the aisle.
+float snWindow(float u, float y) {
+  float a = abs(u);
+  float x = min(min(a - 0.774, 4.526 - a), abs(a - 2.6) - 0.244);
+  float v = min(min(y - 1.174, 2.476 - y), abs(y - 2.05) - 0.022);
+  return min(x, v) - (y > 2.05 ? 0.021 : 0.0);
+}
+// Trace the compartment in car-local metres. d is longitudinal/vertical
+// travel per metre into the car. Seat frames, poles and the opposite
+// openings therefore move at different rates as the eye walks past.
+vec3 snSaloon(vec2 p, vec2 d, float side, float blur) {
+  float tx = (6.02 - sign(d.x) * p.x) / max(abs(d.x), 0.0001);
+  float ty = (d.y > 0.0 ? 2.604 - p.y : p.y - 0.3) / max(abs(d.y), 0.0001);
+  float depth = min(2.31, min(tx, ty));
+  vec2 end = p + d * depth;
+  float across = side * (1.16 - depth);
+  float spread = min(0.07, blur * (1.0 + depth * 0.32));
+  vec3 ivory = vec3(0.35, 0.337, 0.304), dark = vec3(0.02, 0.026, 0.033);
+  vec3 c;
+  if (depth == ty) {
+    if (d.y < 0.0) {
+      float aisle = 1.0 - smoothstep(0.5, 0.83, abs(across));
+      c = vec3(0.1, 0.106, 0.11) * (0.48 + aisle * 0.52);
+      float joint = abs(abs(end.x) - 2.6);
+      c *= 0.49 + 0.51 * smoothstep(0.11, 0.31, joint);
+    } else {
+      // Reflected light falls off across the ceiling away from the
+      // coves. Each opal strip stops at a gangway or the cab door.
+      float dist = abs(abs(across) - 0.93);
+      float lit = step(abs(end.x), 5.74) * step(0.22, abs(abs(end.x) - 2.6));
+      float led = lit * (1.0 - smoothstep(0.008, 0.018 + spread, dist));
+      c = ivory * (1.02 + lit * 0.61 * exp(-dist * 6.0)) + vec3(1.65, 1.5, 1.28) * led;
+    }
+  } else if (depth == tx) {
+    // Glazed light in the locked driver's bulkhead.
+    vec2 edge = vec2(0.45, 0.35) - abs(vec2(across + 0.35, end.y - 1.85));
+    float gap = min(edge.x, edge.y), win = smoothstep(-spread, spread, gap);
+    float jamb = abs(abs(across + 0.35) - 0.55);
+    vec3 shell = ivory * (0.24 + 0.28 * end.y) * (0.76 + 0.24 * smoothstep(0.0, 0.21, 1.14 - abs(across)));
+    shell *= 0.52 + 0.48 * smoothstep(0.012, 0.035 + spread, jamb);
+    float seal = 1.0 - smoothstep(0.009, 0.034 + spread, abs(gap));
+    c = mix(mix(shell, dark * (0.4 + end.y * 0.55), win), vec3(0.015), seal);
+  } else {
+    float door = abs(end.x - clamp(round(end.x / 5.3), -1.0, 1.0) * 5.3);
+    float gap = min(0.6 - door, 2.35 - end.y);
+    float aperture = max(gap, snWindow(end.x, end.y));
+    float win = smoothstep(-spread, spread, aperture);
+    vec3 platform = vec3(0.037, 0.047, 0.064) * (0.25 + 0.51 * end.y);
+    vec3 wall = ivory * (0.3 + 0.24 * end.y);
+    wall *= 0.52 + 0.48 * smoothstep(0.015, 0.08 + spread, abs(aperture));
+    c = mix(wall, platform, win);
+    c *= 0.34 + 0.66 * smoothstep(0.16, 0.25, abs(abs(end.x) - 2.6));
+  }
+  // Pair of 34 mm aisle rails, the facing seat backs and stanchions on
+  // each side. Project far to near, stopping at the first solid wall.
+  float inv = inversesqrt(1.0 + d.x * d.x);
+  for (int i = 0; i < 2; i++) {
+    float z = i == 0 ? 1.71 : 0.61;
+    if (z < depth) {
+      vec2 q = p + d * z;
+      // The four stanchions on either half lie at .81, 2.39, 2.91,
+      // 4.49 m. Allow a partial pixel for grazing rods and seat tops.
+      float x = abs(abs(q.x) - 2.65);
+      float post = abs(abs(x - 1.05) - 0.79) * inv;
+      float chair = (1.0 - smoothstep(0.072, 0.12 + spread, post)) *
+        (1.0 - smoothstep(1.25, 1.34, q.y)) * smoothstep(0.52, 0.74, q.y);
+      c = mix(c, vec3(0.031, 0.052, 0.105) * (0.37 + 0.53 * q.y), chair);
+      float upright = (1.0 - smoothstep(1.95, 2.16, q.y)) *
+        (1.0 - smoothstep(0.008, 0.023 + blur, post));
+      float lamp = 1.0 - smoothstep(0.004, 0.013 + blur, post);
+      c = mix(c, vec3(0.48, 0.267, 0.035) * (0.39 + 0.42 * lamp + 0.2 * q.y), upright);
+      vec2 rail = p + d * (i == 0 ? 1.66 : 0.66);
+      float grab = 1.0 - smoothstep(0.009, 0.025 + blur, abs(rail.y - 2.22));
+      c = mix(c, vec3(0.13, 0.147, 0.16), grab * step(abs(rail.x), 5.55));
     }
   }
-  if (y < 0.45) return vec3(0.008);
-  if (y < 1.15) return y > 0.98 && y < 1.03 ? vec3(0.09, 0.085, 0.075) : vec3(0.05, 0.009, 0.009);
-  if (y < 2.05) {
-    float pil = au > 6.05 ? 1.0 : step(0.075, abs(fract(u / 1.3 + 0.5) - 0.5));
-    vec3 c = y < 1.42 ? vec3(0.07, 0.075, 0.12) : vec3(0.45, 0.43, 0.37);
-    return mix(vec3(0.02), c, pil);
+  return c;
+}
+vec3 snTram(float u, float y, bool leavesShut, float halfShift, vec2 d, float side, float blur) {
+  float au = abs(u), du = u - clamp(round(u / 5.3), -1.0, 1.0) * 5.3, dd = abs(du);
+  float joint = abs(au - 2.6);
+  vec3 rubber = vec3(0.013, 0.015, 0.017);
+  vec3 red = vec3(0.096, 0.006, 0.014) * (0.38 + 0.7 * smoothstep(0.19, 1.08, y));
+  if (joint < 0.17) return rubber * (0.67 + 0.58 * abs(sin(joint * 83.0)));
+  if (dd < 0.645 && y < 2.41 && y > 0.3) {
+    if (dd > 0.6 || y > 2.36) return rubber;
+    if (!leavesShut) return y < 0.36 ? vec3(0.12) : snSaloon(vec2(u,y), d, side, blur);
+    if (y < 0.64 && dd > 0.02) return red;
+    // Both ends of the ray through the 22 mm reveal must fit inside
+    // the same gasket. Test its midpoint plus the half-width.
+    float edge = abs(abs(du + halfShift) - 0.3225) + abs(halfShift);
+    float clear = min(0.24 - edge, min(y - 0.69, 2.29 - y));
+    if (clear < -blur) return rubber;
+    // The yellow pinch warnings are bonded to each moving leaf.
+    float pinch = min(y - 1.40, 1.483 - y - 1.73 * abs(dd - 0.1525));
+    vec3 glazing = vec3(0.014, 0.019, 0.023) + 0.76 * snSaloon(vec2(u,y), d, side, blur);
+    glazing *= 0.72 + 0.28 * smoothstep(0.01, 0.085, clear);
+    glazing = mix(glazing, vec3(0.28, 0.17, 0.009), smoothstep(-blur, blur, pinch));
+    return mix(rubber, glazing, smoothstep(-blur, blur, clear));
   }
-  if (y < 2.5) return y > 2.3 && y < 2.36 ? vec3(1.4, 1.35, 1.2) : vec3(0.16, 0.15, 0.13);
-  return vec3(0.075, 0.07, 0.06);
+  if (y < 0.26) return rubber;
+  if (y < 0.8 && abs(au - 3.7) < 0.87) {
+    float wheel = length(vec2(abs(au - 3.7) - 0.525, y - 0.255));
+    if (wheel < 0.29) return vec3(0.011) + vec3(0.039) * (1.0 - smoothstep(0.15, 0.211, wheel));
+    return rubber * (0.68 + 0.6 * y);
+  }
+  if (y < 1.10) return red;
+  if (y < 1.125) return vec3(0.225, 0.032, 0.086);
+  if (y > 2.53) return vec3(0.21, 0.205, 0.182) * (1.0 - 0.77 * smoothstep(2.6, 3.06, y));
+  if (au > 6.05) {
+    float nose = 7.045 - 0.21256 * max(y - 1.15, 0.0);
+    if (au < 6.22 || au > nose || y < 1.18 || y > 2.47 || abs(y - 2.05) < 0.022) return rubber;
+    return vec3(0.029, 0.034, 0.039) + vec3(0.09, 0.088, 0.08) * smoothstep(1.55, 1.91, y);
+  }
+  float window = snWindow(u, y);
+  if (window < -blur) return rubber;
+  vec3 inside = vec3(0.014, 0.019, 0.023) + 0.76 * snSaloon(vec2(u,y), d, side, blur);
+  inside *= 0.71 + 0.29 * smoothstep(0.01, 0.11, window);
+  return mix(rubber, inside, smoothstep(-blur, blur, window));
 }
 vec3 snShops(float x, float y) {
   if (y < 0.55) return vec3(0.012);
@@ -159,6 +277,7 @@ vec3 snShops(float x, float y) {
 vec4 streetNear(vec3 p, vec3 r) {
   float best = 1e3;
   vec4 hit = vec4(0.0);
+  float blur = clamp(length(fwidth(p) + 3.0 * fwidth(r)) * 0.43, 0.004, 0.04);
   for (int i = 0; i < 2; i++) {
     float cx = i == 0 ? -12.6 : 12.6;
     for (int k = 0; k < 2; k++) {
@@ -171,13 +290,12 @@ vec4 streetNear(vec3 p, vec3 r) {
         // The glazing is recessed 22 mm and the upper body leans
         // in 3.5 degrees. At a grazing angle this moves the seam.
         bool leavesShut = i == 1 && k == 0;
-        if (leavesShut) {
-          t -= (0.022 + 0.06116 * max(h.y - 1.10, 0.0)) * iz;
-          h = p + t * r;
-        }
+        t -= s * (0.022 + 0.06116 * max(h.y - 1.10, 0.0)) * iz;
+        h = p + t * r;
         float u = h.x - cx;
         if (t < best && abs(u) < 7.45 && h.y > 0.2 && h.y < 3.06) {
-          best = t; hit = vec4(snTram(u, h.y, leavesShut, 0.011 * r.x * iz), 1.0);
+          best = t;
+          hit = vec4(snTram(u, h.y, leavesShut, 0.011 * r.x * iz, r.xy * abs(iz), s, blur), 1.0);
         }
       }
     }
@@ -249,7 +367,7 @@ function shopGlass(m) {
     }
     #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|shopGlass';
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|shopGlassSaloon';
   probeGlass(m, { f0: 0.15, strength: 1 });
 }
 
@@ -625,17 +743,6 @@ function builtUp(shapes, dep, bevel = 0.003) {
   return { face: part(0), sides: part(1) };
 }
 
-// The chemist's fascia (tramStreet shopfront, streetAtlas 'pharmacy'):
-// its card width and the name in built-up letters with lit opal faces.
-// The trade, PHARMACY, is signwritten on the lit board under it (the
-// atlas cell), its capitals half as tall as the name's.
-const CHEMIST = {
-  w: BUILDINGS.find(b => b.shop === 'pharmacy').x1 - BUILDINGS.find(b => b.shop === 'pharmacy').x0 - 1.04,
-  lines: [
-    { text: 'Harbour Chemist', font: 'bold PX serif', u: 0.5, v: 0.085, cap: 0.25, face: new THREE.Color(0xf3f0e4).multiplyScalar(1.5), kind: 'light', side: 0xd9d5c8, dep: 0.03, standoff: 0.025 },
-  ],
-};
-
 // ---------------------------------------------------------------------------
 // Fascia, shutter, window, sticker and interior cards share one canvas.
 // Lit cards go in an emissive draw, printed matter in a plain one.
@@ -688,44 +795,24 @@ function streetAtlas() {
   // ---- Fascia boards, 1024 x 96. The shop names are raised letters. ----
   cell('mart', 0, 0, 1024, 96, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#13744a'], [1, '#0b4d31']]));
-    rect(0, 6, w, 4, '#f6d34a'); rect(0, h - 10, 767, 4, '#f6d34a');
-    rect(790, 22, 180, 54, '#f6d34a');
-    text('OPEN 24H', 880, 50, 26, '#0b4d31');
-    text('FOOD · DRINK · TOP-UP', 880, 88, 11, '#cfeedd', 'center', 'normal');
+    rect(0, 7, w, 2, '#cdad4d'); rect(0, h - 8, w, 2, '#cdad4d');
   });
   cell('noodle', 0, 96, 1024, 96, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#2a1912'], [1, '#140b08']]));
     for (let x = 0; x < w; x += 9) rect(x, 0, 1, h, 'rgba(255,200,140,0.04)');
     rect(0, h - 6, w, 3, '#8a4a22');
-    text('RAMEN · UDON · GYOZA', 512, 86, 13, '#e7c9a0', 'center', 'normal');
   });
   cell('wash', 0, 192, 1024, 96, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#fbfdfd'], [0.5, '#e8eef0'], [1, '#d4dde1']]));
     // Pools of light from the gooseneck lamps above the board.
     for (const x of [220, 512, 804]) glow(x, 0, 170, 'rgba(255,240,215,0.55)');
-    rect(0, 0, 150, h, '#1f5f9e');
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(75, 48, 30, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.arc(75, 48, 16, 0, 7); ctx.stroke();
-    text('COIN LAUNDRY · SELF-SERVICE · OPEN DAILY', 590, 86, 12, '#46637e', 'center', 'normal');
     age(w, h, 0.18);
   });
-  // A painted timber fascia in bottle green. The name is in built-up
-  // letters standing off it on pins, with LEDs on their backs: each letter
-  // throws a soft halo onto the board round its own outline (drawn here from
-  // the same font, sized to the letters), and a weak wash from the trough
-  // above. Rain has run dirt down from the cornice and the paint is dull.
+  // Painted timber below a trough lamp, with rain marks below the cornice.
   cell('pharmacy', 0, 288, 1024, 96, (w, h) => {
     // An evenly lit board: the trough light above washes it from the top
     // down, a little brighter behind the letters, with no outline glow.
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#2a5c44'], [0.45, '#214d38'], [1, '#1b4230']]));
-    // The trade in cream sans capitals 0.125 m tall, 0.19 m below the
-    // board's middle; the card is 0.62 m tall and CHEMIST.w long, so the
-    // letters are drawn narrowed to its aspect.
-    ctx.save();
-    ctx.translate(w / 2, h / 2 + 0.19 * h / 0.62);
-    ctx.scale((w / CHEMIST.w) / (h / 0.62), 1);
-    text([...'PHARMACY'].join('\u2009'), 0, 0, 0.125 * (h / 0.62) / 0.72, '#efe9d6', 'center', 'bold');
-    ctx.restore();
     ctx.globalAlpha = 0.05;
     for (let y = 0; y < h; y += 2) rect(0, y, w, 1, rnd() < 0.5 ? '#000' : '#5a8a70');
     ctx.globalAlpha = 1;
@@ -745,9 +832,8 @@ function streetAtlas() {
     age(w, h, 0.16);
   });
   cell('grill', 0, 384, 1024, 96, (w, h) => {
-    rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#c0171f'], [1, '#86101a']]));
+    rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#7d2024'], [1, '#5a181e']]));
     rect(0, h - 7, w, 3, '#ffd27a');
-    text('KEBAB · CHIPS · LATE', 865, 48, 22, '#ffd27a');
   });
   cell('substation', 0, 480, 512, 128, (w, h) => {
     rect(0, 0, w, h, '#f2f0ea'); rect(6, 6, w - 12, h - 12, '#f2f0ea');
@@ -791,17 +877,7 @@ function streetAtlas() {
     age(w, h, 0.25);
   });
 
-  // Reserve a narrow swatch for the plain length behind the raised
-  // lettering. The unused part of that row fits the saloon route strip.
-  const header = (w, h) => {
-    rect(0, 0, w, h, '#1d2b3a');
-    rect(0, h - 8, w, 8, '#ffb02e');
-  };
-  cell('lintel', 1680, 168, 32, 96, header);
-  cell('terminus', 1720, 168, 328, 96, (w, h) => {
-    header(w, h);
-    text('TRAM INFO · TICKETS', w / 2, 46, 23, '#ffcf7a');
-  });
+  // A six-stop strip above the seats.
   cell('route03', 1032, 184, 640, 60, (w, h) => {
     rect(0, 0, w, h, '#f4f2eb'); rect(0, 0, 64, h, '#b33f66');
     text('03', 32, 31, 32, '#fff');
@@ -814,27 +890,39 @@ function streetAtlas() {
     });
   });
 
-  // ---- Tram destination display: amber LED dot matrix ----
-  cell('dest', 1024, 0, 1024, 168, (w, h) => {
-    rect(0, 0, w, h, '#050505');
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,170,40,0.9)'; ctx.shadowBlur = 10;
-    text('3', 92, 86, 128, '#ffb02e');
-    text(nightLine[0][1].toUpperCase(), 590, 70, 74, '#ffb02e');
-    text('via ' + junctionCallingAt, 590, 136, 34, '#e89a22', 'center', 'normal');
-    ctx.restore();
-    ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 6; ctx.strokeRect(30, 22, 124, 124);
-    // A 7 px pitch grid of dark gaps turns the glyphs into separate LEDs.
-    for (let x = 0; x < w; x += 7) rect(x, 0, 3, h, '#050505');
-    for (let y = 0; y < h; y += 7) rect(0, y, w, 3, '#050505');
-  });
+  // Use the same 5 × 7 glyphs as the saloon panel. Each lamp has one
+  // centre in a 156 × 26 lattice with room for a two-line legend. The
+  // atlas is twice as dense vertically as horizontally. Scale to the
+  // actual 6:1 panel so the dots read round on the assembled cars.
+  for (const side of sides) {
+    const { cell: id, destination, via } = tramService(side);
+    cell(id, side > 0 ? 1024 : 1536, 0, 512, 168, (w, h) => {
+      rect(0, 0, w, h, '#080807');
+      ctx.scale(w / 156, h / 26);
+      const line = (label, top, size, color) => {
+        const start = Math.floor((156 - (6 * label.length - 1) * size) / 2);
+        matrixDots(label.toUpperCase(), (column, row) => {
+          for (let j = 0; j < size; j++) for (let i = 0; i < size; i++)
+            disc(start + column * size + i + 0.5, top + row * size + j + 0.5, 0.39, color);
+        });
+      };
+      line('03 ' + destination, 1, 2, '#ffb341');
+      line('Via ' + via, 17, 1, '#ffa72d');
+    });
+  }
 
   // The office and the adjoining ticket window share a counter.
   cell('office', 1024, 264, 1024, 256, (w, h) => {
     rect(0, 0, w, h, grad(0, 0, 0, h, [[0, '#e9e6dc'], [1, '#b7b1a3']]));
     for (let x = 60; x < w; x += 300) glow(x + 90, 10, 200, 'rgba(255,250,235,0.6)');
     rect(0, 185, w, 71, '#3e4a55');
-    const notice = (x, label, rows) => {
+    // Both simulated back walls occupy half the texture. Scale the
+    // notice to a landscape A2 sheet on each 3 m high wall.
+    const notice = (centre, roomWidth, label, rows) => {
+      ctx.save();
+      const x = -70;
+      ctx.translate(centre, 66);
+      ctx.scale(0.594 * 512 / (140 * roomWidth), 0.42 * h / (94 * 3));
       rect(x, 19, 140, 94, '#fbfaf5'); rect(x, 19, 140, 19, '#1d2b3a');
       text(label, x + 70, 29, 11, '#ffffff');
       rows.forEach(([a, b], i) => {
@@ -843,18 +931,10 @@ function streetAtlas() {
         text(a, x + 6, y, 10, '#1d2b3a', 'left');
         text(b, x + 134, y, 10, '#1d2b3a', 'right', 'normal');
       });
+      ctx.restore();
     };
-    notice(30, 'Trams · ' + bulletin, nightLine.map(([time, dest, , p]) => [p + '    ' + time, dest]));
-    notice(196, 'Ticket prices', tramFares.map(([n, price]) => [n, price]));
-    notice(362, 'Night Line 03', stops.map((s, i) => [String(i + 1), s]));
-    // The sales room is a third the width of the adjacent office.
-    // Match the paper scale on both walls. These printed sheets are
-    // dated with the same bulletin as the platform boards.
-    ctx.save();
-    ctx.translate(512, 0);
-    ctx.scale(3.2, 1);
-    notice(10, 'Trams · ' + bulletin, nightLine.map(([time, dest, , p]) => [p + '    ' + time, dest]));
-    ctx.restore();
+    notice(140, officeWidth, 'Trams · ' + bulletin, nightLine.map(([time, dest, , p]) => [p + '    ' + time, dest]));
+    notice(756, salesWidth, 'Ticket prices', tramFares.map(([n, price]) => [n, price]));
     // No active transactions after closing. A small standby lamp on
     // each display, with a receipt printer on the narrower counter.
     rect(0, 182, w, 5, '#8f8678');
@@ -865,8 +945,8 @@ function streetAtlas() {
       rect(x + 2 * scale, 144, 36 * scale, 21, '#222c31');
       rect(x + 35 * scale, 166, 2 * scale, 1, '#ffbf3d');
     };
-    display(280, 1);
-    display(760, 3.2);
+    display(280, 0.42 * 512 / (40 * officeWidth));
+    display(760, 0.42 * 512 / (40 * salesWidth));
     rect(614, 166, 70, 16, '#47433d');
     rect(620, 164, 58, 7, '#292e2f');
     rect(626, 169, 46, 1, '#0d1311');
@@ -909,31 +989,10 @@ function streetAtlas() {
     text('CLOSED', 84, 16, 19, '#fff');
     text('Open ' + salesHours, 84, 49, 13, '#1d2b3a');
     text('Use the machine', 84, 76, 13, '#1d2b3a');
-    text('beside the door', 84, 95, 13, '#1d2b3a');
+    text('by the window', 84, 95, 13, '#1d2b3a');
   });
   // ---- Shop interiors seen through the glass, 512 x 256 ----
-  // Packaged goods: muted brand colours, shading across each pack, caps on
-  // bottles, rims on cans, white price strips and the shadow under a shelf.
   const palette = ['#c8c3b8', '#b23a2e', '#2f4f7d', '#d9b23c', '#3f6a3a', '#e6e2d8', '#7a2f4f', '#d27a2a', '#5b6d78'];
-  const pack = (x, y, bw, bh, c, kind) => {
-    const g = ctx.createLinearGradient(x, 0, x + bw, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0.35)'); g.addColorStop(0.3, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0.25)');
-    if (kind === 1) {
-      rect(x, y - bh * 0.62, bw, bh * 0.62, c);
-      rect(x + bw * 0.3, y - bh, bw * 0.4, bh * 0.4, c);
-      rect(x + bw * 0.28, y - bh - 3, bw * 0.44, 4, '#e8e8e8');
-      rect(x, y - bh * 0.45, bw, bh * 0.2, '#f1efe8');
-      ctx.fillStyle = g; ctx.fillRect(x, y - bh, bw, bh);
-    } else if (kind === 2) {
-      rect(x, y - bh, bw, bh, c);
-      rect(x, y - bh, bw, 2, '#cfd3d6'); rect(x, y - 2, bw, 2, '#9aa0a4');
-      ctx.fillStyle = g; ctx.fillRect(x, y - bh, bw, bh);
-    } else {
-      rect(x, y - bh, bw, bh, c);
-      rect(x + 2, y - bh * 0.7, bw - 4, bh * 0.32, rnd() < 0.5 ? '#f3efe6' : '#1f1f1f');
-      ctx.fillStyle = g; ctx.fillRect(x, y - bh, bw, bh);
-    }
-  };
   // The shop stock is geometry. Use the old shelf picture slot for
   // the two customer-facing screens, separate from the transit fares.
   cell('checkout', 8, 648, 176, 120, (w, h) => {
@@ -954,7 +1013,7 @@ function streetAtlas() {
     disc(146, 93, 16, '#fdf5df');
     text('18+', 146, 93, 13, '#392150');
   });
-  // The counter collection supports the crews in the Coastwatch poster.
+  // The printed charity sleeve identifies the tin beside the printer.
   cell('tin', 1568, 648, 136, 112, (w, h) => {
     rect(0, 0, w, h, '#0c2b43'); rect(0, 0, w, 34, '#dc571a');
     text('COASTWATCH', 68, 11, 11, '#fff');
@@ -1005,28 +1064,13 @@ function streetAtlas() {
       text(price, x + 16, y + 16, 11, '#231d21');
     });
   });
-  // Keep fridge stock and upper-room dressing on their original sequence.
-  seed = 586719513;
+  // Shrink the nearby kiosk's drink atlas into the existing slot. Keep
+  // upper-room dressing independent of the contents of either cabinet.
   cell('fridge', 512, 640, 256, 256, (w, h) => {
-    rect(0, 0, w, h, '#24292d');
-    for (const x0 of [6, 130]) {
-      rect(x0, 6, 120, 244, '#cfdde4');
-      for (let r = 0; r < 5; r++) {
-        const y = 52 + r * 46;
-        ctx.fillStyle = grad(0, y - 46, 0, y, [[0, 'rgba(0,0,0,0.3)'], [1, 'rgba(0,0,0,0)']]);
-        ctx.fillRect(x0, y - 46, 120, 46);
-        const c = palette[floor(rnd() * palette.length)], kind = rnd() < 0.6 ? 1 : 2;
-        for (let x = x0 + 4; x < x0 + 112; x += 12) {
-          if (rnd() < 0.12) continue;
-          pack(x, y, 10, kind === 1 ? 38 : 22, rnd() < 0.8 ? c : palette[floor(rnd() * 9)], kind);
-        }
-        rect(x0 + 2, y, 116, 3, '#e9eef0');
-      }
-      glow(x0 + 60, 14, 70, 'rgba(255,255,255,0.55)');
-      rect(x0, 6, 4, 244, '#3a4247'); rect(x0 + 116, 6, 4, 244, '#3a4247');
-      rect(x0 + 104, 100, 5, 56, '#8a9399');
-    }
+    ctx.scale(w / 512, h / 512);
+    drinkPrint(ctx);
   });
+  seed = 1440362536;
   // The two price boards span 5.42 and 7.05 metres. Pack them as
   // horizontal strips at the ratio of the boards behind the counters.
   const priceBoard = (w, h, trim, headings, dishes) => {
@@ -1197,17 +1241,9 @@ function streetAtlas() {
     ctx.fillStyle = grad(0, h - 46, 0, h, [[0, 'rgba(30,24,18,0)'], [1, 'rgba(30,24,18,0.5)']]);
     ctx.fillRect(0, h - 46, w, 46);
   });
-  cell('posters', 1024, 1152, 512, 256, (w, h) => {
-    rect(0, 0, w, h, '#8f8a80');
-    const cols = ['#e64a2e', '#1d1d1d', '#f0d23c', '#2f6bd1', '#e8e4da', '#c22f7c'];
-    for (let i = 0; i < 6; i++) {
-      const x = 6 + i * 84, c = cols[i];
-      rect(x, 10 + (i % 2) * 6, 80, 230, c);
-      text(['LIVE', 'RAVE', 'SALE', 'JAZZ', 'GIG', 'CLUB'][i], x + 40, 60, 26, i === 4 ? '#222' : '#fff');
-      text('FRI 21:00', x + 40, 200, 14, i === 4 ? '#333' : '#fff', 'center', 'normal');
-      ctx.globalAlpha = 0.25; rect(x, 120 + rnd() * 60, 80, 6, '#fff'); ctx.globalAlpha = 1;
-    }
-    age(w, h, 0.4);
+  cell('martHours', 1024, 1152, 192, 64, (w, h) => {
+    rect(0, 0, w, h, '#f8f6eb');
+    text('Open 24 hours', w / 2, h / 2, 21, '#174133');
   });
   cell('louvre', 1536, 1152, 256, 256, (w, h) => {
     rect(0, 0, w, h, '#4c5a55');
@@ -1217,7 +1253,7 @@ function streetAtlas() {
   });
   // ---- Ticket machine face, 256 x 256 ----
   // The touch screen's ticket menu (TidewayArtwork) in a black bezel under
-  // the island's yellow header; the PIN pad and reader sit below the card.
+  // a yellow strip. The PIN pad and reader sit below the card.
   cell('tvm', 1792, 1152, 256, 256, (w, h) => {
     rect(0, 0, w, h, '#2a3038');
     rect(0, 0, w, 32, '#f2c230');
@@ -1286,13 +1322,16 @@ function streetAtlas() {
       disc(x + 108, y + 101, 3, '#999c99'); disc(x + 108, y + 101, 1.5, '#111618');
     }
   });
-  cell('promo', 1536, 1408, 512, 256, (w, h) => {
-    rect(0, 0, w, h, '#efe9dd');
-    rect(10, 10, 160, 236, '#ffcf1f'); text('MEAL', 90, 60, 34, '#c0171f'); text('DEAL', 90, 100, 34, '#c0171f'); text('£3.50', 90, 170, 44, '#1d1d1d');
-    rect(180, 10, 150, 110, '#c0171f'); text('2 FOR', 255, 48, 26, '#fff'); text('£5', 255, 90, 34, '#fff');
-    rect(180, 130, 150, 116, '#1f5f9e'); text('ICE', 255, 168, 28, '#fff'); text('COLD', 255, 202, 24, '#fff');
-    rect(340, 10, 162, 236, '#1d1d1d'); text('LOTTO', 421, 50, 26, '#ffcf1f'); text('Wed + Sat', 421, 98, 19, '#fff'); text('18+', 421, 163, 36, '#ffcf1f');
-    age(w, h, 0.1);
+  // The machine identifies the service on its own idle display.
+  // Use the former advertising space for delivery notes on stock cases.
+  ['Dry goods', 'Biscuits', 'Groceries'].forEach((name, k) => {
+    cell('outer' + k, 1536 + 160 * k, 1408, 144, 88, (w, h) => {
+      rect(0, 0, w, h, '#e9e6d9');
+      text('HM 45', 8, 16, 15, '#323333', 'left');
+      text('Box ' + (k + 3), 135, 16, 12, '#4e5050', 'right');
+      text(name, 8, 36, 13, '#353737', 'left', 'normal');
+      for (let x = 8; x < 132; x += 3 + (x * 7 + k) % 5) rect(x, 50, 1 + x % 3, 24, '#353737');
+    });
   });
 
   // ---- Carton fronts, sixteen 64 x 96 designs: a brand band, the product
@@ -1396,29 +1435,6 @@ function streetAtlas() {
     squashed(k => text('Way out →', 240, Y(3.62) * k, 9, '#111'));
     age(w, h, 0.08);
   });
-  // Station signs for the hall frontage, 512 x 128: the lit nameplate
-  // (320 x 64), a yellow way-out sign (192 x 64), CCTV and no smoking.
-  cell('hallSigns', 1536, 1920, 512, 128, (w, h) => {
-    rect(0, 0, 320, 64, grad(0, 0, 0, 64, [[0, '#1a3358'], [1, '#10233f']]));
-    rect(8, 8, 48, 48, '#e2347a'); text('B', 32, 33, 38, '#ffffff');
-    text('Tideway Terminal', 68, 25, 24, '#ffffff', 'left');
-    text('Trams · Quay · Ferries', 69, 48, 13, '#c9d4e2', 'left', 'normal');
-    rect(0, 61, 320, 3, '#e2347a');
-    rect(0, 64, 192, 64, '#ffd200');
-    text('Way out', 70, 88, 24, '#111', 'center');
-    text('Quay Street · Pier 06', 70, 112, 11, '#111', 'center', 'normal');
-    ctx.fillStyle = '#111'; ctx.beginPath();
-    ctx.moveTo(140, 84); ctx.lineTo(160, 84); ctx.lineTo(160, 74); ctx.lineTo(182, 96); ctx.lineTo(160, 118); ctx.lineTo(160, 108); ctx.lineTo(140, 108); ctx.fill();
-    rect(192, 64, 64, 64, '#ffd200'); rect(195, 67, 58, 58, '#111'); rect(198, 70, 52, 52, '#ffd200');
-    rect(206, 84, 24, 14, '#111'); rect(230, 88, 8, 6, '#111'); rect(214, 98, 4, 10, '#111');
-    text('CCTV', 224, 116, 10, '#111');
-    rect(256, 64, 64, 64, '#f6f6f2');
-    rect(270, 94, 34, 6, '#222'); rect(304, 94, 4, 6, '#d9532b');
-    ctx.strokeStyle = '#d0202a'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(288, 96, 24, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(271, 79); ctx.lineTo(305, 113); ctx.stroke();
-    age(w, h, 0.1);
-  });
   // Litter prints (stopFurniture litter): a sodden free newspaper opened
   // to an inside spread, a crisp packet and a takeaway coffee cup unrolled.
   cell('news', 1792, 1792, 128, 64, (w, h) => {
@@ -1455,15 +1471,6 @@ function streetAtlas() {
     for (let x = 4; x < w; x += 16) { ctx.strokeStyle = '#ece8de'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, 40); ctx.quadraticCurveTo(x + 3, 34, x, 28); ctx.stroke(); }
     rect(0, 0, w, 3, '#d8d2c4');
     age(w, h, 0.2);
-  });
-  // The stop's name panel: a yellow tram roundel, the name and the lines.
-  cell('stopHead', 1792, 1856, 256, 64, (w, h) => {
-    rect(0, 0, w, h, '#2a2e32');
-    disc(32, 32, 24, '#f2c230');
-    rect(18, 22, 28, 16, '#1b1d1f'); rect(21, 25, 22, 6, '#f2c230'); rect(30, 12, 4, 10, '#1b1d1f');
-    text('Tideway', 66, 26, 26, '#ffffff', 'left');
-    text('Pier 06  ·  Night Line 03', 67, 50, 12, '#f2c230', 'left', 'normal');
-    age(w, h, 0.08);
   });
   // Concourse furniture seen through the hall windows, four 256 x 120 cut-
   // outs, each spanning a room's width and 2 m high (about 60 px a metre):
@@ -2331,23 +2338,20 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   }
 
   // ---- Shopfronts ----
-  // The names on the fascias are raised letters; where a shop is lit they
-  // are face-lit acrylic with painted returns.
+  // One trading name per shop. Face-lit acrylic for the late businesses,
+  // enameled timber under the laundry and pharmacy fittings.
   const FASCIA = {
-    mart: { text: 'HARBOUR MART', font: 'bold PX sans-serif', u: 0.4, cap: 0.3, face: hdr(0xffffff, 2.4), kind: 'light', side: 0xd8d8d2 },
-    noodle: { text: 'NAMI NOODLE BAR', font: 'bold PX serif', u: 0.5, cap: 0.27, face: hdr(0xffb15a, 2.2), kind: 'light', side: 0x3a2418 },
-    wash: { text: 'WASHHOUSE', font: 'bold PX serif', u: 0.57, cap: 0.32, face: 0x1f3f6e, kind: 'enamel', side: 0x1a3358 },
-    // A trading name and the trade underneath it: halo-lit built-up letters
-    // in satin cream on pins off the painted board (CHEMIST).
-    pharmacy: CHEMIST.lines,
-    grill: { text: 'PIER GRILL', font: 'bold PX sans-serif', u: 0.4, cap: 0.34, face: hdr(0xfff3dc, 2.3), kind: 'light', side: 0x7a1016 },
+    mart: { text: 'Harbour Mart', font: 'bold PX sans-serif', cap: 0.194, face: hdr(0xf5f5e9, 1.26), kind: 'light', side: 0xd8d8d2 },
+    noodle: { text: 'Nami Noodle Bar', font: 'bold PX serif', cap: 0.165, face: hdr(0xffcf95, 1.25), kind: 'light', side: 0x3a2418 },
+    wash: { text: 'Washhouse', font: 'bold PX serif', cap: 0.173, face: 0x1f3f6e, kind: 'enamel', side: 0x1a3358 },
+    pharmacy: { text: 'Harbour Chemist', font: 'bold PX serif', cap: 0.171, face: 0xe5e2d7, kind: 'enamel', side: 0xb5afa0 },
+    grill: { text: 'Pier Grill', font: 'bold PX sans-serif', cap: 0.192, face: hdr(0xfff3dc, 1.21), kind: 'light', side: 0x7a1016 },
   };
-  const letters = (W, f, x, y, z, dep = 0.04) => {
+  const letters = (W, f, x, y, z, dep = 0.022) => {
     const L = lettering(f.text, f.font, f.cap, dep);
     if (!L) return;
-    const off = f.standoff ?? 0;
-    W.add(L.face.translate(x, y, z + off), f.face, f.kind);
-    W.add(L.sides.translate(x, y, z + off), f.side, 'enamel');
+    W.add(L.face.translate(x, y, z), f.face, f.kind);
+    W.add(L.sides.translate(x, y, z), f.side, 'enamel');
   };
   const SHOPP = {
     plinthCap: prof([0, 0], [0.03, 0], P.ovolo(0.03, 0, 0.045, 0.02, 2), [0.045, 0.03], P.cavetto(0.045, 0.03, 0.0, 0.07, 3), [0, 0.07]),
@@ -2363,27 +2367,12 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   };
   const timber = { mart: 0x1d3a2b, noodle: 0x2a1a12, wash: 0x1f2f45, pharmacy: 0x183528, grill: 0x2a0d10 };
 
-  // The chemist's fascia: a green cross at each end, built up like the
-  // letters, and a slim trough light on brackets washing the board.
-  function chemistSign(W, cx, fy, cardW) {
-    const arm = 0.23, bar = 0.08, c = new THREE.Shape();
-    c.moveTo(-bar, -arm);
-    for (const [x, y] of [[bar, -arm], [bar, -bar], [arm, -bar], [arm, bar], [bar, bar], [bar, arm], [-bar, arm], [-bar, bar],
-      [-arm, bar], [-arm, -bar], [-bar, -bar]]) c.lineTo(x, y);
-    // One cross, at the end clear of the overhead-line pole; the projecting
-    // sign (pharmacy) carries the other.
-    for (const sx of [-1]) {
-      const x = cx + sx * (cardW / 2 - 0.5), cross = builtUp([c], 0.035);
-      W.add(cross.face.translate(x, fy - 0.01, 0.102), hdr(0x24c46c, 1.7), 'light');
-      W.add(cross.sides.translate(x, fy - 0.01, 0.102), 0xe9ece8, 'enamel');
-    }
-    const ty = fy + 0.33, tz = 0.31, tw = cardW - 0.3;
-    W.box(cx, ty, tz, tw, 0.07, 0.09, 0x2b2f2d, 'powder', 0.008);
-    W.box(cx, ty - 0.036, tz - 0.012, tw - 0.04, 0.002, 0.028, hdr(0xfff1dc, 1.4), 'light');
-    for (let k = 0; k < 5; k++) {
-      const x = cx - tw / 2 + 0.2 + k * (tw - 0.4) / 4;
-      W.box(x, ty + 0.005, (0.1 + tz - 0.045) / 2, 0.02, 0.03, tz - 0.045 - 0.1, 0x2b2f2d, 'powder');
-    }
+  // On the closed pharmacy the light washes the painted name.
+  function pharmacyLamp(W, cx, fy) {
+    const ty = fy + 0.29, tz = 0.31, tw = 3.5;
+    W.box(cx, ty, tz, tw, 0.038, 0.056, 0x2b2f2d, 'powder', 0.004);
+    W.box(cx, ty - 0.02, tz - 0.007, tw - 0.04, 0.002, 0.022, hdr(0xfff1dc, 1.25), 'light');
+    for (const dx of [-1.5, 0, 1.5]) W.box(cx + dx, ty, 0.19, 0.012, 0.019, 0.184, 0x2b2f2d, 'powder');
   }
 
   // A continuous upright gets one short transom on either side.
@@ -2436,26 +2425,46 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(cx, fy, 0.05, fw, 0.68, 0.1, paint, 'enamel', 0.006);
     W.frame(SHOPP.bolection, cx, fy, fw, 0.68, 0.1, paint, 'enamel');
     const cardW = fw - 0.06;
-    W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.62, pharmacy: 0.6 }[b.shop] ?? 1);
-    for (const f of [FASCIA[b.shop]].flat()) letters(W, f, cx - cardW / 2 + f.u * cardW, fy + (f.v ?? 0.02), 0.102, f.dep);
-    if (b.shop === 'pharmacy') chemistSign(W, cx, fy, cardW);
+    W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.34, pharmacy: 0.38 }[b.shop] ?? 0.46);
+    letters(W, FASCIA[b.shop], cx, fy, 0.102);
+    if (b.shop === 'pharmacy') pharmacyLamp(W, cx, fy);
     // Turn the profile in one sweep. Two straight cornices would put
     // overlapping horizontal ledges at both inside corners.
+    // Stop each return at the outer face of the rail door jamb. The
+    // matching cornice above the ticket desk ends at the other jamb.
     const cornicePath = [[max(L0, -END_WALL), 0], [min(L1, END_WALL), 0]];
-    if (L0 < -END_WALL) cornicePath.unshift([-END_WALL, FRONT - END_START]);
-    if (L1 > END_WALL) cornicePath.push([END_WALL, FRONT - END_START]);
-    W.run(SHOPP.cornice, cornicePath, 3.85, stone, 'stone');
-    // The flashing follows the fall of the coping and turns the
-    // same corner. Rain leaves the lower edge of the folded lip.
-    W.run(prof([0, 0.3], [0.37, 0.258], [0.37, 0.244], [0.38, 0.244], [0.38, 0.268], [0, 0.312]), cornicePath, 3.85, 0x4a4f52, 'metal');
+    const paths = [cornicePath];
+    const jamb = TRACK.halfGate + 0.15;
+    for (const s of sides) if (s < 0 ? L0 < -END_WALL : L1 > END_WALL) {
+      const x = s * END_WALL, end = FRONT - TRACK.z;
+      const outer = [x, end - jamb];
+      if (s < 0) cornicePath.unshift(outer);
+      else cornicePath.push(outer);
+      const inner = [[x, end + jamb], [x, FRONT - END_START]];
+      paths.push(s > 0 ? inner : inner.reverse());
+      const lip = (a, b) => drip(level, W.at(x - s * 0.38, 0, a), W.at(x - s * 0.38, 0, b), 4.094);
+      lip(0.38, outer[1]);
+      lip(end + jamb, FRONT - END_START);
+    }
+    const flashing = prof([0, 0.3], [0.37, 0.258], [0.37, 0.244], [0.38, 0.244], [0.38, 0.268], [0, 0.312]);
+    for (const path of paths) {
+      W.run(SHOPP.cornice, path, 3.85, stone, 'stone');
+      W.run(flashing, path, 3.85, 0x4a4f52, 'metal');
+    }
     drip(level, W.at(max(L0, -END_WALL + 0.38), 0, 0.38), W.at(min(L1, END_WALL - 0.38), 0, 0.38), 4.094);
     // Gooseneck lamps light the painted laundry board.
     if (b.shop === 'wash') for (const u of [0.22, 0.5, 0.78]) {
       const lx = cx - fw / 2 + u * fw, pts = [];
-      for (let i = 0; i <= 8; i++) { const a = (i / 8) * PI * 0.8; pts.push([lx, 4.0 + 0.32 * sin(a), 0.33 - 0.32 * cos(a) + 0.32]); }
-      W.pipe(pts.reverse(), 0.012, 0x1a1d1f, 'enamel', 6, 12);
-      W.turn(prof([0.02, 0], [0.085, -0.11], [0.08, -0.115], [0, -0.115]), lx, 4.0, 0.7, 0x1a1d1f, 'enamel', 12);
-      W.turn(prof([0.07, -0.108], [0, -0.108]), lx, 4.0, 0.7, hdr(0xfff1d6, 3), 'light', 10);
+      // The crook leaves a saddle at the cornice and terminates inside
+      // the shade. The diffuser sits just below its rolled edge.
+      W.box(lx, 3.985, 0.306, 0.062, 0.064, 0.012, 0x1a1d1f, 'enamel', 0.005);
+      for (let i = 0; i <= 10; i++) {
+        const a = i * PI / 10;
+        pts.push([lx, 3.985 + 0.17 * sin(a), 0.5 - 0.2 * cos(a)]);
+      }
+      W.pipe(pts, 0.008, 0x1a1d1f, 'enamel', 6, 12);
+      W.turn(prof([0.019, 0], [0.019, -0.019], [0.084, -0.094], [0.086, -0.099], [0, -0.099]), lx, 3.985, 0.7, 0x1a1d1f, 'enamel', 12);
+      W.turn(prof([0.07, -0.1], [0, -0.1]), lx, 3.985, 0.7, hdr(0xfff1d6, 2.3), 'light', 12);
     }
 
     const open = b.shop !== 'pharmacy';
@@ -2551,8 +2560,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const pull = door + (dw - 0.09) / 2;
       W.rod([pull, 0.75, dz + 0.07], [pull, 1.55, dz + 0.07], 0.016, 0xd2d6d8, 'metal', 10);
       for (const y of [0.8, 1.5]) W.rod([pull, y, dz], [pull, y, dz + 0.07], 0.011, 0xd2d6d8, 'metal', 8);
-      W.card(print, 'stk6', door + 0.26, 1.3, glassZ + 0.001, 0.12, 0.08);
-      if (b.shop === 'mart') W.card(print, 'mart', door - 0.18, 1.55, glassZ + 0.001, 0.28, 0.084, [790 / 1024, 22 / 96, 180 / 1024, 54 / 96]);
+      W.card(print, 'stk6', door + 0.29, 1.3, glassZ + 0.001, 0.084, 0.055);
+      if (b.shop === 'mart') W.card(print, 'martHours', door - 0.18, 1.55, glassZ + 0.001, 0.18, 0.06);
       else W.card(print, 'stk1', door - 0.2, 1.55, glassZ + 0.001, 0.16, 0.16);
     } else {
       W.frame(prof([0, -0.045], [0, 0], [-0.1, 0], [-0.1, -0.045]), door, dy, dw, dh, dz, paint, 'enamel');
@@ -2572,68 +2581,39 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     // Fanlight with gilt numerals over the door.
     glass(W, door, 2.87, zd + 0.01, 0.92, 0.42, dryGlass);
-    const no = lettering(String(b.no), 'bold PX serif', 0.2, 0.012, 0.002);
+    const no = lettering(String(b.no), 'bold PX serif', 0.089, 0.004, 0.001);
     if (no) {
       W.add(no.face.translate(door, 2.87, zd + 0.01), 0xd4b25a, 'metal');
       W.add(no.sides.translate(door, 2.87, zd + 0.01), 0xa8873c, 'metal');
     }
   }
 
-  // Projecting signs, stickers, lanterns and awnings.
+  // Stickers, lanterns and awnings.
   function signs(b, x0, x1, door, paint) {
     const W = S, zg = -0.14, iron = 0x17191b;
     const sticker = (id, x, y, s = 0.14, layer = print) => W.card(layer, id, x, y, zg - 0.009, s, s);
-    const plates = { mart: ['stk0', 'stk8', 'stk2', 'stk7'], noodle: ['stk0', 'stk3'], wash: ['stk2'], grill: ['stk0', 'stk3', 'stk2'] }[b.shop];
     const side = door < (x0 + x1) / 2 ? 1 : -1;
-    plates.forEach((id, i) => sticker(id, door + side * (0.8 + i * 0.17), 1.42 - (i % 2) * 0.05));
-    if (b.shop !== 'wash') sticker('stk4', door + side * 1.6, 2.2, 0.3, lit);
-    const bracket = (x, y, len, drop) => {
-      // Wrought-iron sign bracket: a straight arm, a stay and a scroll.
-      W.rod([x, y, 0.0], [x, y, len], 0.014, iron, 'paint', 6);
-      W.rod([x, y - drop, 0.0], [x, y - 0.03, len * 0.75], 0.01, iron, 'paint', 6);
-      const pts = [];
-      for (let i = 0; i <= 16; i++) { const t = i / 16, a = t * 2.2 * PI, r = 0.12 * (1 - 0.8 * t); pts.push([x, y - 0.14 + r * cos(a), len * 0.42 + r * sin(a)]); }
-      W.pipe(pts, 0.007, iron, 'paint', 4, 16);
-      W.box(x, y - drop / 2, 0.01, 0.06, drop + 0.1, 0.02, iron, 'paint');
-      for (const yy of [y + 0.03, y - drop - 0.03]) W.rod([x, yy, 0.0], [x, yy, 0.025], 0.009, 0x555a5e, 'metal', 6);
-    };
-    const lightbox = (x, y, w, h, id, crop) => {
-      bracket(x, y + h / 2 + 0.1, 0.9, 0.45);
-      const z = 0.55;
-      W.box(x, y, z, 0.12, h + 0.06, w + 0.06, 0x1b1e20, 'enamel', 0.015);
-      for (const e of sides) {
-        const p = W.at(x + e * 0.061, y, z);
-        lit(id, p[0], p[1], p[2], w, h, W.yaw + e * PI / 2, crop);
-      }
-      for (const e of sides) W.rod([x, y + h / 2 + 0.03, z + e * (w / 2 - 0.05)], [x, y + h / 2 + 0.1, z + e * (w / 2 - 0.05)], 0.005, iron, 'metal', 4);
-    };
-    if (b.shop === 'mart') {
-      lightbox(x1 + 0.18, 3.3, 0.72, 0.38, 'mart', [0.76, 0, 0.2, 1]);
-      aBoard(level, W, door + side * 1.75, 0.3);
-    }
-    if (b.shop === 'grill') lightbox(x0 - 0.18, 3.3, 0.86, 0.3, 'grill', [0.66, 0, 0.34, 1]);
-    if (b.shop === 'wash') {
-      bracket(x0 - 0.18, 3.25, 0.85, 0.45);
-      W.box(x0 - 0.18, 2.86, 0.5, 0.05, 0.6, 0.6, 0x1f2f45, 'enamel', 0.01);
-      for (const e of sides) {
-        const p = W.at(x0 - 0.18 + e * 0.026, 2.86, 0.5);
-        print('wash', p[0], p[1], p[2], 0.54, 0.54, W.yaw + e * PI / 2, [0, 0, 0.146, 1]);
-      }
-      for (const e of sides) W.rod([x0 - 0.18, 3.16, 0.5 + e * 0.25], [x0 - 0.18, 3.25, 0.5 + e * 0.25], 0.004, iron, 'metal', 4);
-    }
+    // Leave the view through the windows open. Hours and pull notices
+    // stay on the doors, payment and safety marks beside the entrance.
+    const plates = { mart: ['stk0'], noodle: ['stk3'], wash: ['stk2'], grill: ['stk3'] }[b.shop];
+    plates.forEach((id, i) => sticker(id, door + side * (0.82 + i * 0.13), 1.42, 0.105));
     if (b.shop === 'noodle') for (const lx of [door - 0.75, door + 0.75]) {
       // Silk lanterns: red panels bulging between fourteen gilt ribs, lit
       // from inside so the cloth glows most at the waist; gilt collars top
       // and bottom and a tassel on a bead.
       W.rod([lx, 3.12, 0.0], [lx, 3.12, 0.34], 0.01, iron, 'paint', 6);
-      W.rod([lx, 3.12, 0.34], [lx, 2.98, 0.34], 0.004, iron, 'metal', 4);
+      W.rod([lx, 3.12, 0.34], [lx, 2.949, 0.34], 0.004, iron, 'metal', 4);
       const radius = t => 0.035 + 0.13 * sin(PI * t) ** 0.8, body = [];
       for (let i = 8; i >= 0; i--) { const t = i / 8; body.push([radius(t), -0.42 * t, i > 0 && i < 8]); }
       const g = lathe(body, 28, { flutes: 14, depth: 0.045, phase: PI / 14 });
       const p = g.attributes.position, glow = [], silk = new THREE.Color(0xb8231a);
       for (let i = 0; i < p.count; i++) {
-        const t = -p.getY(i) / 0.42, k = 0.7 * (0.35 + 0.65 * sin(PI * t)) * (0.85 + 0.15 * hypot(p.getX(i), p.getZ(i)) / radius(t));
-        glow.push(silk.r * k * 2.2, silk.g * k * 2.2, silk.b * k * 2.2);
+        const t = min(1, max(0, -p.getY(i) / 0.42));
+        // The seam behind a brass rib has two layers of fabric. Keep
+        // the centre of the lit cloth red even under the night meter.
+        const bulge = (hypot(p.getX(i), p.getZ(i)) / radius(t) - 0.955) / 0.09;
+        const k = 0.76 * (0.28 + 0.72 * sin(PI * t)) * (0.76 + 0.24 * bulge);
+        glow.push(silk.r * k, silk.g * k, silk.b * k);
       }
       g.setAttribute('color', new THREE.Float32BufferAttribute(glow, 3));
       W.add(g.translate(lx, 2.94, 0.34), 0xffffff, 'light');
@@ -2643,7 +2623,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         W.pipe(rib, 0.0025, 0xc9a24a, 'metal', 3, 8);
       }
       for (const [y, r] of [[2.94, 0.05], [2.52, 0.05]]) W.turn(prof([r, -0.018], [r + 0.008, -0.012], [r + 0.008, 0.012], [r, 0.018]), lx, y, 0.34, 0xc9a24a, 'metal', 14);
-      W.turn(prof([0, -0.03], [0.016, -0.022, 1], [0.018, -0.01], [0.006, 0]), lx, 2.5, 0.34, 0xc9a24a, 'metal', 10);
+      W.turn(prof([0, -0.03], [0.016, -0.022, 1], [0.018, -0.01], [0.006, 0.006]), lx, 2.5, 0.34, 0xc9a24a, 'metal', 10);
       W.turn(prof([0.012, 0], [0.03, -0.17, 1], [0, -0.175]), lx, 2.47, 0.34, 0xc8291c, 'leaf', 12, { flutes: 12, depth: 0.25 });
     }
     // Canvas awnings over three of the windows.
@@ -2753,15 +2733,15 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(atm, 0.9, az + 0.012, 0.36, 0.075, 0.024, steel, 'stainless', 0.01);
     W.box(atm, 0.9, az + 0.025, 0.3, 0.026, 0.004, slot, 'enamel');
     W.box(atm, 0.947, az + 0.004, 0.07, 0.006, 0.004, go, 'light');
-    // Green cross on its bracket, between the overhead-line poles and over
-    // half a metre clear of the nearer one (world x -4, local 4).
-    const bx = x1 - 1.55;
-    W.rod([bx, 3.3, 0.1], [bx, 3.3, 0.95], 0.025, 0x2b2f33, 'metal', 8);
-    W.rod([bx, 3.05, 0.1], [bx, 3.3, 0.6], 0.014, 0x2b2f33, 'metal', 6);
-    W.box(bx, 3.0, 0.72, 0.08, 0.62, 0.62, 0x111418, 'enamel', 0.02);
+    // One pharmacy cross parallel to the street. It stays unlit while
+    // the shutters are down. Two stays transfer its load to the pier.
+    const bx = x1 - 0.33, by = 3.07, bz = 0.42;
+    W.box(bx, by, 0.04, 0.07, 0.32, 0.024, 0x2b2f33, 'metal', 0.004);
+    for (const j of sides) W.rod([bx, by + j * 0.105, 0.03], [bx, by + j * 0.105, bz - 0.18], 0.011, 0x2b2f33, 'metal', 8);
+    W.box(bx, by, bz, 0.047, 0.4, 0.4, 0x15181b, 'enamel', 0.009);
     for (const e of sides) {
-      const p = W.at(bx + e * 0.045, 3.0, 0.72);
-      lit('cross', p[0], p[1], p[2], 0.52, 0.52, W.yaw + e * PI / 2);
+      const p = W.at(bx + e * 0.024, by, bz);
+      print('cross', p[0], p[1], p[2], 0.378, 0.378, W.yaw + e * PI / 2);
     }
   }
 
@@ -2795,11 +2775,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.box(u + 0.08, 1.065, zd + 0.045, 0.048, 0.044, 0.02, 0xb38f3e, 'metal', 0.005);
       W.card(print, 'danger', u - 0.6, 1.6, zd + 0.004, 0.24, 0.3);
     }
-    W.card(print, 'substation', -17.75, 2.0, 0.004, 1.4, 0.35);
-    W.card(print, 'posters', -20.0, 1.25, 0.004, 2.0, 1.2, [0, 0, 0.85, 1]);
-    // The street's name again mid-terrace, on its enamel backing plate.
-    W.box(-10.55, 2.55, 0.003, 0.84, 0.44, 0.006, 0x2a2a2a, 'enamel');
-    W.card(print, 'streetName', -10.55, 2.55, 0.008, 0.8, 0.4);
+    W.card(print, 'substation', -17.75, 1.86, 0.004, 0.8, 0.2);
+
     for (const x of [-8.35, -12.8, -16.55]) {
       W.rod([x, FOOT, 0.1], [x, 2.9, 0.1], 0.05, 0x6d7375, 'metal', 10);
       W.box(x, 2.92, 0.1, 0.2, 0.2, 0.16, 0x6d7375, 'metal', 0.01);
@@ -3045,6 +3022,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const c = jitter(0xb08d5a, 0.06), ry = (rnd() - 0.5) * 0.12;
       W.box(x + w / 2, y + h / 2, z, w, h, dz, c, 'laminate', 0, ry);
       W.box(x + w / 2, y + h + 0.001, z, w + 0.002, 0.002, 0.05, 0x8a6a3a, 'laminate', 0, ry);
+      const shift = -w * 0.16, far = dz / 2 + 0.001;
+      const p = W.at(x + w / 2 + shift * cos(ry) + far * sin(ry), y + h * 0.54, z + far * cos(ry) - shift * sin(ry));
+      print('outer' + floor(abs(x) * 7) % 3, ...p, 0.095, 0.058, W.yaw + ry);
       x += w + 0.02;
     }
   };
@@ -3158,26 +3138,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       for (let k = 0; k < 3; k++) W.add(drape(0.3, 0.55, new THREE.Color(0x1f2f4a), 0.15, 0.01).translate(door - 0.31 + k * 0.31, 2.6, zf - 0.82), 0xffffff, 'leaf');
     } else if (b.shop === 'grill') {
       W.card(lit, 'grillMenu', cx, 2.46, zb + 0.045, w - 3.5, 0.95);
-      W.box(cx - 0.6, (1 + floorY) / 2, zb + 1.0, w - 3.5, 1 - floorY, 0.7, 0xb9bec2, 'metal', 0.02);
-      W.box(cx - 0.6, 1.02, zb + 1.0, w - 3.5, 0.04, 0.72, 0xc9cdd0, 'metal');
-      // Bain-marie: steel pans of heaped fillings under a sloped sneeze
-      // guard, each heap roughened after what it holds.
-      const FILL = [[0xe8d8a8, 0.006], [0xc84a2a, 0.0015], [0x7ab040, 0.009], [0x7a2a5a, 0.007], [0xd04030, 0.005], [0xe0b050, 0.006], [0x8a4a24, 0.004]];
-      for (let x = cx - 0.6 - (w - 3.5) / 2 + 0.3; x < cx - 0.6 + (w - 3.5) / 2 - 0.2; x += 0.36) {
-        const [c, rough] = pick(FILL), tint = new THREE.Color(c);
-        W.box(x, 1.035, zb + 1.05, 0.33, 0.05, 0.51, 0xc9cdd0, 'stainless');
-        const heap = field(0.3, 0.46, 5, 7, (u, v) => 0.03 * max(0, 1 - (u / 0.16) ** 2) * max(0, 1 - (v / 0.24) ** 2) + rough * rnd(),
-          () => tint.clone().multiplyScalar(0.8 + rnd() * 0.4).toArray());
-        W.add(heap.translate(x, 1.058, zb + 1.05), 0xffffff, 'laminate');
-      }
-      const gq = W.at(cx - 0.6, 1.3, zb + 1.38), gg = new THREE.PlaneGeometry(w - 3.5, 0.45).rotateX(-0.5).rotateY(W.yaw).translate(...gq);
-      level.mesh(glassMat, gg, { cast: false });
-      // Tie the glass and upper shelf back to the dry strip in front of the pans.
-      for (let i = 0; i <= 4; i++) {
-        const x = cx - 0.6 + (w - 3.6) * (i / 4 - 0.5);
-        W.box(x, 1.2525, zb + 1.336, 0.024, 0.425, 0.024, 0x9b9da0, 'stainless');
-      }
-      W.box(cx - 0.6, 1.48, zb + 1.25, w - 3.4, 0.03, 0.4, 0xd0d4d6, 'metal');
+      grillCounter(W, x0, x1, zb, floorY);
       // The doner: a cone of meat roughened by ridges, on its spit in front
       // of the vertical grill.
       const sx = x0 + 0.72, sz = zb + 0.45;
@@ -3201,26 +3162,143 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     if (b.shop !== 'noodle') level.interiorLight(-cx, 2.7, FACE + 1.3, light, b.shop === 'mart' ? 10 : 9, 8.5);
   }
 
-  // Refrigerated drinks at the grill and the mart. The stock sits just
-  // behind the door glass. Both ends of each pull return to the stile.
+  function paymentPad(W, px, pz) {
+    // Cable through the swivel stand, chip slot below the PIN pad.
+    const ink = 0x161b20, tilt = -0.91;
+    W.rod([px, 1.02, pz], [px, 1.108, pz], 0.042, ink, 'laminate', 8, 0.019);
+    W.box(px, 1.12, pz, 0.094, 0.179, 0.042, 0x313a46, 'laminate', 0.008, 0, tilt);
+    lit.shape('pinpad', new THREE.PlaneGeometry(0.081, 0.134).translate(0, -0.006, 0.022)
+      .rotateX(tilt).translate(px, 1.12, pz).applyMatrix4(W.m), undefined, 0.45);
+    W.add(new THREE.BoxGeometry(0.063, 0.002, 0.007).translate(0, -0.0905, 0)
+      .rotateX(tilt).translate(px, 1.12, pz), 0x08090a, 'laminate');
+  }
+
+  function grillCounter(W, x0, x1, zb, floorY) {
+    const left = x0 + 1.75, right = x1 - 2.66, mid = (left + right) / 2, width = right - left;
+    const z = zb + 1.18, steel = 0xb8bec0, ink = 0x1e2527;
+    // Keep a preparation aisle behind the counter. At its right end
+    // the clerk can reach the drinks fridge without crossing the queue.
+    W.box(mid, (0.98 + floorY) / 2, z, width, 0.98 - floorY, 0.6, 0x676d70, 'metal');
+    W.box(mid, 1, z, width + 0.04, 0.04, 0.64, steel, 'stainless', 0.004);
+    W.box(mid, floorY + 0.05, z + 0.301, width, 0.1, 0.002, ink, 'laminate');
+    for (let i = 1; i < 8; i++) W.box(left + width * i / 8, 0.604, z + 0.301, 0.004, 0.748, 0.002, 0x374043, 'metal');
+    // Three covered hot wells closest to the spit. The 325 × 530 mm
+    // rims carry pressed lids with a raised grip.
+    for (let i = 0; i < 3; i++) {
+      const x = left + 0.63 + i * 0.34;
+      W.box(x, 1.025, z, 0.325, 0.01, 0.53, 0x62696b, 'metal', 0.004);
+      W.box(x, 1.038, z, 0.305, 0.016, 0.51, steel, 'stainless', 0.007);
+      W.pipe([[x - 0.055, 1.046, z], [x - 0.055, 1.082, z],
+        [x + 0.055, 1.082, z], [x + 0.055, 1.046, z]], 0.006, ink, 'laminate', 5, 5);
+    }
+    // Cold fillings in half pans. Surface depth changes as portions
+    // are served. Each ingredient has its own scale, cut and colour.
+    const pans = [
+      [0xb4b771, 0xece2c7, 0.017, 0.014], [0x533e25, 0x969052, 0.009, 0.007],
+      [0x592b42, 0xbc7a8a, 0.023, 0.02], [0x325736, 0xc0cb7e, 0.014, 0.015],
+      [0x962e1b, 0xe36b40, 0.024, 0.028], [0x6e822d, 0xc7d387, 0.046, 0.032],
+    ];
+    const center = mid + 0.21;
+    let seed = 128;
+    const point = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    pans.forEach(([dark, light, depth, grain], i) => {
+      const x = center + (i - 2.5) * 0.276, low = new THREE.Color(dark), high = new THREE.Color(light);
+      W.box(x, 1.028, z, 0.265, 0.016, 0.325, steel, 'stainless', 0.006);
+      W.box(x, 1.036, z, 0.245, 0.004, 0.305, 0x353f3f, 'metal');
+      const filling = field(0.231, 0.291, 8, 9, (u, v) => {
+        const rim = max(abs(u) / 0.1155, abs(v) / 0.1455);
+        const scoop = min(1, Math.hypot(u - 0.04, v + 0.078) * 9);
+        return (depth * scoop + point() * grain) * min(1, (1 - rim) * 4);
+      }, () => low.clone().lerp(high, point() ** 2).toArray());
+      W.add(filling.translate(x, 1.0385, z), 0xffffff, 'paint');
+      // Separate tongs for each pan, jaws buried in the filling,
+      // handles angled back towards the cook.
+      const side = i % 2 ? -1 : 1;
+      for (const s of sides) {
+        const a = [x + 0.027 * s, 1.044, z + 0.015], b = [x - side * 0.041, 1.183, z - 0.187];
+        W.rod(a, b, 0.006, 0x42302a, 'laminate', 5);
+        W.box(a[0], 1.06, z, 0.008, 0.026, 0.048, 0x42302a, 'laminate', 0, 0, 0.57);
+      }
+    });
+    // The glass is seated in a channel on the front lip. The same
+    // brackets carry a folded stainless shelf clear of the pan grips.
+    const end = center + 1.1, start = left + 0.2, xc = (end + start) / 2, length = end - start;
+    const base = z + 0.305, angle = 0.27, h = 0.43, seam = base - h * Math.tan(angle);
+    const g = new THREE.PlaneGeometry(length, h / cos(angle)).rotateX(-angle)
+      .translate(xc, 1.026 + h / 2, (base + seam) / 2).applyMatrix4(W.m);
+    level.mesh(glassMat, g, { cast: false });
+    W.box(xc, 1.027, base, length, 0.014, 0.018, steel, 'stainless');
+    for (const x of [start + 0.014, mid - 1.11, end - 0.014]) {
+      W.rod([x, 1.026, base], [x, 1.456, seam], 0.009, steel, 'stainless', 6);
+      W.box(x, 1.448, seam - 0.103, 0.021, 0.016, 0.223, steel, 'stainless');
+    }
+    W.box(xc, 1.462, seam - 0.097, length + 0.02, 0.012, 0.237, 0xd0d4d6, 'metal');
+    // A clean wrap station between hot and cold service. Lidded tubs
+    // of sauce stay with the cook and clear of the order handover.
+    const prep = left + 1.88;
+    W.box(prep, 1.029, z + 0.062, 0.54, 0.018, 0.345, 0xdfddcd, 'laminate', 0.005);
+    for (const s of sides) {
+      const x = prep + 0.078 * s;
+      W.turn(prof([0.034, 0], [0.036, 0.155], [0.026, 0.17], [0.018, 0.174]), x, 1.02, z - 0.207, s < 0 ? 0xe4d7ba : 0xb24923, 'laminate', 8);
+      W.turn(prof([0.021, 0], [0.021, 0.016], [0.01, 0.018], [0.004, 0.048], [0, 0.048]), x, 1.194, z - 0.207, ink, 'laminate', 8);
+    }
+    // A single touchscreen faces the clerk. Its back and post face
+    // the street, beside the customer card reader and cash drawer.
+    const till = right - 0.37;
+    W.box(till, 0.876, z - 0.308, 0.414, 0.112, 0.016, ink, 'metal');
+    W.box(till, 1.03, z - 0.038, 0.182, 0.02, 0.136, ink, 'laminate');
+    W.rod([till, 1.04, z - 0.038], [till, 1.225, z - 0.038], 0.021, ink, 'metal', 8);
+    W.box(till, 1.225, z - 0.074, 0.31, 0.21, 0.042, ink, 'laminate', 0.005, 0, 0.21);
+    paymentPad(W, till - 0.186, z + 0.205);
+  }
+
+  // The low compressor, liner and lit door jambs enclose actual shelves.
+  // Share the newsagent's bottle shapes and shelf prices. Only the jamb
+  // LEDs and thermostat emit light. The stock takes the room lighting.
   function chiller(W, cx, zb, floorY, count, pitch) {
-    const w = count * pitch, left = cx - w / 2, base = 0.26;
-    W.box(cx, 1.22, zb + 0.26, w, 1.92, 0.4, 0x2a3034, 'enamel');
+    const w = count * pitch, left = cx - w / 2;
+    const base = 0.32, head = 2.08, mid = (base + head) / 2;
+    const graphite = 0x31373a, steel = 0xb8bec2, liner = 0xcbd2d0;
+    W.box(cx, (base + floorY) / 2, zb + 0.36, w, base - floorY, 0.64, graphite, 'metal');
+    W.box(cx, mid, zb + 0.067, w, head - base, 0.054, liner, 'enamel');
+    W.box(cx, head + 0.058, zb + 0.36, w, 0.116, 0.64, graphite, 'enamel', 0.006);
+    for (let j = 0; j < 5; j++) W.box(left + 0.45, 0.186 + j * 0.018, zb + 0.682, 0.74, 0.007, 0.004, 0x111417, 'metal');
+    W.card(lit, 'fridge', left + w - 0.137, 2.14, zb + 0.681, 0.094, 0.043, drinkCrop(-1), 0.67);
+    for (const e of sides) W.box(cx + e * (w / 2 + 0.013), (floorY + 2.196) / 2, zb + 0.36,
+      0.026, 2.196 - floorY, 0.64, graphite, 'enamel');
+    for (let i = 0; i <= count; i++) {
+      const x = left + i * pitch;
+      W.box(x, mid, zb + 0.609, 0.023, head - base, 0.042, graphite, 'metal');
+      if (i < count) W.box(x + 0.017, mid, zb + 0.597, 0.011, head - base - 0.08, 0.014, hdr(0xecf5ff, 1.32), 'light');
+    }
+    const rows = [[4,4,5], [6,7,6], [2,2,3], [0,1,0], [4,5,4], [0,1,3]];
+    for (const [row, labels] of rows.entries()) {
+      const y = 0.368 + row * 0.286;
+      W.box(cx, y - 0.006, zb + 0.33, w - 0.004, 0.012, 0.472, liner, 'enamel');
+      W.box(cx, y - 0.01, zb + 0.571, w - 0.008, 0.032, 0.01, 0x626c70, 'metal');
+      for (let i = 0; i < count; i++) {
+        const k = labels[i], x = left + (i + 0.5) * pitch;
+        W.card(print, 'fridge', x, y - 0.01, zb + 0.577, 0.086, 0.029, drinkCrop(k, true));
+        const n = count === 2 ? 6 : 8;
+        for (let j = 0; j < n; j++) {
+          const seed = row * 41 + i * 11 + j;
+          if (seed % 11 === 5) continue;
+          const u = x + (j - (n - 1) / 2) * (pitch - 0.08) / n;
+          const z = zb + (seed % 7 === 1 ? 0.407 : 0.508) + 0.011 * sin(seed * 4);
+          const bottle = drinkBottle(k, 8).rotateY(0.38 * sin(seed)).translate(u, y, z);
+          if (k >= 6 && seed % 4) print.shape('fridge', bottle.clone().translate(0, 0.123, 0).applyMatrix4(W.m), drinkCrop(k));
+          print.shape('fridge', bottle.applyMatrix4(W.m), drinkCrop(k));
+        }
+      }
+    }
     for (let i = 0; i < count; i++) {
       const x = left + (i + 0.5) * pitch, hand = i % 2 ? -1 : 1;
-      const stile = x + hand * (pitch / 2 - 0.03), pull = stile - hand * 0.055;
-      W.card(lit, 'fridge', x, 1.22, zb + 0.461, pitch - 0.04, 1.9, [i % 2 ? 0.5 : 0, 0, 0.5, 1], count === 2 ? 1 : 0.9);
-      W.frame(prof([0, -0.03], [0, 0], [-0.04, 0], [-0.04, -0.03]), x, 1.22, pitch - 0.02, 1.92, zb + 0.66, 0x2a3034, 'metal');
-      glass(W, x, 1.22, zb + 0.64, pitch - 0.1, 1.84);
-      W.rod([pull, 0.85, zb + 0.72], [pull, 1.6, zb + 0.72], 0.012, 0xb8bec2, 'metal', 8);
-      for (const y of [0.87, 1.58]) W.rod([stile, y, zb + 0.65], [pull, y, zb + 0.72], 0.01, 0xb8bec2, 'metal', 6);
+      const stile = x + hand * (pitch / 2 - 0.025), pull = stile - hand * 0.05;
+      W.frame(prof([0, -0.03], [0, 0], [-0.027, 0], [-0.027, -0.03]), x, mid, pitch - 0.006, head - base, zb + 0.66, graphite, 'metal');
+      glass(W, x, mid, zb + 0.64, pitch - 0.06, head - base - 0.054);
+      W.rod([pull, 0.87, zb + 0.72], [pull, 1.52, zb + 0.72], 0.011, steel, 'metal', 8);
+      for (const y of [0.89, 1.5]) W.rod([stile, y, zb + 0.652], [pull, y, zb + 0.72], 0.009, steel, 'metal', 6);
     }
-    W.box(cx, 2.27, zb + 0.37, w, 0.18, 0.66, 0x2a3034, 'enamel', 0.01);
-    W.box(cx, 2.27, zb + 0.701, w - 0.1, 0.12, 0.004, hdr(0xffffff, 1.3), 'light');
-    W.box(cx, (base + floorY) / 2, zb + 0.36, w, base - floorY, 0.64, 0x1a1d20, 'metal');
-    for (let x = left + 0.04; x < left + w - 0.02; x += 0.03) W.box(x, 0.19, zb + 0.682, 0.012, 0.12, 0.004, 0x5a6064, 'metal');
-    for (const e of sides) W.box(cx + e * (w / 2 + 0.012), (floorY + 2.36) / 2, zb + 0.38,
-      0.024, 2.36 - floorY, 0.67, 0x2a3034, 'enamel');
   }
   // The confectionery rack is fastened to the counter. Slim packets
   // sit on their sides behind the ticket channel in batches of a
@@ -3274,14 +3352,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (const e of [x0 + 0.025, x1 - 0.025]) W.box(e, 2.38, (zf + zb) / 2, 0.01, 0.16, run, green, 'laminate');
     // Chillers on the back wall by the door.
     chiller(W, x0 + 1.5, zb, floorY, 3, 0.9);
-    // Wall shelving across the middle of the back wall, promotions above.
+    // Stock waiting to be shelved stays on the rear wall.
     const s0 = x0 + 3.0, s1 = x1 - 3.0;
     shelving(W, s0, s1, zb + 0.04, 0.42, [0.32, 0.68, 1.04, 1.4, 1.76], 2.05);
     cases(W, s0, s1, 2.05, zb + 0.25, 0.38, 0.24);
-    // The poster clips onto a rigid backing over the projecting trim.
-    const offer = min(2.6, s1 - s0);
-    W.box((s0 + s1) / 2, 2.62, zb + 0.059, offer + 0.03, 0.63, 0.018, 0x222928, 'metal');
-    W.card(print, 'promo', (s0 + s1) / 2, 2.62, zb + 0.069, offer, 0.6);
     // Island gondola facing the window.
     const g0 = x0 + 1.9, g1 = x1 - 3.3, gz = -1.15;
     W.box((g0 + g1) / 2, 0.75, gz, g1 - g0, 1.3, 0.06, 0x3c4146, 'laminate');
@@ -3291,10 +3365,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       stockShelf(W, g0, g1, y, gz + 0.38, 0.34, 0.3, mix);
     });
     W.box((g0 + g1) / 2, 1.41, gz, g1 - g0 + 0.04, 0.03, 0.5, 0xd8dadb, 'laminate');
-    cases(W, g0, g1, 1.425, gz, 0.46);
+    // Keep the top of the low gondola open to preserve a sightline
+    // from the checkout to the front door and the aisle.
     for (const e of [g0, g1]) {
       W.box(e, (FOOT + 1.395) / 2, gz, 0.04, 1.395 - FOOT, 0.76, 0x2e3236, 'metal');
-      W.box(e + (e === g0 ? -0.023 : 0.023), 1.2, gz, 0.006, 0.32, 0.5, 0xf6d23a, 'laminate');
     }
     // Counter, till, card reader, lottery terminal and a charity box.
     // Leave the middle of the counter free for scanning and bagging.
@@ -3321,26 +3395,14 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(km + 0.59, 1.165, kz - 0.194, 0.096, 0.006, 0.011, steel, 'metal');
     W.box(km - 0.11, 1.024, kz - 0.105, 0.262, 0.008, 0.193, steel, 'metal');
     W.box(km - 0.11, 1.029, kz - 0.105, 0.208, 0.002, 0.146, 0x231820, 'glass');
-    // Cable through the swivel stand, chip slot below the PIN pad.
-    const px = km - 0.24, pz = kz + 0.193, tilt = -0.91;
-    W.rod([px, worktop, pz], [px, 1.108, pz], 0.042, ink, 'laminate', 8, 0.019);
-    W.box(px, 1.12, pz, 0.094, 0.179, 0.042, 0x313a46, 'laminate', 0.008, 0, tilt);
-    lit.shape('pinpad', new THREE.PlaneGeometry(0.081, 0.134).translate(0, -0.006, 0.022)
-      .rotateX(tilt).translate(px, 1.12, pz).applyMatrix4(W.m), undefined, 0.45);
-    W.add(new THREE.BoxGeometry(0.063, 0.002, 0.007).translate(0, -0.0905, 0)
-      .rotateX(tilt).translate(px, 1.12, pz), 0x08090a, 'laminate');
+    paymentPad(W, km - 0.24, kz + 0.193);
 
-    // The lottery terminal has a customer display above the ticket
-    // reader. Keep the header and collection tin clear of both screens.
+    // Lottery terminal with the customer display above its ticket reader.
     const lottery = km - 0.644;
     W.box(lottery, 1.17, kz - 0.095, 0.249, 0.3, 0.216, ink, 'laminate', 0.01);
     W.card(lit, 'lottery', lottery, 1.22, kz + 0.014, 0.212, 0.144, undefined, 0.76);
     W.box(lottery, 1.084, kz + 0.015, 0.186, 0.026, 0.004, 0x050508, 'laminate');
     W.box(lottery, 1.065, kz + 0.038, 0.202, 0.012, 0.05, steel, 'metal');
-    W.rod([lottery, 1.32, kz - 0.107], [lottery, 1.55, kz - 0.107], 0.014, dark, 'metal', 8);
-    W.box(lottery, 1.614, kz - 0.107, 0.382, 0.128, 0.03, ink, 'laminate', 0.005);
-    W.card(lit, 'promo', lottery, 1.614, kz - 0.091, 0.359, 0.104, [345 / 512, 28 / 256, 152 / 512, 44 / 256], 0.7);
-
     // Label over the curved tin, a sealed coin lid and a short tether.
     const tin = km + 0.728, depth = kz + 0.192;
     W.rod([tin, worktop, depth], [tin, 1.17, depth], 0.055, 0x112639, 'laminate', 16);
@@ -3398,17 +3460,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       }
     };
     for (let k = 0; k < 4; k++) crate(door + 0.8, floorY + k * 0.26, zf - 0.41, pick([0x1a5fb4, 0x1a5fb4, 0xc8102e, 0x2e2e2e]), k === 3);
-    // Promotion cards hang over the aisle on fine wires, printed both sides.
-    const promos = [[[10, 10, 160, 236], 0.32], [[180, 10, 150, 110], 0.36], [[340, 10, 162, 236], 0.32]];
-    promos.forEach(([[px, py, pw, ph], cw], i) => {
-      const cx = (x0 + x1) / 2 + (i - 1) * 1.3, cz = -0.62, ch = (cw * ph) / pw, cy = 2.3;
-      const crop = [px / 512, py / 256, pw / 512, ph / 256], p = W.at(cx, cy, cz - 0.0015);
-      W.box(cx, cy, cz, cw, ch, 0.002, 0xf4f4f0, 'laminate');
-      // Under the ceiling panels the cards read as lit as the shelves do.
-      W.card(lit, 'promo', cx, cy, cz + 0.0015, cw, ch, crop, 0.62);
-      lit('promo', p[0], p[1], p[2], cw, ch, W.yaw + PI, crop, 0.5);
-      for (const e of sides) W.rod([cx + e * (cw / 2 - 0.02), cy + ch / 2, cz], [cx + e * (cw / 2 - 0.02), 3.05, cz], 0.0012, 0x8a8f92, 'metal', 3);
-    });
+
   }
 
   // ---- Substation yard: a dwarf brick wall with painted railings, a gate
@@ -3486,7 +3538,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   d.box(17.0, FOOT + 0.98, gz - 0.06, 0.08, 0.1, 0.04, 0x9b7a2a, 'metal', 0.01);
   d.add(new THREE.TorusGeometry(0.025, 0.006, 4, 10, PI).translate(17.0, FOOT + 1.03, gz - 0.06), 0xc0c4c6, 'metal');
   for (let k = 0; k < 7; k++) d.add(new THREE.TorusGeometry(0.018, 0.005, 4, 8).rotateY(k % 2 ? PI / 2 : 0).translate(16.85 + k * 0.03, FOOT + 1.1 - abs(k - 3) * 0.01, gz - 0.035), 0x9aa0a2, 'metal');
-  for (const x of [7.6, 12.0, 16.0, 20.0]) print('danger', x, FOOT + 1.55, gz - 0.02, 0.24, 0.3);
+  // One warning along the fixed section and one on the opening gate.
+  for (const x of [8.2, 16.0]) {
+    d.box(x, FOOT + 1.55, gz - 0.013, 0.202, 0.252, 0.012, 0x4b5154, 'metal');
+    print('danger', x, FOOT + 1.55, gz - 0.02, 0.2, 0.25);
+  }
   // Gravel bed and equipment cabinets in the yard.
   d.box((fx0 + fx1) / 2, FOOT + 0.01, (fz + FACE) / 2, fx1 - fx0 - 0.1, 0.02, FACE - fz - 0.1, 0x6e6a62, 'stone');
   // Feeder pillars: green steel on concrete plinths, a pair of doors on
@@ -3520,61 +3576,130 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
 
   // ---- End terraces: the street turns the corner at both ends ----
   const TERRACE = { wall: 'brick', trim: 0xb4aa9c, head: 'gauged', sash: [2, 1], joinery: 0xe8e6df, cornice: 'dentil', quoins: 'brick', top: 13.2, no: 1 };
-  // The contact and messenger wires end on the terrace piers here.
-  const ANCHOR_Z = 21.7;
+  // Closed bi-fold doors protect the rail passages below the end terraces.
+  // The centre seal parts around the contact wire. The support cable above
+  // it terminates at a separate anchor on the lintel.
+  function railGate(s) {
+    const W = wallSpace(d, s * END_WALL, TRACK.z, -s * PI / 2);
+    const { halfGate: half, head } = TRACK;
+    const frame = 0x354046, edge = 0x242b2e, strip = 0x101719, zinc = 0x818b8c;
+    // The reveal stays dark between the leaves. Its back sits immediately
+    // in front of the existing gate hall wall and its gameplay boundary.
+    W.box(0, head / 2, -0.125, 2 * half, head, 0.018, strip, 'powder');
+    W.box(0, head + 0.25, 0.025, 2 * half + 0.32, 0.54, 0.16, frame, 'powder', 0.009);
+    W.box(0, head + 0.49, 0.12, 2 * half + 0.34, 0.035, 0.048, zinc, 'metal', 0.004);
+    for (const side of sides) {
+      W.box(side * (half + 0.07), head / 2, 0.006, 0.16, head, 0.16, frame, 'powder', 0.006);
+      // Hinged pairs open into pockets beyond the building line. Their
+      // stiles carry the centre seal and the knuckles of the folding joint.
+      for (let k = 0; k < 2; k++) {
+        const pitch = half / 2, u = side * (k + 0.5) * pitch;
+        const leaf = (a, b, y0, y1) => W.box(side * (a + b) / 2, (y0 + y1) / 2, -0.032,
+          b - a, y1 - y0, 0.072, k ? 0x535d60 : 0x596568, 'powder');
+        if (k) leaf(pitch + 0.006, half - 0.006, 0.145, head - 0.028);
+        else {
+          leaf(0.006, pitch - 0.006, 0.145, 5.56);
+          leaf(0.13, pitch - 0.006, 5.56, 5.86);
+          leaf(0.006, pitch - 0.006, 5.86, head - 0.028);
+        }
+        // The bottom brush steps up over the pavement on the shop side.
+        const kerb = s === side ? KERB - TRACK.z : half;
+        const a = k * pitch + 0.006, b = (k + 1) * pitch - 0.006;
+        if (kerb > a) W.box(side * (a + min(kerb, b)) / 2, 0.083, -0.032, min(kerb, b) - a, 0.124, 0.06, strip, 'rubber');
+        if (kerb < b) W.box(side * (kerb + b) / 2, 0.133, -0.032, b - kerb, 0.024, 0.06, strip, 'rubber');
+        W.box(u, 0.31, 0.006, pitch - 0.025, 0.28, 0.004, 0x41494b, 'metal');
+        for (const y of [0.53, 1.03, 2.32, 3.08, 3.85, 4.62, 5.39]) {
+          W.box(u, y, 0.009, pitch - 0.03, 0.022, 0.012, 0x3b4649, 'powder');
+        }
+        if (!k) {
+          // One narrow vision strip per centre leaf with a rubber reveal.
+          W.box(u, 1.69, 0.012, 0.21, 0.98, 0.017, strip, 'rubber', 0.008);
+          W.box(u, 1.69, 0.022, 0.172, 0.94, 0.004, 0x192329, 'glass');
+        }
+      }
+      for (const [x, z] of [[half - 0.006, 0.09], [half / 2, 0.02]]) {
+        W.box(side * x, head / 2, 0.002, 0.025, head - 0.27, 0.04, edge, 'metal');
+        for (const y of [0.42, 1.98, 3.62, 5.72]) {
+          W.box(side * x, y, z - 0.006, 0.084, 0.1, 2 * z - 0.015, frame, 'metal');
+          W.rod([side * x, y - 0.067, z * 2], [side * x, y + 0.067, z * 2], 0.018, zinc, 'metal', 7);
+        }
+      }
+    }
+    for (const [a, b] of [[0.145, 5.55], [5.87, head - 0.024]]) W.box(0, (a + b) / 2, -0.012, 0.046, b - a, 0.057, strip, 'rubber');
+    for (const k of sides) {
+      W.box(k * 0.13, 5.71, 0.008, 0.018, 0.284, 0.02, strip, 'rubber');
+      W.box(0, 5.71 + k * 0.151, 0.008, 0.278, 0.018, 0.02, strip, 'rubber');
+    }
+    // Red stop aspect while the leaves are shut. Two lenses sit under
+    // individual hoods on the ticket-office side of the opening.
+    const u = -s * (half + 0.075);
+    W.box(u, 2.89, 0.158, 0.194, 0.394, 0.15, 0x14191b, 'powder', 0.014);
+    for (const i of sides) {
+      const y = 2.89 + i * 0.088;
+      W.rod([u, y, 0.227], [u, y, 0.249], 0.074, edge, 'metal', 12);
+      W.rod([u, y, 0.249], [u, y, 0.256], 0.06, i > 0 ? hdr(0xff2812, 2.6) : 0x112620, i > 0 ? 'light' : 'glass', 12);
+      W.box(u, y + 0.074, 0.278, 0.15, 0.006, 0.099, 0x191d20, 'powder');
+    }
+  }
   function endTerrace(s) {
     const b = TERRACE, z0 = END_START, len = FACE - z0;
     const W = wallSpace(d, s * END_WALL, z0 + len / 2, -s * PI / 2);
     const lx = u => s * (u - len / 2), top = b.top, cornice = top - 0.75;
     const span = (a, c) => [min(lx(a), lx(c)), max(lx(a), lx(c))];
     const wallBox = (u0, u1, y0, y1) => level.box(b.wall, s * 32.81, (y0 + y1) / 2, z0 + (u0 + u1) / 2, 0.4, y1 - y0, u1 - u0, { ...trim, uv: 2 });
-    // Upper floors: four bays, a pier left where the wires are anchored and
-    // the first-floor sills clear of the gate hall roof behind.
-    const bays = 4, bay = (len - 1.0) / bays, ww = 1.3;
-    const rows = [{ sill: 5.45, h: 1.45 }, { sill: 7.95, h: 1.65 }, { sill: 10.55, h: 1.45 }];
-    const bu = j => 0.5 + (j + 0.5) * bay;
-    for (let j = 0; j <= bays; j++) wallBox(j === 0 ? 0 : bu(j - 1) + ww / 2, j === bays ? len : bu(j) - ww / 2, ground, top);
-    for (let j = 0; j < bays; j++) {
-      let y = ground;
-      for (const r of rows) { wallBox(bu(j) - ww / 2, bu(j) + ww / 2, y, r.sill); y = r.sill + r.h; }
-      wallBox(bu(j) - ww / 2, bu(j) + ww / 2, y, top);
+    // The first storey skips the rail opening. The higher floors keep
+    // the regular four-bay rhythm. Cut both the wall and string course
+    // clear of the door beam and the overhead cable.
+    const axis = TRACK.z - z0, left = axis - TRACK.halfGate, right = axis + TRACK.halfGate;
+    const { start: g0, counter: g1, end: t1 } = OFFICE, m0 = 0.26, m1 = 1.16, du = len - 1.1;
+    const ww = 1.3, bays = Array.from({ length: 4 }, (_, j) => 0.5 + (j + 0.5) * (len - 1) / 4);
+    const rows = [[5.45, 1.45, [bays[0], bays[1], 11.42]], [7.95, 1.65, bays], [10.55, 1.45, bays]];
+    const holes = [[left, right, 0, TRACK.head], [g0, t1, 0, 3.1], [du - 0.55, du + 0.55, 0, 2.78]];
+    for (const [y, h, centres] of rows) for (const u of centres) holes.push([u - ww / 2, u + ww / 2, y, y + h]);
+    const cuts = [...new Set([0, top, ...holes.flatMap(r => r.slice(2))])].sort((a, b) => a - b);
+    for (let j = 1; j < cuts.length; j++) {
+      const a = cuts[j - 1], c = cuts[j];
+      let x = 0;
+      for (const [u, v] of holes.filter(r => r[2] < c && a < r[3]).sort((p, q) => p[0] - q[0])) {
+        if (u > x) wallBox(x, u, a, c);
+        x = v;
+      }
+      if (x < len) wallBox(x, len, a, c);
     }
-    rows.forEach((r, f) => {
-      for (let j = 0; j < bays; j++) windowBay(W, b, lx(bu(j)), r.sill, ww, r.h, { first: f === 0, on: rnd() < 0.38, shallow: true });
+    rows.forEach(([y, h, centres], f) => {
+      for (const u of centres) windowBay(W, b, lx(u), y, ww, h, { first: f === 0, on: rnd() < 0.38, shallow: true });
     });
-    W.run(MOULD.string, [[-len / 2, 0], [len / 2, 0]], 5.0, b.trim, 'stone');
+    for (const [a, c] of [[0, left - 0.15], [right + 0.15, len]]) {
+      const [x, y] = span(a, c);
+      W.run(MOULD.string, [[x, 0], [y, 0]], 5.0, b.trim, 'stone');
+    }
+    railGate(s);
     for (const [u, inward] of [[0, 1], [len, -1]]) quoin(W, b, lx(u), inward * s, ground + 0.06, cornice - 0.02);
-    W.run(CORNICE.dentil, [[-len / 2, 0], [len / 2, 0]], cornice, b.trim, 'stone');
+    // At the west corner the main wall starts its moulding at the
+    // same height. Butt the return against its 25 mm bottom step.
+    const ends = span(0, s < 0 ? FRONT - z0 - 0.025 : len);
+    W.run(CORNICE.dentil, ends.map(x => [x, 0]), cornice, b.trim, 'stone');
     dentils(W, -len / 2 + 0.06, len / 2 - 0.05, cornice + 0.135, b.trim);
     W.run(MOULD.coping, [[-len / 2, 0], [len / 2, 0]], top, b.trim, 'stone');
     downpipe(W, lx(len - 0.35), cornice - 0.1, ground + 0.14);
 
-    // Ground floor: the office window, the ticket window, a blank pier
-    // behind the buffer stop, the ticket machine and the house door.
-    const g0 = 0.6, g1 = 6.0, t1 = 7.3, m0 = 10.0, m1 = 10.9, du = len - 1.1;
-    wallBox(0, len, 3.1, ground);
-    wallBox(0, g0, 0, 3.1);
-    wallBox(t1, du - 0.55, 0, 3.1);
-    wallBox(du + 0.55, len, 0, 3.1);
-    wallBox(du - 0.55, du + 0.55, 2.78, 3.1);
-    // A dark stone plinth along the foot of the brick piers.
-    for (const [a, c] of [[0, g0], [t1, du - 0.7], [du + 0.7, len]]) {
+    // The machine sits at the pedestrian end of the office. The
+    // opposite pier contains the stair door for the flats.
+    for (const [a, c] of [[0, m0], [m1, g0], [t1, left - 0.15], [right + 0.15, du - 0.7], [du + 0.7, len]]) {
       const [p, q] = span(a, c);
       W.box((p + q) / 2, FOOT + 0.22, 0.015, q - p, 0.44, 0.03, 0x2b2f33, 'stone', 0.006);
       W.run(prof([0, 0], [0.03, 0], P.ovolo(0.03, 0, 0, 0.035, 2), [0, 0.035]), [[p, 0], [q, 0]], FOOT + 0.44, 0x2b2f33, 'stone');
     }
-    const paint = 0x1d2b3a, mid = (g0 + t1) / 2, [fa, fc] = span(g0, t1);
-    // Fascia with the terminal name in raised letters.
-    W.box(lx(mid), 3.5, 0.05, t1 - g0, 0.68, 0.1, paint, 'enamel', 0.006);
-    W.frame(SHOPP.bolection, lx(mid), 3.5, t1 - g0, 0.68, 0.1, paint, 'enamel');
-    const fasciaWidth = t1 - g0 - 0.06;
-    W.card(lit, 'lintel', lx(mid) - 0.16 * fasciaWidth, 3.5, 0.101, fasciaWidth * 0.68, 0.62);
-    W.card(lit, 'terminus', lx(mid) + 0.34 * fasciaWidth, 3.5, 0.101, fasciaWidth * 0.32, 0.62);
-    letters(W, { text: 'TIDEWAY TERMINAL', font: 'bold PX sans-serif', cap: 0.24, face: hdr(0xffffff, 2.2), kind: 'light', side: 0x1d2b3a }, fa + 0.37 * (fc - fa), 3.52, 0.102);
+    const paint = 0x1d2b3a, [fa, fc] = span(g0, t1);
+    // A small desk name above the transaction window. The ferry name
+    // belongs on the terminal across the platform.
+    const plaque = lx(t1 - 1.32);
+    W.box(plaque, 3.44, 0.01, 1.42, 0.27, 0.02, paint, 'enamel', 0.003);
+    letters(W, { text: 'Tram tickets', font: 'bold PX sans-serif', cap: 0.112, face: 0xf2f0df, kind: 'enamel', side: 0x797d80 }, plaque, 3.44, 0.02, 0.005);
     // Office window: mullions, transom and a panelled stallriser; behind,
-    // the counter, the clerk's wall and the posters in the window.
-    const og = -0.03, wk = (g1 - g0) / 4;
-    shopFrame(W, [g0, g0 + wk, g0 + 2 * wk, g0 + 3 * wk, g1, t1].map(lx).sort((a, b) => a - b), og, paint);
+    // the counter and the clerk's wall.
+    const og = -0.03, wk = (g1 - g0) / 3;
+    shopFrame(W, [g0, g0 + wk, g0 + 2 * wk, g1, t1].map(lx).sort((a, b) => a - b), og, paint);
     W.box((fa + fc) / 2, 3.12, og, fc - fa, 0.08, 0.1, paint, 'enamel');
     glass(W, (fa + fc) / 2, 2.87, og - 0.01, fc - fa, 0.44, outGlass);
     {
@@ -3583,7 +3708,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.box((a + c) / 2, (FOOT + 0.505) / 2, og - 0.02, c - a, 0.505 - FOOT, 0.04, paint, 'enamel');
       W.run(SHOPP.stallSill, [[a, og - 0.012], [c, og - 0.012]], 0.58, b.trim, 'stone');
     }
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 3; k++) {
       const u = g0 + (k + 0.5) * wk;
       W.frame(SHOPP.sunk, lx(u), (FOOT + 0.55) / 2 + 0.01, wk - 0.16, 0.26, og, paint, 'enamel');
       glass(W, lx(u), 1.59, og - 0.01, wk - 0.06, 2.0, outGlass);
@@ -3591,14 +3716,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // The office and the booth behind the ticket window are interior-mapped
     // rooms: the gate hall wall stands 0.14 m behind this face.
     const office = KELVIN[5].clone().multiplyScalar(0.45);
-    rooms(W, { x: lx((g0 + g1) / 2), y0: 0.59, y1: 3.1, w: g1 - g0, z: -0.13, floorY: FOOT, size: [g1 - g0 + 0.4, 3.0, 2.4], back: 'office', crop: [0, 0, 0.5, 1], furn: 'desk', tone: office });
-    rooms(W, { x: lx((g1 + t1) / 2), y0: 1.1, y1: 2.6, w: t1 - g1 - 0.06, z: -0.13, floorY: FOOT, size: [t1 - g1 + 0.5, 3.0, 1.6], back: 'office', crop: [0.5, 0, 0.5, 1], tone: office });
-    // The network map and the fares table taped inside the glass.
-    W.card(lit, 'netmap', lx(g0 + 0.5 * wk), 1.62, -0.046, 1.1, 0.55, undefined, 0.85);
-    W.card(lit, 'fares', lx(g0 + 1.5 * wk), 1.5, -0.046, 0.4, 0.4, undefined, 0.85);
+    rooms(W, { x: lx((g0 + g1) / 2), y0: 0.59, y1: 3.1, w: g1 - g0, z: -0.13, floorY: FOOT, size: [officeWidth, 3.0, 2.4], back: 'office', crop: [0, 0, 0.5, 1], furn: 'desk', tone: office });
+    rooms(W, { x: lx((g1 + t1) / 2), y0: 1.1, y1: 2.6, w: t1 - g1 - 0.06, z: -0.13, floorY: FOOT, size: [salesWidth, 3.0, 1.6], back: 'office', crop: [0.5, 0, 0.5, 1], tone: office });
     W.box(lx((g0 + g1) / 2), 0.95, -0.088, g1 - g0, 0.04, 0.07, 0x8f8678, 'laminate');
     // Ticket window: a counter ledge, a stainless deal tray, a round speech
-    // grille in the glass and a lit sign above.
+    // grille in the glass and the hours above it.
     const tu = (g1 + t1) / 2, tw = t1 - g1 - 0.06;
     glass(W, lx(tu), 1.85, og - 0.01, tw, 1.5, outGlass);
     W.box(lx(tu), 1.06, 0.0, tw, 0.04, 0.09, 0xc9cfd2, 'metal', 0.005);
@@ -3608,8 +3730,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let r = 1; r <= 4; r++) W.add(new THREE.TorusGeometry(0.03 * r, 0.004, 3, 16).translate(lx(tu), 1.55, og - 0.006), 0xc9cfd2, 'metal');
     // The street desk keeps the same hours as the ticket hall. Mount
     // its notice on the glass, clear of the transaction grille.
-    W.card(print, 'deskHours', lx(tu), 1.91, og - 0.009, 0.48, 0.32);
-    W.card(lit, 'terminus', lx(tu), 2.45, og - 0.02, tw - 0.14, 0.2, undefined, 1.2);
+    W.card(print, 'deskHours', lx(tu), 1.89, og - 0.009, 0.33, 0.22);
     // The ticket machine set flush into the pier, under a small canopy.
     const mu = lx((m0 + m1) / 2);
     W.box(mu, 1.2, 0.02, m1 - m0, 2.0, 0.04, 0x2a3038, 'enamel', 0.01);
@@ -3621,9 +3742,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(mu, 2.28, 0.13, m1 - m0 + 0.1, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
     drip(level, W.at(mu - (m1 - m0) / 2, 0, 0.26), W.at(mu + (m1 - m0) / 2, 0, 0.26), 2.255);
     W.box(mu, 2.25, 0.2, m1 - m0 - 0.1, 0.01, 0.06, hdr(0xfff2dc, 2.2), 'light');
-    // Enamel street name plate on the blank pier.
-    W.box(lx(8.0), 2.55, 0.003, 0.84, 0.44, 0.006, 0x2a2a2a, 'enamel');
-    W.card(print, 'streetName', lx(8.0), 2.55, 0.008, 0.8, 0.4);
+    // Name the street at the occupied corners, above the house doors.
+    W.box(lx(du), 3.59, 0.003, 0.662, 0.342, 0.006, 0x2a2a2a, 'enamel');
+    W.card(print, 'streetName', lx(du), 3.59, 0.008, 0.64, 0.32);
     // House door: an architrave, a hood on consoles, a panelled door with
     // its knocker, letter plate and numbered fanlight, a bell push.
     const dx = lx(du), dz = -0.11, dw = 0.92;
@@ -3644,7 +3765,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     W.box(dx, 2.33, dz, dw + 0.04, 0.06, 0.06, 0x2a3a31, 'enamel');
     glass(W, dx, 2.55, dz - 0.01, dw, 0.4, dryGlass);
-    const no = lettering(String(s > 0 ? 2 : 1), 'bold PX serif', 0.18, 0.01, 0.002);
+    const no = lettering(String(s > 0 ? 2 : 1), 'bold PX serif', 0.105, 0.01, 0.002);
     if (no) W.add(no.face.translate(dx, 2.56, dz), 0xd4b25a, 'metal');
     W.box(dx, 1.12, dz + 0.024, 0.28, 0.07, 0.008, 0xc7a55a, 'metal', 0.002);
     W.rod([dx, 1.55, dz + 0.02], [dx, 1.55, dz + 0.041], 0.016, 0xc7a55a, 'metal', 8);
@@ -3752,9 +3873,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     for (const e of sides) d.box(x + e * size * 0.3, y + 0.0055, z, 0.05, 0.001, 0.018, 0x0b0b0c, 'laminate');
   };
-  // Both covers stand clear of the raised boarding footway.
+  // One by the shop chiller and one by the chemist's cash machine.
+  // Keep the latter away from the valve box in the patched trench
+  // and outside the doorway and tactile strip.
   cover(-22.2, 24.45, 0.6);
-  cover(-2.95, 24.15, 0.45);
+  cover(1.2, 24.73, 0.39);
   {
     const r = 0.14, pts = [[r + 0.02, FOOT], [r + 0.02, FOOT + 0.006], [r + 0.004, FOOT + 0.006], [r + 0.004, FOOT + 0.003]];
     for (let i = 0; i <= 10; i++) pts.push([r * (1 - i / 10), FOOT + 0.004 + (i % 2) * 0.002]);
@@ -3793,15 +3916,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     solid(x, FOOT + 0.475, KERB + 0.4, 0.14, 0.95, 0.14);
   }
 
-  // ---- Grooved rails, sealed joints and the buffer stops ----
-  // Tideway is the terminus: both tracks end at tram buffer stops. A plate
-  // with three rubber pads stands on two trapezoid cheeks, each welded to a
-  // shoe clamped down on its rail; flat bars brace the cheeks low down.
-  // Powder-coated teal, the shoes left bare with rust round their nuts.
+  // ---- Grooved rails, seals and retractable protection at each gate ----
   // Each rail is laid flush in the asphalt. Across it from the field side:
   // a bitumen seal, the 55 mm head polished by the wheels, the 36 mm groove
   // full of grime, the duller guard lip and another seal.
-  const railEnd = 31.0, railLen = 2 * railEnd + 1;
+  const railLen = 2 * (END_WALL + 0.11);
   // The head is a strip of the road surface itself: only its middle 25 mm
   // is bright where the wheels run, dulling to the edges and in patches
   // of brown film along the run, so it reads as a line set in the road.
@@ -3843,7 +3962,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       x.fillStyle = '#0c0b0a'; x.fillRect(0, 3, 256, 2);
     }, true) });
   level.mats.applyUnify(groove, { grime: 0.3, wet: 0.9, rmin: 0.3, sat: 1, contact: 0, streaks: 0 });
-  // A 63 m edge only millimetres above the bed projects to almost zero
+  // A long edge only millimetres above the bed projects to almost zero
   // area when viewed along the platform. Split the ribbons before clipping
   // so depth interpolation stays local even beyond the hall. The rubber
   // and inner lip sit flush in adjacent channels. Only their tops show.
@@ -3856,61 +3975,47 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     d.add(ribbon(0.012,0.002,z-t*0.0695),0x3e4143,'metal');
     for (const e of [0.035,-0.083]) d.add(ribbon(0.015,0.002,z+t*e),0x0a0a0b,'rubber');
   }
-  const teal = 0x1d5b5e, bare = 0x6b6f70, rust = 0x6a3a22;
-  // A flat steel plate of outline pts (x, y), t thick, centred on z.
-  const plate = (pts, z, t, c, kind) => {
-    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-    d.add(new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false }).translate(0, 0, z - t / 2), c, kind);
-  };
-  // A flat bar between two points at height y, w wide and h deep.
-  const bar = (a, b, y, w, h, c, kind) => d.box((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, hypot(b[0] - a[0], b[1] - a[1]), h, w, c, kind, 0, Math.atan2(-(b[1] - a[1]), b[0] - a[0]));
+  // Each stop folds back into three separate floor pockets. The rails
+  // continue through the gaps between them and under the doors. Side
+  // bolsters take the outer skirt, the middle pair carry a common shoe.
+  const safety = 0xc48a23, black = 0x272c2f, zinc = 0x899195, rubber = 0x1b1e20;
   for (const s of sides) {
-    const X = u => s * (railEnd + u);
-    d.box(X(0.05), 0.44, 21.5, 0.1, 0.36, 1.9, teal, 'powder', 0.008);
-    for (const zp of [-0.65, 0, 0.65]) {
-      d.box(X(-0.02), 0.44, 21.5 + zp, 0.04, 0.3, 0.55, 0x151617, 'rubber', 0.006);
-      for (const a of sides) for (const b of sides) d.bolt(X(-0.04), 0.44 + a * 0.1, 21.5 + zp + b * 0.21, 0.011, 0x8a8f92, -s, 0, 0);
-    }
-    for (const z of [20.78, 22.22]) {
-      plate([[X(0.1), 0.05], [X(1.5), 0.05], [X(1.5), 0.15], [X(0.1), 0.65]], z, 0.015, teal, 'powder');
-      d.box(X(0.8), 0.402, z, hypot(1.4, 0.5), 0.012, 0.04, teal, 'powder', 0, 0, 0, -s * Math.atan2(0.5, 1.4));
-      d.box(X(0.11), 0.35, z, 0.012, 0.6, 0.04, teal, 'powder');
-      d.box(X(0.75), 0.025, z, 1.6, 0.05, 0.18, bare, 'metal', 0.004);
-      for (const u of [0.25, 0.85, 1.45]) for (const e of sides) {
-        d.box(X(u), 0.0505, z + e * 0.065, 0.05, 0.002, 0.045, rust, 'paint');
-        d.bolt(X(u), 0.05, z + e * 0.065, 0.014, rust, 0, 1, 0);
+    const X = u => s * (TRACK.stop + u);
+    for (const offset of [-0.965, 0, 0.965]) {
+      const z = TRACK.z + offset, w = offset ? 0.321 : 1.165;
+      d.box(X(0.65), 0.006, z, 1.274, 0.012, w, black, 'metal');
+      for (const k of sides) {
+        d.box(X(0.65), 0.015, z + k * (w / 2 - 0.017), 1.27, 0.006, 0.034, zinc, 'metal');
+        for (const u of [0.065, 0.65, 1.235]) d.bolt(X(u), 0.018, z + k * (w / 2 - 0.017), 0.009, 0x767c7a, 0, 1, 0);
       }
+      for (const dz of offset ? [0] : [-0.376, 0.376]) {
+        const v = z + dz;
+        // Main arm pivots at the front. The narrow piston disappears
+        // into the rear cylinder as the head folds away from the car.
+        const arm = new THREE.Shape([[0.272, 0.062], [0.452, 0.062], [0.739, 0.824], [0.543, 0.866]]
+          .map(([u, y]) => new THREE.Vector2(X(u), y)));
+        d.add(new THREE.ExtrudeGeometry(arm, { depth: 0.114, bevelEnabled: false }).translate(0, 0, v - 0.057), safety, 'powder');
+        for (const u of [0.38, 1.142]) {
+          d.box(X(u), 0.063, v, 0.192, 0.102, 0.208, safety, 'powder', 0.007);
+          d.rod([X(u), 0.106, v - 0.116], [X(u), 0.106, v + 0.116], 0.042, zinc, 'metal', 8);
+        }
+        d.rod([X(1.142), 0.106, v], [X(0.851), 0.547, v], 0.052, black, 'metal', 9);
+        d.rod([X(0.851), 0.547, v], [X(0.677), 0.811, v], 0.032, zinc, 'metal', 9);
+        // Energy absorber and exposed ram behind the impact shoe.
+        d.rod([X(0.731), 0.804, v], [X(0.342), 0.804, v], 0.117, safety, 'powder', 12);
+        d.rod([X(0.342), 0.804, v], [X(0.093), 0.804, v], 0.075, zinc, 'metal', 11);
+      }
+      d.box(X(0.093), 0.804, z, 0.052, 0.27, w - 0.028, safety, 'powder', 0.012);
+      d.box(X(0.043), 0.804, z, 0.052, 0.211, w - 0.065, rubber, 'rubber', 0.009);
+      for (const k of sides) d.box(X(0.042), 0.804, z + k * (w / 2 - 0.071), 0.055, 0.16, 0.025, 0xc5c2ae, 'enamel');
     }
-    // Cross bracing low between the cheeks, and a rear tie.
-    bar([X(0.3), 20.8], [X(1.25), 22.2], 0.12, 0.05, 0.01, teal, 'powder');
-    bar([X(0.3), 22.2], [X(1.25), 20.8], 0.135, 0.05, 0.01, teal, 'powder');
-    d.box(X(1.35), 0.1, 21.5, 0.06, 0.08, 1.43, teal, 'powder', 0.004);
-    // A yellow and black board on two stubs above the plate and a red lamp
-    // on top, so the end of the line reads from along the street.
-    const b0 = 20.7, b1 = 22.3, y0 = 0.68, y1 = 0.9, w = 0.16, fx = X(-0.006);
-    for (const e of sides) d.box(X(0.04), 0.65, 21.5 + e * 0.6, 0.04, 0.06, 0.04, teal, 'powder');
-    d.box(X(0.025), (y0 + y1) / 2, 21.5, 0.05, y1 - y0 + 0.04, b1 - b0 + 0.04, 0x1a1c1d, 'powder', 0.004);
-    const chevrons = [];
-    for (let k = -2; k * w < b1 - b0; k++) {
-      const c = (k & 1 ? [0.02, 0.02, 0.02] : [0.85, 0.62, 0.05]), zc = z => Math.min(b1, Math.max(b0, z));
-      const za = b0 + k * w, lean = y1 - y0;
-      // The stripes narrow to triangles at the two clipped ends.
-      const p = [[fx, y0, zc(za)], [fx, y1, zc(za + w + lean)]];
-      if (zc(za + w) - zc(za) > 1e-6) p.splice(1, 0, [fx, y0, zc(za + w)]);
-      if (zc(za + w + lean) - zc(za + lean) > 1e-6) p.push([fx, y1, zc(za + lean)]);
-      if (p.length >= 3) chevrons.push({ p, c: [c, c, c, c], n: [-s, 0, 0] });
-    }
-    d.add(quads(chevrons), 0xffffff, 'enamel');
-    d.box(X(0.03), y1 + 0.06, 21.5, 0.1, 0.08, 0.12, 0x1a1c1d, 'powder', 0.008);
-    d.box(X(-0.022), y1 + 0.06, 21.5, 0.006, 0.05, 0.07, new THREE.Color(0xff2a1a).multiplyScalar(2.4), 'light');
-    solid(s * railEnd + s * 0.65, 0.55, 21.5, 1.3, 1.1, 2.3);
+    // Preserve the original cover footprint and the portal boundary.
+    solid(X(0.65), 0.55, TRACK.z, 1.3, 1.1, 2.3);
   }
 
-  // ---- Overhead line: a staggered contact wire hung from a sagging
-  // messenger on droppers, carried by the four poles and anchored to the
-  // end terraces through turnbuckles and strain insulators.
-  const end = END_WALL - 0.7; // strain insulator rod ends
-  const wire = [[-end, ANCHOR_Z], [-23, 21.72], [-4, 21.28], [3.3, 21.72], [23, 21.28], [end, ANCHOR_Z]];
+  // ---- Overhead line: staggered contact wire and sagging messenger ----
+  const end = END_WALL - 0.7;
+  const wire = [[-end, TRACK.z], [-23, 21.72], [-4, 21.28], [3.3, 21.72], [23, 21.28], [end, TRACK.z]];
   const CW = CONTACT_WIRE.height, MW = 6.43, copper = 0x5d4632;
   for (let i = 0; i + 1 < wire.length; i++) {
     const [ax, az] = wire[i], [bx, bz] = wire[i + 1], len = hypot(bx - ax, bz - az), sag = 0.012 * len;
@@ -3938,16 +4043,17 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   kitchenExtract(level, d, -13.4, 4.48);
   lockedBike(d, 8.746, 23.93);
   for (const s of sides) {
-    const xw = s * END_WALL;
-    for (const y of [CW, MW]) {
-      d.box(xw - s * 0.012, y, ANCHOR_Z, 0.024, 0.3, 0.3, 0x3c4448, 'metal', 0.004);
-      for (const a of sides) for (const b of sides) d.bolt(xw - s * 0.024, y + a * 0.11, ANCHOR_Z + b * 0.11, 0.012, 0x8a8f92, -s, 0, 0);
-      d.rod([xw - s * 0.024, y, ANCHOR_Z], [xw - s * 0.15, y, ANCHOR_Z], 0.016, 0x8a8f92, 'metal', 6);
-      d.add(new THREE.TorusGeometry(0.03, 0.008, 4, 10).translate(xw - s * 0.18, y, ANCHOR_Z), 0x8a8f92, 'metal');
-      d.add(lathe(prof([0.012, 0], [0.018, 0.02], [0.018, 0.14], [0.012, 0.16]), 8).rotateZ(s * PI / 2).translate(xw - s * 0.21, y, ANCHOR_Z), 0x9aa0a3, 'metal');
-      d.add(insulatorGeo(0.3).rotateZ(s * PI / 2).translate(xw - s * 0.38, y, ANCHOR_Z), 0x6e4a32, 'enamel');
-      d.rod([xw - s * 0.37, y, ANCHOR_Z], [xw - s * 0.7, y, ANCHOR_Z], 0.01, 0x8a8f92, 'metal', 6);
-    }
+    // The contact wire passes through the insulating slot. Anchoring
+    // the messenger above the lintel leaves the collector's path free.
+    const xw = s * (END_WALL - 0.105), z = TRACK.z;
+    d.rod([s * end, CW, z], [s * (END_WALL + 0.117), CW, z], CONTACT_WIRE.radius, copper, 'wire', 5);
+    d.box(xw - s * 0.012, MW, z, 0.024, 0.246, 0.264, 0x3c4448, 'metal', 0.004);
+    for (const a of sides) for (const b of sides) d.bolt(xw - s * 0.024, MW + a * 0.089, z + b * 0.1, 0.012, 0x8a8f92, -s, 0, 0);
+    d.rod([xw - s * 0.024, MW, z], [xw - s * 0.15, MW, z], 0.016, zinc, 'metal', 6);
+    d.add(new THREE.TorusGeometry(0.03, 0.008, 4, 10).translate(xw - s * 0.18, MW, z), zinc, 'metal');
+    d.add(lathe(prof([0.012, 0], [0.018, 0.02], [0.018, 0.14], [0.012, 0.16]), 8).rotateZ(s * PI / 2).translate(xw - s * 0.21, MW, z), 0x9aa0a3, 'metal');
+    d.add(insulatorGeo(0.3).rotateZ(s * PI / 2).translate(xw - s * 0.38, MW, z), 0x6e4a32, 'enamel');
+    d.rod([xw - s * 0.37, MW, z], [s * end, MW, z], 0.01, zinc, 'metal', 6);
   }
 
   // ---- The platform shelter's fittings. Its glass screens, posts,
@@ -3959,30 +4065,26 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const sz = 15.1, steelC = 0xc4c9cc, frame = 0x3a3f44, navy = 0x123a51;
     for (const s of sides) {
       const gx = 2.1 * s, z0 = sz - 1.275, z1 = sz + 1.275;
-      // Edge channels on all four sides of the screen, gaskets at their lips,
-      // and a low rail. A mid-height rail hid the first fare and first
-      // departure when viewed from the standing area inside the shelter.
-      d.box(gx, SHELTER_RAIL, sz, 0.09, 0.09, 2.58, frame, 'metal', 0.006);
-      for (const y of [0.025, 3.115]) {
-        d.box(gx, y, sz, 0.085, 0.045, 2.595, frame, 'metal', 0.004);
-        for (const e of sides) d.box(gx + e * 0.037, y + (y < 1 ? 0.024 : -0.024), sz, 0.006, 0.006, 2.5, 0x111213, 'rubber');
-      }
+      // The 12 mm screen sits in continuous glazing channels. Carry
+      // the head to the canopy and grip both ends of the low rail.
       for (const z of [z0, z1]) {
-        d.box(gx, 1.57, z, 0.085, 3.045, 0.045, frame, 'metal', 0.004);
-        for (const e of sides) d.box(gx + e * 0.037, 1.57, z + (z < sz ? 0.024 : -0.024), 0.006, 3.0, 0.006, 0x111213, 'rubber');
+        d.box(gx, 1.737, z, 0.046, 3.444, 0.036, frame, 'metal', 0.003);
+        d.box(gx, 3.444, z, 0.082, 0.012, 0.068, frame, 'metal', 0.002);
+        d.box(gx, 0.008, z, 0.096, 0.016, 0.075, frame, 'metal', 0.002);
+        for (const e of sides) d.box(gx + e * 0.008, 1.57, z + (z < sz ? 0.02 : -0.02), 0.005, 3.056, 0.005, 0x111213, 'rubber');
       }
-      // Point clamps holding the screen to its rail and channels.
-      for (const y of [0.55, 2.6]) for (const z of [z0 + 0.2, z1 - 0.2]) for (const e of sides) {
-        d.rod([gx + e * 0.035, y, z], [gx + e * 0.05, y, z], 0.03, frame, 'metal', 12);
-        d.bolt(gx + e * 0.05, y, z, 0.008, 0x8a8f92, e, 0, 0);
+      d.box(gx, SHELTER_RAIL, sz, 0.041, 0.042, 2.514, frame, 'metal', 0.003);
+      for (const y of [0.021, 3.119]) {
+        d.box(gx, y, sz, 0.038, 0.04, 2.514, frame, 'metal', 0.003);
+        for (const e of sides) d.box(gx + e * 0.008, y + (y < 1 ? 0.022 : -0.022), sz, 0.005, 0.005, 2.5, 0x111213, 'rubber');
       }
       // Manifestation (TidewayArtwork glassMarks) on both faces of the
       // glass: the whole east screen, and the rear part of the west one,
       // behind the timetable case standing outside its front (stopFurniture,
       // z sz + CASE_Z). Local x runs along the screen (x = sz - z), z out of it.
       const screen = new THREE.Matrix4().makeRotationY(PI / 2).setPosition(gx, lift, sz);
-      if (s > 0) marksFor(level).pane(screen, 0, 2.55, { t: 0.0355 });
-      else marksFor(level).pane(screen, (1.275 - CASE_Z[0] + 0.04) / 2, 1.275 + CASE_Z[0] - 0.04, { t: 0.0355 });
+      if (s > 0) marksFor(level).pane(screen, 0, 2.55, { t: 0.0065 });
+      else marksFor(level).pane(screen, (1.275 - CASE_Z[0] + 0.04) / 2, 1.275 + CASE_Z[0] - 0.04, { t: 0.0065 });
       // Gutter along the canopy edge, its water channel and a downpipe
       // down the outer face of the post.
       const gz = sz + s * 1.82;
@@ -3990,11 +4092,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       d.box(0, 3.546, gz, 6.86, 0.01, 0.09, 0x0a0c0e, 'laminate');
       d.rod([-3.45, 3.55, gz + s * 0.06], [3.45, 3.55, gz + s * 0.06], 0.011, navy, 'powder', 6);
       for (const e of sides) d.box(e * 3.455, 3.51, gz, 0.012, 0.11, 0.13, navy, 'powder', 0.004);
-      const px = 3.0, pz = sz + s * 1.46 + s * 0.13;
-      d.pipe([[px, 3.45, gz], [px, 3.3, gz], [px, 3.1, pz], [px, 2.9, pz]], 0.035, navy, 'powder', 10, 8);
-      d.rod([px, 2.9, pz], [px, 0.18, pz], 0.035, navy, 'powder', 10);
-      d.pipe([[px, 0.18, pz], [px, 0.06, pz + s * 0.03], [px, 0.03, pz + s * 0.12]], 0.035, navy, 'powder', 10, 6);
-      for (const y of [0.6, 1.6, 2.6]) d.box(px, y, pz - s * 0.03, 0.09, 0.03, 0.07, navy, 'powder');
+      const px = 3.0, pz = sz + s * 1.46 + s * 0.091;
+      d.pipe([[px, 3.45, gz], [px, 3.3, gz], [px, 3.1, pz], [px, 2.9, pz]], 0.03, navy, 'powder', 10, 8);
+      d.rod([px, 2.9, pz], [px, 0.18, pz], 0.03, navy, 'powder', 10);
+      d.pipe([[px, 0.18, pz], [px, 0.06, pz + s * 0.03], [px, 0.03, pz + s * 0.12]], 0.03, navy, 'powder', 10, 6);
+      for (const y of [0.6, 1.6, 2.6]) d.box(px, y, pz - s * 0.03, 0.065, 0.019, 0.054, navy, 'powder');
     }
     // Soffit ribs under the canopy every 1.1 m.
     for (let x = -3.3; x <= 3.31; x += 1.1) d.box(x, 3.43, sz, 0.05, 0.04, 3.44, navy, 'powder');
@@ -4003,16 +4105,16 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // cast shoe on a bolted base plate and a bracket head under the canopy.
     for (const x of [-3, 3]) for (const s of sides) {
       const z = sz + s * 1.46, grey = 0x2c3136;
-      d.box(x, 1.98, z, 0.17, 2.94, 0.19, navy, 'powder', 0.028);
+      d.box(x, 1.98, z, 0.11, 2.94, 0.11, navy, 'powder', 0.009);
       for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const fx = x + nx * 0.0855, fz = z + nz * 0.0955, ax = nx ? 0.003 : 0.026, az = nz ? 0.003 : 0.026;
+        const fx = x + nx * 0.0555, fz = z + nz * 0.0555, ax = nx ? 0.003 : 0.026, az = nz ? 0.003 : 0.026;
         d.box(fx, 1.98, fz, ax, 2.9, az, 0x0b1a24, 'powder');
         d.box(fx + nx * 0.001, 1.98, fz + nz * 0.001, nx ? 0.003 : 0.012, 2.9, nz ? 0.003 : 0.012, 0x1d4a63, 'powder');
       }
-      d.box(x, 0.27, z, 0.24, 0.54, 0.26, grey, 'metal', 0.025);
-      d.box(x, 0.0075, z, 0.34, 0.015, 0.36, grey, 'metal', 0.004);
-      for (const a of sides) for (const b of sides) d.bolt(x + a * 0.135, 0.015, z + b * 0.145, 0.012, 0x8a8f92, 0, 1, 0);
-      d.box(x, 3.38, z, 0.2, 0.08, 0.22, navy, 'powder', 0.015);
+      d.box(x, 0.27, z, 0.158, 0.54, 0.158, grey, 'metal', 0.012);
+      d.box(x, 0.0075, z, 0.214, 0.015, 0.214, grey, 'metal', 0.003);
+      for (const a of sides) for (const b of sides) d.bolt(x + a * 0.091, 0.015, z + b * 0.091, 0.009, 0x8a8f92, 0, 1, 0);
+      d.box(x, 3.42, z, 0.146, 0.06, 0.146, navy, 'powder', 0.006);
     }
     // Rounded nosing along the canopy's outer edges.
     for (const s of sides) {
@@ -4031,7 +4133,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
         [0x6b4a22, 0x8a5a1e, 0x5a4a1c, 0x7a3a18][i % 4], 'leaf');
     }
     // A card validator on the post by the east screen.
-    const vx = 3.085, vz = sz - 1.46;
+    const vx = 3.055, vz = sz - 1.46;
     d.box(vx + 0.01, 1.2, vz, 0.02, 0.5, 0.1, steelC, 'stainless');
     d.box(vx + 0.065, 1.2, vz, 0.09, 0.34, 0.15, 0xf2c230, 'powder', 0.012);
     d.box(vx + 0.065, 1.41, vz, 0.11, 0.06, 0.17, 0x2a2e31, 'powder', 0.01, 0, 0, -0.25);
@@ -4141,7 +4243,7 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
 // ---------------------------------------------------------------------------
 // The two service bays that stand on the tram platform: navy blocks 1.32 m
 // thick running from the hall frontage toward the cars. tideway.js keeps
-// their colliders, caps, lit bands and wayfinding signs; here they are clad
+// their colliders, caps and lit bands. Here they are clad
 // as the side of a station building. A dark stone plinth, bronze fluted
 // cladding streaked where the sills drip, a frosted clerestory lit from the
 // staff room inside, a drip under the cap and a timetable case at eye level.
@@ -4219,13 +4321,14 @@ export function stopBays(level, d, put, lit, bays) {
       // A drip under the cap, and road spray dried on the plinth.
       side(t, zc, fascia + 0.035, 0.035, len, 0.015, 0.07, 0x8a9094, 'metal');
       for (const k of [0.27, 0.73]) put('spray', u + t * (half + 0.031), 0.3, z0 + len * k, len * 0.42, 0.5, (t * PI) / 2, { mirror: t * k > 0.5 });
-      // The wayfinding sign hangs on a steel plate; the timetable case near
-      // the cars carries the network map and the fares.
-      side(t, zc, 1.54, 0.03, 3.05, 0.86, 0.03, steelC, 'stainless');
-      const tz = z1 - 1.1, face = u + t * (half + 0.062), yaw = (t * PI) / 2;
-      side(t, tz, 1.55, 0.03, 1.3, 1.05, 0.06, steelC, 'stainless', 0.01);
-      lit('netmap', face, 1.74, tz, 1.16, 0.58, yaw, undefined, 0.85);
-      lit('fares', face, 1.25, tz, 0.38, 0.38, yaw, undefined, 0.85);
+      // One paper map and fare list per bay, on the face seen from
+      // the boarding line. The reverse faces the far pavement.
+      if (t === -sign(u)) {
+        const tz = z1 - 1.1, face = u + t * (half + 0.049), yaw = (t * PI) / 2;
+        side(t, tz, 1.53, 0.031, 0.83, 0.735, 0.032, steelC, 'stainless', 0.004);
+        lit('netmap', face, 1.68, tz, 0.78, 0.39, yaw, undefined, 0.65);
+        lit('fares', face, 1.33, tz, 0.29, 0.29, yaw, undefined, 0.65);
+      }
     }
     // The end toward the cars: plinth, fluting, a help point, a camera and
     // the downpipe with its hopper and shoe.
@@ -4250,14 +4353,14 @@ export function stopBays(level, d, put, lit, bays) {
 
 // ---- The hall's street frontage ----
 // The terminal hall's south wall faces the platform at z 10.2. Between its
-// posts, advert bays, entrance and timetable case (tideway.js) it is clad
+// posts, entrance and timetable case (tideway.js) it is clad
 // as a station front: a granite plinth, precast panels on shadow gaps,
 // windows into the lit concourse (interior-mapped rooms), a clerestory
 // under the fascia, glazed canopies, downpipes on the posts, louvres,
-// signs, and wall lights whose glow the lamp bake spreads over the panels.
+// and wall lights whose glow the lamp bake spreads over the panels.
 // Everything stands proud of the wall; its collider is unchanged.
 const HALL_FACE = 10.2;
-export function hallFrontage(level, d, { lit, print, rooms }, bays) {
+export function hallFrontage(level, d, { print, rooms }, bays) {
   const F = HALL_FACE, granite = 0x2c2e30, stone = 0x9b968d, frame = 0x3a3f44, pipeC = 0x2a2f33;
   const plinth = 0.36, top = 3.45, sill = 0.95, head = 2.75, cl0 = 3.97, cl1 = 4.8;
   const W = wallSpace(d, 0, F, 0);
@@ -4274,13 +4377,13 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
   };
   const posts = platformPosts.map(x => [x - 0.28, x + 0.28]);
   const service = bays.map(b => [b.x - 0.68, b.x + 0.68]);
-  const adverts = [7.9, 12.98].flatMap(u => [[u - 1.46, u + 1.46], [-u - 1.46, -u + 1.46]]);
+  // Solid bays back the two service rooms and the ends of the hall.
+  const solid = [7.9, 12.98].flatMap(u => [[u - 1.46, u + 1.46], [-u - 1.46, -u + 1.46]]);
   const door = [-gateOffset - 1.42, -gateOffset + 1.42], timetable = [-1.65, -1.19];
-  // The entrance's lit sign and shade fill the face above the doorway.
-  const gate = [-gateOffset - 2.23, -gateOffset + 2.23];
-  const low = free([...posts, ...service, ...adverts, door, timetable]);
-  const band = free([...posts, ...service, gate, timetable]);
-  const clere = free([...posts, gate]);
+  const low = free([...posts, ...service, ...solid, door, timetable]);
+  const band = free([...posts, ...service, timetable]);
+  // The entrance canopy bears on solid precast above this doorway.
+  const clere = free([...posts, door]);
 
   // Precast panels about 1.2 m wide on 8 mm shadow gaps, each cast a
   // shade apart.
@@ -4331,9 +4434,8 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
   // A window into the concourse: a projecting precast surround for the
   // reveal, a stone sill, an anodised frame with a transom, the glazing,
   // and behind it the lit hall as an interior-mapped room 10 m deep. The
-  // ten differ: cool LED light at its own strength, different furniture
-  // between the columns, blinds half down in three, the network map taped
-  // inside one, and one office dimmed for the night.
+  // windows differ in light and furniture. Three have blinds lowered
+  // partway and one office is dimmed for the night.
   const led = new THREE.Color(0.78, 0.87, 1.0);
   let count = 0;
   const opening = (x0, x1) => {
@@ -4346,7 +4448,6 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     rooms(W, { x: cx, y0: sill, y1: head, w, z: 0.02, floorY: 0, size: [w + 3.2, 4.6, 10], back: 'hallBack', hall: true, furn: k % 4,
       crop: [rnd() * 0.3, 0, 0.7, 1], tone: led.clone().multiplyScalar(k === 7 ? 0.3 : 0.9 + 0.2 * rnd()), lampX: (rnd() - 0.5) * 1.2,
       cloth: blind ? new THREE.Color(0xd9d6cc) : null, dress: blind ? -(0.4 + rnd() * 0.2) : 0 });
-    if (k === 5) W.card(print, 'netmap', cx, 1.85, 0.022, min(1.0, w - 0.2), min(1.0, w - 0.2) / 2);
     const g = new THREE.PlaneGeometry(w, head - sill);
     if (k % 2) g.scale(-1, 1, 1);
     level.mesh(glazing, g.translate(cx, (sill + head) / 2, F + 0.026), { cast: false });
@@ -4383,8 +4484,9 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     }
     panels(x, b, plinth, top);
   }
-  // Under the advert bays the plinth and a row of panels run on.
-  for (const [a, b] of adverts) { base(a, b); panels(a, b, plinth, 0.94); }
+  for (const [a, b] of solid) { base(a, b); panels(a, b, plinth, top); }
+  panels(...door, 3.35, top);
+  panels(...door, cl0 - 0.04, cl1 + 0.03);
   for (const [a, b] of band) panels(a, b, top, cl0 - 0.04);
 
   // Clerestory: frosted panes lit from the concourse in anodised framing.
@@ -4416,11 +4518,6 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
       d.add(new THREE.CircleGeometry(0.045, 16).rotateX(PI / 2).translate(u, y - 0.046, F + 0.5), hdr(0xffd9a8, 3), 'light');
     }
   }
-  // The terminal's nameplate over the canopy behind the shelter.
-  const [na, nb] = canopies.find(([a]) => a > 0) ?? [0.88, 5.27], nx = (na + nb) / 2;
-  d.box(nx, 3.66, F + 0.016, 2.5, 0.56, 0.032, 0x10233f, 'powder', 0.006);
-  lit('hallSigns', nx, 3.66, F + 0.033, 2.4, 0.48, 0, [0, 0, 0.625, 0.5], 0.9);
-
   // Downpipes from the roof gutter run down the post casings to gullies.
   for (const x of [-11, 0.6, 11]) {
     const z = F + 0.145, fy = max(stopFloor(x, z + 0.2), 0.012);
@@ -4430,11 +4527,7 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
     for (let y = 0.9; y < 4.5; y += 1.2) d.box(x, y, z - 0.04, 0.13, 0.035, 0.03, pipeC, 'powder');
     d.box(x, fy, z + 0.26, 0.3, 0.012, 0.26, 0x1b1d1f, 'metal');
   }
-  // Notices on the post casings either side of the entrance, the way out
-  // beside it and a camera under the fascia.
-  print('hallSigns', -gateOffset - 1.8, 2.2, F + 0.03, 0.6, 0.2, 0, [0, 0.5, 0.375, 0.5]);
-  print('hallSigns', 5.55, 2.0, F + 0.081, 0.26, 0.26, 0, [0.375, 0.5, 0.125, 0.5]);
-  print('hallSigns', -5.55, 2.0, F + 0.081, 0.26, 0.26, 0, [0.5, 0.5, 0.125, 0.5]);
+  // The camera casing stands clear of the post.
   d.box(5.55, 4.6, F + 0.12, 0.04, 0.05, 0.16, frame, 'metal');
   d.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(5.55, 4.575, F + 0.2), 0x16181a, 'laminate');
 }
@@ -4491,19 +4584,8 @@ export function litterBins(level, d, spots) {
 }
 
 // ---- Platform furniture ----
-// What a UK tram stop carries beyond its shelter: pressed perforated seat
-// pans on the benches, next-tram displays hung from the canopy, a help
-// point and a second validator on the shelter posts, CCTV domes, a ticket
-// machine set into each service bay, the stop's name panel on a totem, a
-// knotted bin bag and the litter of a wet night. All of it is visual: no
-// collider, nav or spawn changes.
-
-// Perforated steel for the bench pans: 4 mm round holes on an 8 mm square
-// pitch, cut right through (alpha tested), so the steel under the seat and
-// the paving show through. One 128 px tile holds four by four holes. The
-// sheet is powder coated a mid telegrey that catches the lamps; the punch
-// dishes the coat round each hole, which the normal map tips toward it so
-// each rim takes a crescent of light.
+// Powder-coated steel with a 4 mm punch on an 8 mm pitch. Light can
+// pass through the seats, and the stamped edge catches the lamp above.
 function perforated() {
   const n = 128, c = document.createElement('canvas');
   c.width = c.height = n;
@@ -4538,7 +4620,7 @@ function perforated() {
   return t;
 }
 // A pressed pan swept along x from a cross-section of [z, y] points. The
-// uvs run in tiles of two pitches across and along the surface, so the
+// uvs run in tiles of four pitches across and along the surface, so the
 // holes keep their spacing round the bends.
 function pan(w, section, tile = 0.032) {
   const pos = [], uv = [], idx = [];
@@ -4552,16 +4634,62 @@ function pan(w, section, tile = 0.032) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
-// Sections relative to the bench's centre line, over its five steel seats
-// and their backs (tideway.js bench). The seat dishes 8 mm and its front
-// edge is rolled under on a 15 mm radius; the back hollows 5 mm and its top
-// edge is rolled over the same way.
+// The seating beside the trams and on the quay uses the same beam
+// and five pressed seats. Dimensions in metres from the finished floor.
+// The 470 mm dish drains through the perforations. A 12 mm radius turns
+// the leading edge back under the seat and over the top of the back.
 const arcPts = (cz, cy, r, a0, a1, n) => steps(a0, a1, n).map(a => [cz + r * cos(a), cy + r * sin(a)]);
-const SEAT_PAN = [[-0.278, 0.618], [-0.27, 0.608],
-  ...steps(0, 1, 8).slice(1).map(t => [-0.27 + t * 0.627, 0.607 - 0.008 * sin(PI * t)]),
-  ...arcPts(0.357, 0.592, 0.015, PI / 2, -PI / 2, 8).slice(1), [0.335, 0.577]];
-const BACK_PAN = [[-0.307, 1.02], ...arcPts(-0.292, 1.04, 0.015, PI, 0, 8),
-  ...steps(0, 1, 8).slice(1).map(t => [-0.277 - 0.005 * sin(PI * t), 1.04 - t * 0.428])];
+const SEAT_PAN = [[-0.218, 0.465], [-0.208, 0.478],
+  ...steps(0, 1, 8).slice(1).map(t => [-0.208 + t * 0.426, 0.478 - 0.008 * sin(PI * t)]),
+  ...arcPts(0.218, 0.466, 0.012, PI / 2, -PI / 2, 8).slice(1), [0.19, 0.454]];
+const BACK_PAN = [[-0.303, 0.862], ...arcPts(-0.291, 0.879, 0.012, PI, 0, 8),
+  ...steps(0, 1, 8).slice(1).map(t => [-0.279 + 0.072 * t - 0.005 * sin(PI * t), 0.879 - t * 0.372]),
+  [-0.213, 0.497], [-0.224, 0.497]];
+
+export function exteriorSeats(detail, benches) {
+  const { level } = detail, seats = [];
+  const graphite = 0x303a40, zinc = 0x82898c;
+  for (const { x, z, dir, y } of benches) {
+    const d = raiseDetail(detail, y);
+    const at = (dx, h, forward) => [x + dx, h, z + dir * forward];
+    d.box(x, 0.365, z, 2.716, 0.072, 0.086, graphite, 'powder', 0.004);
+    // Two T-feet anchored through the wearing course, with a saddle
+    // under the beam and a pair of bolts per foot.
+    for (const e of sides) {
+      const u = 0.978 * e;
+      d.box(...at(u, 0.011, 0), 0.105, 0.022, 0.456, graphite, 'powder', 0.006);
+      d.box(...at(u, 0.169, 0), 0.064, 0.294, 0.075, graphite, 'powder', 0.006);
+      d.box(...at(u, 0.322, 0), 0.135, 0.014, 0.1, zinc, 'metal', 0.003);
+      for (const side of sides) d.bolt(...at(u, 0.022, side * 0.19), 0.009, zinc, 0, 1, 0);
+    }
+    for (let i = -2; i <= 2; i++) {
+      const u = i * 0.54, yaw = dir < 0 ? PI : 0;
+      for (const section of [SEAT_PAN, BACK_PAN]) seats.push(pan(0.502, section).rotateY(yaw).translate(x + u, y, z));
+      // Tubular cradles follow the return on the seat back. Short
+      // saddles bolt down to the beam below each pressed pan.
+      for (const side of sides) {
+        const dx = u + side * 0.19;
+        d.box(...at(dx, 0.425, 0), 0.032, 0.048, 0.098, graphite, 'powder', 0.004);
+        const route = [[0.879, -0.291], [0.812, -0.279], [0.624, -0.246], [0.524, -0.222],
+          [0.475, -0.224], [0.456, -0.195], [0.458, 0], [0.46, 0.16], [0.466, 0.216]];
+        d.pipe(route.map(([h, f]) => at(dx, h, f)), 0.0115, zinc, 'metal', 7, 15);
+      }
+    }
+    // One rail between every pair and at each free end, with its
+    // gripping surface 200 mm above the seat. Keep the front clear.
+    for (let i = -2.5; i <= 2.5; i++) {
+      const u = i * 0.54;
+      d.box(...at(u, 0.414, 0), 0.037, 0.026, 0.356, graphite, 'powder', 0.003);
+      const arm = [[0.412, -0.147], [0.602, -0.147], [0.642, -0.136], [0.654, -0.108],
+        [0.654, 0.108], [0.642, 0.136], [0.602, 0.147], [0.412, 0.147]];
+      d.pipe(arm.map(([h, f]) => at(u, h, f)), 0.016, graphite, 'powder', 8, 18);
+    }
+    level.blob(x, z, 2.97, 0.79, 0, y + 0.013);
+  }
+  const perf = perforated();
+  level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-bench-pans', map: perf, normalMap: perf.userData.normal, normalScale: new THREE.Vector2(0.8, 0.8),
+    alphaTest: 0.5, metalness: 0, roughness: 0.46, side: THREE.DoubleSide }), mergeGeometries(seats), { cast: false });
+}
 
 // A fallen leaf lying flat, about len long: an almond outline with a slight
 // curl along the midrib.
@@ -4786,92 +4914,27 @@ function binBag(d, x, y, z, turn) {
   }
 }
 
-// The stop's own backlit prints on one 1024 x 1024 sheet: eight different
-// 6-sheet posters (1.2 x 1.8 m, 256 x 384 px) so none repeats in a view,
-// the tram times, and the yellow ticket header. Each poster is backlit
-// unevenly, brightest in the middle and a fifth darker at its edges.
 // The shelter's timetable case stands just outside the front part of its
 // west end screen, from these offsets ahead of the screen's middle (z), so
 // it is over half a metre clear of the bench in every direction
 // (stopFurniture).
 const CASE_Z = [0.1, 1.24];
 const SHELTER_RAIL = 0.82;
-const POSTER_CELLS = {
-  ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['p' + i, [(i % 4) * 256, floor(i / 4) * 384, 256, 384]])),
-  times: [0, 768, 256, 256], tickets: [256, 768, 512, 128],
+// A single timetable and the two platform names. Keep a gutter
+// between the three cells, including at minified mip levels.
+const NOTICE_CELLS = {
+  times: [0, 0, 256, 256], platformA: [272, 0, 512, 112], platformB: [272, 128, 512, 112],
 };
-function posterSheet(level) {
+function noticeSheet() {
   const c = document.createElement('canvas');
-  c.width = c.height = 1024;
+  c.width = 1024; c.height = 256;
   const x = c.getContext('2d');
   const rect = (a, b, w, h, f) => { x.fillStyle = f; x.fillRect(a, b, w, h); };
   const text = (t, a, b, size, f, weight = 'bold', align = 'left', max) => {
     x.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; x.fillStyle = f; x.textAlign = align; x.fillText(t, a, b, max);
   };
-  const dot = (a, b, r, f) => { x.fillStyle = f; x.beginPath(); x.arc(a, b, r, 0, 2 * PI); x.fill(); };
-  const art = [
-    () => { // Harbour lights festival: strings of lamps over the quay.
-      rect(0, 0, 256, 384, '#0e1b33');
-      for (let k = 0; k < 3; k++) for (let i = 0; i <= 16; i++) {
-        const t = i / 16; dot(8 + t * 240, 120 + k * 34 + 40 * Math.sin(PI * t), 4, ['#ffd36b', '#ff7a59', '#7fe3d0', '#ffffff'][(i + k) % 4]);
-      }
-      text('HARBOUR', 18, 62, 40, '#ffd36b'); text('LIGHTS', 18, 98, 34, '#ffffff');
-      rect(18, 268, 220, 3, '#ffd36b');
-      text('Festival  12-20 Oct', 18, 300, 20, '#e8eef0'); text('Quayside  ·  free entry', 18, 330, 16, '#9fb3c8', 'normal');
-    },
-    () => { // Maritime museum: a ship on a cream ground.
-      rect(0, 0, 256, 384, '#efe6d2');
-      x.fillStyle = '#1d2b3a'; x.beginPath(); x.moveTo(40, 250); x.lineTo(216, 250); x.lineTo(196, 284); x.lineTo(62, 284); x.fill();
-      for (const [m, h] of [[90, 120], [128, 150], [166, 110]]) { rect(m - 2, 250 - h, 4, h, '#1d2b3a'); x.fillStyle = '#c9b48a'; x.beginPath(); x.moveTo(m + 3, 250 - h + 8); x.lineTo(m + 3 + h * 0.3, 240); x.lineTo(m + 3, 240); x.fill(); }
-      text('OLD PORT', 18, 56, 38, '#1d2b3a'); text('MUSEUM', 18, 92, 30, '#a3402c');
-      text('Ships & sailors', 18, 322, 20, '#1d2b3a'); text('Open daily 10-17', 18, 350, 16, '#5a5a52', 'normal');
-    },
-    // Ferry day ticket: the operator's photographic campaign (TidewayArtwork).
-    () => drawPoster(x, level?.adPhotos, 'islandHopper', 0, 0, 256, 384, { lit: false }),
-    () => { // Night market: paper lanterns on violet.
-      rect(0, 0, 256, 384, '#2a1236');
-      for (let i = 0; i < 7; i++) { dot(26 + i * 34, 170 + 18 * Math.sin(i * 1.3), 14, i % 2 ? '#ff5a3c' : '#ffb347'); rect(24 + i * 34, 184 + 18 * Math.sin(i * 1.3), 4, 10, '#6b3a1e'); }
-      text('NIGHT', 18, 68, 46, '#ffb347'); text('MARKET', 18, 112, 42, '#ffffff');
-      text('Fridays 17:00-23:00', 18, 300, 19, '#ffffff'); text('Street food  ·  Pier 06', 18, 330, 16, '#d4b5e0', 'normal');
-    },
-    // A lifeboat charity's photographic appeal (TidewayArtwork).
-    () => drawPoster(x, level?.adPhotos, 'coastwatch', 0, 0, 256, 384, { lit: false }),
-    () => { // Theatre: a lighthouse throwing its beam.
-      rect(0, 0, 256, 384, '#0b0b0d');
-      x.fillStyle = 'rgba(255,214,107,0.35)'; x.beginPath(); x.moveTo(150, 168); x.lineTo(256, 120); x.lineTo(256, 216); x.fill();
-      x.fillStyle = '#e8e2d0'; x.beginPath(); x.moveTo(132, 290); x.lineTo(168, 290); x.lineTo(158, 176); x.lineTo(142, 176); x.fill();
-      rect(138, 160, 24, 16, '#ffd66b'); rect(140, 210, 20, 10, '#b3261e'); rect(136, 250, 28, 10, '#b3261e');
-      text('THE LIGHTHOUSE', 14, 52, 26, '#ffd66b'); text('KEEPER', 14, 88, 36, '#ffffff');
-      text('Harbour Theatre', 14, 330, 19, '#ffffff'); text('Until 30 Nov  ·  19:30', 14, 356, 15, '#b9b4a6', 'normal');
-    },
-    () => { // City bikes: two wheels and a frame.
-      rect(0, 0, 256, 384, '#2f7d4f');
-      x.strokeStyle = '#ffffff'; x.lineWidth = 8;
-      for (const a of [70, 186]) { x.beginPath(); x.arc(a, 220, 44, 0, 2 * PI); x.stroke(); }
-      x.beginPath(); x.moveTo(70, 220); x.lineTo(118, 160); x.lineTo(186, 220); x.lineTo(128, 220); x.lineTo(118, 160); x.lineTo(172, 160); x.stroke();
-      text('CITY', 18, 66, 46, '#ffffff'); text('BIKES', 18, 108, 46, '#c8f2d6');
-      text('Ride from 50p', 18, 312, 22, '#ffffff'); text('Docks at every stop', 18, 340, 16, '#c8f2d6', 'normal');
-    },
-    () => { // Fares: tap on, tap off.
-      rect(0, 0, 256, 384, '#f2c230');
-      x.strokeStyle = '#15181b'; x.lineWidth = 7;
-      for (let k = 1; k <= 3; k++) { x.beginPath(); x.arc(110, 210, 26 * k, -PI / 4, PI / 4); x.stroke(); }
-      text('TAP ON', 18, 66, 44, '#15181b'); text('TAP OFF', 18, 110, 44, '#15181b');
-      text('Fares capped daily', 18, 318, 20, '#15181b'); text('Card or phone on the reader', 18, 346, 14, '#3a3320', 'normal');
-    },
-  ];
-  art.forEach((draw, i) => {
-    const [a, b, w, h] = POSTER_CELLS['p' + i];
-    x.save(); x.translate(a, b); x.beginPath(); x.rect(0, 0, w, h); x.clip(); draw();
-    // Backlight from tubes behind a diffuser: a hot centre, falling off
-    // toward the edges and darkest in the corners.
-    const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.1, w / 2, h / 2, h * 0.66);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.55, 'rgba(0,0,0,0.12)'); v.addColorStop(1, 'rgba(0,0,0,0.36)');
-    rect(0, 0, w, h, v);
-    x.restore();
-  });
   {
-    const [a, b, w, h] = POSTER_CELLS.times;
+    const [a, b, w, h] = NOTICE_CELLS.times;
     x.save(); x.translate(a, b);
     rect(0, 0, w, h, '#f4f2ea'); rect(0, 0, w, 46, '#1d2b3a');
     text('Tram times', 14, 31, 22, '#ffffff'); text('Tideway', 242, 31, 14, '#ffcf7a', 'normal', 'right');
@@ -4881,16 +4944,20 @@ function posterSheet(level) {
     });
     x.restore();
   }
-  {
-    const [a, b, w, h] = POSTER_CELLS.tickets;
+  for (const side of sides) {
+    const { destination, platform } = tramService(side);
+    const [a, b, w, h] = NOTICE_CELLS['platform' + platform];
     x.save(); x.translate(a, b);
-    rect(0, 0, w, h, '#f2c230'); text('Tickets', 26, 86, 64, '#15181b');
-    text('Help point', 486, 80, 30, '#15181b', 'normal', 'right');
+    rect(0, 0, w, h, '#1d2b3a');
+    rect(24, 17, 78, 78, '#d6d7cb');
+    text(platform, 63, 78, 60, '#172637', 'bold', 'center');
+    text(destination, 129, 52, 42, '#fff9ec');
+    text('Tickets and help point', 130, 88, 24, '#dadddc', 'normal');
     x.restore();
   }
   return c;
 }
-const posterMats = new WeakMap();
+const noticeMats = new WeakMap();
 // Next-tram display: an amber LED matrix, 192 x 48 dots. The text is set
 // one texel per dot; the shader draws each dot as a round lamp and, as the
 // dots shrink below a pixel, fades to their mean glow (prefiltered with
@@ -4971,12 +5038,12 @@ function screenGrime(level) {
   grimeMats.set(level, m);
   return m;
 }
-// A poster plane w x h from a cell of the sheet, facing +z, at p turned yaw.
-function poster(level, id, [px, py, pz], w, h, yaw) {
-  if (!posterMats.has(level)) posterMats.set(level, signMaterial(posterSheet(level), 'tideway-stop-posters', 0.64, 0.4));
-  const [a, b, cw, ch] = POSTER_CELLS[id], g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (a + uv.getX(i) * cw) / 1024, 1 - (b + (1 - uv.getY(i)) * ch) / 1024);
-  level.mesh(posterMats.get(level), g.rotateY(yaw).translate(px, py, pz), { cast: false });
+// Map the face to the inner texels so filtering cannot pull in the atlas edge.
+function notice(level, id, [px, py, pz], w, h, yaw) {
+  if (!noticeMats.has(level)) noticeMats.set(level, signMaterial(noticeSheet(), 'tideway-stop-notices', 0.37, 0.64));
+  const [a, b, cw, ch] = NOTICE_CELLS[id], g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (a + 0.5 + uv.getX(i) * (cw - 1)) / 1024, 1 - (b + 0.5 + (1 - uv.getY(i)) * (ch - 1)) / 256);
+  level.mesh(noticeMats.get(level), g.rotateY(yaw).translate(px, py, pz), { cast: false });
 }
 
 export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, bays, screens = [] }) {
@@ -4984,36 +5051,6 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
   let seed = 2207;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pick = a => a[floor(rnd() * a.length)];
-
-  // Perforated seat pans on every platform bench, their sides turned down
-  // over the steel beneath; a tight contact shadow where the frames stand.
-  const seats = [];
-  for (const [bx, bz] of benches) {
-    const y = stopFloor(bx, bz);
-    for (let i = -2; i <= 2; i++) {
-      const u = bx + i * 0.63;
-      seats.push(pan(0.585, SEAT_PAN).translate(u, y, bz), pan(0.585, BACK_PAN).translate(u, y, bz));
-      for (const e of sides) {
-        d.box(u + e * 0.2925, y + 0.564, bz + 0.03, 0.004, 0.068, 0.66, 0x3a3f43, 'powder');
-        d.box(u + e * 0.2925, y + 0.838, bz - 0.301, 0.004, 0.452, 0.046, 0x3a3f43, 'powder');
-      }
-    }
-    level.blob(bx, bz, 3.35, 0.95, 0, y + 0.013);
-  }
-  const perf = perforated();
-  level.mesh(new THREE.MeshStandardMaterial({ name: 'tideway-bench-pans', map: perf, normalMap: perf.userData.normal, normalScale: new THREE.Vector2(0.8, 0.8),
-    alphaTest: 0.5, metalness: 0, roughness: 0.42, side: THREE.DoubleSide }), mergeGeometries(seats), { cast: false });
-  // Cast aluminium shoes on the bench legs (tideway.js bench), each on a
-  // base plate held down by four anchor bolts.
-  for (const [bx, bz] of benches) {
-    const y = stopFloor(bx, bz), cast = 0x9a9ea0;
-    for (const u of [-1.45, 0, 1.45]) for (const e of sides) {
-      const lx = bx + u, lz = bz + e * 0.3;
-      d.add(new THREE.CylinderGeometry(0.05, 0.075, 0.12, 4, 1).rotateY(PI / 4).translate(lx, y + 0.075, lz), cast, 'metal');
-      d.box(lx, y + 0.008, lz, 0.17, 0.016, 0.17, cast, 'metal', 0.006);
-      for (const a of sides) for (const b of sides) d.bolt(lx + a * 0.062, y + 0.016, lz + b * 0.062, 0.011, 0x7c8184, 0, 1, 0);
-    }
-  }
 
   // The concrete road barriers standing out on the platform (tideway.js
   // keeps their colliders, 1.54 x 0.64 x 0.83 m along z) are drawn instead
@@ -5070,16 +5107,12 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     d.box(f - 0.001, y - 0.16, hz, 0.003, 0.012, 0.1, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
   }
 
-  // The shelter's side screens. tideway.js keeps their colliders; the glass
-  // is plain except the outer face, which takes the rain blown in under the
-  // canopy edge.
+  // One two-sided optical interface for each laminated pane. Its
+  // edges sit inside the four channels. Rendering front and back
+  // independently would reflect each point light twice.
   for (const [x, y, z, w, h, dep] of screens) {
-    const out = sign(x), g = new THREE.BoxGeometry(w, h, dep).translate(x, y, z);
-    const face = out > 0 ? 0 : 1;
-    g.setIndex(g.groups.filter(q => q.materialIndex !== face).flatMap(q => Array.from(g.index.array.slice(q.start, q.start + q.count))));
-    g.clearGroups();
-    level.mesh(level.mats.get('glass'), g, { cast: false });
-    level.mesh(streetGlass(level, 'sheltered'), new THREE.PlaneGeometry(dep, h).rotateY(out * PI / 2).translate(x + out * w / 2, y, z), { cast: false });
+    const out = sign(x);
+    level.mesh(streetGlass(level, 'screen'), new THREE.PlaneGeometry(dep, h).rotateY(out * PI / 2).translate(x + out * w / 2, y, z), { cast: false });
     // Splashed road dirt dried along the foot of the glass, both faces.
     for (const e of sides) level.mesh(screenGrime(level), new THREE.PlaneGeometry(dep - 0.06, 0.34).rotateY(e * PI / 2).translate(x + e * (w / 2 + 0.002), y - h / 2 + 0.2, z), { cast: false });
   }
@@ -5112,18 +5145,17 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     drip(level, W.at(-0.5, 0, 0.26), W.at(0.5, 0, 0.26), y0 + 2.255);
     W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
   }
-  // A ticket island on each half of the platform, filling the old inner
-  // totem's footprint and collider (tideway.js): a graphite unit on a dark
-  // kick plinth under a yellow header. Toward the shelter, the ticket
-  // machine and the help point; on its end toward the cars, a card reader;
-  // behind, a poster or the tram times.
+  // A ticket island on each half of the platform. The side facing the
+  // shelter carries the platform name, machine and help point. Staff
+  // service the equipment through the rear access panel.
   const graphite = 0x2a3038;
   for (const s of sides) for (const [ix, iz] of ticketIslands(s)) {
     const y0 = stopFloor(ix, iz), out = -s;
     d.box(ix, y0 + 0.05, iz, 0.45, 0.1, 1.54, 0x15181a, 'powder', 0.01);
     d.box(ix, y0 + 1.25, iz, 0.42, 2.3, 1.5, graphite, 'powder', 0.03);
-    d.box(ix, y0 + 2.68, iz, 0.45, 0.54, 1.54, 0xf2c230, 'powder', 0.03);
-    for (const e of sides) poster(level, 'tickets', [ix + e * 0.2265, y0 + 2.68, iz], 1.44, 0.36, e * PI / 2);
+    d.box(ix, y0 + 2.68, iz, 0.45, 0.54, 1.54, 0x1d2b3a, 'powder', 0.03);
+    const header = 'platform' + tramService(s).platform;
+    notice(level, header, [ix + out * 0.2265, y0 + 2.68, iz], 0.94, 0.206, out * PI / 2);
     // Recesses: the machine toward the hall, the help point toward the cars.
     const W = wallSpace(d, ix + out * 0.17, iz - 0.33, (out * PI) / 2);
     tvmFace(W, y0);
@@ -5140,80 +5172,67 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     d.box(ix, y0 + 1.2, ez + 0.06, 0.12, 0.34, 0.12, 0xf2c230, 'powder', 0.015);
     d.box(ix, y0 + 1.41, ez + 0.07, 0.14, 0.06, 0.14, 0x2a2e31, 'powder', 0.01, 0, 0.25);
     lit('validator', ix, y0 + 1.25, ez + 0.121, 0.1, 0.1, 0);
-    // The back: a poster on the west island, the tram times on the east.
-    if (s < 0) poster(level, 'p6', [ix - out * 0.2115, y0 + 1.25, iz], 1.2, 1.8, -out * PI / 2);
-    else poster(level, 'times', [ix - out * 0.2115, y0 + 1.5, iz], 1.1, 1.1, -out * PI / 2);
+    const back = wallSpace(d, ix - out * 0.21, iz, -out * PI / 2);
+    back.box(0, y0 + 1.21, 0.002, 1.323, 2.06, 0.004, 0x15181a, 'powder');
+    back.box(0, y0 + 1.21, 0.006, 1.315, 2.052, 0.004, graphite, 'powder');
+    for (const k of sides) {
+      const yc = y0 + 1.21 + k * 0.81;
+      back.rod([0.57, yc, 0.008], [0.57, yc, 0.012], 0.014, 0x8c9697, 'metal', 10);
+      back.box(0.57, yc, 0.0125, 0.003, 0.016, 0.001, 0x15181a, 'laminate');
+      for (let i = -3; i <= 3; i++) back.box(-0.28, yc + i * 0.021, 0.009, 0.39, 0.009, 0.004, 0x15181a, 'powder', 0, 0, 0.4);
+    }
     level.blob(ix, iz, 0.8, 1.9, 0, y0 + 0.013);
   }
   // The stop's timetable case: a double-sided brushed aluminium case on two
   // legs, standing 30 mm outside the front part of the west end screen
   // (CASE_Z), so it is over half a metre clear of the bench arm and the
-  // seated end stays glass. The face to the screen, read through the glass
-  // from inside, carries the network map, times and fares at reading
-  // height; the outer face, toward the approach along the platform, a
-  // 6-sheet advert.
+  // seated end stays glass. Read the same departure, fares and map
+  // sheets on the approach and from inside the shelter.
   // Each face is behind a gasketed glass door with a key lock, under a drip
   // cap. The east end is plain glass.
   for (const [x, , z, w] of screens) {
     if (x > 0) continue;
-    const out = sign(x), alu = 0x9da3a6, T = 0.09, L = CASE_Z[1] - CASE_Z[0];
+    const out = sign(x), alu = 0x9da3a6, T = 0.06, L = CASE_Z[1] - CASE_Z[0];
     const cx = x + out * (w / 2 + 0.03 + T / 2), cz = z + (CASE_Z[0] + CASE_Z[1]) / 2, fl = stopFloor(cx, cz);
     const y0 = fl + 0.5, y1 = fl + 2.28, cy = (y0 + y1) / 2, H = y1 - y0;
-    d.box(cx, cy, cz, T, H, L, alu, 'stainless', 0.025);
-    d.box(cx, y1 + 0.02, cz, T + 0.03, 0.04, L + 0.04, 0x6f7578, 'metal', 0.012);
-    drip(level, [cx, 0, cz - L / 2 - 0.02], [cx, 0, cz + L / 2 + 0.02], y1 + 0.04);
+    d.box(cx, cy, cz, T, H, L, alu, 'stainless', 0.008);
+    d.box(cx, y1 + 0.008, cz, T + 0.04, 0.016, L + 0.04, 0x6f7578, 'metal', 0.003);
+    drip(level, [cx, 0, cz - L / 2 - 0.02], [cx, 0, cz + L / 2 + 0.02], y1 + 0.016);
     // Legs on base plates. Each side cleat bridges from the outside of
     // the low rail to the edge of the cabinet without covering the print.
     for (const a of sides) {
       const lz = cz + a * (L / 2 - 0.09);
-      d.box(cx, (fl + y0) / 2 + 0.02, lz, 0.06, y0 - fl + 0.04, 0.06, 0x8f9598, 'stainless', 0.006);
-      d.box(cx, fl + 0.006, lz, 0.16, 0.012, 0.16, 0x6f7578, 'metal', 0.004);
-      for (const b of sides) d.bolt(cx + b * 0.055, fl + 0.012, lz + b * a * 0.055, 0.008, 0x7c8184, 0, 1, 0);
-      d.box(x + out * 0.07, fl + SHELTER_RAIL, cz + a * (L / 2 + 0.01), 0.05, 0.05, 0.02, 0x6f7578, 'metal', 0.003);
+      d.box(cx, (fl + y0) / 2 + 0.02, lz, 0.04, y0 - fl + 0.04, 0.04, 0x8f9598, 'stainless', 0.003);
+      d.box(cx, fl + 0.006, lz, 0.112, 0.012, 0.112, 0x6f7578, 'metal', 0.003);
+      for (const b of sides) d.bolt(cx + b * 0.038, fl + 0.012, lz + b * a * 0.038, 0.006, 0x7c8184, 0, 1, 0);
+      const rail = x + out * 0.0205;
+      d.box((rail + cx) / 2, fl + SHELTER_RAIL, cz + a * (L / 2 + 0.007), abs(cx - rail), 0.024, 0.014, 0x6f7578, 'metal', 0.001);
     }
-    [['p7', out], ['info', -out]].forEach(([id, e]) => {
+    for (const e of sides) {
       const fx = cx + e * (T / 2 + 0.0005);
-      if (id !== 'info') poster(level, id, [fx + e * 0.002, cy, cz], 1.04, 1.56, e * PI / 2);
-      else {
-        // Printed on a white backing sheet; the map and fares are lit cards.
-        d.box(fx + e * 0.001, cy, cz, 0.002, 1.6, 1.0, 0xe9e7e0, 'laminate');
-        d.box(fx + e * 0.0015, cy + 0.74, cz, 0.002, 0.09, 1.0, 0x1d2b3a, 'laminate');
-        lit('netmap', fx + e * 0.003, cy + 0.36, cz, 0.96, 0.48, e * PI / 2, undefined, 0.85);
-        poster(level, 'times', [fx + e * 0.003, cy - 0.16, cz - e * 0.245], 0.46, 0.46, e * PI / 2);
-        lit('fares', fx + e * 0.003, cy - 0.16, cz + e * 0.245, 0.42, 0.42, e * PI / 2, undefined, 0.85);
-      }
+      // Three sheets clipped to a pale backing, clear of the clamps.
+      d.box(fx + e * 0.001, cy, cz, 0.002, 1.6, 1.0, 0xe9e7e0, 'laminate');
+      d.box(fx + e * 0.0015, cy + 0.74, cz, 0.002, 0.09, 1.0, 0x1d2b3a, 'laminate');
+      lit('netmap', fx + e * 0.003, cy + 0.36, cz, 0.96, 0.48, e * PI / 2, undefined, 0.85);
+      notice(level, 'times', [fx + e * 0.003, cy - 0.16, cz - e * 0.245], 0.46, 0.46, e * PI / 2);
+      lit('fares', fx + e * 0.003, cy - 0.16, cz + e * 0.245, 0.42, 0.42, e * PI / 2, undefined, 0.85);
       // Glass door: rain-beaded on the outer face, clear toward the screen.
-      const door = new THREE.PlaneGeometry(L - 0.06, H - 0.08).rotateY(e * PI / 2).translate(fx + e * 0.012, cy, cz);
-      level.mesh(streetGlass(level, e === out ? 'sheltered' : 'cover'), door, { cast: false });
+      const door = new THREE.PlaneGeometry(L - 0.054, H - 0.054).rotateY(e * PI / 2).translate(fx + e * 0.012, cy, cz);
+      level.mesh(streetGlass(level, e === out ? 'notice' : 'noticeDry'), door, { cast: false });
       // Door frame: a slim black gasket inside an aluminium section.
       for (const a of sides) {
-        d.box(fx + e * 0.008, cy + a * (H / 2 - 0.025), cz, 0.018, 0.04, L - 0.02, alu, 'stainless', 0.006);
-        d.box(fx + e * 0.008, cy, cz + a * (L / 2 - 0.03), 0.018, H - 0.09, 0.04, alu, 'stainless', 0.006);
-        d.box(fx + e * 0.009, cy + a * (H / 2 - 0.05), cz, 0.006, 0.008, L - 0.1, 0x111213, 'rubber');
-        d.box(fx + e * 0.009, cy, cz + a * (L / 2 - 0.055), 0.006, H - 0.1, 0.008, 0x111213, 'rubber');
+        d.box(fx + e * 0.008, cy + a * (H / 2 - 0.018), cz, 0.018, 0.024, L - 0.012, alu, 'stainless', 0.003);
+        d.box(fx + e * 0.008, cy, cz + a * (L / 2 - 0.018), 0.018, H - 0.06, 0.024, alu, 'stainless', 0.003);
+        d.box(fx + e * 0.009, cy + a * (H / 2 - 0.032), cz, 0.006, 0.004, L - 0.06, 0x111213, 'rubber');
+        d.box(fx + e * 0.009, cy, cz + a * (L / 2 - 0.032), 0.006, H - 0.068, 0.004, 0x111213, 'rubber');
       }
-      d.rod([fx + e * 0.014, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.03)], [fx + e * 0.022, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.03)], 0.009, 0x3a3f43, 'metal', 8);
-    });
+      d.rod([fx + e * 0.014, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.018)], [fx + e * 0.022, cy - H / 2 + 0.14, cz + e * (L / 2 - 0.018)], 0.009, 0x3a3f43, 'metal', 8);
+    }
     level.blob(cx, cz, 0.5, L + 0.3, 0, fl + 0.013, 0.5);
-    level.box('metalDark', cx, (fl + y1 + 0.04) / 2, cz, T + 0.01, y1 + 0.04 - fl, L, { render: false, map: false, nav: false, surface: 'metal' });
+    level.box('metalDark', cx, (fl + y1 + 0.016) / 2, cz, T + 0.034, y1 + 0.016 - fl, L, { render: false, map: false, nav: false, surface: 'metal' });
   }
-  // The hall frontage's east cases and one face of its timetable case
-  // carry the stop's own prints (tideway.js leaves them empty).
-  for (const [id, x] of [['p3', 7.27], ['p4', 8.53], ['p1', 12.98]]) poster(level, id, [x, 2.17, 10.3], 1.2, 1.8, 0);
-  poster(level, 'times', [-1.42 + 0.282, 1.924, 11.55], 1.7, 1.7, PI / 2);
-
-  // The stop's own name panel, mounted over the back of the ferry totem:
-  // name and roundel, the network map, fares and the next trams.
-  {
-    const [tx, tz] = tramAds(-1)[0], y = stopFloor(tx, tz), f = tx - 0.248;
-    d.box(f, y + 1.58, tz, 0.012, 2.53, 1.36, 0x23272b, 'enamel');
-    const card = (id, cy, cz, w, h) => lit(id, f - 0.008, y + cy, tz + cz, w, h, -PI / 2, undefined, 0.85);
-    card('stopHead', 2.6, 0, 1.24, 0.31);
-    card('netmap', 1.98, 0, 1.2, 0.6);
-    card('fares', 1.2, 0.33, 0.52, 0.52);
-    pidPanel(level, [f - 0.008, y + 1.32, tz - 0.3], 0.6, 0.15, -PI / 2);
-    level.blob(tx, tz, 0.8, 1.9, 0, y + 0.013);
-  }
+  // The other face carries the station plan in tideway.js.
+  notice(level, 'times', [-1.42 + 0.282, 1.82, 11.55], 0.88, 0.88, PI / 2);
 
   // Litter of a wet night: chewing gum trodden flat, cigarette ends round
   // the bins and the shelter, and leaves blown against the kerb and walls.
@@ -5426,65 +5445,6 @@ function poleThrow(level, lenses) {
     group.add(l);
   }
   level.addMotion(group, () => {});
-}
-
-// A chalked A-board, 256 x 384: the shop's name on a printed header and
-// the offers written by hand.
-function chalkBoard() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 384;
-  const x = c.getContext('2d');
-  let seed = 41;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  x.fillStyle = '#1d2422'; x.fillRect(0, 0, 256, 384);
-  // Old chalk wiped round in arcs.
-  x.globalAlpha = 0.05; x.strokeStyle = '#e8ece6'; x.lineWidth = 18;
-  for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(40 + rnd() * 180, 120 + rnd() * 220, 30 + rnd() * 60, 0, 2 * PI * rnd()); x.stroke(); }
-  x.globalAlpha = 1;
-  x.fillStyle = '#c0171f'; x.fillRect(0, 0, 256, 64);
-  x.font = 'bold 30px Arial, Helvetica, sans-serif'; x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.fillText('HARBOUR MART', 128, 44, 236);
-  const chalk = (t, y, size, col = '#eef0ea', ital = '') => {
-    x.save(); x.translate(128, y); x.rotate((rnd() - 0.5) * 0.06);
-    x.font = `${ital} bold ${size}px "Comic Sans MS", "Marker Felt", cursive`; x.fillStyle = col; x.textAlign = 'center';
-    x.globalAlpha = 0.88; x.fillText(t, 0, 0, 230); x.restore();
-  };
-  chalk('Hot drinks', 112, 34, '#ffe27a');
-  chalk('tea · coffee · choc', 146, 20);
-  chalk('MEAL DEAL', 204, 36, '#9fe6c8');
-  chalk('sandwich + drink + snack', 236, 16);
-  chalk('£3.50', 286, 46, '#ff9a8a');
-  chalk('Top-up · Parcels', 340, 20, '#eef0ea', 'italic');
-  return c;
-}
-const boardMats = new WeakMap();
-// A timber A-board standing open on the footway in front of a shop window,
-// at wall-space x with its hinge z out from the shop line. Visual only.
-function aBoard(level, W, x, z) {
-  if (!boardMats.has(level)) boardMats.set(level, signMaterial(chalkBoard(), 'tideway-a-board', 0, 0.85));
-  const L = 0.86, w = 0.6, timber = 0x5a3b24;
-  // The two inner edges meet on the hinge. Set each foot down on
-  // its own side of the fall between the doors and the street.
-  const floorAt = dz => { const p = W.at(x, 0, z + dz); return boardY(p[0], p[2]); };
-  const H = floorAt(0) + 0.82, ends = [];
-  for (const f of sides) {
-    let t = 0;
-    for (let i = 0; i < 7; i++) t = Math.acos(clamp01((H - floorAt(L * sin(t))) / L)) * f;
-    ends.push([H - 0.56 * cos(t), z + 0.56 * sin(t)]);
-    const part = g => g.translate(0, 0, f * 0.015).rotateX(-t).translate(x, H, z);
-    for (const e of sides) W.add(part(new THREE.BoxGeometry(0.04, L, 0.03).translate(e * (w / 2 - 0.02), -L / 2, 0)), timber, 'wood');
-    W.add(part(new THREE.BoxGeometry(w - 0.08, 0.05, 0.03).translate(0, -0.025, 0)), timber, 'wood');
-    W.add(part(new THREE.BoxGeometry(w - 0.08, 0.07, 0.03).translate(0, -L + 0.035, 0)), timber, 'wood');
-    W.add(part(new THREE.BoxGeometry(w - 0.08, L - 0.12, 0.012).translate(0, -L / 2 + 0.01, 0)), 0x1d2422, 'paint');
-    const face = new THREE.PlaneGeometry(w - 0.08, L - 0.14);
-    if (f < 0) face.rotateY(PI);
-    level.mesh(boardMats.get(level), part(face.translate(0, -L / 2 + 0.01, f * 0.0065)).applyMatrix4(W.m), { cast: false });
-  }
-  // Hinges across the top and a chain stay holding the legs apart.
-  for (const e of sides) W.rod([x + e * 0.22 - 0.03, H - 0.006, z], [x + e * 0.22 + 0.03, H - 0.006, z], 0.008, 0x8a8f92, 'metal', 6);
-  for (const e of sides) {
-    const u = x + e * (w / 2 - 0.02), [a, b] = ends, mid = [u, (a[0] + b[0]) / 2 - 0.014, (a[1] + b[1]) / 2];
-    for (const [y, v] of ends) W.rod([u, y, v], mid, 0.003, 0x8a8f92, 'metal', 4);
-  }
 }
 
 // The noodle bar's kitchen extract: a louvred stainless terminal on the

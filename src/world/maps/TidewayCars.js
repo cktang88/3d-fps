@@ -930,7 +930,9 @@ function buildStyle(st) {
   for (const y of [g0 + 0.005, g1 - 0.005]) add('stainless', warpGeom(box(L2 + 0.012, y, 0, 0.008, 0.01, gz * 2)), 0xb7bcc1);
   for (const z of [-1, 1]) add('stainless', warpGeom(box(L2 + 0.012, gy, z * (gz - 0.005), 0.008, g1 - g0, 0.01)), 0xb7bcc1);
   add('stainless', warpGeom(new THREE.CylinderGeometry(1, 1, 0.006, 20).rotateZ(Math.PI / 2).scale(1, 0.02, 0.034).translate(L2 + 0.019, gy, 0).toNonIndexed()), 0xd0d4d8);
-  add('rubber', warpGeom(box(L2 + 0.003, iy, 0, 0.01, i1 - i0, iz * 2)), 0x0c0d0e);
+  // Hide the backing edges 2 mm behind the grille trim. Extending to
+  // the full opening put them on the painted bumper's return.
+  add('rubber', warpGeom(box(L2 + 0.003, iy, 0, 0.01, i1 - i0 - .004, iz * 2)), 0x0c0d0e);
   const bars = Math.round(iz * 2 / 0.04);
   for (let k = 1; k < bars; k++) add('black', warpGeom(box(L2 + 0.009, iy, -iz + k * 2 * iz / bars, 0.008, i1 - i0 - 0.01, 0.006)));
   add('black', warpGeom(box(L2 + 0.01, iy, 0, 0.008, 0.006, iz * 2 - 0.01)));

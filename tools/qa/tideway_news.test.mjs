@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
-import { canvasDocument } from './depot_fixture.mjs';
-import { drinkCooler, drinkPrint, editions, newsPrint, stockShelves } from '../../src/world/maps/TidewayNews.js';
+import { Matrix4, Vector3 } from 'three';
+import { canvasDocument, loadMap } from './depot_fixture.mjs';
+import { GlassBreak } from '../../src/world/GlassBreak.js';
+import { drinkBottle, drinkCooler, drinkCrop, drinkPrint, editions, foldedPaper, newsPrint, stockShelves } from '../../src/world/maps/TidewayNews.js';
 
 function record() {
   const paintings=[], solids=[], glass=[];
@@ -28,6 +29,8 @@ test('Harbour News has a unique front for each edition and uses consistent price
   for (const drink of ['Port Cola','Still','Tonic'])
     assert.equal(words.filter(s=>s===drink).length,2,'a label and its ticket');
   assert.equal(words.filter(s=>s.startsWith('£')).length,8);
+  assert(!words.includes('CHILLED DRINKS'));
+  assert(words.includes('3.6°C'));
 });
 
 test('Magazine covers are complete, tilted and fit between the uprights',()=>{
@@ -70,4 +73,87 @@ test('Chilled drinks sit on a shelf or a can, clear of the doors and the top rai
   }
   const lamps=solids.filter(row=>row.kind==='light');
   assert.equal(lamps.filter(({g})=>g.boundingBox.min.y<1).length,2,'only the two cooler jambs reach below the counter');
+});
+
+test('A folded edition rests on each copy below it and reaches the tray lip',()=>{
+  const counts=[];
+  for(let i=0;i<3;i++) {
+    const solids=[], covers=[];
+    foldedPaper({add:g=>solids.push(g)},{add:(_,g)=>covers.push(g)},new Matrix4(),i);
+    assert.equal(covers.length,1);
+    for(const g of [...solids,...covers]) g.computeBoundingBox();
+    const sheets=solids.filter(g=>g.type==='BoxGeometry');
+    counts.push(sheets.length);
+    let z=0;
+    for(const g of sheets) {
+      const b=g.boundingBox;
+      assert(Math.abs(b.min.z-z)<1e-6,'paper rests on the previous face');
+      assert(b.min.x>-.14 && b.max.x<.14 && b.max.z<.033,'sheet clears the divider and front lip');
+      z=b.max.z;
+    }
+    for(const g of solids.filter(g=>g.type==='CylinderGeometry'))
+      assert(Math.abs(g.boundingBox.min.y+.175)<1e-6,'fold meets the tray stop');
+    assert(Math.abs(covers[0].boundingBox.max.z-z)<.001,'ink follows top curl');
+  }
+  assert.equal(new Set(counts).size,3,'editions sell through at different rates');
+});
+
+test('Snack bags are closed at the crimp with volume and shelf contact',()=>{
+  const {paintings}=record();
+  const bags=paintings.filter(({g,kind})=>kind==='goods' && g.boundingBox.min.y<.16);
+  assert(bags.length>30);
+  for(const {g} of bags) {
+    const b=g.boundingBox, size=b.getSize(new Vector3());
+    assert(Math.abs(b.min.y-.152)<1e-5);
+    assert(Math.min(size.x,size.z)>.07,'two puffed faces');
+    if(b.min.z>9) assert(b.min.z>9.502,'behind the long retention rail');
+    else assert(b.min.x>11.222,'behind the short retention rail');
+    const vertex=n=>new Vector3().fromBufferAttribute(g.attributes.position,g.index.getX(n)).toArray().join(',');
+    const edges=new Map(), faces=new Set();
+    for(let i=0;i<g.index.count;i+=3) {
+      const corners=[vertex(i),vertex(i+1),vertex(i+2)].sort();
+      const key=corners.join('/');
+      assert(!faces.has(key),'the seam does not double back onto a face');
+      faces.add(key);
+      for(const [a,b] of [[0,1],[1,2],[0,2]]) {
+        const edge=corners[a]+'/'+corners[b];
+        edges.set(edge,(edges.get(edge)??0)+1);
+      }
+    }
+    assert([...edges.values()].every(n=>n===2),'every edge joins two faces');
+  }
+});
+
+test('Street and news coolers share labels and shelf tickets for every stock shape',()=>{
+  for(let k=0;k<8;k++) {
+    const [a,b,w,h]=drinkCrop(k), [x,y,p,q]=drinkCrop(k,true);
+    assert(a===x && w===p && b+h<y && y+q<1 && x+p<1 && x>0 && b>0);
+    for(const sides of [8,10]) {
+      const g=drinkBottle(k,sides);
+      g.computeBoundingBox();
+      const {min,max}=g.boundingBox;
+      assert(Math.abs(min.y)<1e-6 && max.y<=.24);
+      assert(min.z<-.029 && max.z>.029);
+    }
+  }
+});
+
+test('The newsagent closes behind plate glass and the hours notice leaves with the door pane',async t=>{
+  const game=await loadMap('tideway');
+  t.after(()=>game.physics.world.free());
+  const glass=new GlassBreak(game);
+  const paneAt=(x,z,y)=>glass.panes.find(p=>p.c.distanceTo(new Vector3(x,y,z))<.004);
+  const upper=paneAt(7.329,7.555,1.546), window=paneAt(6.224,8.35,1.52);
+  assert.equal(upper.type,'plate');
+  assert.equal(window.type,'plate');
+  assert(upper.attached.some(s=>s.mesh.material.name==='hallServiceSigns'));
+  assert(window.attached.some(s=>s.mesh.material.name==='tideway-manifestation'));
+  const points=p=>p.attached.flatMap(({attr,verts})=>Array.from(verts,i=>[attr.getX(i),attr.getY(i),attr.getZ(i)]));
+  const notice=points(upper), film=points(window);
+  glass.shatter(upper);
+  const collapsed=points(upper);
+  assert(collapsed.every(v=>v.every((n,i)=>n===collapsed[0][i])));
+  assert.deepEqual(points(window),film);
+  glass.reset();
+  assert.deepEqual(points(upper),notice);
 });

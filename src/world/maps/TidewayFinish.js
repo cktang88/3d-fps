@@ -135,38 +135,28 @@ export function officeWindows(level, key) {
 const HALL_FEET = 80;
 // Light pools under the fittings that throw one, [x, z, half width x, half
 // width z, linear rgb]: the café's 2700 K pendants, the ticket counters'
-// 3500 K downlights, the board's soffit light, and the help desk and
+// 3500 K downlights, and the help desk and
 // charging tables. The lamp bake's 1 m grid is too coarse to draw a pool,
 // so each is a soft decal of the same light, shaded under the furniture.
 const K2700 = [1, 0.66, 0.34], K3000 = [1, 0.74, 0.48], K3500 = [1, 0.8, 0.6], K4000 = [1, 0.86, 0.71];
 const pool = (x, z, rx, rz, c, e) => [x, z, rx, rz, c.map(v => v * e)];
 // Strengths are set so each pool shows from where it is usually seen.
 const HALL_POOLS = [
-  pool(0, 0, 1.4, 3.2, K4000, 2.2),
   pool(-8.9, 4.8, 1.0, 0.8, K2700, 2.2), pool(-5.7, 4.8, 1.0, 0.8, K2700, 2.2), pool(-7.3, 4.6, 2.6, 1.2, K2700, 0.6),
   pool(7.3, -4.7, 2.6, 0.95, K3500, 2.6), pool(-16.7, -5.4, 1.9, 0.85, K3500, 2.4),
   pool(8.54, -1.0, 1.5, 0.85, K4000, 2.6), pool(-8.94, 2.25, 1.8, 1.25, K3000, 2.4),
 ];
-// The four trunking rows 5.5 m up, [z, spans]; TidewayHall builds them in
-// pieces of about 3.6 m. After the last sailing about half are switched
-// off, so the light falls in pools along the rows: piece p of row r is lit
-// when p + r is even, or when it ends an inner row at the board. The floor
-// draws a streak and a pool for each lit one. The rows run over the east half and the board's bay only. The two inner
-// rows stop at the x = 4 truss node, short of the hung departure board,
-// with an end cap there and their end piece lit; the board's soffit light
-// carries the light under it. The west half has its own fittings: ring
-// pendants 5.2 m up in a staggered grid between the trusses [x, z], none
-// over the charging pylon or near the ducts. Each ring is one entry with
-// ring set; its length along x is its diameter.
-const HALL_TRUNKING = [-3.4, -1.2, 1.2, 3.4].map(z => [z, Math.abs(z) < 2 ? [[4, 19.6]] : [[-4, 19.6]]]);
-export const HALL_RING = { r: 0.7, y: 5.2 };
-const HALL_RINGS = [[-6, -2.6], [-10, -4.2], [-10, 0], [-10, 4.2], [-14, -2.6], [-14, 2.6], [-18, -4.2], [-18, 0], [-18, 4.2]];
-export const HALL_LAMP = 4;
-export const trunkingPieces = () => [...HALL_TRUNKING.flatMap(([z, spans], r) => spans.flatMap(([a, b]) => {
-  const n = Math.round((b - a) / 3.6), step = (b - a) / n;
-  return Array.from({ length: n }, (_, p) => ({ x: a + (p + 0.5) * step, z, step, lit: (p + r) % 2 === 0 || (Math.abs(z) < 2 && p === 0), first: p === 0, last: p === n - 1 }));
-})), ...HALL_RINGS.map(([x, z]) => ({ x, z, step: 2 * HALL_RING.r, lit: true, ring: true, first: false, last: false }))];
-const HALL_LIT = trunkingPieces().filter(p => p.lit);
+// A pair of parallel runs following the concourse. Each 2.4 m fitting
+// sits between two trusses. Both the reflection and the light bake have
+// a gap at each full-height pylon.
+export const HALL_LAMP = 3.4;
+export const trunkingPieces = () => [-1, 1].flatMap(s =>
+  Array.from({ length: 10 }, (_, i) => ({ x: i * 4 - 18, z: s * 2.25, step: 2.4 }))
+    .filter(p => p.x !== -6 * s));
+const HALL_LIT = trunkingPieces();
+
+// One 1.8 m luminaire for every five 600 mm ceiling tiles.
+export const lobbyLines = { along: [35.125, 38.725], pitch: 3, count: 8, length: 1.8, width: .052 };
 // The ride-on scrubber's last pass down the east lobby, from where it is
 // parked (TidewayHall afterHours) back to where it started: a 0.8 m damp
 // band that has dried in patches towards the start.
@@ -519,24 +509,20 @@ export function hallFloor(level, key, route) {
       // The haze round each image thins with distance instead of piling up.
       float hazeK = 1. / (1. + .2 * length(ray));
       if (!inHall) {
-        // The lobby ceiling lines, 4.99 m up: two runs along the room and
-        // five across it.
+        // The same two rows of recessed fixtures as the actual ceiling.
+        // Fold the ray hit into a bay, with an end stop at the last lamp.
         vec2 tr = p + ray * 4.99;
-        float ax = abs(tr.x), core = 0., halo = 0.;
-        // The 70 mm lines are far narrower than the hall's lamps: seen end
-        // on their image stays a thin line, not a wide bright slab.
-        soft *= .45;
-        float alongRun = 1. - smoothstep(12.3, 12.4 + .3 * stretch.y, abs(tr.y));
+        const float pitch = ${lobbyLines.pitch.toFixed(2)};
+        const float last = ${((lobbyLines.count - 1) / 2).toFixed(2)};
+        float centre = pitch * clamp(floor(tr.y / pitch) + .5, -last, last);
+        float alongRun = 1. - smoothstep(${(lobbyLines.length/2-.09).toFixed(3)}, ${(lobbyLines.length/2+.09).toFixed(3)} + .3 * stretch.y, abs(tr.y - centre));
+        float core = 0., halo = 0.;
         for (int r = 0; r < 2; r++) {
-          vec2 sk = hallStreak(abs(ax - (r == 0 ? 35. : 38.85)), .02, stretch.x, soft) * alongRun;
+          float rowX = r == 0 ? ${lobbyLines.along[0].toFixed(3)} : ${lobbyLines.along[1].toFixed(3)};
+          vec2 sk = hallStreak(abs(abs(tr.x) - rowX), ${(lobbyLines.width/2).toFixed(3)}, stretch.x, soft * .45) * alongRun;
           core += sk.x; halo += sk.y;
         }
-        float acrossRun = smoothstep(33.25, 33.35, ax) * (1. - smoothstep(40.5, 40.6 + .3 * stretch.x, ax));
-        for (int r = -2; r <= 2; r++) {
-          vec2 sk = hallStreak(abs(tr.y - float(r) * 3.), .02, stretch.y, soft) * acrossRun;
-          core += sk.x; halo += sk.y;
-        }
-        glow += vec3(1.3, 1.45, 1.7) * 1.5 * (core * polish + .1 * halo * (1. + wear) * hazeK);
+        glow += vec3(1.3, 1.45, 1.7) * (core * polish + .1 * halo * (1. + wear) * hazeK);
         hallGlow = glow * joint * (.035 + .7 * fres) * (1. - .9 * hallContact) * (1. - .9 * tacArea);
       } else {
       // Wall-washers under the fascias along both long edges of the hall.
@@ -764,29 +750,8 @@ export function hallFloor(level, key, route) {
 // about a third as much across. Images are blurred, never cut: a band is
 // a smoothstep over the blur plus the pixel's footprint.
 const reflections = /* glsl */`
-  uniform sampler2D stationSigns;
   float soft(float d, float hw, float b) {
     return 1. - smoothstep(hw - b, hw + b, abs(d));
-  }
-  // An illuminated face at x = centre.x: the front face's poster rectangle.
-  vec3 poster(vec2 p, vec2 ray, vec2 centre, vec4 front, vec4 back, float lobe, float aa) {
-    if (abs(ray.x) < .001) return vec3(0.);
-    float side = -sign(ray.x);
-    float h = (centre.x + side * .23 - p.x) / ray.x;
-    if (h <= 0.) return vec3(0.);
-    float rl = length(ray);
-    float bV = (h * (rl + 1. / rl) * lobe + aa) / 2.51, bU = (h * sqrt(1. + rl * rl) * lobe * .35 + aa) / 1.34;
-    vec2 uv = vec2(side * (centre.y - p.y - ray.y * h) / 1.34 + .5, (h - .325) / 2.51);
-    float coverage = soft(uv.x - .5, .5, bU + .01) * soft(uv.y - .5, .5, bV + .01);
-    if (coverage <= 0.) return vec3(0.);
-    vec4 cell = side > 0. ? front : back;
-    // The print blurs across by the mip, up and down by three taps.
-    vec2 c = clamp(uv, .02, .98);
-    float lod = clamp(log2(max(bU * 256., 1.)) + 1., 1., 7.), s = min(bV * .7, .3);
-    vec3 reflected = (textureLod(stationSigns, cell.xy + vec2(c.x, clamp(c.y - s, .02, .98)) * cell.zw, lod).rgb
-      + 2. * textureLod(stationSigns, cell.xy + c * cell.zw, lod).rgb
-      + textureLod(stationSigns, cell.xy + vec2(c.x, clamp(c.y + s, .02, .98)) * cell.zw, lod).rgb) * .25;
-    return reflected * coverage;
   }
   // A small lamp at lamp.y above the deck: its image is drawn out along the
   // view and stays narrow across; the peak falls as it spreads.
@@ -801,13 +766,6 @@ const reflections = /* glsl */`
     return 1. - smoothstep(width * .28, width, abs(y - height));
   }
 `;
-
-// Both the reflected quads and the steel cases use these placements and
-// the same two-sided advert assignment. Each entrance has a different bill.
-export function quayAds(s) {
-  // Poster cells of the street atlas (STREET_ADS in tideway.js), front then back.
-  return [[s*12.1,-15.85,s>0?10:13,s>0?1:5], [s*5,-14.3,s>0?4:1,s>0?0:2]];
-}
 
 // The tram platform is raised to 0.25 m for near-level boarding, 5 cm below
 // the car floors. It is level along both cars and 1 m past their outer
@@ -954,30 +912,12 @@ const roadGlsl = /* glsl */`
   }
 `;
 
-// One free-standing totem on the platform: the ferry information board on
-// the west half, clear of the door zone, as [x, z, front, back] ad cells.
-// Its back carries the stop's own name panel (TidewayStreet stopFurniture).
-// Ads go in the shelter ends instead.
-export function tramAds(s) {
-  return s < 0 ? [[-15.35, 16.6, 10, 1]] : [];
-}
-
 // A ticket island on each half of the platform (TidewayStreet
 // stopFurniture), standing in the footprint of the old inner totems.
 export function ticketIslands(s) {
   return [[s * 9.55, 15.5]];
 }
 
-function reflectAds(sign, placements) {
-  const { width, height } = sign.map.image;
-  const cell = id => {
-    const [x,y,w,h] = sign.cells['ad'+id];
-    return `vec4(${x/width}, ${1-(y+h)/height}, ${w/width}, ${h/height})`;
-  };
-  return [-1,1].flatMap(placements).map(([x,z,a,b]) =>
-    `glow += posterGain * poster(p, ray, vec2(${x.toFixed(2)}, ${z.toFixed(2)}), ${cell(a)}, ${cell(b)}, lobe, aa);`
-  ).join('\n');
-}
 
 // Oil under each parked car's engine (by the gable when nosed in, at the
 // bay's outer end when reversed in) and an older drip in each empty bay:
@@ -1004,7 +944,7 @@ const bayReach = s => { const z = PARKING.bays[s].flat(); return `vec2(${(Math.m
 // place badly (the tram saloons and lamps, the totem posters, the ferry)
 // are added here, blurred by the same film. References: Market Street,
 // Manchester, in rain; Dundee and the Albert Dock at night.
-export function platform(level, key, sign) {
+export function platform(level, key) {
   // The shared pass's puddles follow a 95 m noise: they glazed one
   // forecourt and left the other dry. The deck lays its own water.
   const pu = level.mats.get(key).userData.unify ?? {};
@@ -1467,20 +1407,17 @@ export function platform(level, key, sign) {
         float fres = .02 + .98 * pow(1. - inversesqrt(1. + rl * rl), 5.);
         float lobe = 2.1 * roughnessFactor * roughnessFactor + .003;
         float along = rl + 1. / rl, across = .35 * sqrt(1. + rl * rl), aa = 2. * px;
-        float posterGain = 2.2;
         vec2 p = deck;
         vec3 glow = vec3(0.);
         if (vUWP.y > 2.5) {
           // On the gantry deck: the LED strips along the tops of the
-          // boarding walls, 1 m up at z -20 +- 2.57 over |x| 2.55-9.45.
+          // At the board cap, 991 mm high and 16 mm tall, on the inward face.
           for (int i = 0; i < 2; i++) {
-            float dz = (i == 0 ? -22.57 : -17.43) - p.y;
+            float dz = (i == 0 ? -22.5685 : -17.4315) - p.y;
             if (dz * ray.y > 0.) {
               float y = dz / ray.y, u = abs(p.x + ray.x * y) - 6.;
               float bY = y * along * lobe + aa * (1. + y / hEye) / rl, bX = y * across * lobe + aa * (1. + y / hEye);
-              glow += vec3(.93,.96,1.) * 2.5 * soft(u, 3.45, bX) * soft(y - 1.01, .03, bY) * min(1., .06 / bY);
-              // The kick light at each wall's foot, 90 mm up (TidewayPier).
-              glow += vec3(.93,.96,1.) * 1.6 * soft(u, 3.38, bX) * soft(y - .09, .011, bY) * min(1., .022 / bY);
+              glow += vec3(.93,.96,1.) * 1.5 * soft(u, 3.43, bX) * soft(y - .991, .008, bY) * min(1., .016 / bY);
             }
           }
         } else if (deck.y > 10.) {
@@ -1513,7 +1450,6 @@ export function platform(level, key, sign) {
               glow += vec3(1.,.06,.04) * 10. * tailFace * lampImage(p, ray, vec3(s * 5.03, .9, 21.5 + dz * 1.02), .07, lobe);
             }
           }
-          ${reflectAds(sign, tramAds)}
         } else {
           // The ferry's berth side is 32.55 m north. Its portholes and two
           // cabin decks reflect only on exposed paving; a third of the
@@ -1533,7 +1469,6 @@ export function platform(level, key, sign) {
           glow += clearDeck * vec3(.62,.4,.2) * (
             soft(hullX + 5.65, 15.7, bX) * litA * winA * soft(height - 4.93, .38, bY)
             + soft(hullX + 3.85, 14.2, bX) * winB * soft(height - 7.65, .58, bY));
-          ${reflectAds(sign, quayAds)}
           float tread = (18. - abs(p.x)) / min(-.001, ray.x * sign(p.x));
           float tb = max(tread, 0.);
           glow += vec3(.7,.8,.9) * soft(tread - .16, .08, tb * along * lobe + .01) * soft(abs(p.y + 20. + ray.y * tread) - 1.52, .36, tb * across * lobe + .02);
@@ -1544,7 +1479,7 @@ export function platform(level, key, sign) {
         ssrK = max(ssrK, 0.);
       }
     }
-  `, '#define PROBE_STREAK_FILM\nfloat deckStreak = 1.0;\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { stationSigns: { value: sign.map }, uUni }, /* glsl */`
+  `, '#define PROBE_STREAK_FILM\nfloat deckStreak = 1.0;\n' + oilGlsl + stopGlsl + roadGlsl + rainGlsl + reflections, { uUni }, /* glsl */`
     // The probes see a brighter street than the night one. Looking along
     // the road their mirror image held the track pale, so at grazing angles
     // it is held back by up to 60%; looking down into a pool it is kept.

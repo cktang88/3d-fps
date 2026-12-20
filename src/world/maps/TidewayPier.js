@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rainGlass } from '../../render/RainGlass.js';
-import { platformPosts, quayAds, stopFloor, tramAds } from './TidewayFinish.js';
+import { platformPosts, stopFloor } from './TidewayFinish.js';
 
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
 const sides = [-1, 1];
@@ -158,9 +158,8 @@ function streak(u, y, w, len, bead = 0) {
 // small flakes just in from the edge down to dark bare steel or the grey
 // primer. Rust bleeds from the bolts on the kick plate and collar in runs
 // that wander, taper and fade into the paint, and water from the deck
-// leaves dark tide marks. The pylons wear a flush hazard band above the
-// kick plate, painted on, not a raised strip. c is the centre, hw the half
-// widths (x, z), h the height and collar the collar's height.
+// leaves dark tide marks. c is the centre of the rectangular column.
+// hw gives the half widths (x, z), h the height and collar the collar's height.
 const navyPaint = 0x123a51, bareSteel = 0x3a3f43, primer = 0x59656b;
 // One face's patches, triangles in (u, y) gathered by colour and drawn as
 // one geometry each; colours may vary per vertex (a run fading out).
@@ -234,7 +233,6 @@ function flake(fb, u, v, r, k, seed, key) {
 }
 function columnWear(d, c, hw, h, collar, seed) {
   const faces = [[[1, 0, 0], hw[0], hw[1]], [[-1, 0, 0], hw[0], hw[1]], [[0, 0, 1], hw[1], hw[0]], [[0, 0, -1], hw[1], hw[0]]];
-  const pylon = hw[0] > 0.4;
   faces.forEach(([n, off, half], f) => {
     const k = seed * 13 + f * 7, fb = faceBatch(c, n, off);
     // Both faces at a corner key the corner by its world position, so the
@@ -267,16 +265,6 @@ function columnWear(d, c, hw, h, collar, seed) {
         else rustTrail(fb, u, y - 0.012, 0.018, len * (0.6 + 0.4 * rnd(k, e + 70)), k + e * 3 + 2, 0x5e2c15, 0x8e9497, 0.0262);
       }
     }
-    // The pylons' hazard band above the kick plate, flush in matte paint:
-    // yellow with black chevrons at 45 degrees, dirtier at its foot. The
-    // side faces carry their cabinet in the middle, so only the margins.
-    if (pylon) {
-      const y0 = 0.54, y1 = 0.82, spans = n[0] ? [[-half, -0.475], [0.475, half]] : [[-half, half]];
-      for (const [u0, u1] of spans) {
-        facePatch(d, faceRect(u0, u1, y0, y1), c, n, off + 0.0011, 0xc99a12);
-        faceStripes(d, c, n, off + 0.0014, u0, u1, y0, y1, 0.2);
-      }
-    }
     // The box section's welds: a bead down one arris of each face and a
     // shop splice across it, painted over.
     const t = [n[2], 0, -n[0]], at = (o, u, y) => [c[0] + n[0] * o + t[0] * u, y, c[1] + n[2] * o + t[2] * u];
@@ -297,7 +285,7 @@ function columnWear(d, c, hw, h, collar, seed) {
     }
     // Water from the deck soffit runs down and dries in dark tide marks.
     for (let j = 0; j < 3; j++) {
-      const u = (rnd(k, j + 80) - 0.5) * 2 * (half - 0.05), len = 0.25 + 0.7 * rnd(k, j + 83);
+      const u = ((j + 0.25 + 0.5 * rnd(k, j + 80)) / 3 - 0.5) * 2 * (half - 0.05), len = 0.25 + 0.7 * rnd(k, j + 83);
       if (h - len < collar + 0.1 && h - len > collar - 0.1) continue;
       rustTrail(fb, u, h - 0.02, 0.012 + 0.02 * rnd(k, j + 86), len, k + j + 200, wet, navyPaint, 0.0014, 'enamel');
     }
@@ -809,104 +797,123 @@ function baggageAnnex(d) {
   });
 }
 
-// The west gate totem's place (x -5, z -14.3; 0.45 by 1.54 m, 2.95 high)
-// holds a harbour wayfinding monolith and a litter bin. The monolith is
-// pale precast on a granite plinth with a lit harbour map on the side that
-// faces the walkway, a help point on the back and lit "i" heads; the bin
-// fills the north end of the footprint, so the collider still reads.
 const lit = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
-function wayfindingMonolith(d) {
-  const x = -5, zc = -14.3, y = stopFloor(x, zc), z0 = zc - 0.77, z1 = zc + 0.23, zm = (z0 + z1) / 2, L = z1 - z0;
-  d.box(x, y + 0.09, zm, 0.47, 0.18, L + 0.02, 0x2b2d2e, 'stone', 0.01);
-  d.box(x, y + 1.565, zm, 0.43, 2.77, L - 0.02, 0x9a968c, 'stone', 0.015);
-  d.box(x, y + 2.965, zm, 0.45, 0.03, L, 0x8c9396, 'metal');
-  for (const f of [1, -1]) {
-    const fx = x + f * 0.215;
-    // Lit head with the "i" on both broad faces.
-    d.box(fx + f * 0.004, y + 2.72, zm, 0.008, 0.26, L - 0.12, lit(0x1f6e74, 1.1), 'light');
-    d.box(fx + f * 0.009, y + 2.72, zm - f * (L / 2 - 0.2), 0.004, 0.18, 0.18, lit(0xf2f6f2, 1.6), 'light');
-    d.box(fx + f * 0.011, y + 2.745, zm - f * (L / 2 - 0.2), 0.004, 0.09, 0.03, lit(0x1f6e74, 1.1), 'light');
-    d.box(fx + f * 0.011, y + 2.685, zm - f * (L / 2 - 0.2), 0.004, 0.022, 0.03, lit(0x1f6e74, 1.1), 'light');
-    for (let i = 0; i < 3; i++) d.box(fx + f * 0.009, y + 2.74 - i * 0.05, zm + f * 0.08, 0.004, 0.022, 0.42 - 0.1 * i, lit(0xf2f6f2, 1.3), 'light');
-  }
-  // The map on the walkway side (+x): a printed local street map
-  // (TidewayArtwork drawAreaMap, placed with the hall prints from
-  // tideway.js) in a steel frame on a lit backing.
-  const mx = x + 0.219, my = y + 1.62, mw = L - 0.16, mh = 1.4;
-  d.box(mx, my, zm, 0.01, mh + 0.06, mw + 0.06, 0x8c9396, 'metal');
-  d.box(mx + 0.006, my, zm, 0.004, mh, mw, lit(0x1b4a63, 0.9), 'light');
-  // Help point on the back (-x): a stainless plate with a speaker grille,
-  // a green call button and a red one, and its lit label.
-  const hx = x - 0.219, hy = y + 1.45;
-  d.box(hx - 0.006, hy, zm, 0.012, 0.8, 0.42, 0xb9c0c3, 'stainless', 0.01);
-  d.box(hx - 0.013, hy + 0.32, zm, 0.004, 0.09, 0.36, lit(0x1f9a5a, 1.3), 'light');
-  for (let i = 0; i < 3; i++) d.box(hx - 0.0155, hy + 0.32, zm - 0.12 + i * 0.1, 0.002, 0.03, 0.07, lit(0xf2f6f2, 1.5), 'light');
-  for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) d.box(hx - 0.0125, hy + 0.12 - i * 0.035, zm - 0.07 + j * 0.035, 0.002, 0.012, 0.012, 0x1a1c1e, 'laminate');
-  for (const [dz, hex] of [[-0.08, 0x2fd06a], [0.08, 0xe0281c]]) {
-    d.rod([hx - 0.012, hy - 0.16, zm + dz], [hx - 0.03, hy - 0.16, zm + dz], 0.035, 0x9aa1a5, 'stainless', 14);
-    d.rod([hx - 0.03, hy - 0.16, zm + dz], [hx - 0.038, hy - 0.16, zm + dz], 0.026, lit(hex, 1.6), 'light', 14);
-  }
-  d.level.interiorLight(x + 0.9, y + 1.5, zm, 0xdfeeff, 1.2, 3);
-  // Stainless litter bin in the rest of the footprint, on its own post.
-  const bz = (z1 + zc + 0.77) / 2;
-  d.rod([x, y, bz], [x, y + 0.92, bz], 0.205, 0x9ea6aa, 'stainless', 18);
-  d.rod([x, y + 0.92, bz], [x, y + 0.97, bz], 0.215, 0x3a3f42, 'metal', 18);
-  d.add(new THREE.CircleGeometry(0.17, 16).rotateX(-Math.PI / 2).translate(x, y + 0.972, bz), 0x0c0d0e, 'rubber');
-  d.box(x + 0.205, y + 0.62, bz, 0.004, 0.12, 0.16, 0x2b6a44, 'enamel');
-}
-
-// Two Sheffield stands by the east map case with a bicycle locked to one.
-// Every part is a 48 mm tube or thinner, open to walk through like the
-// railings.
-function bikeStands(d) {
+// Sheffield stands on the promenade. No invisible wall between the open hoops.
+export function bikeStands(d) {
   const zA = -10.45, zB = -11.2, steel = 0x9aa1a5;
   for (const x of [11.3, 12.1]) {
     const pts = [[x, 0, zA], [x, 0.68, zA], [x, 0.78, zA - 0.1], [x, 0.8, zA - 0.375], [x, 0.78, zB + 0.1], [x, 0.68, zB], [x, 0, zB]];
     d.pipe(pts, 0.024, steel, 'stainless', 8, 24);
     for (const z of [zA, zB]) d.rod([x, 0, z], [x, 0.012, z], 0.04, 0x6c7377, 'metal', 10);
   }
-  // The bicycle: two wheels, a diamond frame, saddle, bars and a D-lock.
-  const bx = 11.42, rear = -10.62, front = -11.66, r = 0.34, black = 0x1a1c1e, frame = 0x2c5e7a;
+  // 700 × 28 commuter with a 1.04 m wheelbase. All dimensions in metres.
+  const x = 11.42, rear = -10.62, front = rear - 1.04, y = .339;
+  const rubber = 0x191b1d, frame = 0x2b5367, alloy = 0xa1a6a5, iron = 0x454744;
+  const tube = (a,b,r,c=frame,m='enamel') => d.rod(a,b,r,c,m,8);
+  const cross = (a,b,y,z,r,c=alloy) => d.rod([x+a,y,z],[x+b,y,z],r,c,'metal',12);
+  const ring = (cx,cy,cz,r,t,c,k='metal') => d.add(new THREE.TorusGeometry(r,t,8,40)
+    .rotateY(Math.PI / 2).translate(cx,cy,cz),c,k);
   for (const z of [rear, front]) {
-    d.add(new THREE.TorusGeometry(r, 0.016, 6, 28).rotateY(Math.PI / 2).translate(bx, r, z), black, 'rubber');
-    d.add(new THREE.TorusGeometry(r - 0.025, 0.007, 4, 28).rotateY(Math.PI / 2).translate(bx, r, z), 0x8d9497, 'metal');
-    for (let k = 0; k < 8; k++) {
-      const a = k * Math.PI / 8;
-      d.rod([bx, r + Math.sin(a) * (r - 0.03), z + Math.cos(a) * (r - 0.03)], [bx, r - Math.sin(a) * (r - 0.03), z - Math.cos(a) * (r - 0.03)], 0.0015, 0xb9c0c3, 'wire', 3);
+    ring(x,y,z,.325,.014,rubber,'rubber');
+    ring(x,y,z,.309,.009,alloy);
+    cross(-.057,.057,y,z,.009);
+    cross(-.031,.031,y,z,.015,iron);
+    for (const s of sides) cross(s*.028,s*.032,y,z,.024);
+    // Each spoke runs from a hub flange to the inner rim, with tangential lacing.
+    for (let k=0; k<32; k++) {
+      const a = k*Math.PI/16, b = a+(k&2 ? 1 : -1)*1.06;
+      d.rod([x+(k&1 ? .030 : -.030),y+.021*Math.sin(b),z+.021*Math.cos(b)],
+        [x,y+.304*Math.sin(a),z+.304*Math.cos(a)],.001,0xa8aca9,'wire',4);
     }
   }
-  const bb = [bx, 0.3, rear - 0.42], seat = [bx, 0.82, rear - 0.2], head = [bx, 0.86, front + 0.22], hub = [bx, r, rear], fhub = [bx, r, front];
-  for (const [a, b] of [[bb, seat], [bb, head], [seat, head], [bb, hub], [seat, hub], [head, fhub]]) d.rod(a, b, 0.017, frame, 'enamel', 6);
-  d.box(bx, 0.88, rear - 0.17, 0.12, 0.05, 0.26, black, 'rubber', 0.02);
-  d.rod([bx, 0.86, front + 0.22], [bx, 1.0, front + 0.26], 0.016, 0x8d9497, 'metal', 6);
-  d.rod([bx - 0.27, 1.0, front + 0.28], [bx + 0.27, 1.0, front + 0.28], 0.013, black, 'rubber', 6);
-  d.pipe([[11.3, 0.5, rear - 0.05], [11.36, 0.42, rear - 0.12], [11.44, 0.45, rear - 0.12], [11.44, 0.56, rear - 0.05]], 0.012, 0xd8a21c, 'enamel', 6, 10);
+
+  const crankZ = rear-.429, crankY = .273, bb = [x,crankY,crankZ];
+  const seat = [x,.807,rear-.263], crown = [x,.727,front+.117], head = [x,.856,front+.155];
+  tube(bb,seat,.0143);
+  tube(bb,crown,.016);
+  tube(seat,[x,.83,front+.147],.014);
+  tube(crown,head,.017);
+  cross(-.038,.038,crankY,crankZ,.021,iron);
+  cross(-.047,.047,.718,crown[2]-.003,.016,frame);
+  for (const s of sides) {
+    const hub = [x+s*.054,y,rear], blade = [x+s*.041,.705,front+.11];
+    // The paired stays go around the tire and only converge beyond its tread.
+    d.pipe([hub,[x+s*.034,.288,rear-.321],[x+s*.023,crankY,crankZ]],.009,frame,'enamel',6,6);
+    d.pipe([hub,[x+s*.030,.705,rear-.205],seat],.007,frame,'enamel',6,8);
+    d.pipe([[x+s*.048,y,front],[x+s*.045,.426,front+.042],blade,
+      [x+s*.036,.72,crown[2]]],.011,frame,'enamel',8,8);
+    cross(s*.053,s*.063,y,rear,.011);
+    cross(s*.05,s*.059,y,front,.011);
+  }
+
+  // The right-hand 44/17 drivetrain clears the right chainstay.
+  const chainX = x+.048;
+  for (const [cy,cz,r] of [[crankY,crankZ,.089],[y,rear,.034]]) ring(chainX,cy,cz,r,.004,iron);
+  for (let i=0; i<5; ++i) {
+    const a = 2*Math.PI*i/5;
+    tube([chainX,crankY,crankZ],[chainX,crankY+.089*Math.sin(a),crankZ+.089*Math.cos(a)],.006,alloy,'metal');
+  }
+  for (const s of sides) {
+    // With the pedal down and aft on the left, the stand remains clear.
+    const cy = crankY+s*.136, cz = crankZ-s*.102, armX = x+s*.071;
+    cross(s*.036,s*.075,crankY,crankZ,.014);
+    tube([armX,crankY,crankZ],[armX,cy,cz],.012,steel,'metal');
+    cross(s*.069,s*.162,cy,cz,.007,iron);
+    d.box(x+s*.125,cy,cz,.084,.017,.066,rubber,'rubber',.004);
+    const slope = (y-crankY+s*(.034-.089)) / (rear-crankZ);
+    const point = (py,pz,r) => [chainX,py+s*r,pz-s*r*slope];
+    tube(point(crankY,crankZ,.089),point(y,rear,.034),.003,0x333333,'metal');
+  }
+  tube([x,.8,rear-.265],[x,.924,rear-.227],.013,alloy,'metal');
+  for (const s of sides) tube([x,.914,rear-.23],[x+s*.035,.938,rear-.19],.004,iron,'metal');
+  d.box(x,.949,rear-.19,.144,.035,.138,rubber,'rubber',.016);
+  d.box(x,.946,rear-.303,.057,.028,.142,rubber,'rubber',.013);
+  const barZ = front+.099;
+  tube(head,[x,.976,front+.19],.0119,steel,'metal');
+  tube([x,.973,front+.19],[x,.989,barZ],.0145,iron,'metal');
+  cross(-.183,.183,.989,barZ,.0111);
+  for (const s of sides) {
+    const grip = [x+s*.287,.997,barZ+.036];
+    tube([x+s*.166,.989,barZ],grip,.016,rubber,'rubber');
+    tube([x+s*.156,.989,barZ],[x+s*.166,.976,barZ-.044],.008,iron,'metal');
+    tube([x+s*.166,.976,barZ-.044],[x+s*.241,.968,barZ-.033],.005,iron,'metal');
+    const brake = s<0 ? [x,.717,crown[2]] : [x,.754,rear-.234];
+    d.pipe([[x+s*.16,.979,barZ-.039],[x+s*.06,.911,barZ-.102],
+      [x-s*.024,.822,front+.082],brake],.0024,rubber,'rubber',5,14);
+  }
+
+  // A 13 mm shackle loops over the stand and under the top tube.
+  const u = rear-.42;
+  d.pipe([[x+.048,.883,u],[x-.118,.883,u],[x-.186,.85,u],
+    [x-.186,.778,u],[x-.126,.75,u],[x+.048,.75,u]],.0065,iron,'metal',8,24);
+  tube([x+.045,.729,u],[x+.045,.904,u],.015,0xca941e);
 }
 
-// Kick lights along the foot of each boarding wall on the gantry deck: an
-// aluminium channel 30 mm proud with an opal diffuser, 70-110 mm above
-// the deck, so the wet paint holds a line of light right by the walls.
-// TidewayFinish (platform) reflects the strip; these lights lay the pools.
-function deckKickLights(d) {
-  for (const s of [-1, 1]) {
-    const face = -20 + 2.68 * s - s * 0.09, z = face - s * 0.015;
-    for (const x of [-6, 6]) {
-      d.box(x, 3.09, z, 6.8, 0.05, 0.03, 0x8c9396, 'metal');
-      d.box(x, 3.09, z - s * 0.0155, 6.76, 0.022, 0.002, new THREE.Color(0xeef4ff).multiplyScalar(2.4), 'light');
-      for (const e of [-1, 1]) d.box(x + e * 3.405, 3.09, z, 0.01, 0.054, 0.034, 0x3a3f42, 'metal');
-      for (const u of [-2, 2]) d.level.interiorLight(x + u, 3.16, face - s * 0.4, 0xeef4ff, 1.4, 2.6);
+// One throw ring at each end of the seaward walk. The open bracket holds
+// the upper inner rim, clear of the collar, so the ring lifts straight off.
+function lifebuoys(d) {
+  const z = -21.8, y = 1.27, r = .306, steel = 0x929b9f;
+  for (const s of sides) {
+    const x = 8.9*s, out = u => x+s*u;
+    const arc = (a,len,b,color) => d.add(new THREE.TorusGeometry(r,b,10,Math.ceil(32*len/Math.PI),len)
+      .rotateZ(a).rotateY(s*Math.PI/2).translate(out(.35),y,z),color,'rubber');
+    arc(0,Math.PI*2,.063,0xc1431b);
+    for (let i=0; i<4; ++i) {
+      const a = (i+.5)*Math.PI/2;
+      arc(a-.085,.17,.0645,0xdad9cc);
+      const point = (angle,r,sag=0) => [out(.351), y+r*Math.sin(angle)-sag, z-s*r*Math.cos(angle)];
+      d.pipe([point(a,.361),point(a+.27,.418,.021),point(a+.8,.467,.038),
+        point(a+1.31,.418,.021),point(a+Math.PI/2,.361)],.005,0xc3b597,'rubber',5,14);
     }
+    d.box(out(.257),1.44,z,.015,.215,.097,steel,'metal',.004);
+    for (const h of [1.37,1.521]) d.bolt(out(.264),h,z,.009,0x70787d,s,0,0);
+    d.box(out(.348),1.507,z,.178,.012,.08,steel,'metal');
+    d.box(out(.434),1.529,z,.009,.048,.08,steel,'metal');
   }
 }
 
-// The terminal side of the covered walk under the gantry, which the
-// concourse's curtain wall looks into: a row of recessed downlights in the
-// deck soffit 0.55 m in from its edge, between the cross beams and clear of
-// the columns, and a linear wall-washer hung in front of each fixed bay
-// door, its lens turned to the sheeting so the corrugations catch it. The
-// view out of the hall then ends on a lit arcade, not a dark one. The
-// downlights' pools and the washes are baked lights: the small lenses alone
-// carry too little flux to light the deck.
+// Recessed downlights in the deck soffit illuminate the terminal approach.
+// The bay shutters borrow this light.
 function arcadeLights(d) {
   const ys = 2.72, zDl = -17.85, down = Math.PI / 2;
   for (const x of [-7.875, -5.625, -2.75, -1.125, 1.125, 2.75, 5.625, 7.875]) {
@@ -915,22 +922,11 @@ function arcadeLights(d) {
     d.add(new THREE.CircleGeometry(0.05, 20).rotateX(down).translate(x, ys - 0.001, zDl), lit(0xfff0dc, 3.2), 'light');
     d.level.interiorLight(x, ys - 0.15, zDl, 0xfff0e0, 1.6, 4.2).userData.down = true;
   }
-  for (const s of sides) {
-    // Between the cross beams at x = 2.25, 4.5, 6.75 and 9 m.
-    for (const [a, b] of [[3.9, 4.42], [4.58, 6.67], [6.83, 8.5]]) {
-      const x = s * (a + b) / 2, w = b - a, z = -17.62;
-      d.box(x, ys - 0.045, z, w - 0.016, 0.09, 0.12, 0xd8dbd8, 'powder', 0.006);
-      d.box(x, ys - 0.06, z - 0.0605, w - 0.03, 0.045, 0.002, lit(0xfff3e4, 2.0), 'light');
-      for (const e of [-1, 1]) d.box(x + e * (w / 2 - 0.004), ys - 0.045, z, 0.008, 0.094, 0.124, 0x9aa0a2, 'metal');
-    }
-    for (const u of [4.6, 6.2, 7.8]) d.level.interiorLight(s * u, 2.05, -17.45, 0xf8f2e8, 2.0, 3.0);
-  }
 }
 
 export function pierFittings(d, put) {
-  deckKickLights(d);
+  lifebuoys(d);
   arcadeLights(d);
-  wayfindingMonolith(d);
   bikeStands(d);
   baggageAnnex(d);
   for (const s of sides) for (const t of sides) corrugatedSheet(d, s * 6.19, 1.29, -18.2 + t * 0.233, 4.7, 2.33, t);
@@ -945,15 +941,6 @@ export function pierFittings(d, put) {
   // The seaward windbreak and its fittings are gone: the quay railing in
   // TidewayHarbour stands on the cope instead.
   for (const s of sides) for (const t of sides) stairs(d, put, s, t);
-  // LED panels under the passenger deck light the quay below. They face
-  // down, so the lamp bake cannot leak through the deck onto its top.
-  for (const s of sides) {
-    const x = s * 5.6, y = 2.72;
-    d.box(x, y - 0.03, -20, 0.36, 0.06, 1.3, 0x3a4248, 'metal');
-    d.add(new THREE.PlaneGeometry(0.3, 1.2).rotateX(Math.PI / 2).translate(x, y - 0.061, -20),
-      new THREE.Color(0xdfeeff).multiplyScalar(6), 'light');
-    for (const k of sides) d.box(x, y - 0.062, -20 + k * 0.6, 0.32, 0.004, 0.02, 0x2a3036, 'metal');
-  }
 }
 
 // A cast channel with slotted covers. Keep the upper flange flush with
@@ -973,17 +960,6 @@ export function platformFittings(d, put) {
   for (let j=-8; j<=8; j++) {
     d.box(j*2.4,4.85,10,.102,.134,1.135,steel,'metal');
   }
-  // Hooded fluorescent cases light the wall maps and advertising bays.
-  for (const s of sides) {
-    for (const bay of [7.9,12.98]) {
-      const x = s*bay;
-      d.box(x,3.694,10.367,3.04,.128,.378,dark);
-      d.box(x,3.629,10.486,2.874,.064,.096,steel,'metal');
-      d.box(x,3.61,10.447,2.796,.058,.187,new THREE.Color(0xffe0ae).multiplyScalar(2.8),'light');
-    }
-    d.level.interiorLight(11.55*s,3.15,11.62,0xffce97,9.8,6.4);
-    d.level.interiorLight(17.46*s,3.17,11.27,0xffdfb8,7.3,5.9);
-  }
   // The platform drain runs along the raised stop's level stretch.
   drain(d, put, 0, 13.84, 81, stopFloor(0, 13.84));
   for (const s of sides) {
@@ -997,9 +973,8 @@ export function platformFittings(d, put) {
       for (const dx of [-1.25, 0, 1.25]) d.box(x+dx, 0.452, z, 0.019, 0.883, 0.013, steel);
       d.box(x, 0.873, z, 3.95, 0.046, 0.129, zinc, 'metal');
       d.box(x, 0.086, z, 3.91, 0.142, 0.061, steel, 'metal');
-      // Stainless splash guards either side of the gate hall entrances. The
-      // lobby side stays clean; the rust spray and hazard chevrons belong on
-      // the platform face, outside the lobby.
+      // Stainless splash guards either side of the gate hall entrances. The lobby
+      // side stays clean. Sea spray reaches the platform face.
       {
         const centre=9*k, w=4, wall=33.25*s, outside=32.75*s;
         d.box(33*s, 0.007, centre, 0.93, 0.014, w, dark, 'metal');
@@ -1012,7 +987,6 @@ export function platformFittings(d, put) {
             crop: t===k ? [0.05, 0.22, 0.37, 0.78] : [0.66, 0.02, 0.34, 0.96]});
           d.box(wall+s*0.012, 2.163, u+t*0.021, 0.031, 2.689, 0.028, steel, 'metal');
           const corner=centre+t*(w/2+0.05);
-          put('edge', outside-s*0.006, 0.946, corner, 0.284, 0.076, -s*Math.PI/2, {roll:Math.PI/2});
           for (const h of [0.794, 2.996]) d.add(new THREE.CircleGeometry(0.023, 6)
             .rotateY(s*Math.PI/2).translate(wall+s*0.038, h, corner), zinc, 'metal');
         }
@@ -1020,30 +994,16 @@ export function platformFittings(d, put) {
         d.box(wall+s*0.068, 3.751, centre, 0.198, 0.069, w+0.204, dark);
         d.box(wall+s*0.096, 3.713, centre, 0.124, 0.024, w-0.04, ivory, 'light');
         const reader=33.25*s, u=centre+k*(w/2+0.799);
-        d.box(reader+s*0.048, 1.317, u, 0.116, 0.537, 0.364, steel, 'metal');
-        d.box(reader+s*0.117, 1.317, u, 0.041, 0.481, 0.302, dark);
-        put('tap', reader+s*0.141, 1.358, u, 0.247, 0.247, s*Math.PI/2);
-        d.box(reader+s*0.145, 1.173, u, 0.038, 0.035, 0.213, 0x6fffd5, 'light');
-        d.box(reader+s*0.015, 0.559, u, 0.043, 1.01, 0.068, steel, 'metal');
+        d.box(reader+s*.027, 1.079, u, .057, .236, .156, steel, 'metal', .01);
+        d.box(reader+s*.059, 1.079, u, .022, .224, .146, dark, 'rubber', .009);
+        put('tap', reader+s*.0715, 1.101, u, .090, .090, s*Math.PI/2);
+        d.box(reader+s*.070, 1.006, u, .005, .005, .064, 0x75ccac, 'light');
+        d.box(reader+s*.009, .505, u, .023, .965, .032, steel, 'metal');
       }
     }
     for (const u of platformPosts) {
       d.box(u, 0.474, 10.278*s, 0.578, 0.924, 0.039, steel, 'metal');
       put('spray', u, 0.474, 10.302*s, 0.565, 0.912, face(s), {mirror:u<0});
-    }
-    // The west gate totem is the wayfinding monolith, with its own trim.
-    for (const [x, z] of [...tramAds(s), ...quayAds(s).filter((_, i) => s > 0 || i === 0)]) {
-      // Totems on the raised tram platform stand on its floor.
-      const y = stopFloor(x, z);
-      for (const f of sides) {
-        const front=x+f*0.23;
-        put('spray', front+f*0.032, y + 0.126, z, 1.557, 0.22, f*Math.PI/2, {mirror:s===f});
-        for (const k of sides) {
-          d.box(front, y + 1.58, z+k*0.701, 0.038, 2.607, 0.034, steel, 'metal');
-          d.add(new THREE.CircleGeometry(0.028, 6)
-            .rotateY(f*Math.PI/2).translate(front+f*0.035, y + 0.116, z+k*0.614), zinc, 'metal');
-        }
-      }
     }
   }
 }

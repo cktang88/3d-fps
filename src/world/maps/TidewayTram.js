@@ -3,8 +3,8 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { WIPER } from './TidewayDetail.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { addShadowProxy } from '../../render/Lod.js';
-import { CONTACT_WIRE, STREET_NEAR } from './TidewayStreet.js';
-import { strokeMesh } from './TidewayLettering.js';
+import { CONTACT_WIRE, STREET_NEAR, tramService } from './TidewayStreet.js';
+import { matrixDots, strokeMesh } from './TidewayLettering.js';
 
 // Two stopped articulated low-floor streetcars. The 15.1 m body length
 // takes its cue from the Pragoimex VarioLF. Here both ends have cabs,
@@ -267,7 +267,7 @@ function paneGlass(level, tint, { env = 1.5, opacity = 0.25, rain = false } = {}
     const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03, metalness: 0, ior: 1.5, envMapIntensity: env,
       transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
     m.name = 'tramPane';
-    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-out2' : '');
+    m.customProgramCacheKey = () => 'tram-pane' + (rain ? '-saloon' : '');
     m.onBeforeCompile = shader => {
       if (rain) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + STREET_NEAR);
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -720,7 +720,7 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
     return [u0, u1, t];
   });
   const coat = [];
-  const c = { level, d: coated(d, coat), put, lit, Z, X, open, number, lead, windows: shown, seats, roof: [] };
+  const c = { level, d: coated(d, coat), put, lit, Z, X, open, number, lead, destination: tramService(lead).cell, windows: shown, seats, roof: [] };
   bodyShell(c);
   for (const t of sides) {
     for (const o of openings(c, t)) if (o.door === undefined) glazing(c, t, o.poly, o.cab);
@@ -783,11 +783,10 @@ const GLYPHS = {
   // Access symbol, 6 units square: head, back, seat, leg and the wheel.
   wheelchair: [arc(2.7, 5.25, 0.42, 0.42, 0, 360, 8), [[2.55, 4.4], [2.4, 2.7], [4.0, 2.7], [4.7, 0.9], [5.3, 0.9]],
     [[2.5, 3.7], [3.7, 3.7]], arc(2.4, 2.0, 1.55, 1.55, 105, 395, 14)],
-  // Warning mark, the door-open arrows and the contactless waves.
+  // Door warning mark and the door-open arrows.
   bang: [[[2, 5.0], [2, 2.2]], [[2, 1.2], [2, 0.7]]],
   open: [[[0.2, 3], [1.6, 3]], [[0.9, 3.9], [0.2, 3], [0.9, 2.1]], [[2.4, 3], [3.8, 3]], [[3.1, 3.9], [3.8, 3], [3.1, 2.1]],
     [[2, 0.6], [2, 5.4]]],
-  tap: [arc(0.6, 3, 0.9, 1.1, -55, 55, 6), arc(0.6, 3, 1.9, 2.0, -50, 50, 8), arc(0.6, 3, 2.9, 2.9, -45, 45, 10)],
 };
 // Glyph coordinates are shared across doors, fleets and both cars.
 const glyphMeshes = new Map();
@@ -809,25 +808,15 @@ function lettering(text, place, weight = 0.42) {
 
 // Dot-matrix sign: lit 5 x 7 dots, lines centred on (0, 0), `pitch`
 // apart, mapped by `place(x, y)` with x to the reader's right.
-const DOTS = {
-  N: '10001110011010110011100011000110001', E: '11111100001000011110100001000011111', H: '10001100011000111111100011000110001',
-  T: '11111001000010000100001000010000100', S: '01111100001000001110000010000111110', O: '01110100011000110001100011000101110',
-  P: '11110100011000111110100001000010000', I: '01110001000010000100001000010001110', R: '11110100011000111110101001001010001',
-  0: '01110100011001110101110011000101110', 6: '00110010001000011110100011000101110', ' ': '0'.repeat(35),
-};
 function dotMatrix(lines, pitch, place) {
   const pos = [], idx = [], r = pitch * 0.36, rows = lines.length * 8 - 1;
   lines.forEach((line, li) => {
     const cols = line.length * 6 - 1;
-    [...line].forEach((ch, k) => {
-      const bits = DOTS[ch] ?? DOTS[' '];
-      for (let i = 0; i < 35; i++) {
-        if (bits[i] !== '1') continue;
-        const x = (k * 6 + (i % 5) - (cols - 1) / 2) * pitch, y = ((rows - 1) / 2 - li * 8 - Math.floor(i / 5)) * pitch;
-        const b = pos.length / 3;
-        for (const [dx, dy] of [[-r, -r], [r, -r], [r, r], [-r, r]]) pos.push(...place(x + dx, y + dy));
-        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      }
+    matrixDots(line, (column, row) => {
+      const x = (column - (cols - 1) / 2) * pitch, y = ((rows - 1) / 2 - li * 8 - row) * pitch;
+      const b = pos.length / 3;
+      for (const [dx, dy] of [[-r, -r], [r, -r], [r, r], [-r, r]]) pos.push(...place(x + dx, y + dy));
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     });
   });
   return surface(pos, idx);
@@ -1189,7 +1178,11 @@ function doorway(c, t, dc, opened) {
 function leaf(c, t, uc, lift, seal, opened, access) {
   const { d, level } = c, F = TRAM.floor, top = TRAM.doorTop, nrm = (u, y) => sideNormal(y, t), depth = 0.045;
   const a = uc - 0.318, b = uc + 0.318;
-  const outline = roundPoly([[a, F + 0.012], [b, F + 0.012], [b, top - 0.01], [a, top - 0.01]], [0.02, 0.02, 0.035, 0.035], 3);
+  // The closing edges have a tighter radius than the two outer
+  // corners. Follow the 90 mm radii of the portal at those corners
+  // or the shut door overlaps the painted skin above the gasket.
+  const outline = roundPoly([[a, F + 0.012], [b, F + 0.012], [b, top - 0.01], [a, top - 0.01]],
+    [0.02, 0.02, seal < 0 ? 0.0855 : 0.035, seal > 0 ? 0.0855 : 0.035]);
   const light = roundPoly([[uc - 0.25, 0.68], [uc + 0.25, 0.68], [uc + 0.25, top - 0.11], [uc - 0.25, top - 0.11]], 0.05, 3);
   const cuts = [0.4, 0.64, WAIST], verticals = Array.from({ length: 6 }, (_, i) => a + 0.1 * (i + 0.68));
   const paint = (u, y, cy) => cy < 0.64 ? film(wear(grime(maroon, y + 0.25), u, y), y) : col(0x23282d);
@@ -1206,24 +1199,13 @@ function leaf(c, t, uc, lift, seal, opened, access) {
     d.add(face(sheet(slice(roundPoly([[uc - 0.075, 0.93], [uc + 0.075, 0.93], [uc + 0.075, 1.08], [uc - 0.075, 1.08]], 0.012, 2)), glass), V(0, 0, t)), 0x1f5fbf, 'enamel');
     d.add(face(lettering(['wheelchair'], (x, y) => sign(uc + t * (x - 0.6) * s3, 1.005 + y * s3), 0.55), V(0, 0, t)), 0xf2f2ee, 'enamel');
   }
-  // Stickers on the outside of the glass: a yellow warning triangle by the
-  // closing edge of every leaf, and the fare notice on the leading leaf.
+  // A pinch warning marks each moving edge. Payment instructions stay
+  // at the validator, off the door glazing.
   const sticker = sideMap(c, t, lift - 0.0198), ink = sideMap(c, t, lift - 0.0192), us = uc + seal * 0.17;
   const tri = (r, y0) => [[us - r, y0], [us + r, y0], [us, y0 + r * 1.73]];
   d.add(face(sheet(slice(roundPoly(tri(0.048, 1.4), 0.008, 2)), sticker), V(0, 0, t)), 0xe8b416, 'enamel');
   d.add(face(sheet(slice(tri(0.044, 1.4035), [tri(0.036, 1.409)]), ink), V(0, 0, t)), 0x141517, 'enamel');
   d.add(face(lettering(['bang'], (x, y) => ink(us + t * x * 0.007, 1.44 + y * 0.007), 0.6), V(0, 0, t)), 0x141517, 'enamel');
-  if (seal < 0) {
-    const uf = uc - 0.12, y0 = 1.06;
-    d.add(face(sheet(slice(roundPoly([[uf - 0.06, y0], [uf + 0.06, y0], [uf + 0.06, y0 + 0.16], [uf - 0.06, y0 + 0.16]], 0.01, 2)), sticker), V(0, 0, t)), 0xeeeee8, 'enamel');
-    d.add(face(sheet(slice([[uf - 0.06, y0 + 0.115], [uf + 0.06, y0 + 0.115], [uf + 0.06, y0 + 0.15], [uf - 0.06, y0 + 0.15]]), ink), V(0, 0, t)), maroon, 'enamel');
-    d.add(face(lettering(['tap'], (x, y) => ink(uf + t * (x * 0.009 - 0.02), y0 + 0.07 + y * 0.009), 0.45), V(0, 0, t)), 0x1d2328, 'enamel');
-    // Small print as grey lines.
-    for (let i = 0; i < 3; i++) {
-      const y = y0 + 0.022 + i * 0.012, w = [0.085, 0.07, 0.08][i];
-      d.add(face(sheet(slice([[uf - w / 2, y], [uf + w / 2, y], [uf + w / 2, y + 0.004], [uf - w / 2, y + 0.004]]), ink), V(0, 0, t)), 0x8a8f93, 'enamel');
-    }
-  }
   // Soft rubber nosing along the closing edge.
   const ue = seal > 0 ? b : a, on = sideMap(c, t, lift - 0.022);
   const edge = [F + 0.03, WAIST, top - 0.03].map(y => [V(...on(ue, y)), V(seal, 0, 0), sideNormal(y, t)]);
@@ -1312,19 +1294,15 @@ function bogie(c, ub) {
 function bodyMarks(c, t) {
   const { d, put, lit, X, Z, number } = c;
   const yaw = t > 0 ? 0 : Math.PI;
-  // Amber side markers and the fleet number at each end.
+  // Amber side markers.
   for (const u of [-6.7, -2.25, 2.25, 6.7]) {
     d.add(turned([[0, 0], [0.03, 0], [0.032, 0.006], [0, 0.01]], 12, [X(u), 0.58, Z + t * HW], [X(u), 0.58, Z + t * 2]),
       glow(0xff7a10, 1.1), 'light');
   }
-  // Fleet number painted 0.11 m high clear of the open end leaf, and the
-  // night-line decal under each cab side window.
-  const on = sideMap(c, t, 0.0008), out = V(0, 0, t);
-  for (const k of sides) {
-    const s = 0.11 / 6, s2 = 0.0055;
-    d.add(face(lettering(FLEET[number] ?? '', (x, y) => on(k * 6.86 + t * x * s, 0.86 + y * s)), out), 0xe6e2d6, 'enamel');
-    d.add(face(lettering('03 NIGHT LINE', (x, y) => on(k * 6.84 + t * x * s2, 1.04 + y * s2), 0.5), out), 0xe6e2d6, 'enamel');
-  }
+  // One fleet number on each side, below the driving cab. The route
+  // belongs to the changeable display behind the glass.
+  const on = sideMap(c, t, 0.0008), out = V(0, 0, t), size = 0.079 / 6;
+  d.add(face(lettering(FLEET[number] ?? '', (x, y) => on(c.lead * 6.86 + t * x * size, 0.86 + y * size)), out), 0xe6e2d6, 'enamel');
   const paint = (u, y) => film(wear(livery(u, y, y), u, y), y);
   // Rubbing strip at 0.40 m: 50 x 12 mm black rubber with a 4 mm aluminium
   // insert, carried across the fairings.
@@ -1371,7 +1349,7 @@ function bodyMarks(c, t) {
   // A side destination display behind the glass by the middle door.
   const y = 2.33, v = sideAt(y);
   d.box(X(-1.55), y, Z + t * (v - 0.075), 1.0, 0.2, 0.02, black, 'enamel');
-  lit('dest', X(-1.55), y, Z + t * (v - 0.062), 0.9, 0.16, yaw);
+  lit(c.destination, X(-1.55), y, Z + t * (v - 0.062), 0.87, 0.145, yaw);
 }
 
 // ---- Cab ends: lofted nose, wrapped windscreen and brow ----
@@ -1555,14 +1533,14 @@ function cabEnd(c, k) {
   // ends as in service.
   const ud = noseU(2.87, 0) - 0.04;
   d.box(X(k * (ud - 0.04)), 2.74, Z, 0.04, 0.3, 1.7, 0x050607, 'enamel');
-  lit('dest', X(k * ud), 2.74, Z, 1.5, 0.25, ang);
+  lit(c.destination, X(k * ud), 2.74, Z, 1.38, 0.23, ang);
   // Mirrors on swan-neck arms at the pillars.
   for (const t of sides) {
     const ua = pillarAt(2.28) - 0.14, base = [X(k * ua), 2.28, Z + t * sideAt(2.28)];
     const tip = [X(k * (ua + 0.05)), 2.3, Z + t * (sideAt(2.28) + 0.28)];
-    d.pipe([base, [X(k * (ua - 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.1)], [X(k * (ua + 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.22)], tip], 0.016, black, 'enamel', 8, 10);
-    d.box(tip[0], 2.24, tip[2], 0.09, 0.26, 0.15, 0x16191c, 'enamel', 0.04);
-    d.box(tip[0] - k * 0.047, 2.24, tip[2], 0.006, 0.22, 0.12, 0x5d6a72, 'glass');
+    d.pipe([base, [X(k * (ua - 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.1)], [X(k * (ua + 0.02)), 2.34, Z + t * (sideAt(2.28) + 0.22)], tip], 0.012, black, 'enamel', 8, 10);
+    d.box(tip[0], 2.24, tip[2], 0.062, 0.26, 0.15, 0x16191c, 'enamel', 0.028);
+    d.box(tip[0] - k * 0.031, 2.24, tip[2], 0.004, 0.222, 0.118, 0x5d6a72, 'glass', 0.001);
   }
   // The droplet layer is one flat card per half, laid on the chord of the
   // curved glass across the swept area. The blades sweep a flat plane just
@@ -1898,10 +1876,16 @@ function bulkhead(c, k) {
   // and the vest on a hook beside the light, its silver bands catching
   // what light there is.
   const cf = X(back + k * 0.035), shade = (v, y, s) => cabGlow(v, y, k, live).multiplyScalar(s);
-  const glowBox = (v, y, dv, h, depth, s) => d.box(cf + k * depth / 2, y, Z + v, depth, h, dv, shade(v, y, s), 'light');
-  glowBox(-0.78, 0.92, 0.74, 0.78, 0.03, 1.35);
-  for (let i = 0; i < 7; i++) glowBox(-0.78, 0.68 + i * 0.022, 0.5, 0.008, 0.034, 0.35);
-  for (const [v, y, dv, h] of [[-0.78, 1.305, 0.74, 0.006], [-0.78, 0.535, 0.74, 0.006], [-1.146, 0.92, 0.006, 0.78], [-0.414, 0.92, 0.006, 0.78]]) glowBox(v, y, dv, h, 0.034, 0.3);
+  const cabinet = (v, y, dv, h, lift, depth, s) =>
+    d.box(cf + k * (lift + depth / 2), y, Z + v, depth, h, dv, shade(v, y, s), 'light');
+  cabinet(-0.78, 0.92, 0.74, 0.78, 0, 0.03, 1.35);
+  for (let i = 0; i < 7; i++) cabinet(-0.78, 0.68 + i * 0.022, 0.5, 0.008, 0.03, 0.004, 0.35);
+  // The door gasket seats on the front of the cabinet. Stop the
+  // vertical strips between the horizontal ones at the corners.
+  for (const s of sides) {
+    cabinet(-0.78, 0.92 + s * 0.385, 0.736, 0.006, 0.03, 0.003, 0.3);
+    cabinet(-0.78 + s * 0.365, 0.92, 0.006, 0.764, 0.03, 0.003, 0.3);
+  }
   d.box(cf + k * 0.035, 1.12, Z - 0.48, 0.008, 0.03, 0.03, 0x6c7377, 'metal');
   const ex = [X(back + k * 0.11), F + 0.15, Z + 1.06];
   d.add(turned([[0, 0], [0.055, 0], [0.058, 0.01], [0.058, 0.36], [0.045, 0.4], [0.02, 0.42], [0, 0.42]], 10, ex, [ex[0], 2, ex[2]]), 0xb01a16, 'enamel');
@@ -2197,10 +2181,10 @@ function saloon(c) {
   const full = [...sec, ...sec.slice(0, -1).reverse().map(([v, y]) => [-v, y])];
   d.add(face(grid(full.length, 2, (i, j) => [X(j ? cab - 0.02 : -cab + 0.02), full[i][1], Z + full[i][0]]), V(0, -1, 0)), ceilingWhite, 'laminate');
   for (const t of sides) {
-    // One strip above the seats on either side of each articulation.
-    // The print follows the cove's slope, held just below it on two rails.
-    for (const [a, b] of BAYS) {
-      const u = a < 0 ? a + 1 : b - 1;
+    // One diagram per bay, diagonally opposed so the other side stays
+    // clear above the windows. The print follows the cove's slope.
+    {
+      const u = t < 0 ? BAYS[0][0] + 1 : BAYS[1][1] - 1;
       const card = new THREE.PlaneGeometry(1.28, 0.12).rotateX(Math.atan2(2, 1)).rotateY(t > 0 ? Math.PI : 0);
       lit.shape('route03', card.translate(X(u), 2.551, Z + t * 1.023), undefined, 0.4);
       for (const [y, v] of [[2.525, 1.077], [2.579, 0.969]]) d.rod([X(u - 0.65), y, Z + t * v], [X(u + 0.65), y, Z + t * v], 0.006, alu, 'metal', 6);
@@ -2208,8 +2192,8 @@ function saloon(c) {
     // A continuous LED line along the top edge of each cove, broken only at
     // the gangways: an opal strip in a slim aluminium channel.
     for (const [a, b] of skipJoints([[-5.75, 5.75]], 0.05)) {
-      d.box(X((a + b) / 2), 2.592, Z + t * 0.93, b - a, 0.014, 0.075, alu, 'metal');
-      d.box(X((a + b) / 2), 2.584, Z + t * 0.93, b - a - 0.02, 0.004, 0.048, glow(0xfff4e2, 2.2), 'light');
+      d.box(X((a + b) / 2), 2.592, Z + t * 0.93, b - a, 0.014, 0.045, alu, 'metal');
+      d.box(X((a + b) / 2), 2.584, Z + t * 0.93, b - a - 0.02, 0.004, 0.028, glow(0xfff4e2, 2.2), 'light');
     }
     // Linear slot diffuser for the air, either side of the centre line.
     for (const [a, b] of skipJoints([[-5.6, -0.4], [0.4, 5.6]], 0.05)) {
@@ -2219,11 +2203,10 @@ function saloon(c) {
   }
   // Return-air grilles by the cab bulkheads.
   for (const k of sides) for (let i = -6; i <= 6; i++) d.box(X(k * (cab - 0.3)), 2.6, Z + i * 0.04, 0.3, 0.012, 0.014, 0x2a2e31, 'metal');
-  // Passenger information screens hung across the aisle over the middle
-  // door and the bogie bays, clear of the articulations, two-sided so they
-  // read along the car both ways: amber dot-matrix current stop signs on a
-  // black ground behind smoked glass.
-  for (const u of [-3.9, 0, 3.9]) {
+  // A single double-sided stop indicator serves the 12.1 m saloon.
+  // The central mounting clears the two flexible joints.
+  {
+    const u = 0;
     d.box(X(u), C - 0.24, Z, 0.07, 0.24, 0.66, 0x15191d, 'enamel', 0.025);
     for (const f of sides) {
       d.box(X(u) + f * 0.036, C - 0.24, Z, 0.004, 0.15, 0.56, 0x050607, 'glass');

@@ -1,5 +1,5 @@
 // node tools/qa/tideway_harbour.mjs --check        Run the fixture, no browser
-// node tools/qa/tideway_harbour.mjs --overlap      Also scan 15 player positions
+// node tools/qa/tideway_harbour.mjs --overlap      Also scan 23 player positions
 // node tools/qa/tideway_harbour.mjs transfer elbow isolation thruster
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -21,6 +21,14 @@ const cameras = [
   ['elbow', -18.5, 0, -22.4, -29.3, 7.05, -30.3, 62],
   ['isolation', -6.7, 0, -23.45, -7, 0.67, -24.58, 64],
   ['thruster', 30.3, 0, -23.55, 31.4, 0.55, -35.4, 64],
+  ['eastPortal', 24.6, 0, 20.4, 32.56, 2.88, 21.5, 84],
+  ['buffer', -27.5, 0, 21.08, -31.96, 0.74, 21.4, 71],
+  ['ticketDesk', -28.11, 0, 16.05, -32.5, 1.98, 16.31, 83],
+  ['saloonCentre', -17.78, 0.3, 21.5, -9.5, 2.05, 21.5, 73],
+  ['bag', 7.52, 0.25, 16.1, 7.44, 0.87, 14.69, 78],
+  ['quayBench', 5.84, 0, -13.71, 5, 0.65, -12.12, 80],
+  ['caseFace', -0.81, 0.25, 16.09, -2.166, 1.67, 15.75, 85],
+  ['eastCab', 24.7, 0, 21.5, 19.7, 2.6, 21.5, 67],
 ];
 
 // The physics proxies intentionally omit thin grab rails. Check the loaded
@@ -65,6 +73,7 @@ async function check(overlap) {
   let walks = 0;
   try {
     checkSupports(game.level.group);
+    checkFittings(game.level.group);
     for (const [, x, y, z] of cameras) stand([x, y, z]);
     for (const hz of [30, 60, 120]) {
       const step = moveY => {
@@ -114,6 +123,45 @@ async function check(overlap) {
   } finally {
     game.physics.world.free();
   }
+}
+
+// Check the assembled surfaces. These sit in several merged meshes, so
+// measuring the untransformed builder inputs misses misplaced attachments.
+function checkFittings(group) {
+  const panels = group.children.filter(m => m.material?.name === 'tideway-bench-pans');
+  const detail = group.children.filter(m => m.material?.name?.startsWith('detail-'));
+  function measure(part, origin, axis, distance, meshes = detail) {
+    const ray = new Raycaster(new Vector3(...origin), new Vector3(...axis), 0, distance + 0.003);
+    const hit = ray.intersectObjects(meshes, false)[0];
+    assert(hit && Math.abs(hit.distance - distance) < 0.002,
+      part + ' at ' + origin + ' expected ' + distance + ' m, got ' + hit?.distance);
+  }
+  for (const s of [-1, 1]) {
+    // The shop cornice once cut across both portal openings. The leaves
+    // clear the contact wire, with a recessed backing visible in its slot.
+    for (const y of [3.89, 4.1, 5.55, 5.87])
+      measure('door leaf', [32 * s, y, 21.56], [s, 0, 0], 0.606);
+    measure('wire slot', [32 * s, CONTACT_WIRE.height, 21.56], [s, 0, 0], 0.726);
+    measure('quay rail', [s * 4.68, 1.1, -25.7], [0, 0, -1], 0.1288);
+    measure('screen post', [s * 2.3, 1.73, 13.825], [-s, 0, 0], 0.177);
+    measure('screen rail', [s * 2.3, 1.07, 14.7], [-s, 0, 0], 0.1795);
+  }
+  // The glass guard at the grill carries a folded metal shelf. A ray
+  // down from the shelf sees steel at 1.456 m. Looking back up from
+  // just outside a bracket finds the same plane on the shelf underside.
+  const metal = detail.filter(m => m.material.name === 'detail-metal');
+  const steel = detail.filter(m => m.material.name === 'detail-stainless');
+  for (const x of [30.736, 28.99, 26.584]) {
+    measure('shelf support', [x, 1.49, 26.977], [0, -1, 0], 0.034, steel);
+    measure('shelf underside', [x, 1.397, 26.977], [0, 1, 0], 0.059, metal);
+  }
+  const down = [0, -1, 0];
+  for (const [x, y, z] of [[-5, 0, -12.12], [5, 0, -12.12], [-7.58, 0.25, 14.7],
+    [7.58, 0.25, 14.7], [0, 0.25, 15.24]]) {
+    measure('pressed pan', [x, y + 0.6, z], down, 0.13, panels);
+    measure('arm above pan', [x + 0.27, y + 0.8, z], down, 0.124);
+  }
+  measure('cup lid', [8.197, 1.2, 14.674], down, 0.39);
 }
 
 const args = process.argv.slice(2);

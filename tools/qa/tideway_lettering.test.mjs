@@ -1,9 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strokeMesh } from '../../src/world/maps/TidewayLettering.js';
+import { matrixDots, strokeMesh } from '../../src/world/maps/TidewayLettering.js';
+import { tramService } from '../../src/world/maps/TidewayStreet.js';
+import { nightLine } from '../../src/world/maps/TidewayService.js';
 
 const cross = ([x, y], [u, v]) => x * v - y * u;
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-7, `${a} ≠ ${b}`);
+
+test('opposing trams use their own departure and every dot fits the destination panel', () => {
+  const lines = [['THIS STOP', 1], ['PIER 06', 1]];
+  for (const [side, expectedVia, expectedPlatform] of [[1, 'Palace · Victoria', 'A'], [-1, 'East Bank', 'B']]) {
+    const { destination, via, platform, cell } = tramService(side);
+    assert.equal(platform, expectedPlatform);
+    assert.equal(cell, 'dest' + platform);
+    assert.equal(via, expectedVia);
+    assert.equal(destination, nightLine.find(row => row[3] === platform)[1]);
+    lines.push(['03 ' + destination, 2], ['Via ' + via, 1]);
+  }
+  for (const [line, size] of lines) {
+    const lit = new Set();
+    assert.ok((line.length * 6 - 1) * size <= 156, line);
+    matrixDots(line.toUpperCase(), (x, y) => {
+      assert.ok(y >= 0 && y < 7 && x >= 0 && x % 6 < 5);
+      lit.add(Math.floor(x / 6));
+    });
+    for (let i = 0; i < line.length; i++) assert.equal(lit.has(i), line[i] !== ' ', line[i]);
+  }
+});
 
 // The boundary's signed area must agree with the painted face, including
 // holes. Perimeter catches internal return walls that cancel in signed area.

@@ -34,9 +34,9 @@ const flavors = [
   ['#ac3964','Prawn cocktail'], ['#5b315d','Smoky bacon'], ['#b77229','Roast chicken'],
 ];
 const sweets = [
-  ['#663326','Cocoa'], ['#d59226','Honeycomb'], ['#98334a','Fruit Chews'],
-  ['#2f6952','After Mint'], ['#295881','Crisp Bar'], ['#885127','Caramel'],
-  ['#b32c23','Wafers'], ['#663c82','Hazelnut'],
+  ['#663326','Cocoa','95p'], ['#d59226','Honeycomb','£1.15'], ['#98334a','Fruit Chews','85p'],
+  ['#2f6952','After Mint','£1.35'], ['#295881','Crisp Bar','£1.00'], ['#885127','Caramel','£1.20'],
+  ['#b32c23','Wafers','95p'], ['#663c82','Hazelnut','£1.25'],
 ];
 const ink = '#192634', paper = '#faf6e9';
 const rect = (c,x,y,w,h,color) => { c.fillStyle=color; c.fillRect(x,y,w,h); };
@@ -130,10 +130,18 @@ export function newsPrint(c, photos) {
       c.fillStyle=['#c67823','#eba942','#ffe19a','#f8c962'][j];
       c.beginPath(); c.ellipse(65+13*j,163-3*(j%2),32,16,j-.4,0,2*Math.PI); c.fill();
     }
-    type(c,'SEA SALT     /     40 g',w/2,204,10,paper,w-12);
+    type(c,'POTATO CRISPS     /     40 g',w/2,204,9,paper,w-12);
+    // Stock film catches narrow, broken highlights at the crimp.
+    for(let f=0;f<19;f++) {
+      const x=8+(f*37+11*i)%(w-16);
+      c.save();
+      c.translate(x,f%2?11:h-12); c.rotate(.45*Math.sin(f+i));
+      rect(c,0,0,1+f%2,(f%2?1:-1)*(7+f%8*3),'#ffffff28');
+      c.restore();
+    }
     for(const side of [0,w-16]) rect(c,side,0,16,h,'rgba(0,0,0,.09)');
   });
-  for(const [i,[col,name]] of sweets.entries()) {
+  for(const [i,[col,name,value]] of sweets.entries()) {
     cell(c,bar(i),(w,h)=>{
       rect(c,0,0,w,h,col);
       for (let x=0;x<w;x+=8) {
@@ -144,10 +152,11 @@ export function newsPrint(c, photos) {
       type(c,name,0,0,38,paper,152,'Georgia,serif');
     });
     cell(c,price(i),(w,h)=>{
-      rect(c,0,0,w,h,col);
-      type(c,name,6,33,20,paper,71);
-      rect(c,w-46,6,41,h-12,'#ffdb76');
-      type(c,'£1.25',w-44,33,17,ink,37);
+      rect(c,0,0,w,h,paper);
+      rect(c,0,0,7,h,col);
+      type(c,name,11,22,16,ink,65);
+      bars(c,12,29,44);
+      type(c,value,77,35,24,ink,45);
     });
   }
 }
@@ -225,19 +234,46 @@ const drinks = [
 ];
 function wrap(i) { return [i%4*128,Math.floor(i/4)*208,128,166]; }
 function cost(i) { return [i%4*128,Math.floor(i/4)*208+166,128,42]; }
-const coolerTitle = [0,416,512,96];
+const thermostat = [0,416,192,88];
+// The street cooler uses the same bottling and ticket sheet at half
+// resolution in its existing atlas. Leave a texel guard on each side.
+export function drinkCrop(k, price=false) {
+  const [x,y,w,h]=k<0?thermostat:price?cost(k):wrap(k);
+  return [(x+3)/512,(y+3)/512,(w-6)/512,(h-6)/512];
+}
 export function drinkPrint(c) {
   for (const [i,[name,brand,body,cap,value]] of drinks.entries()) {
     cell(c,wrap(i),(w,h)=>{
       rect(c,0,0,w,h,body);
       rect(c,0,0,w,13,cap);
+      if(i<6) {
+        // Moulded cap, retaining ring, shoulder and the fluid meniscus.
+        for(let x=0;x<w;x+=5) rect(c,x,0,2,12,'#ffffff42');
+        rect(c,0,13,w,14,'#bfdbe676');
+        rect(c,0,14,w,3,cap);
+        rect(c,0,26,w,2,'#ffffff99');
+        rect(c,0,28,w,3,'#1c090a63');
+      }
       rect(c,0,63,w,64,brand); rect(c,0,64,w,2,paper); rect(c,0,124,w,2,paper);
       c.textAlign='center';
       type(c,name,w/2,96,20,paper,54,'Georgia,serif');
       type(c,i<6?'500 ml':'330 ml',w/2,112,8,paper,44);
       for (let j=0;j<5;j++) rect(c,6,77+j*5,19,2,'#ffffff6e');
       bars(c,100,91,24);
-      if (i>=6) rect(c,0,h-5,w,5,'#aeb6bc');
+      if (i>=6) {
+        rect(c,0,0,w,8,'#c4c8c9');
+        rect(c,0,8,w,3,'#6f797e');
+        rect(c,0,h-5,w,5,'#aeb6bc');
+      } else {
+        for(const y of [51,134,139,144]) {
+          rect(c,0,y,w,2,'#fff9ee42');
+          rect(c,0,y+2,w,2,'#25131833');
+        }
+        for(let x=0;x<w;x+=26) rect(c,x,h-11,8,11,'#130b1233');
+      }
+      const foot=c.createLinearGradient(0,h-21,0,h);
+      foot.addColorStop(0,'#02060c00'); foot.addColorStop(1,'#02060c83');
+      rect(c,0,h-21,w,21,foot);
     });
     cell(c,cost(i),(w,h)=>{
       rect(c,0,0,w,h,paper); rect(c,0,0,8,h,brand);
@@ -245,9 +281,10 @@ export function drinkPrint(c) {
       type(c,'£'+value,81,28,17,ink,43);
     });
   }
-  cell(c,coolerTitle,(w,h)=>{
-    rect(c,0,0,w,h,'#21576d');
-    type(c,'CHILLED DRINKS',49,68,53,paper,w-98);
+  cell(c,thermostat,(w,h)=>{
+    rect(c,0,0,w,h,'#131919');
+    type(c,'3.6°C',12,61,45,'#a9e0ad',116,'monospace');
+    for(const y of [16,50]) rect(c,146,y,29,22,'#4b5050');
   });
 }
 
@@ -259,8 +296,37 @@ function trim(g,[x,y,w,h],small=false) {
     uv.setXY(i,(x+2+uv.getX(i)*(w-4))/W,1-(y+2+(1-uv.getY(i))*(h-4))/H);
   return g;
 }
-export function foldedPaper(i) {
-  return trim(new THREE.PlaneGeometry(.263,.35),spread(i));
+// Work from the folded bottom edge up. Every copy rests on the
+// preceding one, with a few millimetres of side slip. The top sheet
+// curls at the free corner and rolls over the spine towards the viewer.
+export function foldedPaper(d,P,m,i) {
+  const copies=[3,1,5][i], thickness=.0042, r=thickness/2;
+  const f=fixture(d,P,m);
+  for(let j=0;j<copies;j++) {
+    const x=.003*Math.sin(i*4+j*2), z=thickness*j, w=.263, h=.35-r;
+    const top=j===copies-1;
+    const lift=(u,v)=>top?.006*Math.pow(u,6)*Math.pow(v,4):0;
+    const edge=new THREE.BoxGeometry(w,h,thickness,4,4,1);
+    const p=edge.attributes.position;
+    for(let n=0;n<p.count;n++) {
+      const u=p.getX(n)/w+.5, v=p.getY(n)/h+.5;
+      const lip=p.getZ(n)>0?lift(u,v):0;
+      p.setZ(n,z+p.getZ(n)+thickness/2+lip);
+    }
+    edge.computeVertexNormals();
+    const stock=[0xbab6a8,0xd6d3c9,0xc9c7bc][(i+j)%3];
+    f.add(edge.translate(x,r/2,0),stock);
+    const fold=new THREE.CylinderGeometry(r,r,w,4,1,false,0,Math.PI);
+    f.add(fold.rotateZ(-Math.PI/2).translate(x,-.175+r,z+r),stock);
+    if (!top) continue;
+    const cover=new THREE.PlaneGeometry(w,h,4,4), q=cover.attributes.position;
+    for(let n=0;n<q.count;n++) {
+      const u=q.getX(n)/w+.5, v=q.getY(n)/h+.5;
+      q.setZ(n,z+thickness+.0005+lift(u,v));
+    }
+    cover.computeVertexNormals();
+    f.print(cover.translate(x,r/2,0),spread(i));
+  }
 }
 function fixture(d,P,m) {
   const add=(g,c,k='laminate')=>d.add(g.applyMatrix4(m),c,k);
@@ -312,35 +378,62 @@ function fiction(f,x,y,width,index) {
     }
   }
 }
+// Two creased faces close along the crimp and the side gussets. The
+// narrow seam at the bottom bears directly on the shelf, including when
+// the package leans or the next one has slipped towards the back.
+function snackBag(seed) {
+  const h=.215+.006*(seed%4), w=.157;
+  const us=[0,.075,.25,.48,.68,.915,1], vs=[0,.045,.14,.35,.64,.87,.95,1];
+  const pos=[], uv=[], index=[];
+  for(const sign of [1,-1]) for(const [j,v] of vs.entries()) for(const [i,u] of us.entries()) {
+    const side=i===0||i===us.length-1, hem=j===0||j===vs.length-1;
+    const roll=Math.sin(Math.PI*v);
+    const crown=hem||side?0:Math.pow(Math.sin(Math.PI*u)*roll,.55);
+    const crimp=(j===1||j===vs.length-2)?.004:.046;
+    const fold=.0035*Math.sin(6*u+seed+3*j)*Math.sin(8*v+2*i+seed);
+    const x=(u-.5)*w*(1-.15*roll)+.005*Math.sin(seed*7+j*2);
+    const y=h*v+(j===vs.length-1?.005*Math.sin(i+seed*11):0);
+    const z=-.022*v+fold+sign*crown*(crimp+.003*Math.sin(i*3+seed*8+sign*j));
+    const a=pos.length/3, b=a-us.length;
+    pos.push(x,y,z);
+    uv.push(sign>0?u:.09*(1-u),v);
+    if(i&&j) {
+      // Join each crimp corner to the interior. A diagonal from seam to
+      // seam here would flatten both faces onto the same tiny triangle.
+      if((i===1&&j===vs.length-1)||(i===us.length-1&&j===1))
+        index.push(...(sign>0?[b-1,b,a-1,b,a,a-1]:[b-1,a-1,b,b,a-1,a]));
+      else index.push(...(sign>0?[b-1,b,a,b-1,a,a-1]:[b-1,a,b,b-1,a-1,a]));
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
 function savoury(f,x,y,width,index) {
   const n=width>.8?5:4;
-  // Crimped seams touch the shelf. Creases taper the puffed front and
-  // vary with the folds in each bag, independent of the paper labels.
-  f.box(x,y+.019,.304,width,.038,.012,rail,'powder');
+  f.box(x,y+.012,.304,width,.024,.007,rail,'powder');
   for(let j=0;j<n;j++) {
-    const seed=j+index*3, h=.211+.008*(seed%4), w=.157, u=x+(j-(n-1)/2)*width/n;
-    const g=new THREE.PlaneGeometry(w,h,4,4), p=g.attributes.position;
-    for(let i=0;i<p.count;i++) {
-      const v=i%5, row=Math.floor(i/5), crown=Math.sin(Math.PI*v/4)*Math.sin(Math.PI*row/4);
-      const x0=p.getX(i)*(1-.14*crown)+.004*Math.sin(seed*7+row*2);
-      const y0=p.getY(i)+h/2+(row===0?.006*Math.sin(v+seed*11):0);
-      p.setXYZ(i,x0,y0,.068*crown+.004*Math.sin(v*3+seed*2+row));
-    }
-    g.computeVertexNormals();
-    f.print(g.rotateX(-.09).translate(u,y,.222+.006*(seed%3)),packet((index+(j>=3?1:0))%6));
+    const seed=j+index*3, u=x+(j-(n-1)/2)*width/n;
+    if(seed%13===4) continue;
+    const z=seed%7===0?.148:.226+.006*(seed%3);
+    const bag=snackBag(seed).rotateY(.14*Math.sin(seed*5)).translate(u,y,z);
+    f.print(bag,packet((index+(j>=3?1:0))%6));
   }
 }
 function counterTray(f,x,y,z,width,n,offset) {
   f.box(x,y+.007,z-.078,width,.014,.16,rail,'powder');
   for(let j=0;j<n;j++) {
     const u=x+(j-(n-1)/2)*width/n, k=(offset+j)%8, w=width/n-.005;
-    f.box(u,y+.045,z-.078,w,.062,.155,0xd9c3a0);
+    f.box(u,y+.045,z-.078,w,.062,.155,0x9e856a);
     for (let m=-1;m<=1;m++) {
       const h=.123+.007*((k+m+2)%3), px=u+m*w/3;
       f.box(px,y+.076+h/2,z-.032,w*.31,h,.031,0x664334);
       f.front(px,y+.076+h/2,z-.0156,w*.31,h,bar(k));
     }
-    f.front(u,y+.045,z,w,.062,price(k));
+    f.front(u,y+.045,z,.087,.035,price(k));
   }
 }
 export function tillStock(d,P,m,top) {
@@ -390,13 +483,13 @@ export function stockShelves(d,P,glow) {
   }
 }
 
-function bottle(k) {
+export function drinkBottle(k,sides=10) {
   const can=k>=6, h=can?.123:k>=4?.221:.237;
   const profile=can?
     [[.029,0],[.033,.005],[.033,.111],[.029,.118],[.029,h],[0,h]]:
-    [[.031,0],[.034,.008],[.034,h*.70],[.031,h*.77],[.014,h-.035],[.014,h-.019],
+    [[.03,0],[.034,.009],[.034,h*.7],[.031,h*.77],[.015,h-.034],[.014,h-.019],
       [.016,h-.019],[.016,h],[0,h]];
-  const g=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),9);
+  const g=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),sides);
   const uv=g.attributes.uv;
   for(let i=0;i<uv.count;i++) uv.setY(i,profile[i%profile.length][1]/h);
   return g.rotateY(Math.PI);
@@ -406,16 +499,21 @@ export function drinkCooler(d,P,glow,level,glass) {
   const steel=0x424548, casing=0x2a2d30;
   f.box(0,.1,.35,1.4,.2,.7,casing,'powder');
   f.box(0,1.91,.35,1.4,.18,.7,casing,'powder');
-  f.box(0,1.01,.034,1.32,1.62,.068,0x767d81,'powder');
+  f.box(0,1.01,.034,1.32,1.62,.068,0xc6cbca,'powder');
   for(let j=0;j<6;j++) f.box(.3,.055+j*.017,.703,.647,.008,.006,0x121617,'powder');
-  f.front(0,1.91,.701,1.03,.153,coolerTitle,true);
+  // A removable vent and a small working thermostat, clear of both doors.
+  for(let i=0;i<5;i++) f.box(-.139,1.866+.019*i,.702,.91,.007,.004,0x121617,'powder');
+  f.front(.558,1.91,.701,.094,.043,thermostat,true);
   for (const sign of [-1,1]) {
     f.box(sign*.68,1.01,.35,.04,1.62,.7,casing,'powder');
-    f.box(sign*.649,1.01,.622,.022,1.54,.027,glow(0xf4f8ff,2.9),'light');
+    f.box(sign*.6545,1.01,.609,.011,1.54,.014,glow(0xf4f8ff,1.45),'light');
     f.box(sign*.665,1.01,.702,.035,1.555,.03,steel,'powder');
     f.box(sign*.017,1.01,.702,.03,1.555,.03,steel,'powder');
-    f.box(sign*.065,1.05,.758,.018,.56,.02,0xb9bec2,'stainless');
-    for(const y of [.8,1.3]) f.box(sign*.065,y,.733,.012,.012,.032,0xb9bec2,'stainless');
+    f.add(new THREE.CylinderGeometry(.0105,.0105,.53,8).translate(sign*.064,1.05,.767),0xb9bec2,'stainless');
+    for(const y of [.8,1.3]) {
+      const start=new THREE.Vector3(sign*.017,y,.713), end=new THREE.Vector3(sign*.064,y,.767);
+      f.add(new THREE.TubeGeometry(new THREE.LineCurve3(start,end),1,.008,8),0xb9bec2,'stainless');
+    }
     level.mesh(glass,new THREE.PlaneGeometry(.617,1.558).translate(sign*.34,1.01,.698)
       .applyMatrix4(m),{cast:false});
   }
@@ -432,7 +530,7 @@ export function drinkCooler(d,P,glow,level,glass) {
         const seed=11*row+7*i+j;
         // A few front bottles have sold. Show the next one in line.
         const z=seed%13===0?.435:.534+.006*Math.sin(seed);
-        const stock=bottle(k).rotateY(.24*Math.sin(seed*7)).translate(u+j*.09,y+.006,z);
+        const stock=drinkBottle(k).rotateY(.24*Math.sin(seed*7)).translate(u+j*.09,y+.006,z);
         if(k>=6 && seed%5!==0)
           f.print(stock.clone().translate(0,.123,0),wrap(k),true);
         f.print(stock,wrap(k),true);
