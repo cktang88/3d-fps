@@ -115,12 +115,12 @@ function plantMesh(points,colors,indices) {
 // Gazania. A domed disk hides the junction of the stem and the dark
 // bases of the rays. The inner petals stand up above the outer skirt.
 function daisy(d,x,y,z,phase) {
-  const points=[0,.008,0], colors=[1,.48,.022], indices=[];
+  const points=[0,.008,0], colors=[1,.64,.022], indices=[];
   const radius=.044+.005*sin(phase*7.2), gold=.43+.23*cos(phase);
   for (let i=0;i<10;i++) {
     const a=i*pi/5;
     points.push(.011*sin(a),.002,.011*cos(a));
-    colors.push(.71,.211,.007);
+    colors.push(.49,.172,.007);
     indices.push(0,i+1,(i+1)%10+1);
   }
   for (let i=0;i<21;i++) {
@@ -130,7 +130,7 @@ function daisy(d,x,y,z,phase) {
     const ray=(u,h,v)=>points.push(u*cos(a)+v*sin(a),h,v*cos(a)-u*sin(a));
     for (const s of sides) {
       ray(s*.003,.001,.009);
-      colors.push(.062,.019,.008);
+      colors.push(.038,.012,.002);
       ray(s*.007,.69*rise,r*.68);
       colors.push(1,gold*(1+.09*s),.009);
     }
@@ -139,28 +139,29 @@ function daisy(d,x,y,z,phase) {
     indices.push(b,b+1,b+2,b+2,b+1,b+3,b+1,b+4,b+3);
   }
   const g = plantMesh(points,colors,indices);
-  d.add(g.rotateX(.55+.29*sin(phase)).rotateY(phase).translate(x,y,z),0xffffff,'leaf');
+  d.add(g.rotateX(.38+.26*sin(phase)).rotateY(phase).translate(x,y,z),0xffffff,'leaf');
 }
 
-// The bed sits at the top of the 82 cm tiled plinth. Each tuft grows from
-// this plane, with grey-green folded leaves arching out from the root.
-export function flowers(d,x,z,side) {
-  const phase=x*7.2+z*3.7, y=.846, height=.217+.033*cos(phase*3);
+// Outer leaves arch close to the soil. The new growth at the heart
+// of each plant turns upwards beside the flower stalks.
+export function flowers(d,x,z,side,soil) {
+  const phase=x*7.2+z*3.7, y=soil-.003, height=.212+.04*cos(phase*3);
   const points=[], colors=[], indices=[];
-  for (let i=0;i<15;i++) {
-    const a=phase+i*2.4, r=.204-.008*i, h=height*(.68+.015*i);
+  for (let i=0;i<13;i++) {
+    const a=phase+i*2.4, r=.214-.01*i+.024*cos(a*3), h=height*(.38+.043*i+.088*sin(a));
+    const width=.014+.004*sin(a*5), twist=.024*cos(a*7);
     const b=points.length/3;
     const blade=(u,v,up,tint)=>{
       points.push(x+u*cos(a)+r*v*sin(a),y+h*up,z-u*sin(a)+r*v*cos(a));
-      colors.push(tint*.67,tint,tint*.87);
+      colors.push(tint*(i<2 ? 1.06 : .68),tint,tint*(.77+.21*cos(a)));
     };
-    blade(0,0,0,.21);
-    for (const t of [-1,0,1]) blade(.018*t,.38,.77-.05*t*t,t ? .63 : .91);
-    for (const t of [-1,0,1]) blade(.014*t,.77,.99-.032*t*t,t ? .85 : 1.14);
-    blade(.009*cos(phase+i),1,.82+.17*sin(a),1.16);
+    blade(0,.065,0,.24);
+    for (const t of [-1,0,1]) blade(width*t,.36,.78-.06*t*t,t ? .63 : .91);
+    for (const t of [-1,0,1]) blade(.81*width*t+.44*twist,.73,.99-.032*t*t+.052*t*sin(a),t ? .85 : 1.14);
+    blade(twist,1,.72+.2*sin(a),1.16);
     for (const j of [0,1,2, 0,2,3, 1,4,2, 2,4,5, 2,5,3, 3,5,6, 4,7,5, 5,7,6]) indices.push(b+j);
   }
-  d.add(plantMesh(points,colors,indices),0x678657,'leaf');
+  d.add(plantMesh(points,colors,indices),0x82985d,'leaf');
   for (const s of sides) {
     if (s===-1 && cos(phase)<-.34) continue;
     const tip=[x+.103*s,y+height+.013*s,z+side*.084];
@@ -170,24 +171,28 @@ export function flowers(d,x,z,side) {
 }
 
 export function fronds(d,x,z,h) {
-  // Each cut leaf base leaves a diamond scar. Stagger the following row
-  // by half a spacing and keep the deeper, fresher bases
-  // under the live fronds. All four corners bed into the tapered trunk.
+  // Follow the spiral left by pruning. Keep the deeper, fresher bases
+  // under the live fronds. Each scar has a slanted cut and four corners
+  // buried at least as deep as the flats of the nine-sided trunk.
   const points=[], colors=[], indices=[], rows=Math.round((h-.9)/.105);
   for (let j=0;j<rows;j++) for (let i=0;i<6;i++) {
-    const y=.941+j*(h-.994)/(rows-1), a=(i+.53*j)*pi/3+x+z;
-    const b=points.length/3, shade=.85+.21*cos(a*7.62+j);
+    const phase = x*.68+z*1.7+j*4.32+i*2.4;
+    const y=.92+j*(h-1.045)/(rows-1)+.009*sin(phase);
+    const a=(i+.576*j)*pi/3+x+z+.047*cos(phase);
+    const b=points.length/3, shade=.77+.21*cos(a*7.62+j);
+    const cut=.027+.011*sin(phase*1.54)+.072*Math.max(0,1-(h-y)*1.8);
     function scar(angle,dy,depth,tint) {
       const r=.18-.06*(y+dy-.8)/(h-.8)+depth;
       points.push(x+r*sin(angle),y+dy,z+r*cos(angle));
       colors.push(tint*shade,tint*shade,tint*shade);
     }
-    scar(a,.012,.036+.079*Math.max(0,1-(h-y)*2),1.28);
-    scar(a,-.108,-.011,.38);
-    scar(a+.52,-.007,-.004,.6);
-    scar(a,.096,-.009,1.04);
-    scar(a-.52,.004,-.004,.7);
-    for (const k of [0,1,2, 0,2,3, 0,3,4, 0,4,1]) indices.push(b+k);
+    scar(a-.063,-.012,cut*.72,.71);
+    scar(a,-.11,-.013,.39);
+    scar(a+.59,-.013,-.013,.53);
+    scar(a,.108,-.013,.79);
+    scar(a-.59,.009,-.013,.62);
+    scar(a+.051,.033+.009*cos(phase),cut,1.39);
+    for (const k of [0,1,2, 0,2,5, 5,2,3, 5,3,4, 0,5,4, 0,4,1]) indices.push(b+k);
   }
   d.add(plantMesh(points,colors,indices),0x8a674f,'wood');
 }

@@ -392,12 +392,19 @@ export function build(level) {
   const deco = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
   const ball = (m, x, y, z, a, b, c, seed = 1) => level.mesh(m, new THREE.IcosahedronGeometry(1, seed)
     .scale(a, b, c).translate(x, y, z), { worldUV: 1.3, cast: seed > 0 });
-  const plinth = (m, x, z, w, d, h) => {
+  const plinth = (m, x, z, w, d, h, planted = false) => {
     // Keep the full solid for navigation. Only the middle course is visible
     // between the footing and cap, including when seen from the high walk.
     box(m, x, h / 2, z, w, h, d, { render: false });
     box(m, x, h / 2 + 0.04, z, w, h - 0.34, d, detail);
-    box('limestone', x, h - 0.065, z, w + 0.12, 0.14, d + 0.12, detail);
+    if (planted) {
+      // Return the coping around the bed. The soil sits below the lip,
+      // so neither its edges nor a horizontal slab project above the stone.
+      for (const s of sides) {
+        box('limestone',x,h-.065,z+s*(d/2-.025),w+.12,.14,.17,detail);
+        box('limestone',x+s*(w/2-.025),h-.065,z,.17,.14,d-.22,detail);
+      }
+    } else box('limestone', x, h - 0.065, z, w + 0.12, 0.14, d + 0.12, detail);
     deco('concreteDirty', x, 0.10, z, w + 0.06, 0.24, d + 0.06);
     level.blob(x, z, w + 1, d + 1);
   };
@@ -625,8 +632,9 @@ export function build(level) {
   }
   function planter(x, z, wide = false) {
     const w = wide ? 3.5 : 1.56;
-    plinth('celadon', x, z, w, 1.42, 0.82);
-    deco('woodDark', x, 0.835, z, w - 0.22, 0.028, 1.2);
+    plinth('celadon', x, z, w, 1.42, .82, true);
+    const soil = .806;
+    box('ground',x,soil-.06,z,w-.218,.12,1.202,{...trim,uv:.94});
     const h = wide ? 4.2 : 2.9;
     fronds(ornaments,x,z,h);
     cyl('woodDark', v(x, 0.8, z), v(x, h, z), 0.18, 9, { r2: 0.12 });
@@ -634,7 +642,10 @@ export function build(level) {
     palmCrown(level,palm,x,h,z,wide);
     for (let i = 0; i < (wide ? 7 : 3); i++) {
       const u = x + (i - (wide ? 3 : 1)) * .5;
-      for (const s of sides) flowers(ornaments,u,z+s*.317,s);
+      for (const s of sides) {
+        const phase = u*3.74+z*5.13+s*1.93;
+        flowers(ornaments,u+.068*Math.sin(phase),z+s*(.356+.073*Math.cos(phase)),s,soil);
+      }
     }
   }
 
@@ -642,7 +653,13 @@ export function build(level) {
   function stall(x, z, n, { fruit = false, face = 1, rear = 1.28, width = 3.96 } = {}) {
     const w = 3.45;
     counter(ornaments,x,z,fruit);
-    box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3 });
+    box('woodDark', x, 0.5, z, w, 1, 1.54, { uv: 1.3, render: !fruit });
+    if (fruit) {
+      // Keep the full collision body. A close-boarded timber worktop
+      // carries the crates at 1 m, with dark backing visible at its joints.
+      box('woodDark',x,.487,z,w,.974,1.54,detail);
+      for (let i=0;i<8;i++) plank(level,x,.984,z+(i-3.5)*.1925,w+.016,.032,.191);
+    }
     level.blob(x, z, 4.45, 2.56);
     const front = 1.28;
     for (const s of sides) {

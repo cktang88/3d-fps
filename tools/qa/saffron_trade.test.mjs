@@ -97,9 +97,11 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
 
 test('Saffron market access, sightlines and support', async t => {
   const surrounds = [], thresholds = [], hangers = [], globes = [];
+  const beds = [], stems = [], trunks = [];
   const original = Level.prototype.box;
   t.mock.method(Level.prototype,'box',function (...args) {
     const [mat,x,y,z,w,h,d,options] = args;
+    if (mat==='ground' && y>0) beds.push({x,z,w,d,top:y+h/2});
     if (mat==='limestone' && w===1.48 && h===2.12 && d===.12)
       surrounds.push({x,y,z,yaw:options.rot});
     return original.apply(this,args);
@@ -107,9 +109,15 @@ test('Saffron market access, sightlines and support', async t => {
   const cylinder = Level.prototype.cyl;
   t.mock.method(Level.prototype,'cyl',function (...args) {
     const [material,a,b,radius] = args;
+    if (material==='woodDark' && radius===.18 && b.y-a.y>2) trunks.push(a);
     if (material==='metalDark' && radius===.021) hangers.push([a,b]);
     if (material==='light') globes.push(a.clone().lerp(b,.5));
     return cylinder.apply(this,args);
+  });
+  const rod = DetailLayer.prototype.rod;
+  t.mock.method(DetailLayer.prototype,'rod',function (a,b,r,color,kind,...rest) {
+    if (kind==='leaf' && r===.0037) stems.push(a);
+    return rod.call(this,a,b,r,color,kind,...rest);
   });
   const addBox = DetailLayer.prototype.box;
   t.mock.method(DetailLayer.prototype,'box',function (...args) {
@@ -229,6 +237,30 @@ test('Saffron market access, sightlines and support', async t => {
     }
   }
   for (const x of [-1.91,1.76]) standing(x,30.1);
+  await t.test('the stone rims retain soil around the palms and flower stems', () => {
+    assert.equal(beds.length,14);
+    assert.equal(trunks.length,beds.length);
+    const inside = (x,z)=>beds.find(b=>Math.abs(x-b.x)<b.w/2 && Math.abs(z-b.z)<b.d/2);
+    for (const [x,y,z] of [...stems,...trunks]) {
+      const bed = inside(x,z);
+      assert(bed && bed.top>y && bed.top-y<.01,'unrooted plant at '+[x,y,z]);
+    }
+    for (const bed of beds) {
+      const {x,z,w,d,top} = bed;
+      assert(stems.some(([u,,v])=>inside(u,v)===bed));
+      for (const [u,v] of [[w/2+.06,0],[-w/2-.06,0],[0,d/2+.06],[0,-d/2-.06]]) {
+        const hit = sightline([x+u,top+.04,z+v],[x+u,top,z+v]);
+        assert(hit && hit.point.y>top+.01 && hit.point.y<top+.04,'exposed soil edge');
+      }
+    }
+  });
+  await t.test('the packing boards stay level with the bench collider', () => {
+    for (const [x,z] of counters) for (let i=0;i<8;i++) {
+      const v=z+(i-3.5)*.1925;
+      const board=sightline([x,1.002,v],[x,.99,v]);
+      assert(board && Math.abs(board.point.y-1)<.0001,'missing board at '+[x,v]);
+    }
+  });
   await t.test('canvas shelters the stock and shop aprons while the lanes stay open to rain', () => {
     const dry = (x,z,y=1.67)=>underRoof(level,new Vector3(x,y,z));
     for (const [x,z] of counters) {

@@ -15,6 +15,8 @@ This review follows the player and the people who would use the market. For each
 - [x] Align shop openings, connect shutters to their floors, support the canopies, and distinguish the campanile from the homes.
 - [x] Verify each turn of the pottery lane, the size and position of address plates, the service side of the silk souk and the bell stair.
 - [x] Rehearse two continuous player routes through Rapier with actual input timing and gun movement speeds.
+- [x] Run the first court path in the game and check the player's ground contact, pause at the market and finishing position.
+- [x] Check the 37 published camera poses against the job inputs, navigation mesh and standing player capsule.
 - [x] Review the new workshop fronts, signs and bell tower at native resolution. Inspect the clay frame at the west shop.
 - [x] Check the rebuilt display from the seller's side. Measure how many pieces of each variety remain visible over the case lids.
 - [x] Lower the tickets and stock cases. Inspect the seller's scales, jars, cloth and dish racks in the running game.
@@ -26,7 +28,9 @@ This review follows the player and the people who would use the market. For each
 - [ ] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
 - [x] Check that the cloth roofs keep rain off a customer's order and that the uncovered aisle still receives rain.
 - [ ] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
-- [ ] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
+- [x] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
+- [x] Recess the flower beds below the stone rims, root the stems in soil and put a board top over each packing bench.
+- [ ] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
 - [ ] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
 
@@ -146,8 +150,9 @@ node tools/qa/map_overlap.mjs --visible --extended saffron
 | Occupied plots and workshop entries | 377,360 | 21,968,894 | 1,839,104 | 180,959 | 12,006,520 | 1,858,421 |
 | Lower stock cases and planted beds | 378,526 | 21,017,074 | 1,839,104 | 200,047 | 12,882,680 | 1,991,281 |
 | Mounted seal, supported lids and stainless pans | 378,638 | 21,003,154 | 1,839,104 | 200,159 | 12,868,760 | 1,981,577 |
+| Recessed planting beds and boarded worktops | 381,883 | 21,183,420 | 1,839,104 | 202,516 | 12,986,866 | 2,026,971 |
 
-Detail geometry is a subset of the level count. The final scene has 57 level meshes, down from 58, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel costs one additional batch and uses the engine's existing procedural normal map. More geometry is visible at street level, up 16.2% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
+Detail geometry is a subset of the level count. The final scene has the original 58 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
 
 ### Image comparison
 
@@ -170,6 +175,8 @@ The sky patches include different cloud cover. There is less separation between 
 The second counter retake used the native game canvas in SwiftShader after a compositor timeout in the first job. The eight player cameras matched the original positions, yaw, pitch, FOV, dimensions, time and weather. The buyer's clay frame also matched. The two sides of the stand now have different functions. At `cartEnd` the rear batten carries the high side of the sloped tray. At `arcadeStaff` the scale dial faces out toward the working end. At `rear` the tiled strip stays clear behind the jars and paper bags. At `worker` the heads of the oranges appear over the box lids. The sides of both cases show the variety and origin.
 
 At 190% magnification the ticket clips hid part of the line joining `Italia` and `Cat. I`. The revised sheet gives the origin and grade their own spaces either side of the clip. Two more sightlines on each card now check the vulnerable inner edges of this line. All 84 checks on the 12 tickets hit the printed surface first.
+
+In the next native `citrus` retake, the clip fell in the unprinted gap on all three tickets. The dark inner edge of the crate was still visible behind the price. From `worker`, all three crops appeared over the crates and the fountain beyond was visible above them. The lowered stock cases left a dark, smooth strip in the foreground. A close look at the planter at `seedling` revealed the same material below the plants.
 
 | Camera | Original draws | Retake draws | Original triangles | Retake triangles |
 | --- | ---: | ---: | ---: | ---: |
@@ -199,9 +206,23 @@ The next surface pass varies the normal at the dimples using the same RGBA textu
 
 To check the falloff, sample the actual alpha atlas on an ideal sphere 86 mm across. Use the folded longitude, trilinear mip filtering, 2 × 2 pixel derivatives and 27 combinations of subpixel offset and atlas cell. Discard the grazing edge where view cosine drops below 0.28. The estimated 95th percentile of the normal rotation falls from 4.41° at 144 pixels across to 1.51° at 48 pixels, 0.49° at 24 pixels and 0.25° at 12 pixels. This is a numerical approximation. Occlusion, lighting and the actual triangular surfaces affect what appears on screen.
 
+### Planter and bench inspection
+
+From `westFruit` and `eastFruit` the awning boards lined up with the shop doors at numbers 10 and 12. At `dryers` the flowers no longer read as large orange bulbs. At the much closer `seedling` view the angular upturned leaves and straight rows of plants stood out against a black plane. The clay view showed a thin panel raised above the stone edge. This was a solid timber slab. It used the same dark wood finish as the packing surface.
+
+At 1088 × 612, a patch of the panel between the plants at (623, 246)–(850, 356) measured 18 / 20 / 22 in display luma. From `worker`, an area on the bench at (457, 422)–(883, 476) read 16 / 18 / 20. These are the 5th, 50th and 95th percentiles. At this darkness and low local contrast there was almost no visible grain in either patch.
+
+The 14 beds now have a stone rim on four sides with the existing Ground110 scan 19 mm below it. The 189 stems extend 3 mm into the soil. Flower centers sit 156–262 mm above it. Measuring the widest opposite pair of ray tips on each head gives diameters of 79–99 mm. Staggered clumps have lower arching leaves on the outside. The 1,884 old leaf bases on the palms have short sloping cuts 36–54 mm high. Their edges sink into the tapered trunk.
+
+Each packing bench now has eight timber planks 32 mm thick with 1.5 mm gaps. The first fit left a 6 mm strip at the end of each board coplanar with the backing. Extending the boards out by 8 mm cleared all 128 paired triangles in the overlap test. Short downward rays check that the visible worktop at all 32 board centers is level with the collider at 1 m. A second test checks that the palms and flower stems reach their soil and that the 56 rim sections stand above it.
+
+The new soil batch brings the visibility count to 45 targets. The rebuilt input IDs start with `1fb3e329` for visibility, `cc724037` for contacts and `0954a482` for daylight. Navigation remains `f02624ed`. All 17 map tests and all 10 route tests passed with the new assets. Walks from all starts covered 48 approaches to the three scoring areas, 22 doorways in both directions and 40 patrol positions. The three through routes measured 119.3 m at the cistern, 111.7 m at the fountain and 116.0 m at the silk souk.
+
 ### Repeatable close approaches
 
 Use the same feet and target format as `src/world/MapViews.js`. These inspection shots use fixed 1088 × 612, daylight, clear weather, Medium quality, native rendering and the listed horizontal FOV. The camera sits 1.65 m above the player's feet. The fixture places the player 2 cm above the floor, so the measured street-level eye is 1.67 m. Check the current navigation before using a free camera as a player sightline. The exploratory `market`, `bellShaft` and `archSell` shots landed inside a wall, fountain or planter and are excluded. The corrected `return`, `bellVent` and `soukSeal` viewpoints are on the walking surface.
+
+Passing each row through `cameraPose` reproduced the position, yaw, pitch and field of view in all 80 corresponding job entries, including retakes. A player could stand at each of the 37 poses. Their nearest navigation points agreed in X and Z to within 0.01 mm. This check covers placement. It does not depend on a successful screenshot.
 
 | Camera | Feet XYZ in m | Target XYZ in m | FOV |
 | --- | --- | --- | --- |
@@ -223,23 +244,38 @@ Use the same feet and target format as `src/world/MapViews.js`. These inspection
 | eastFruit | 21.69, 0, −2.34 | 20.47, 2.49, −6.15 | 88° |
 | seedling | −17.80, 0, −2.36 | −18.141, 1.013, −3.303 | 55° |
 | trunk | −18.28, 0, −2.33 | −18.73, 1.661, −3.479 | 63° |
+| portal | −7.85, 0, 0.19 | −10.70, 2.53, −8.05 | 85° |
+| porch | −1.92, 0, −4.26 | 0.04, 2.44, −7.50 | 85° |
+| dryers | −3.60, 0, 3.21 | 1.43, 4.16, 8.22 | 96° |
+| spice | −19.36, 0, 4.96 | −19, 2.61, 10.25 | 87° |
 | archway | 7.31, 0, −7.23 | 6.34, 1.98, −14.45 | 85° |
 | bellVent | −0.404, 0, −1.22 | 0.15, 8.57, −7.13 | 51° |
+| stair | 4.70, 0, −13.42 | 0.46, 3.07, −17.64 | 91° |
+| towerBack | 0.38, 2.80, −19.79 | 0.07, 7.92, −12.19 | 77° |
 | waterTap | −0.02, 2.8, −22.63 | 0.02, 4.23, −24.41 | 77° |
+| arrival | −34.42, 0, −0.21 | −31.18, 2.40, −0.15 | 96° |
 | return | 18.11, 0, −1.80 | 16.49, 2.37, −2.80 | 96° |
 | pottery | −27.77, 0, 3.21 | −29.56, 2.04, 0.16 | 92° |
+| sample | 27.51, 0, 22.91 | 29.86, 1.83, 22.08 | 95° |
+| service | 27.55, 0, 7.10 | 31.51, 2.11, 8.81 | 95° |
+| dyeShop | −3.95, 0, 5.36 | −4.23, 2.12, 9.36 | 90° |
 | delivery | −0.04, 0, 26.22 | 0, 1.89, 30.92 | 90° |
+| soukWall | 0, 0, 21.48 | −0.21, 2.60, 26.65 | 97° |
 | soukSeal | 0.611, 0, 23.33 | 4.20, 1.73, 26.66 | 79° |
 | sealFace | 3.31, 0, 25.19 | 3.37, 2.07, 26.53 | 89° |
 
 ### Motion checks
 
-The following two runs use Explore at 24 simulation steps per second, with no cuts. Start XYZ is in metres and yaw and pitch in degrees. Each input segment gives a frame count, final yaw and pitch, then any held keys. Interpolate both angles with smoothstep over the segment. The controller rehearsals used movement multipliers 0.92, 0.95, 0.98 and 1.00. None required mantling or a forced position correction. At 0.95 the first take finishes at (−4.45, 0.02, 1.69) and the second at (0.08, 2.82, −21.20).
+The two rehearsals run at 24 simulation steps per second with no cuts. Start XYZ is in metres and yaw and pitch in degrees. Each input segment gives a frame count, final yaw and pitch, then any held keys. Interpolate both angles with smoothstep over the segment. The controller rehearsals used movement multipliers 0.92, 0.95, 0.98 and 1.00. None required mantling or a forced position correction. At 0.95 the first take finishes at (−4.45, 0.02, 1.69) and the second at (0.08, 2.82, −21.20).
 
 * **Fountain court, 154 frames.** Walk out of the west arch, slow down at the front-facing citrus trays, sight the ticket, lower the weapon and pan up past the fountain to the bell vents.
 * **Bell stair, 197 frames.** Enter the lit porch, sight the arrow above the jugs, turn west, take the stair north and inspect the water tap over the raised landing.
 
-The first rehearsal kept the stock in view, but placed the price cards low. The paths below tilt the camera farther down while the player is stationary. These are motion projections with the game controller, physics and first-person camera at 1088 × 612 with a 95° base FOV. The comparison uses the M4's 0.95 speed multiplier, 0.29 s raise time and 1.25× red dot zoom. The projection excludes the foreground gun. The spot checks raycast from the moving camera to the visible sign or architectural surface.
+An unarmed Explore run in the game used the first court path without zoom. Between steps 1 and 154 the player travelled 9.47 m and stayed grounded with no mantle. At the pause by the trays, feet were at (−6.40, 0.02, 2.75), with the camera at 1.67 m. The run ended at (−3.96, 0.02, 1.59). This was a movement trace with rendering disabled.
+
+The first rehearsal kept the stock in view, but placed the price cards low. The paths below tilt the camera farther down while the player is stationary. Using the revised path at unarmed speed, the three ticket centers project to (473, 285), (668, 288) and (869, 291) at step 76. Use the Mouse2 segments only with a weapon equipped.
+
+The following projections use the game controller, physics and first-person camera at 1088 × 612 with a 95° base FOV. They simulate the M4's 0.95 speed multiplier, 0.29 s raise time and 1.25× red dot zoom, excluding the foreground gun. The spot checks raycast from the moving camera to the visible sign or architectural surface.
 
 | Take and frame | Target | Center in pixels | Width in pixels |
 | --- | --- | --- | ---: |
