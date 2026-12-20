@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clerestoryFinish } from './KeelWeather.js';
+import { airGrille } from './KeelVents.js';
 
 // Behind the screen is the crew room. Its ceiling at 5.445 m supports
 // the enclosed air plant, with a row of high lights over the trusses.
@@ -100,11 +101,8 @@ export function berthExterior(level, { snow, white, teal }) {
     box(iron,s*36.274,2.19,z,.108,1.594,2.718);
     box(steel,s*36.167,3.021,z,.412,.103,2.916);
     box(snow,s*36.151,3.108,z,.448,.089,2.969);
-    for(let k=0;k<8;k++) {
-      const blade=new THREE.BoxGeometry(.124,.046,2.566);
-      level.mesh(steel,blade.rotateZ(s*.532).translate(s*36.193,1.533+.182*k,z),trim);
-    }
-    for(const t of sides) box(steel,s*36.215,2.185,z+t*1.322,.195,1.59,.104);
+    airGrille(level,s*36.22,2.19,z,-s,0,2.612,18,.083);
+    for(const t of sides) box(steel,s*36.214,2.19,z+t*1.319,.205,1.594,.032);
     box(steel,s*36.236,1.387,z,.196,.113,2.736);
     box(iron,s*36.273,.278,0,.136,.591,8.721);
     for(const t of sides) box(steel,s*36.261,2.44,t*4.248,.181,4.99,.141);

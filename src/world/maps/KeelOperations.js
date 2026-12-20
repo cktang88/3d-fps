@@ -1,8 +1,25 @@
+import { Float32BufferAttribute } from 'three';
 import { deckHousing } from './KeelLanes.js';
+import { panelGrille } from './KeelVents.js';
 
 const sides = [-1,1], half = Math.PI/2;
 const zinc = 0x85929a, iron = 0x232d32, ochre = 0xd19932;
 const name = side => side < 0 ? 'West' : 'East';
+
+// Each door is cut from a separate sheet. Turn the base steel scan on
+// each leaf, keeping its 860 mm repeat and all the wear in world space.
+function sheet(g,angle) {
+  const {position:p,normal:n}=g.attributes;
+  const uv=new Float32BufferAttribute(new Float32Array(p.count*2),2);
+  const c=Math.cos(angle)/.86, s=Math.sin(angle)/.86;
+  for(let i=0;i<p.count;i++) {
+    const u=n.getX(i) ? p.getZ(i) : p.getX(i);
+    const v=n.getY(i) ? p.getZ(i) : p.getY(i);
+    uv.setXY(i,c*u-s*v,s*u+c*v);
+  }
+  g.setAttribute('uv',uv);
+  g.userData.detailUV=true;
+}
 
 export const gearStores = [
   // x, z, side of the working aisle, inventory
@@ -18,7 +35,8 @@ function lockers(d,plate,s,t) {
   d.box(x,.29,z-.092*t,1.93,.14,.12,zinc,'metal');
   for(let i=0;i<4;i++) {
     const u=x+(1.5-i)*.463*t;
-    d.box(u,1.25,z-.118*t,.448,1.794,.032,s>0?0x536d78:0x89554b,'metal');
+    const door=d.box(u,1.25,z-.118*t,.448,1.794,.032,s>0?0x536d78:0x89554b,'metal');
+    sheet(door,[.29,-.55,.46,-.33][i]*t);
     d.box(u-.141*t,1.252,z-.137*t,.038,.132,.015,iron);
     d.box(u-.141*t,1.25,z-.148*t,.012,.085,.018,zinc,'metal');
     for (let j=0;j<4;j++) d.box(u,1.89+.032*j,z-.135*t,.174,.008,.007,iron);
@@ -35,7 +53,8 @@ function liftDrive(d,plate,s) {
     d.box(edge+off*s,y,z-u*s,thick,h,w,paint,kind);
   face(.006,4.684,0,.021,2.16,1.818,iron);
   for(const a of sides) {
-    face(.021,4.679,.444*a,.014,2.094,.878,a<0?0x9d3f2b:0xa34330,'metal');
+    const door=face(.021,4.679,.444*a,.014,2.094,.878,a<0?0x9d3f2b:0xa34330,'metal');
+    sheet(door,s*(.53*a-.09));
     // Short folded pulls and surface-mounted hinge barrels.
     const handle=z-.091*s*a;
     d.rod([edge+.064*s,4.443,handle],[edge+.064*s,4.598,handle],.009,zinc,'metal',8);
@@ -45,9 +64,7 @@ function liftDrive(d,plate,s) {
       const v=z-.889*s*a;
       d.rod([edge+.031*s,y-.044,v],[edge+.031*s,y+.044,v],.008,iron,'paint',6);
     }
-    face(.031,3.98,.444*a,.009,.266,.49,iron);
-    for(let j=0;j<6;j++)
-      d.box(edge+.044*s,3.878+.042*j,z-.444*s*a,.049,.01,.474,0x813526,'paint',0,0,0,.59*s);
+    panelGrille(d,edge+.028*s,3.98,z-.444*s*a,s,0,.474,6,.042,0x813526);
     face(.011,4.685,(depth/2-.043)*a,.037,2.547,.058,0x71372e);
   }
   plate('lift'+name(s),edge+s*.03,5.014,z+s*.444,.158,s*half);
@@ -58,8 +75,7 @@ function liftDrive(d,plate,s) {
   d.box(x-1.239*s,3.504,z,.06,.181,depth,zinc,'metal');
   for (const side of sides) {
     const r=z+side*depth/2;
-    d.box(x,4.239,r+side*.013,1.48,.479,.026,iron);
-    for(let k=0;k<8;k++) d.box(x,4.04+k*.056,r+side*.04,1.449,.018,.068,0x853928,'paint',0,0,.29*side);
+    panelGrille(d,x,4.239,r,0,side,1.449,8,.056,0x853928);
   }
 }
 
@@ -70,17 +86,19 @@ function feeder(d,plate,x,z) {
   const part=(off,y,u,a,b,c,tint,finish) =>
     d.box(edge+off*s,y,z-u*s,a,b,c,tint,finish);
   part(.013,1.735,0,.038,2.465,3.781,iron);
+  // Cool air enters below the controls. The high outlet faces away
+  // from the operator and the winch on the other side of the aisle.
+  panelGrille(d,x-.85*s,2.312,z,-s,0,2.1,8,.083,0x314856);
   for(const i of [-1,0,1]) {
     const u=i*1.24;
-    part(.034,1.731,u,.032,2.395,1.214,i?0x335068:0x476477,'metal');
+    const door=part(.034,1.731,u,.032,2.395,1.214,i?0x335068:0x476477,'metal');
+    sheet(door,[.31,-.44,.62][i+1]*s);
     for(const y of [.871,1.738,2.658])
       part(.053,y,u-.572,.012,.079,.046,zinc,'metal');
     for(const h of [1.287,1.435]) part(.066,h,u+.5,.043,.017,.022,iron);
     const dz=z-s*(u+.5);
     d.rod([edge+.086*s,1.283,dz],[edge+.086*s,1.439,dz],.009,zinc,'metal',8);
-    // Air intakes low on the equipment side, high on the return side.
-    part(.051,.836,u,.008,.208,.621,iron);
-    for(let j=0;j<6;j++) part(.058,.756+.031*j,u,.017,.012,.598,0x416179);
+    panelGrille(d,edge+.05*s,.836,z-s*u,s,0,.598,6,.031,0x416179);
   }
   plate('feeder'+name(-s),edge+.052*s,1.747,z,.152,s*half);
   plate('shock',edge+.052*s,1.907,z,.095,s*half);
@@ -130,7 +148,8 @@ function storeFront(d,plate,x,z,s,job) {
   } else {
     part(0,1.286,.019,1.731,1.971,.046,iron);
     for(const t of sides) {
-      part(.425*t,1.282,.043,.827,1.903,.03,job==='oil'?0x8e4b2a:0x863b2c,'metal');
+      const door=part(.425*t,1.282,.043,.827,1.903,.03,job==='oil'?0x8e4b2a:0x863b2c,'metal');
+      sheet(door,(.46*t+.064)*s);
       for (const y of [1.105,1.343]) part(.071*t,y,.077,.021,.023,.04,iron);
       const u=x+s*.071*t;
       d.rod([u,1.101,v+.096*s],[u,1.347,v+.096*s],.01,zinc,'metal',8);

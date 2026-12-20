@@ -17,6 +17,10 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Separate the indoor equipment finish from the ribbed wall scan. Check each space between spokes.
 - [x] Check the toe of the snow at the windbreaks and the foot of the deck lifts.
 - [x] Trace the rectangular reflection on the west gangway and retest the same eye and projection in the material probe.
+- [x] Test the same reflection GLSL on a controlled film and provide a camera probe for other maps.
+- [x] Inspect the equipment and floor at 1920 × 1080. Compare the intake pitch and wall thickness with real sheet profiles.
+- [x] Check the exposed faces of fourteen installed louver blades with two opposing rays each.
+- [ ] Recheck lighting and visibility after the vent and machine-floor changes.
 - [ ] Inspect the next lit capture of the wet deck after the renderer update.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
@@ -77,6 +81,18 @@ The two dry boxes have steel sides pressed 42 mm deep. Their four long sides and
 - The raised ribs have 30 mm webs and 36 mm flanges. Short brackets connect the surviving sheet to the frame. The long ceiling beams have 31 mm webs and 32 mm flanges. The crane has two 83 × 96 mm chords per side with diagonal bracing. The boom can be seen through from below.
 - Each drum has a continuous 54-turn winding. The 52 mm pitch leaves a shallow groove between turns. The tray has a 3.66 × 1.72 m opening and the lowest point on the flange clears the bed. The two working drums turn independently in the mill. The four parked winches use the same bearing and tray dimensions. The central run of each lifting line stays clear of both sides of the boom.
 - Comparing the bounds of the individual pieces before batching revealed a 115 mm gap between the hoists and their runways. Both trolleys now have four 222 mm wheels on the lower flange, two side plates, a transverse winding drum and four lines supporting the lower block. Each mill beam has a 26 mm web. The web stiffeners clear the wheels by 46 mm. The yard cranes gained a high tie under the stay at the heel of each boom. On the deck the snow draped over each parapet cap had a 9 mm gap underneath. The revised snow now laps into the cap.
+
+### Air intakes and service clearances
+
+In `1797745512994_maps_keelPhoto1080` all seven cameras had standing clearance at 1920 × 1080 with 69–124 draws. The steam scale at `hose` resolves graduations, a needle, a brass fitting and a separate rim. Ribbing on the wall ends at the powder-coated wheel. At `cabinet`, the running lamp and small meter are distinct at eye level. The opposite lamp is dark. The exposed underside of the stairs at `ice` is in shadow. At `ridge`, traces of the cargo numbers are visible behind the ice shelf.
+
+The lower left intake in `drive`, from (346,878) to (840,1079), showed the same vertical rust streaks on both the fins and the surface behind them. The outside edge of each fin was higher than the inner edge. Water could run straight into the enclosure. The blades on the crew heater were 46 mm thick.
+
+[Greenheck’s ESD-435 section drawing, page 1](https://content.greenheck.com/public/DAMProd/Original/10002/esd435_submittal.pdf#page=1) gives a 2 mm wall, 37.5° slope, 83 mm spacing and 102 mm frame depth. In the [game profile](../../src/world/maps/KeelVents.js), the full-size blades project 97 mm, with a 15 mm return at the low edge. A pair of side webs carries each blade. Wide openings have an intermediate web. The smaller door vents use the same stock and angle at 31, 42 or 56 mm centres. The dark filter is separate from the ribbed wall. The [field test](../../tools/qa/keel_field.test.mjs) checks the directions of both face normals and verifies the thickness to within 0.02 mm on fourteen blades.
+
+In the `hall` crop from (914,800) to (1581,1079), a knot of broad cracks appeared beside an isolated oil stain. Each of ten identical cracks spanned a 3.45 m rectangle on a regular grid. Two tyre tracks ran through both power cabinets. The new 560 and 710 mm cracks begin at the corners of the winch bases, with grease at the bearings and near the oil store. Two short tracks carry slush through the west door in the gap beside the cabinet. The twelve tread repeats in the texture cover about 1.34 m. A 50 mm floor line marks the service side of each electrical cabinet. The shipway has two asphalt repairs with small cracks at the edges.
+
+All 20 field tests passed. To check the tyre paths, the tests sample the two triangles in each of the twelve tyre decals. They check the size and height of each imprint and cast down from 2.6 m above the three corners and centroid of each triangle. All 96 samples were clear of equipment.
 
 ### Measured coverage
 
@@ -142,13 +158,13 @@ At `hose` the vertical ribs and rust marks continued from the wall across the ci
 
 In the [walk view](../../tools/qa/keel_field.mjs) of `1797744119987_maps_keelField`, a rectangular dark patch cuts across the wet deck beside the left edge of the drive. The two sides are on triangle 8,260 of `lvl_snow@E~`, at 3.409 m. I ran the [deck material](../../src/world/maps/KeelWeather.js) and the [reflection occlusion calculation](../../src/render/OccField.js) on OpenGL ES 3.2 at the original eye and resolution. At row 449 between columns 440 and 444, the green channel of the diffuse material varied by one level in 255. Roughness stayed at 37. Reflection occlusion jumped from 0 to 255. The shader looked up the height of an overhead object from a single cell. Moving across a cell boundary put an entire roof into the reflection at once.
 
-Two observations from [GPUs prefer premultiplication](https://www.realtimerendering.com/blog/gpus-prefer-premultiplication/) and [Alpha Compositing](https://ciechanow.ski/alpha-compositing/) apply here. A partly covered texel contributes in proportion to its coverage. Filtering a value independently of coverage lets empty texels pollute the result. In the prototype, each cell holds coverage times the heights of the upper solid. Empty cells contribute zero. Filter all three values together and divide the heights by the coverage where it is positive. This uses the same texture as the ground and eliminates a separate nearest lookup. Reject the floor the ray starts from. Test the height travelled during each step so a thin slab can register between samples. The footprint across the ray uses the larger of 23% of the step length and the width of the reflection lobe. [Epic's reflection guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-environment-in-unreal-engine) describes the distinction between mirror-like and rough materials. The test keeps that distinction by sampling the deck roughness at each pixel.
+Two observations from [GPUs prefer premultiplication](https://www.realtimerendering.com/blog/gpus-prefer-premultiplication/) and [Alpha Compositing](https://ciechanow.ski/alpha-compositing/) apply here. A partly covered texel contributes in proportion to its coverage. Filtering a value independently of coverage lets empty texels pollute the result. In the revised field, each cell holds coverage times the heights of the upper solid. Empty cells contribute zero. Filter all three values together and divide the heights by the coverage where it is positive. This uses the same texture as the ground and eliminates a separate nearest lookup. Reject the floor the ray starts from. Test the height travelled during each step so a thin slab can register between samples. The footprint across the ray uses the larger of 23% of the step length and the width of the reflection lobe. [Epic's reflection guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-environment-in-unreal-engine) describes the distinction between mirror-like and rough materials. The test keeps that distinction by sampling the deck roughness at each pixel.
 
-The proposed [field test](../../tools/qa/occ_field.test.mjs) puts a single 400 mm slab above a flat yard. A partly occupied mip cell on the edge of the slab must still decode to heights of 3.0 and 3.4 m, within 10 mm. Test every level, including those with very little coverage. Empty cells have zero height weights. The existing CPU query still reports open space above them.
+The [field test](../../tools/qa/occ_field.test.mjs) puts a single 400 mm slab above a flat yard. A partly occupied mip cell on the edge of the slab must still decode to heights of 3.0 and 3.4 m, within 10 mm. Both tests passed. Every mip level was checked, including those with very little coverage. Empty cells have zero height weights. The existing CPU query still reports open space above them.
 
 To check accuracy, compare predicted occlusion to [Rapier ray casts](../../src/core/Physics.js) against world colliders, excluding clip barriers. Use the same 18 m range limit, 3.2 m limit on vertical rise and fade from 8 to 18 m. Sample 16,384 upward directions in each of four areas, on the deck, beneath it, over the whole yard and near the hull. Start at 3.429 m on the deck and 20 mm above ground elsewhere. Exclude starts inside solids. The vertical component is uniform over 0.095–0.968. One ray in four samples a damp film with roughness 0.35 and three steps. The others sample a pool with roughness 0.146 and the step count for each [quality preset](../../src/render/Renderer.js).
 
-For the camera comparison, use 1088 × 612, a horizontal field of view of 95°, eye (−7.61, 5.07, −21.58), aim (8, 4.2, −21.94). Reflect across a flat deck normal at the visible points with roughness below 0.3. Within the camera crop from (235,397) to (599,593), this produced 23,542 rays. The table gives the mean absolute difference in occlusion on a 0–1 scale, before lighting. The smaller 2,917-ray crop covers columns 410–504 and rows 429–465.
+For the camera comparison, use 1088 × 612, a horizontal field of view of 95°, eye (−7.61, 5.07, −21.58), aim (8, 4.2, −21.94). The game places the eye 20 mm above the nominal position used to aim. Reflect across a flat deck normal at the visible points with an 8-bit roughness value below 76. Within the camera crop from (235,397) to (599,593), this produced 23,542 rays. The table gives the mean absolute difference in occlusion on a 0–1 scale, before lighting. The smaller 2,917-ray crop covers columns 410–504 and rows 429–465.
 
 | Steps | Yard, earlier | Yard, filtered | Deck, earlier | Deck, filtered | Small crop, earlier | Small crop, filtered |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -156,7 +172,7 @@ For the camera comparison, use 1088 × 612, a horizontal field of view of 95°, 
 | 8 | 0.3155 | 0.1483 | 0.1678 | 0.0813 | 0.3836 | 0.1555 |
 | 12 | 0.2811 | 0.1275 | 0.1066 | 0.0762 | 0.1042 | 0.1137 |
 
-For the movement test, hold the wet points fixed in world space and move the eye 12 cm either way along the camera’s right axis in steps of 15 mm. The slightly wider crop includes 23,751 wet points, with 380,016 comparisons across 17 eye positions. Count changes of more than 100 levels in the 8-bit occlusion channel.
+For the movement test, hold the wet points fixed in world space and move the eye 12 cm either way along the camera’s right axis in steps of 15 mm. Keep the original visibility mask and include one more roughness level, up to 76. This gives 23,751 wet points and 380,016 comparisons across 17 eye positions. Count changes of more than 100 levels in the 8-bit occlusion channel.
 
 | Steps | Earlier jumps | Filtered jumps | Earlier 99.9th percentile | Filtered 99.9th percentile | Earlier mean change | Filtered mean change |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -165,6 +181,29 @@ For the movement test, hold the wet points fixed in world space and move the eye
 | 12 | 1,867 | 0 | 255 | 72 | 1.275 | 1.369 |
 
 The filtered reflection changes more often in smaller steps. Its mean change is higher. It still misses some reflected objects and slightly increases the error in the small crop at 12 steps. Adjacent roofs of different heights can blend into an intermediate height. The reference uses physical colliders and an ideal mirror direction. These probes isolate the reflection mask from the final sky, shading, screen reflections and tone mapping.
+
+As a cross-check, replace the varying material roughness with a uniform 0.146 film. Test **all** visible horizontal collider hits in the larger crop, lifting each by 9 mm to account for the deck finish. This changes the sample to 65,989 rays and 1,055,824 pairs over the same 17 eye positions. I ran the field GLSL in OpenGL ES 3.2 with the game's camera, actual texture mip levels and Rapier hits. Mean reference occlusion was 0.3543. The table counts jumps larger than 100 on the 8-bit scale, using the same metric as above.
+
+| Steps | Earlier error | Filtered error | Earlier jumps | Filtered jumps | Earlier maximum change | Filtered maximum change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 0.2556 | 0.1447 | 2,200 | 0 | 255 | 63 |
+| 8 | 0.2405 | 0.1225 | 3,007 | 0 | 255 | 86 |
+| 12 | 0.1547 | 0.1011 | 5,716 | 198 | 255 | 106 |
+
+The 12-step result retains jumps under the uniform film. This broader sample lets other maps be compared without depending on Keel's snow and meltwater shader.
+
+Run the [reflection probe](../../tools/qa/reflection_field.mjs) with the same shared QA runner as the cameras below. It takes a named view from the map, inspection or join sets, or a custom pose expressed as foot coordinates, target coordinates and optional horizontal field of view in degrees. The Keel `walk` view uses the camera above. Append `--print` to inspect a job locally without queuing it.
+
+```sh
+node tools/qa/reflection_field.mjs keel walk --crop=235,397,365,197 --stride=1 --lift=.009
+node tools/qa/reflection_field.mjs depot warehouse --roughness=.2
+node tools/qa/reflection_field.mjs orchard entry --set=joins --print
+node tools/qa/reflection_field.mjs orchard --pose=-3,0,4,0,5,-16 --size=1920x1080 --print
+```
+
+The default camera search order is `views`, `inspection`, then `joins`. Supply `--set` to select a specific list. Orchard has two `entry` views with a 30 mm difference in target height.
+
+The probe checks the material hook against the submitted shader and copies the live half-float field to a separate WebGL2 context. It samples pixel centres with a four-pixel stride by default. The crop starts at the top left, with width and height in pixels. The centre eye supplies the mean, the physical reference and the mean absolute error. The other eye positions supply the change statistics. In the job's `result.json`, compare `count`, `pairs`, `eye`, `forward`, `crop`, `lift` and `roughness` before comparing `mae`, `jumps`, `maxDelta` and `delta`. The last value is the mean absolute change in 8-bit levels. Use an odd number of frames from 1 to 65. With one frame, `delta` is null. Roughness from 0.3 to below 0.5 exercises the three-step path.
 
 ### Ice at the entrance to the cut
 
@@ -316,12 +355,12 @@ For a retake, supply the same view names in the same order. Run `node tools/qa/c
 | Measured by `map_detail.mjs --profile keel` | Starting build | Freight and crew update | First reduction | Installed |
 | --- | ---: | ---: | ---: | ---: |
 | Static meshes | 119 | 119 | 119 | 118 |
-| Primary triangles | 255,862 | 272,402 | 269,262 | 289,512 |
-| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,421,154 |
+| Primary triangles | 255,862 | 272,402 | 269,262 | 290,414 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,437,262 |
 | Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 724,992 |
-| Detail triangles | 138,012 | 149,450 | 147,038 | 145,148 |
+| Detail triangles | 138,012 | 149,450 | 147,038 | 145,512 |
 
-The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 178,569 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total.
+The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 179,297 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total. The folded vents and floor changes added 902 primary triangles and 16,108 bytes at the same mesh count.
 
 At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
 

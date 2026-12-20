@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
 import { equipmentMarkings } from './KeelMarkings.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
-import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, screenDepth, screenZ, yardBox } from './KeelLanes.js';
+import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, powerUnits, screenDepth, screenZ, yardBox } from './KeelLanes.js';
 import { gearStores } from './KeelOperations.js';
 import { berthExterior, berthPitch } from './KeelBerths.js';
 
@@ -484,33 +484,35 @@ export function build(level) {
     hook.rotateZ(Math.PI/2).translate(x,3.812,22);
     level.mesh(steel,hook,trim);
   }
-  // Cracked concrete, fork tracks and faded markings around the dry bay.
+  // Tyres pick up grit at the ends of the shipway and carry slush
+  // through the west door. The power units block a straight crossing.
   const up=V(0,1,0);
-  for (const s of sides) {
-    for (const z of [0,22]) {
-      const y=z?0.013:0.01;
-      for (let i=-2;i<=2;i++) {
-        const x=i*7.2-(z?3:0);
-        level.decalA('tyre',V(x,y,z+0.94*s),up,7.25,0.9);
-        level.decalA('crack',V(x+1.1*s,y,z+4.7*s),up,3.45,1.4,Math.sin(x));
-      }
-      // Saw-cut asphalt repairs on the yard. The dry-bay hall is a power-floated
-      // slab: it collects drips from the machines instead.
-      for (const x of [-15,-8,0,9]) {
-        if (z) level.decalA('oil'+(x<0?1:0),V(x,y,z+2.6*s),up,1.7,1.25,Math.cos(x));
-        else level.decalA('patch',V(x,y,z+2.6*s),up,4.2,2.7,Math.cos(x));
-      }
-    }
-    for (let k=0;k<21;k++) art(safety,-19+k*1.6,0.012,22+s*1.91,0.96,0.005,0.094);
-    for (const x of [-19.4,13.4]) level.decalA('tape',V(x,0.016,22+s*1.18),up,2.29,0.38,half);
+  const mark=(key,x,z,w,h,spin=0)=>level.decalA(key,V(x,z>14 ? .0085 : .007,z),up,w,h,spin,{lift:.001});
+  for(const [x,z] of [[-19.78,.44],[17.29,-.22],[-18.94,24.91]]) {
+    for(const side of sides) for(const i of [0,1])
+      mark('tyre',x+1.34*i,z+side*.64,1.34,.32);
   }
-  for (const [x,z] of [[-6,19.1],[5.2,25],[11,18],[-12,25],[-25,-15],[12,-6],[-4,4]]) {
-    level.decalA('oil0',V(x,0.013,z),up,2.72,2.22,x);
-    level.decalA('oil1',V(x+1,0.014,z+0.35),up,1.32,1.52,z);
+  mark('patch',-15,-2.54,2.19,1.24,.02);
+  mark('patch',7,2.14,1.84,1.75,-.08);
+  mark('crack',-13.62,-2.06,.83,.32,.45);
+  mark('crack',6.35,3.31,.59,.25,1.09);
+  // A 50 mm line encloses the working space on the control side of each unit.
+  for(const [x,z] of powerUnits) {
+    const s=-Math.sign(x);
+    art(safety,x+1.80*s,.009,z,.05,.002,3.90);
+    for(const a of sides) art(safety,x+1.33*s,.009,z+1.925*a,.89,.002,.05);
   }
-  for(const [x,z,rate] of millDrums) winch(x,z,Math.sign(rate));
+  // Grease below the drum bearings and hairline cracks radiating
+  // from the corners of the two heavily loaded machine bases.
+  for(const [x,z,rate] of millDrums) {
+    const s=Math.sign(rate);
+    winch(x,z,s);
+    mark(s>0?'oil0':'oil1',x-s*1.83,z+s*1.08,.61,.42,s*.24);
+    mark('crack',x+s*2.48,z+s*1.19,s>0 ? .71 : .56,.24,s>0 ? -.43 : -.72);
+  }
   level.rack(-13,26.94);
   for (const [x,z,,stock] of gearStores) {
+    if(stock==='oil') mark('oil1',x+1.68,z+.24,.43,.32,1.08);
     cover(oxide,x,z,2.36,2.6,1.62,.28,stock==='fuel'?snow:steel);
     prop('barrel1',x+1.91,z);
     prop('jerrycan',x+1.79,z-0.86);

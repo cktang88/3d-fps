@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { airGrille } from './KeelVents.js';
 
 const sides=[-1,1];
 const trim={collide:false,nav:false,map:false,cast:false};
@@ -86,11 +87,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     const front=-11.87+0.566*s;
     for (const x of [-6.36,-2.59,-0.1,3.7]) {
       art(dark,x,1.78,front,1.46,2.75,0.059);
-      for (let i=0;i<18;i++) {
-        const strip=new THREE.BoxGeometry(1.374,.012,.131);
-        level.mesh(steel,strip.rotateX(.643*s).translate(x,.522+.147*i,front+.063*s),
-          {worldUV:1.5,cast:false});
-      }
+      airGrille(level,x,1.78,front+.0295*s,0,s,1.374,32,.083);
     }
     plate('coolant',s<0?-4.47:1.8,1.517,-11.87+.552*s,.123,face(s));
     for (const y of [0.34,3.48]) art(steel,-1.44,y,front,12.41,.049,.074);
@@ -231,9 +228,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     art(dark,x,0.23,z,1.77,0.42,5.18);
     for (const t of sides) {
       const u=x+t*0.864;
-      // Exhausts face away from the winch. The other side opens for
-      // servicing and carries the disconnect and rating plate.
-      if(t*x>0) for (let k=0;k<6;k++) art(dark,u,2.02+k*.117,z,.065,.058,2.1);
       for (const a of sides) {
         art(steel,u,1.74,z+2.08*a,0.089,2.6,0.133);
         art(safety,u,1.156,z+2.08*a,.094,.047,.14);

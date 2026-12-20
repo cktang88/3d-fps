@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { CatmullRomCurve3, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { G } from '../../src/core/Physics.js';
 import { Player } from '../../src/game/Player.js';
+import { DECAL_ATLAS } from '../../src/world/Materials.js';
 import { contacts, decodeContacts, receiverKey } from '../../src/render/ContactAtlas.js';
 import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
 import { gearStores } from '../../src/world/maps/KeelOperations.js';
@@ -127,6 +128,56 @@ test('Keel working routes', async t => {
       for (const t of sides) service(39.57*s,0,12.2*t,0,-t,'locker');
     }
     service(4.68,0,12.56,-1,0,'roller shutter controls');
+  });
+
+  await t.test('short tyre marks stay on the pavement and clear of machinery', () => {
+    const [x,y,w,h]=DECAL_ATLAS.rects.tyre.map(n=>n/DECAL_ATLAS.size);
+    const down=new Vector3(0,-1,0);
+    let hall=false, yard=false;
+    for(const m of game.level.group.children.filter(o=>o.material?.name==='decals')) {
+      const {position,uv}=m.geometry.attributes, index=m.geometry.index;
+      for(let i=0;i<index.count;i+=3) {
+        const j=index.getX(i), u=uv.getX(j), v=1-uv.getY(j);
+        if(u<x || u>x+w || v<y || v>y+h) continue;
+        const p=[0,1,2].map(k=>new Vector3().fromBufferAttribute(position,index.getX(i+k)).applyMatrix4(m.matrixWorld));
+        assert(p[0].distanceTo(p[1])<1.6 && p[1].distanceTo(p[2])<1.6 && p[2].distanceTo(p[0])<1.6,
+          'Oversized tyre imprint');
+        for(const a of [...p,p[0].clone().add(p[1]).add(p[2]).multiplyScalar(1/3)]) {
+          if(a.z>14) hall=true; else yard=true;
+          assert(Math.abs(a.y-(a.z>14 ? .0095 : .008))<.0001,'Floating tyre mark at '+a.toArray());
+          const hit=game.physics.raycast(a.clone().addScaledVector(down,-2.6),down,2.59,G.WORLD,undefined,true);
+          assert(!hit,'Tyre track through equipment at '+a.toArray());
+        }
+      }
+    }
+    assert(hall && yard,'Expected tracks at both entrances');
+  });
+
+  await t.test('outdoor louver blades shed rain and retain their 2 mm wall', () => {
+    const parts=game.level.group.children.filter(m=>m.name==='detail-powder'||m.name.startsWith('lvl_steel@'));
+    const slope=37.5*Math.PI/180;
+    function blade(x,y,z,nx,nz,pitch) {
+      const depth=.9*pitch/Math.tan(slope);
+      const p=new Vector3(x+nx*depth/2,y+.09*pitch,z+nz*depth/2);
+      const n=new Vector3(nx*Math.sin(slope),Math.cos(slope),nz*Math.sin(slope));
+      const faces=sides.map(side=>{
+        const ray=new Raycaster(p.clone().addScaledVector(n,.01*side),n.clone().multiplyScalar(-side),0,.02);
+        const [face]=ray.intersectObjects(parts,false);
+        assert(face && face.face.normal.dot(n)*side>.999,'Wrong blade pitch or direction at '+p.toArray());
+        return face.point;
+      });
+      assert(Math.abs(faces[0].distanceTo(faces[1])-.002)<.00002,'Blade wall at '+p.toArray());
+    }
+    for(const s of sides) {
+      const {z,depth}=deckHousing(s);
+      for(const t of sides) {
+        blade(4.856*s,3.98+.021,z+.444*t,s,0,.042);
+        blade(3.6*s,4.239+.028,z+(depth/2+.003)*t,0,t,.056);
+      }
+      blade(16*s,1.14,-26.668,0,1,.083);
+      blade(36.22*s,2.19+.0415,intakeOffset*s+.21,-s,0,.083);
+      blade(-6.36,1.78+.0415,-11.87+.5955*s,0,s,.083);
+    }
   });
 
   await t.test('the steam scale sits behind the needle and the shutter legends fit their buttons', () => {

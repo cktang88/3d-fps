@@ -3,6 +3,7 @@ import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { berthGates, deckHousing, powerUnits, screenZ, trackRuns } from './KeelLanes.js';
 import { intakeOffset } from './KeelBerths.js';
 import { shiftGear } from './KeelOperations.js';
+import { panelGrille } from './KeelVents.js';
 
 const sides = [-1,1], oxide = 0xa74630, amber = 0xe5a541, zinc = 0x82929d, iron = 0x28333b;
 const field = new ImprovedNoise();
@@ -596,8 +597,7 @@ function stair(d,plate,s) {
     if (k===1 || k===3) continue;
     for(const y of [1.14,3.26]) {
       d.box(x,y,z+0.057,1.5,0.865,0.084,zinc,'metal');
-      d.box(x,y,z+0.108,1.408,0.785,0.038,iron);
-      for(let j=0;j<9;j++) d.box(x,y-.336+.084*j,z+.135,1.387,.01,.116,0x5e7f8f,'paint',0,0,0.33);
+      panelGrille(d,x,y,z+.099,0,1,1.387,9,.083,0x5e7f8f);
     }
     drift(d,x,3.69,z+0.053,1.56,0.174,0.101);
     fringe(d,x,3.689,z+0.079,1.45);
