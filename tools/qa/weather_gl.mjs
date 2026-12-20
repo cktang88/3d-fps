@@ -6,6 +6,10 @@ const data=await readFile('public/assets/textures/wear.webp','base64');
 const samples=await renderStage('tools/qa/weather_stage.js',d=>stage.examine(d),data);
 console.log(samples);
 for (const a of samples) {
+  if(a.mode==='reflection'){
+    assert(a.maxStep<.011 && a.worst<.001, 'Hard cutoff in reflection occlusion');
+    continue;
+  }
   if(a.mode==='planes'){
     assert(a.corr.every(r=>Math.abs(r)<.3),'Matching gaps in paint on parallel sheets');
     continue;

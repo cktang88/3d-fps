@@ -261,8 +261,10 @@ vec2 uRipple(vec2 p, float t, float footprint) {
   return acc;
 }`;
 const UNIFY_FRAG = /* glsl */`
+float occUp = 0.;
 if (uUnifyMode < 1.5) {
   vec3 P = vUWP; vec3 N = normalize(vUWN); vec3 aN = abs(N);
+  occUp = N.y;
   // Two oblique projections of the same world position. The projected
   // basis vectors have unit length and meet at 120 degrees. A metre has
   // the same scale on any axis. Different null directions keep the two
@@ -775,7 +777,7 @@ export class Materials {
             // that solid's own dim ambient radiance instead of open sky.
             // Off on Low (lite materials) and on rough films, whose reflection is a
             // dim, broad sheen: the march runs on puddles, wet rims and polished floors.
-            if (uOccOn > 0.5 && uOccSteps > 0.5 && vUWN.y > 0.55 && material.roughness < 0.5 && uUnifyMode < 0.5) {
+            if (uOccOn > 0.5 && uOccSteps > 0.5 && occUp > 0.55 && material.roughness < 0.5 && uUnifyMode < 0.5) {
               // Trace along the lobe's axis: the fine relief of the film would
               // otherwise dither the edge of each reflected solid per pixel.
               vec3 Rw = inverseTransformDirection(reflect(-geometryViewDir, normalize(mix(normal, nonPerturbedNormal, 0.7))), viewMatrix);
@@ -784,6 +786,10 @@ export class Materials {
               float occSteps = material.roughness < 0.3 ? uOccSteps : 3.0;
               occSteps = max(3.0, floor(occSteps * (1.0 - 0.5 * smoothstep(15.0, 45.0, length(vUWP - cameraPosition)))));
               float occ = occReflect(vUWP + vec3(0.0, 0.02, 0.0), Rw, material.roughness, occSteps) * (1.0 - smoothstep(0.36, 0.5, material.roughness));
+              // The height field is reliable on flat ground. Taper its
+              // influence around a curved shoulder so the tracing cutoff
+              // cannot draw a dark line around pipes, rails and rims.
+              occ *= smoothstep(0.55, 0.84, occUp);
               // A probe holds the room it was captured in (its ceiling and
               // walls): keep the probe's view of the room overhead.
               occ *= 1.0 - 0.6 * probeK * smoothstep(0.35, 0.7, Rw.y);

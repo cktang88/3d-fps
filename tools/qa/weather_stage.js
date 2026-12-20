@@ -2,6 +2,55 @@ import * as T from 'three';
 import { Materials } from '../../src/world/Materials.js';
 import { surfaceNoise } from '../../src/world/SurfaceNoise.js';
 
+// Use a fully occluded height field and a fixed glossy finish. Interpolate
+// a quarter turn across a plane and vary the normal length between rows.
+// Curved meshes also have short interpolated normals between vertices.
+function reflectedStep(renderer,target,scene,cam,mats) {
+  const field=new T.DataTexture(new Float32Array([100,0,0,0]),1,1,T.RGBAFormat,T.FloatType);
+  field.needsUpdate=true;
+  const m=new T.MeshStandardMaterial({metalness:.74,roughness:.25});
+  mats.applyUnify(m,'prop');
+  const compile=m.onBeforeCompile;
+  m.onBeforeCompile=(shader,r)=>{
+    compile.call(m,shader,r);
+    Object.assign(shader.uniforms,{
+      uOccOn:{value:1},uOccSteps:{value:8},uOccTex:{value:field},uOccCell:{value:.25},
+      uOccBox:{value:new T.Vector4(-50,-50,.01,.01)},
+    });
+    shader.vertexShader=shader.vertexShader.replace('#include <fog_vertex>',`
+      vUWN = vec3(0.,uv.x,1.-uv.x) * mix(.65,1.,uv.y);
+      #include <fog_vertex>`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('if (uOccOn >', 'material.roughness=.25; if (uOccOn >')
+      .replace('if (occ > 0.0)', 'gl_FragColor=vec4(vec3(occ),1.); return; if (occ > 0.0)')
+      .replace('#include <opaque_fragment>','gl_FragColor=vec4(0.,0.,0.,1.);');
+  };
+  m.customProgramCacheKey=()=> 'reflection-ramp';
+  Materials.unify.uUnifyMode.value=0;
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),m);
+  scene.add(quad);
+  renderer.render(scene,cam);
+  const {width,height}=target;
+  const pixels=new Float32Array(width*height*4);
+  renderer.readRenderTargetPixels(target,0,0,width,height,pixels);
+  let maxStep=0,worst=0;
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const i=(x+width*y)*4, u=(x+.5)/width, v=(y+.5)/height;
+    // PlaneGeometry splits SW to NE. Interpolate the four vertex
+    // normals with the same barycentric weights as the GPU.
+    const ny=.65*u+.35*Math.min(u,v), nz=.65+.35*v-ny;
+    const up=ny/Math.hypot(ny,nz);
+    const goal=T.MathUtils.smoothstep(up,.55,.84);
+    worst=Math.max(worst,Math.abs(goal-pixels[i]));
+    if(x) maxStep=Math.max(maxStep,Math.abs(pixels[i]-pixels[i-4]));
+  }
+  scene.remove(quad);
+  m.dispose();
+  quad.geometry.dispose();
+  field.dispose();
+  return {mode:'reflection',maxStep,worst};
+}
+
 // Sample the actual material with a fixed point and continuously turning
 // normals, isolating the projection itself from parallax or lighting.
 // Compare the lower left sample of each derivative quad. Vary the other
@@ -87,6 +136,7 @@ export async function examine(data) {
     quad.geometry.dispose();
     m.dispose();
   }
+  coverage.push(reflectedStep(renderer,target,scene,cam,mats));
   renderer.dispose();
   target.dispose();
   return coverage;
