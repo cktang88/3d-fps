@@ -22,3 +22,16 @@ Give the following brief to an agent with access to the game, image search and a
 ## Why this prompt is structured this way
 
 [OpenAI's image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting) recommends describing the input's role, stating what survives an edit and making focused revisions. That is why the original supplies the camera and the photographs supply evidence for individual materials. [Google's photographic scene guidance](https://aistudio.google.com/docs/image-generation) and [Imagen's prompt guide](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/img-gen-prompt-guide) connect framing, lighting, lens and texture to the intended result. A concrete request like “keep the floor grate sharp all the way to the door and show the window reflected only in wet patches” gives a reviewer something visible to check.
+
+## Capture a new comparison
+
+The [implementation assignment](implementation.txt) and [judge instructions](judge.txt) are the working prompts from this study. Their scratch paths and job IDs refer to the original session. The durable inputs are the map directories and the camera lists in [map_photo.mjs](../../../tools/qa/map_photo.mjs).
+
+With the shared QA runner active, run the following from the checkout. Replace `depot` with any of the six map IDs. The first command returns a job ID. Wait for its result before editing the map, then run the same command again after the change.
+
+```sh
+node tools/qa/map_photo.mjs depot --study
+node tools/qa/check_photos.mjs BASELINE_JOB RETAKE_JOB
+```
+
+Require four matched standing views. Check both jobs used the same browser backend. In `tools/qa/results/JOB_ID`, keep the first camera's original PNG as the game baseline and its later PNG as the retake. Keep the source used to generate the target intact even when work on the main branch has moved the game forward. Update the secondary views as pairs. The [comparison viewer](../compare.html#studies/depot) reads these directly from disk.

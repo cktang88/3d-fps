@@ -1,4 +1,4 @@
-// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default] [--joins]
+// node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default] [--joins | --study]
 import {execFileSync} from 'node:child_process';
 import {views,cameraPose} from '../../src/world/MapViews.js';
 import {clayView,inspection,joins} from './map_inspection.mjs';
@@ -13,9 +13,20 @@ const routes={
 };
 if(!routes[map]) throw Error('Expected a map id');
 const names=args.filter(k=>!k.startsWith('--'));
-const walls=args.includes('--joins');
+// Match the four frames in docs/maps/studies. Keep the reference camera
+// first, followed by the approaches that reveal gaps and false openings.
+const studies={
+  depot:['eastBay','westBay','dispatch','repair'],
+  caldera:['ravine','intake','transfer','boilerReturn'],
+  orchard:['pressCourt','vineFront','entry','eastTurn'],
+  tideway:['ticketoffice','ticketexit','uppertransfer','westticket'],
+  keel:['crew','deckentry','annex','ridge'],
+  saffron:['arcTurn','coveredArcade','westBend','teamCourt']
+};
+const study=args.includes('--study');
+const walls=study||args.includes('--joins');
 const cameras=walls?[...joins[map]]:[...(views[map]??[]),...inspection[map]];
-const defaults=walls?joins[map].map(v=>v[0]):['westSpawn','eastSpawn',...routes[map]];
+const defaults=study?studies[map]:walls?joins[map].map(v=>v[0]):['westSpawn','eastSpawn',...routes[map]];
 if(map==='tideway')cameras.push(['ferryStep',-19.55,0,-15,0,5,-37]);
 if(map==='depot')cameras.push(['cartons',3.5,0,-33.9,1.75,1.77,-32]);
 const sequence=(names.length?names:defaults).map(name=>{
