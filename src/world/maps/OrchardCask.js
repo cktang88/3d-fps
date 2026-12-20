@@ -2,6 +2,33 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { solidParts } from './OrchardCollision.js';
 
+// Reserve two repeats of Wood092 for planed oak in the existing timber
+// batch. Offset a whole plank by an integer in U. This preserves its
+// grain and derivatives, even where the plank spans a texture seam.
+const staveTile=32, headTile=40;
+
+export function cooperedOak(material) {
+  const compile=material.onBeforeCompile, cache=material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey=()=>cache()+'|cooperedOak';
+  material.onBeforeCompile=(shader,renderer)=>{
+    // The shared scan tints diffuse before the vertex colours. Reduce
+    // that variation and the matching relief, keeping the darker board
+    // edges, weather and contact shadows. Heads have a finer finish.
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <map_fragment>', `$&
+        #ifdef USE_MAP
+          float planing = .46 * (1. - step(2.,abs(vMapUv.x-${staveTile}.)))
+                        + .69 * (1. - step(2.,abs(vMapUv.x-${headTile}.)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, planing);
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `$&
+        #if defined(USE_MAP) && defined(USE_NORMALMAP_TANGENTSPACE)
+          normal = normalize(mix(normal,nonPerturbedNormal,planing));
+        #endif`);
+    compile.call(material,shader,renderer);
+  };
+}
+
 // Butt-jointed oak boards cut to the croze. Each has its own grain
 // direction in the log and one slight bevel along either edge. The cut
 // faces touch, with no thin floating lines to break up at grazing angles.
@@ -27,7 +54,7 @@ export function oakHead(radius,phase,count) {
         pos.push(u*radius,v*radius,0);
         const brightness=tone*(joint?.57:1)*(row===1?1.06:.81);
         rgb.push(brightness,brightness,brightness*.963);
-        uv.push(a*.327+radius*(u+drift*v)*.89, a*.916+radius*v*.89);
+        uv.push(headTile+(a*.327)%1+radius*(u+drift*v)*.89, a*.916+radius*v*.89);
       }
       if(!j)continue;
       if(i===0&&j===1)idx.push(k-1,k,k+1,k-1,k+1,k+2);
@@ -84,7 +111,7 @@ export function stavedShell(section,count,phase,thickness,recess,both=true) {
           pos.push(r*(ux+t*dx),h,r*(uz+t*dz));
           const tone=honey*light*(edge?.57:1);
           tones.push(tone,tone*.984,tone*.935);
-          uv.push(.367*salt+t*r0*step*.9,v);
+          uv.push(staveTile+(.367*salt)%1+t*r0*step*.9,v);
           if(j&&t)indices.push(k-5,k-4,k,k-5,k,k-1);
         }
       }

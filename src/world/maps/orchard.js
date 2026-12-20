@@ -8,7 +8,7 @@ import { orchardStairs, terrace } from './OrchardGallery.js';
 import { estatePrint } from './OrchardLabels.js';
 import { pressDrive } from './OrchardPress.js';
 import { wineBottles, setTastingBench } from './OrchardTasting.js';
-import { cask } from './OrchardCask.js';
+import { cask, cooperedOak } from './OrchardCask.js';
 import { oliveBark, oliveTree } from './OrchardOlive.js';
 import { fruitMaterial } from './OrchardFruit.js';
 import { hangingBunch, wineBunch } from './OrchardGrapes.js';
@@ -713,5 +713,6 @@ export function build(l) {
   valley(l);
   patina(l,detail,leaf);
   detail.finish();
+  cooperedOak(l.group.getObjectByName('detail-wood').material);
   l.patrolPoints.push(v(0,0,0),v(0,0,15),v(0,3,-13));
 }

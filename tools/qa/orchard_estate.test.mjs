@@ -215,6 +215,36 @@ test('Orchard working areas',async t=>{
     assert.doesNotMatch(level.mats.get('brick').customProgramCacheKey(),/estateStone/);
   });
 
+  await t.test('planing follows the coopered oak through the timber batch',()=>{
+    const mesh=level.group.getObjectByName('detail-wood');
+    const {geometry:{attributes:{uv},index},material:m}=mesh;
+    const shader={...ShaderLib.standard,uniforms:{}};
+    m.onBeforeCompile(shader,game.renderer);
+    const frag=shader.fragmentShader;
+    assert.match(m.customProgramCacheKey(),/\|cooperedOak/);
+    assert.doesNotMatch(level.mats.get('wood').customProgramCacheKey(),/cooperedOak/);
+    const scan=frag.indexOf('float grainLuma'), finish=frag.indexOf('float planing');
+    assert(scan>=0 && scan<finish && finish<frag.indexOf('#include <color_fragment>'));
+    assert.match(frag,/#include <normal_fragment_maps>[^#]*#if[^#]*mix\(normal,nonPerturbedNormal,planing\)/);
+    for(const t of [m.map,m.normalMap,m.roughnessMap]) {
+      assert.equal(t.wrapS,RepeatWrapping);
+      assert.equal(t.repeat.x,1);
+    }
+    const group=u=>Math.abs(u-32)<2?'stave':Math.abs(u-40)<2?'head':'rough';
+    // A triangle crossing texture ranges would mix materials and lose
+    // the grain at its edges. Check the merged indices including LOD.
+    for(let i=0;i<index.count;i+=3) {
+      const tile=group(uv.getX(index.getX(i)));
+      for(const k of [1,2]) assert.equal(group(uv.getX(index.getX(i+k))),tile);
+    }
+    const surface=(p,dir)=>group(new Raycaster(new Vector3(...p),new Vector3(...dir))
+      .intersectObject(mesh,false)[0].uv.x);
+    assert.equal(surface([10.7,1.36,26],back),'head');
+    assert.equal(surface([9.41,1.713,24.215],[1,0,0]),'stave');
+    assert.equal(surface([10.5,.61,26],back),'rough');
+    assert.equal(surface([.9,4.1,-13.42],down),'rough');
+  });
+
   function walk(name,path) {
     const [x0,z0,y0=0]=path[0];
     assert(stand(x0,y0,z0),name+' blocked at start');

@@ -77,7 +77,15 @@ plans, direction boards and oversized fittings.
   hatch, usable grip, tap, tray, load paths and deck joints.
 - [x] Correct prominent mismatches. Recheck impacts, approach space,
   movement, surface support and geometry cost after any changes.
-- [ ] Compare the revised views using the original camera positions.
+- [x] Compare the revised views using the original camera positions.
+
+### Working oak
+
+- [x] Compare the close tun and cask grain with the photographed wood.
+- [x] Keep the planed grain local to coopered timber. Preserve the
+  separate plank seams, hoop shadows and the rough deck and saddles.
+- [x] Check all material variants, cost and lighting fingerprints.
+- [ ] Repeat the original camera positions and compare the same patches.
 
 ### Fruit size and support
 
@@ -100,7 +108,8 @@ plans, direction boards and oversized fittings.
 - [x] Reconcile the route guide with the current map and archived views.
 - [x] Lift the pail handle through its full arc. Check clearance at the
   sleeve, wire, upper rim and outlet channel.
-- [ ] Verify the final lighting rebuild against the press surfaces.
+- [x] Verify the final lighting rebuild against the press surfaces.
+- [ ] Check the exposed screw, rail and both lever ends at native resolution.
 
 ## Baseline
 
@@ -290,9 +299,9 @@ can reach the order pad, pencil and open bottles from the other side.
 | --- | --- |
 | `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed with the corrected cooperage ledge and new fruit, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Thirty-four passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl and bail. |
+| `node --test tools/qa/orchard*.test.mjs` | Thirty-five passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, planed oak, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl and bail. |
 | `node tools/qa/map_detail.mjs --profile orchard` | 426,713 triangles (+25.0% from baseline), 47 meshes, 22,333,572 buffer bytes (+25.0%), 528,384 canvas pixels. Six detail batches, 272,407 triangles, 15,691,840 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. Neither added a mesh or texture. |
-| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `24035f51` and `63ced426` respectively. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. After the press rebuild the contact and daylight checks matched `043cda51` and `d9c7afd5` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -1251,8 +1260,8 @@ the vertical ends of the oval are at y 173 and 466 px.
 | `deck` centred end joint | 34 → 8 mm | 0.86° → 0.20° | 15.7 → 3.7 px |
 | `deck` adjacent long joint | 28 → 7 mm | 0.73° → 0.18° | 13.4 → 3.3 px |
 
-At `tunSide` the three nearest inner straps should span 17–19 px
-at the height of the axis. The outer strap spans 24 px. At `drain`
+At `tunSide` the three nearest inner straps span 17–19 px
+at the height of the axis. The outer strap spans 23 px. At `drain`
 the short pipe under the saddle reaches the capped valve in front
 of the plinth. The four new positions let projectiles approach the
 wood and metal from the side and above. The first impacts at
@@ -1314,6 +1323,89 @@ There are no extra texture reads. The `estateStone2` cache key and
 material injection are covered by the estate fixture. Four complete
 Three.js fragment shaders compiled with Mesa OpenGL ES 3.2 for base,
 daylight, contact and a variant without normal or roughness maps.
+
+### Retaking the photographs
+
+Jobs 1797750037577 and 1797750082764 have 14 clear standing positions
+at native 1088 × 612 on Medium. Both logs are empty. Nine views repeat
+the camera positions from 1797743928678 and 1797744194842. Draw calls
+were unchanged in eight of those. The cellar view fell from 59 to 57.
+
+For the following profiles take the median of 21 parallel cuts across
+each feature. Sample luma from displayed RGB with weights 0.2126,
+0.7152 and 0.0722. Compare the middle three quarters of the projected
+part with two strips of the adjacent material. The widths are geometric.
+The contrast is measured from the image.
+
+- In `hatch` the crossbar now spans 16.7 px on the left and 15.9 px
+  on the right. Its contrast against the cover fell from 43 and 51
+  levels to 20 and 26. The screw and both catches remain distinct.
+- The lower end of the tap appears to meet the wooden rim in `drain`.
+  The side and front views separate them. The rearmost point of the
+  outlet lip at z 25.344 is 129 mm forward of the wood. Follow the
+  transfer pipe under the belly in `tunSide` to see where it emerges
+  through the cut in the bearer, clear of the removable grille.
+- Across the near four straps at axis height, the steel averages
+  25–29 against wood at 63–70. The upper ends catch the light while
+  the lower edges stay sharp in shade. The last band against the wall
+  is hard to see, at 13 against 24. `puncheon`, `bung` and `iron`
+  show the joints, plugs and riveted laps on the cellar and table casks.
+  The stave facets are visible on the nearest curves.
+- In `deck` the end joint at the centre of the image has 36 levels
+  of contrast against 39 before. The 3.7 px line separates the boards
+  without a deep trench. Nails projecting to 4.3 px still register
+  at this resolution. The bevel unites in the distance in `terrace`.
+- In `turn` repeat the texture fit at x 109–213, 439–541 and 759–862
+  in rows 315–369. The three previous fits explained 74%, 81% and 53%
+  of local variance. The new fits explain 31%, 71% and 23%. The central
+  trowel mark survives. Its fitted colour amplitude fell by 59%.
+  Broad stains are still visible, particularly below the cap and above
+  the damp course. The planter and its supports read against a quieter
+  patch of plaster at `arrow`.
+
+### Grain on the coopered surfaces
+
+In the [MESAP photograph](https://commons.wikimedia.org/wiki/File:MESAP_2015._-_ba%C4%8Dva.jpg)
+the surface above the hatch shows continuous pale grain. The clearest
+dark lines are the joints. The side of the older oak at
+[Muga](https://commons.wikimedia.org/wiki/File:Muga_Wine_cellar.jpg)
+has darker bands under the hoops but few visible splinters.
+
+Compare the front board above the left catch in `hatch` (x 123–409,
+y 150–364) with the corresponding wood in MESAP. Use fractions of the
+original dimensions x 136–218 / 390 and y 148–236 / 520. Resample the
+photograph to 430 × 234 px to approximate the same head width and
+height independently, allowing for the oblique viewing angle. Take
+the median absolute difference from a Gaussian blur of σ 1.1 px.
+For the cellar, use the sides near the bottom of the Muga photo at
+(375,434)–(403,449) and (531,311)–(559,328) in a 693 × 520 preview.
+Take both samples from the original, scaled to 87 × 46 and 78 × 48 px.
+Lighting, wear and optics differ. The comparison concerns the relative
+strength of the grain in each view.
+
+| Wood | Median luma | Median R − B | Fine contrast |
+| --- | ---: | ---: | ---: |
+| MESAP display tun | 128 | 82 | 1.23 |
+| `hatch` 1797750037577 | 126 | 75 | 6.87 |
+| Muga staves | 108–116 | 54–56 | 1.91–2.23 |
+| `puncheon` 1797750082764, x 530–598 and y 160–333 | 102 | 79 | 3.38 |
+| `puncheon` 1797750082764, x 536–653 and y 300–462 | 104 | 88 | 4.48 |
+
+The high relief in `hatch` produced sharp gouges at arm's length.
+The [local wood finish](../../src/world/maps/OrchardCask.js) reduces
+scan colour variation and normal relief by blending 69% toward the
+plain tint and surface normal on heads, 46% on staves. Each board
+moves a whole number of repeats along U. The grain lines remain in
+place. The shader applies that finish before the separate colours for
+joints, weather and shadows. The press follower uses the same head
+construction. The deck, uprights, saddles and battens retain rough grain.
+
+The wood batch contains 4,050 head vertices, 23,712 stave vertices
+and 77,200 other vertices. No triangle crosses the finish bands, even
+in the distant meshes. All four shader variants compiled on Mesa GLES
+3.2. The change adds arithmetic to the timber batch, with no extra
+texture samples, draws, geometry or buffer allocation. Both lighting
+fingerprints, the six visibility cells and all 13 route checks passed.
 
 ### Repeating the close approaches
 
