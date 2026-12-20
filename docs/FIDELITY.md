@@ -189,7 +189,8 @@ The remaining close-up items below are a deferred backlog. Wide views, movement 
 - [ ] Inspect the full undercroft, bot clearance and the opposite stair in motion with rebuilt visibility and daylight.
 - [x] Read both laundry rows, the serving hatch, ceiling light and street reflections in 1797772899299. Controls remain too small to judge individually from this distance.
 - [x] Break the stairwell window in game. Inspect shots 20–142 of 1797765381018. The working lamp is aligned with the ceiling bays. The repeating dark recesses are gone.
-- [ ] Follow the player up to the landing. Resolve the repeating tile stains and verify the narrow ledge and vault clearances.
+- [x] Vary the repeating ceramic tiles and yard surfaces. Check the five material scans in WebGL. The [office](maps/DEPOT_SOFFIT.md) walking turn and jump trials include the narrow ledge.
+- [ ] Check the office continuation into the open window with full dressing and breakable glazing.
 - [ ] Repeat at the revised Saffron arch and upper rooms. Inspect the painted and plain tableware against the backing plaster at the same scale.
 
 ### Stairs and fittings

@@ -16,7 +16,16 @@ function correlation(a,x,y) {
   return ab/Math.sqrt(aa*bb);
 }
 
-export async function measure(images) {
+const scans={
+  paving:['PavingStones138',PAVING_WIDTH],
+  concreteFloor:['concrete_floor',2],
+  concrete:['Concrete034',1],
+  concreteDirty:['Concrete047A',2],
+  ground:['Ground110',2],
+  tiles:['Tiles139',1.5],
+};
+export async function measure(images,key='paving') {
+  const [source,pitch]=scans[key];
   const loader=new T.TextureLoader(), set={};
   for(const [field,bytes] of Object.entries(images)) {
     const map=await loader.loadAsync('data:image/webp;base64,'+bytes);
@@ -32,10 +41,14 @@ export async function measure(images) {
   noise.generateMipmaps=noise.needsUpdate=true;
   Materials.unify.uNoise.value=noise;
   const assets={materialsets:{},texture:async()=>new T.Texture(),
-    materialSet(name){this.materialsets[name]=name==='PavingStones138'?set:{};}};
+    materialSet(name){this.materialsets[name]=name===source?set:{};}};
   const mats=new Materials(assets);
   await mats.load();
-  const paving=mats.get('paving');
+  const paving=mats.get(key);
+  const stock=paving.clone();
+  stock.name='control';
+  delete stock.userData.unify;
+  mats.applyUnify(stock,paving.userData.unify);
   const r=new T.WebGLRenderer(),scene=new T.Scene(),sun=new T.DirectionalLight(0xffffff,1.6);
   sun.position.set(.3,.5,1);
   scene.add(sun,sun.target,new T.HemisphereLight(0xffffff,0xffffff,1.6));
@@ -48,7 +61,7 @@ export async function measure(images) {
   scene.add(pavingPatch);
   function patch(x,width) {
     const g=new T.PlaneGeometry(width,12).rotateX(-Math.PI/2).translate(x,0,0);
-    worldUV(g,PAVING_WIDTH);
+    worldUV(g,pitch);
     pavingPatch.add(new T.Mesh(g,paving));
   }
   function read(x,eye,z=0) {
@@ -61,7 +74,7 @@ export async function measure(images) {
       return 255*Math.sqrt(Math.max(0,.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2]));
     });
   }
-  const freq=a=>[correlation(a,160,0),correlation(a,0,320)];
+  const freq=a=>[correlation(a,pitch*ppm,0),correlation(a,0,pitch*ppm/set.map.repeat.y)];
   patch(0,12);
   const mode=Materials.unify.uUnifyMode;
   mode.value=2;
@@ -70,18 +83,34 @@ export async function measure(images) {
   const lite=read(0,12);
   mode.value=0;
   const mid=read(0,12),pan=read(1/ppm,12),close=read(0,1.67),angle=read(0,1.67,2.6);
+  pavingPatch.children[0].material=stock;
+  const reference=read(0,12),referencePan=read(1/ppm,12),baseError=[];
   pavingPatch.clear();
   patch(-3,6);patch(3,6);
   const split=read(0,1.67),errors=[],seam=[];
   for(let j=0;j<h;j++) for(let i=0;i<w-1;i++) {
     const k=j*w+i;
+    baseError.push(Math.abs(reference[k+1]-referencePan[k]));
     errors.push(Math.abs(mid[k+1]-pan[k]));
     if(Math.abs(i-w/2)<3)seam.push(Math.abs(close[k]-split[k]));
   }
   const sd=a=>{const m=mean(a);return Math.sqrt(mean(a.map(x=>(x-m)**2)));};
-  const stats={control:freq(control),full:freq(mid),lite:mean(lite),seam:Math.max(...seam),
+  const stats={control:freq(control),full:freq(mid),lite:mean(lite),stock:freq(reference),
+    stockPan99:baseError.sort((a,b)=>a-b)[Math.floor(.99*baseError.length)],
+    brightness:mean(mid)/mean(reference),variation:sd(mid)/sd(reference),seam:Math.max(...seam),
     deviation:[sd(close),sd(mid),sd(angle)],pan99:errors.sort((a,b)=>a-b)[Math.floor(.99*errors.length)],
     relief:mean(close.map((v,i)=>Math.abs(v-mid[i])))};
+  if (key==='tiles') {
+    // Compare adjacent pairs of texel columns at the actual grout
+    // centre and one eighth of a tile on either side.
+    const grooves=[],face=[];
+    for(let x=32;x<w-4;x+=32) for(let y=4;y<h-4;y++){
+      const k=w*y+x;
+      grooves.push(.5*(mid[k]+mid[k-1]));
+      face.push(.5*(mid[k+4]+mid[k-5]));
+    }
+    stats.grout=mean(grooves)/mean(face);
+  }
   target.dispose();r.dispose();
   return stats;
 }

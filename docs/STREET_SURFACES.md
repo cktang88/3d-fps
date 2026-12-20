@@ -49,3 +49,23 @@ node tools/qa/map_photo.mjs orchard --study --native=1080 --camera=action
 node tools/qa/map_photo.mjs saffron --study --native=1080 --camera=action
 node tools/qa/map_photo.mjs depot --study --native=1080 --camera=action
 ```
+
+### Repeated wear on ceramic, soil and concrete
+
+From the Caldera boiler return, the same pair of stains appeared at regular intervals along the marked lane. At Depot the most conspicuous marks on the floor reappeared every six tiles. The cuts across the slab should repeat. The stains inside the cuts should not.
+
+For the loose materials, [SurfaceSampling](../src/world/SurfaceSampling.js) chooses two translated samples using a slowly varying field. The members of a pair are consecutive. The second member of one pair becomes the first of the next, which keeps the transition continuous. Colour, normal and roughness share the translation and the initial derivatives. Correct the blend around each scan's measured linear mean to retain contrast. This is related to [texture repetition by Inigo Quilez](https://iquilezles.org/articles/texturerepetition/) and the variance correction in [Heitz and Neyret](https://eheitzresearch.wordpress.com/722-2/). Low keeps the original lookup.
+
+The [ceramic scan](https://ambientcg.com/a/Tiles139) needs a different treatment. Its five inner grout centres lie at pixels 170, 341, 511, 682 and 853 on each axis of the 1024 image. Choose one of the 36 whole tiles at each grid coordinate, changing the sampled piece at the joint. Return to the original filtered grid when one pixel can cover a significant part of the tile. Preserve the existing geometry and the position of drains, thresholds, the fountain rim and slab cuts.
+
+Run `node tools/qa/aggregate_gl.mjs` to repeat the test. Both columns use identical lighting and weathering on a 512 × 448 orthographic target. Each pair shows correlation at one horizontal and one vertical scan interval. The last column is the mean brightness ratio. The measurement is for the isolated material.
+
+| Material | Standard lookup | New lookup | Mean ratio |
+| --- | ---: | ---: | ---: |
+| Ground110 | 0.895 / 0.891 | 0.367 / 0.412 | 0.994 |
+| Concrete047A | 0.444 / 0.500 | 0.059 / 0.124 | 1.001 |
+| Tiles139 | 0.772 / 0.791 | 0.105 / 0.153 | 0.995 |
+| Concrete floor | 0.312 / 0.377 | 0.030 / 0.113 | 1.001 |
+| Concrete034 | 0.236 / 0.533 | 0.030 / 0.323 | 1.000 |
+
+The first one-pixel pan on gravel exceeded two levels at the 99th percentile. A matched test of the unchanged gravel gave 2.099. The revised sample widens the footprint of the fine aggregate and gives 2.072. Fine gravel remains the most susceptible to shimmer. The other four materials stayed below 0.34. Full-quality loose surfaces can take one field read plus three extra texture reads per pixel. There is no extra render pass or sampler.

@@ -1,3 +1,4 @@
+import { surfaceSampling } from './SurfaceSampling.js';
 import { laidPaving } from './Paving.js';
 import { fixtureGlass } from './FixtureGlass.js';
 import * as THREE from 'three';
@@ -181,8 +182,8 @@ uniform vec3 indoorMin[${MAX_INDOOR_VOLUMES}]; uniform vec3 indoorMax[${MAX_INDO
 uniform vec3 indoorFill[${MAX_INDOOR_VOLUMES}]; uniform int indoorCount; uniform float indoorAmount;
 vec3 uFillAcc;
 
-// Move only the secondary weathering layer. A visible paint joint or a
-// brick course must stay aligned with its scanned normal and roughness.
+// Stable translation for unstructured surfaces. Keep paint joints,
+// bricks, and timber grain on their authored coordinates.
 vec2 ironGrainShift(vec2 cell) {
   vec2 a = fract(cell * vec2(.12345, .17693));
   float b = fract(dot(cell, vec2(.13317, .1587)));
@@ -857,6 +858,7 @@ export class Materials {
           }`);
     };
     mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (hasContacts() ? 'C' : '') + (hasDaylight() ? 'D' : '') + (p.occ === false ? 'N' : p.site ? 'S' : '');
+    if (p.site) surfaceSampling(mat);
     mat.needsUpdate = true;
     applyProbes(mat);
   }

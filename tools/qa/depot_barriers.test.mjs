@@ -63,7 +63,13 @@ test('Depot casts match the playable hulls and close every join from either appr
           const p=g.attributes.position;
           const dist=Math.hypot(p.getX(a)-p.getX(b),p.getY(a)-p.getY(b),p.getZ(a)-p.getZ(b));
           const span=Math.hypot(uv.getX(a)-uv.getX(b),uv.getY(a)-uv.getY(b));
-          assert.ok(span*(j?2:2.2)<dist+.0001);
+          // Physical scan width in metres. Cardinal faces must use
+          // the entire span. Only the bevels can foreshorten it.
+          const length=span*(j?2:1.1);
+          const n=g.attributes.normal;
+          const axis=Math.max(Math.abs(n.getX(a)),Math.abs(n.getY(a)),Math.abs(n.getZ(a)));
+          if (axis===1) near(length,dist,.0001);
+          else assert.ok(length<dist+.0001);
         }
       }
     }

@@ -14,7 +14,9 @@ layer, one light and one grade. This file is the contract; follow it for anythin
   (alpha sets: `ColorA.webp`). Bake ambient occlusion into Color for ground sets. 1K is the budget
   (`tools/perf/compress_textures.py` converts JPGs to WebP and caps the size).
 - Level geometry uses world-space UVs (`Geo.worldBox`, `Level.mesh(..., {worldUV})`, `Level.cyl` length-correct UVs),
-  so texel density is constant (~2 m per tile on walls, 3–5 m on ground).
+  with metres per horizontal scan. Check physical dimensions before picking a repeat. A 1.25 × 2.5 m
+  scan takes a width of 1.25. Material loading handles the aspect ratio. The [surface review](STREET_SURFACES.md)
+  covers the height, roughness and occlusion channels packed into the paving roughness map.
 
 ## 2. The unify pass (`Materials.applyUnify(mat, preset)`)
 One shader patch applied to **every lit material** (level, props, bots; viewmodel with the `viewmodel` preset).
@@ -24,7 +26,9 @@ It does, in order:
 1. **Normalisation** — albedo luminance clamped to a PBR band (≈0.02–0.70 linear), saturation pulled to the palette,
    roughness remapped into `[rmin, 1]` (nothing plastic or chalky), normal-map intensity clamped to a common band.
 2. **Shared weathering** — world-space triplanar grime/tint variation (breaks tiling, ties surfaces together),
-   ground-contact dirt band on vertical faces (bottom ~0.9 m, incl. props and boots), dust on indoor floors.
+   ground contact on vertical faces and dust on indoor floors. On porous architecture with the site pass
+   enabled, nearby roofs and raised edges affect splash height, drying and deposits. The simpler contact
+   mask remains on props and boots.
 3. **Global wetness** (`Materials.unify.uWet`) — exposed up-facing surfaces darken and gloss, walls get rain streaks,
    ground sets (`puddle: 1`) collect mirror puddles in low areas of a world noise field. Indoors stays dry.
    `Materials.unify.uRain` (0..1) adds animated ripple rings in puddles if it is raining.
@@ -32,7 +36,7 @@ It does, in order:
    practical lights (sodium / fluorescent) carry them.
 
 Presets: `level`, `prop`, `character`, `viewmodel` (`Materials.PRESETS`), or pass an object
-`{ grime, wet, puddle, rmin, sat, contact, streaks }`. Transparent materials are skipped unless `alphaOK`.
+`{ grime, wet, puddle, rmin, sat, contact, streaks, site }`. Transparent materials are skipped unless `alphaOK`.
 
 ## 3. Grounding
 - Every prop/container/sandbag/pallet placed on the ground gets a soft contact blob (`Level.blob`), N8AO adds
