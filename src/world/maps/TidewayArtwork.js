@@ -9,6 +9,7 @@
 // Photographs come from one CC0 atlas (docs/ASSET_SOURCES.md), loaded with
 // the level's textures (MapTextures) as level.adPhotos.
 import * as THREE from 'three';
+import { cafeHours, stops, tramFares } from './TidewayService.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SANS = 'Inter, "Helvetica Neue", Arial, "Liberation Sans", sans-serif';
@@ -256,12 +257,12 @@ const designs = {
     k.rect(0, 0, 256, H, '#2b1a14');
     k.photo('cafe', 0, 0, 256, p, 0.5, 0.55);
     k.rect(0, p, 256, 3, '#cc9e74');
-    k.text('Moon Cafe', 16, p + 44, 34, '#ffe0aa', { f: SERIF, w: 'italic 700' });
+    k.text('Moon Café', 16, p + 44, 34, '#ffe0aa', { f: SERIF, w: 'italic 700' });
     k.text('Any hot drink', 16, p + 76, 17, '#ffffff', { w: '700' });
     k.text('+ a pastry', 16, p + 98, 17, '#ffffff', { w: '700' });
     k.disc(204, p + 86, 32, '#cc9e74');
     k.text('£3.95', 204, p + 93, 19, '#2b1a14', { a: 'center', f: DISPLAY, w: '800' });
-    k.text('West hall  ·  open until the last sailing', 16, H - 16, 10, '#e8c499', { w: '600', max: 228 });
+    k.text('West hall  ·  Daily  ' + cafeHours, 16, H - 16, 10, '#e8c499', { w: '600', max: 228 });
   },
   // Operator promotion: the night tram.
   nightLine(k) {
@@ -276,8 +277,8 @@ const designs = {
     k.text('So are we.', 16, H - 114, 34, '#ff9cc2', { f: DISPLAY, w: '800' });
     k.round(16, H - 96, 220, 30, 15, '#ff609d');
     k.text('Every 15 min until 01:00', 126, H - 76, 14, '#071c30', { a: 'center', w: '800', max: 204 });
-    k.text('Old Port · East Bank · Pier 06 · Palace', 16, H - 44, 10, '#e6eef4', { w: '600', max: 226 });
-    k.text('Victoria · Junction', 16, H - 30, 10, '#e6eef4', { w: '600' });
+    k.text(stops.slice(0,4).join(' · '), 16, H - 44, 10, '#e6eef4', { w: '600', max: 226 });
+    k.text(stops.slice(4).join(' · '), 16, H - 30, 10, '#e6eef4', { w: '600' });
   },
   // A rail operator's scenic routes.
   coastline(k) {
@@ -351,7 +352,7 @@ const designs = {
     k.text('Day Ticket', 16, 140, 30, '#4bf4ed', { f: DISPLAY, w: '800' });
     k.ship(18, 160, 52, '#ffffff'); k.text('+', 84, 200, 28, '#4bf4ed', { w: '700' });
     k.tram(108, 162, 48, '#ffffff', '#0b2236');
-    k.text('£8.50', 16, H * 0.58 + 62, 62, '#ffd34d', { f: DISPLAY, w: '900' });
+    k.text(tramFares[3][1], 16, H * 0.58 + 62, 62, '#ffd34d', { f: DISPLAY, w: '900' });
     k.text('Unlimited travel on Night Line 03', 16, H * 0.58 + 92, 11, '#e6eef4', { w: '600' });
     k.text('and the harbour shuttle ferries.', 16, H * 0.58 + 106, 11, '#e6eef4', { w: '600' });
     k.contactless(34, H - 40, 16, '#4bf4ed');
@@ -491,9 +492,9 @@ const designs = {
     k.text('06', 10, 176, 148, '#f3fffd', { f: DISPLAY, w: '800' });
     k.rect(16, 210, 221, 2, mint); k.rect(16, 337, 221, 2, mint);
     k.text('LUMEN', 17, 257, 40, '#ffffff', { f: DISPLAY, w: '800' }); k.text('ISLAND', 17, 307, 40, '#ffffff', { f: DISPLAY, w: '800' });
-    k.text('19:50', 15, 418, 72, sand, { f: DISPLAY, w: '800' });
-    k.text('BOARDING', 17, 464, 28, mint, { w: '800' });
-    k.text('Then 21:10  ·  22:20', 17, H - 18, 13, '#cfe8e6', { w: '600' });
+    k.text('22:50', 15, 418, 72, sand, { f: DISPLAY, w: '800' });
+    k.text('MS AURORA', 17, 464, 28, mint, { w: '800' });
+    k.text('Check in by 22:30', 17, H - 18, 13, '#cfe8e6', { w: '600' });
   },
   // The night tram's stopping pattern.
   nightRoute(k) {
@@ -502,7 +503,7 @@ const designs = {
     k.text('03', 15, 121, 110, rose, { f: DISPLAY, w: '800' });
     k.text('NIGHT LINE', 16, 168, 36, '#ffffff', { f: DISPLAY, w: '800', max: 225 });
     k.rect(29, 212, 7, 238, rose);
-    ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, i) => {
+    stops.forEach((place, i) => {
       const y = 205 + i * 47.5;
       k.rect(23, y, 18, 18, i === 2 ? sand : '#ffffff');
       k.text(place.toUpperCase(), 56, y + 18, 23, i === 2 ? sand : '#f2f2f2', { w: '700', max: 177 });
@@ -561,7 +562,7 @@ export function drawLineMap(ctx, x, y, s) {
   k.text('LINK   /   03', 35, 72, 52, '#ecf0e8', { f: DISPLAY, w: '800' });
   k.text('NIGHT LINE', 336, 67, 26, '#fac0ce', { w: '700', max: 141 });
   k.rect(67, 135, 12, 310, '#b33f66');
-  ['Old Port', 'East Bank', 'Pier 06', 'Palace', 'Victoria', 'Junction'].forEach((place, i) => {
+  stops.forEach((place, i) => {
     const yy = 136 + i * 62, ferry = i === 2;
     k.disc(73, yy, ferry ? 17 : 12, ferry ? '#ffffff' : '#fefcee');
     k.ring(73, yy, ferry ? 17 : 12, 5, '#263c49');
@@ -759,16 +760,14 @@ export function drawTicketScreen(ctx, x, y, w, h, { time = 'Online' } = {}) {
   k.text('Tideway', 31, 15, 10, '#ffffff', { f: DISPLAY, w: '700' });
   k.text('Tickets', 31, 24, 7, '#9fd6e6', { w: '600' });
   ['uk', 'cy', 'fr', 'de', 'es', 'pl'].forEach((f, i) => {
-    k.rect(118 + i * 21 - 1, 8, 18, 12, '#2a4a66');
-    flag(k, 118 + i * 21, 9, 16, 10, f);
+    k.rect(103 + i * 21 - 1, 8, 18, 12, '#2a4a66');
+    flag(k, 103 + i * 21, 9, 16, 10, f);
   });
-  ctx.strokeStyle = '#4bf4ed'; ctx.lineWidth = 1.5; ctx.strokeRect(117, 7.5, 19, 13);
+  ctx.strokeStyle = '#4bf4ed'; ctx.lineWidth = 1.5; ctx.strokeRect(102, 7.5, 19, 13);
   k.text(time, 272, 19, 10, '#ffc046', { a: 'right', w: '700' });
   k.text('Choose your ticket', 10, 46, 13, '#ffffff', { w: '700' });
   k.text('Pier 06 · city tram zone', 270, 46, 8, '#9fd6e6', { a: 'right', w: '600' });
-  const buttons = [['Single', '£2.50', 'One journey'], ['Return', '£4.00', 'Back today'],
-    ['Day ticket', '£6.50', 'Trams all day'], ['Ferry + tram', '£8.50', 'Best value']];
-  buttons.forEach(([name, price, note], i) => {
+  tramFares.forEach(([name, price, note], i) => {
     const bx = 8 + (i % 2) * 136, by = 56 + Math.floor(i / 2) * 58, hi = i === 3;
     k.round(bx, by, 128, 52, 6, hi ? '#4bf4ed' : '#e9f1f6');
     k.round(bx, by, 6, 52, 3, hi ? '#071c30' : '#1aa39a');

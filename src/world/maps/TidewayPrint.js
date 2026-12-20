@@ -1,4 +1,5 @@
 import { drawTicketScreen } from './TidewayArtwork.js';
+import { cafeOpens } from './TidewayService.js';
 
 // The last 128 rows of the existing timetable atlas hold the miniature
 // carriage interiors and platform markings. All dimensions here are texels.
@@ -344,12 +345,10 @@ export function stationPaperwork() {
   });
   cell('order', 640, 768, 256, 192, () => {
     rect(0, 0, 256, 192, '#112334'); rect(0, 0, 256, 41, '#743328');
-    label('MOON   /   128', 14, 30, 21, cream);
-    label('19:38', 181, 30, 18, cream);
-    for (const [i, row] of ['2  Flat white         7.00', '1  Cold brew         4.00', '1  Custard             2.50'].entries()) {
-      label(row, 15, 68 + i * 26, 19, white, 224);
-    }
-    rect(9, 136, 238, 45, '#13575d'); label('PAID    13.50', 23, 168, 28, '#9efbe9');
+    label('MOON CAFÉ', 16, 30, 21, cream);
+    label('Till closed', 16, 94, 31, white);
+    label('See you at ' + cafeOpens, 16, 134, 20, cream);
+    rect(16, 153, 224, 2, '#743328');
   });
   cell('edge', 640, 960, 384, 64, () => {
     rect(0, 0, 384, 64, '#161918');

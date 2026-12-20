@@ -154,26 +154,25 @@ function indoors(d) {
   return w;
 }
 
-function cafe(d, put) {
-  d = indoors(d);
-  // The café's lamps run at 2700 K, warmer than the 4000 K hall.
-  const x = -7.3, z = 6.32, warm = 0xffb066;
-  // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps.
-  // Counter body and top: TidewayHall.
-  flutes(d, x, 0.635, z - 1.05, 5.37, 0.97, Math.PI);
-  for (const k of sides) {
-    const u = x+k*1.59, v=z-0.67;
-    d.rod([u,2.772,v],[u,3.15,v],0.015,black);
-    turn(d,u,2.492,v,[[0.24,0],[0.249,0.023],[0.224,0.056],[0.161,0.132],
-      [0.095,0.163],[0.056,0.192],[0.056,0.254],[0.036,0.285],[0,0.285]],brass,'metal',40);
-    d.rod([u,2.477,v],[u,2.497,v],0.232,warm,'light',18);
-    d.add(new THREE.SphereGeometry(0.08,12,6).translate(u,2.495,v), warm, 'light');
+// Work at the return on the left of the kiosk. The controls and
+// portafilters face the operator (+X), out of reach of the public.
+function coffeeStation(room, put) {
+  const top = 0.92, mx = -9.16, mz = 6.47;
+  room.box(mx,0.06,6.69,0.78,0.12,1.11,black,'laminate');
+  room.box(mx,0.5,6.69,0.86,0.76,1.235,steel,'metal');
+  room.box(mx,0.9,6.69,0.92,0.04,1.24,0xb7b9ba,'metal',0.006);
+  for (const v of [6.39,6.99]) {
+    room.box(-8.72,0.5,v,0.018,0.735,0.59,0x797e81,'metal');
+    room.box(-8.696,0.808,v,0.032,0.02,0.32,black,'laminate',0.005);
   }
+  // Local origin is the middle of the machine at worktop height.
+  const d = Object.create(room);
+  d.add = (g, ...finish) => room.add(g.rotateY(-halfPi).translate(mx,top,mz), ...finish);
   // Two-group espresso machine. The enamel shell is one bevelled extrusion
   // of its side profile: a recess for the cups under a rounded brow that
   // carries the groups. Stainless fascia, twin gauges, button pads, steam
   // wands, a slotted drip tray and a railed cup warmer with stacked cups.
-  const a = x-1.86, f = u => z-u, base = 1.22, chrome = 0xc4c9cd;
+  const a = 0, z = 0, f = u => -u, base = 0.04, chrome = 0xc4c9cd;
   const side = new THREE.Shape([[-0.36,0],[0.12,0],[0.12,0.29],[0.24,0.31],[0.27,0.35],[0.27,0.55],
     [0.24,0.6],[-0.33,0.6],[-0.36,0.57]].map(([u,v]) => new THREE.Vector2(u,v)));
   const shell = new THREE.ExtrudeGeometry(side,{ depth:0.72, bevelEnabled:true, bevelThickness:0.014,
@@ -182,14 +181,14 @@ function cafe(d, put) {
   d.add(shell.rotateY(halfPi).translate(a-0.36,base,z),0xb4b9bd,'stainless');
   for (const t of sides) {
     const panel = new THREE.ShapeGeometry(new THREE.Shape([[-0.3,0.04],[0.08,0.04],[0.08,0.27],[0.2,0.33],[0.22,0.5],[-0.28,0.54]]
-      .map(([u,v]) => new THREE.Vector2(u,v))));
+      .map(([u,v]) => new THREE.Vector2(t*u,v))));
     d.add(panel.rotateY(t > 0 ? halfPi : -halfPi).translate(a+t*0.375,base,z),0xa3312b,'enamel');
   }
   // Stainless splash plate at the back of the cup recess.
   d.box(a,base+0.17,f(0.137),0.7,0.24,0.004,chrome,'glass');
-  for (const u of [-0.3,0.06]) for (const t of sides) d.rod([a+t*0.3,1.18,f(u)],[a+t*0.3,base,f(u)],0.02,black,'laminate',10);
+  for (const u of [-0.3,0.06]) for (const t of sides) d.rod([a+t*0.3,0,f(u)],[a+t*0.3,base,f(u)],0.02,black,'laminate',10);
   d.box(a,base+0.45,f(0.288),0.7,0.17,0.006,chrome,'glass');
-  put('roast',a,base+0.515,f(0.292),0.124,0.03,Math.PI);
+  put('roast',mx+0.292,top+base+0.515,mz,0.124,0.03,halfPi);
   for (const t of sides) {
     // Gauge: turned bezel, cream dial, needle and ticks.
     const gx = a+t*0.065, gy = base+0.452;
@@ -214,9 +213,17 @@ function cafe(d, put) {
       [a+t*0.335,base+0.1,f(0.36)]],0.007,chrome,'glass',8);
     d.add(new THREE.SphereGeometry(0.014,10,6).translate(a+t*0.3,base+0.42,f(0.29)),chrome,'glass');
     d.rod([a+t*0.3,base+0.5,f(0.288)],[a+t*0.3,base+0.5,f(0.33)],0.022,black,'laminate',12,0.018);
-    // Cup stacks on the warmer.
-    for(let j=0;j<3;j++) turn(d,a+t*0.167,base+0.628+j*0.067,f(-0.05),
-      [[0.048,0],[0.062,0.034],[0.07,0.09],[0.057,0.09],[0.046,0.045]],cream,'laminate',12);
+    // Demitasses left rim down on the warmer. The foot ring sits proud of
+    // the base and the handles point into the clear space between rows.
+    for (let j=0;j<3;j++) {
+      const x = a+t*0.166, y = base+0.628, zc = 0.05+0.136*(j-1);
+      turn(d,x,y,zc,[[0.036,0],[0.039,0.001],[0.04,0.004],[0.038,0.029],
+        [0.034,0.042],[0.029,0.05],[0.021,0.054],[0.02,0.058],
+        [0.016,0.058],[0.015,0.055],[0,0.055]],0xf2ede2,'laminate',16);
+      const angle=0.24*(j-1) + (t>0 ? 0.07 : -0.11);
+      d.add(new THREE.TorusGeometry(0.015,0.004,5,12).scale(1.14,1,1)
+        .translate(t*0.044,0.024,0).rotateY(angle).translate(x,y,zc),0xf2ede2,'laminate');
+    }
   }
   d.rod([a,base+0.33,f(0.2)],[a,base+0.26,f(0.21)],0.008,chrome,'glass',8);
   // Drip tray with its slotted grate.
@@ -231,20 +238,36 @@ function cafe(d, put) {
     d.rod([a+p,base+0.68,f(q)],[a+r,base+0.68,f(s)],0.006,chrome,'glass',8);
     d.rod([a+p,base+0.628,f(q)],[a+p,base+0.68,f(q)],0.006,chrome,'glass',8);
   }
-  // A demitasse under the second group.
-  const cup = a+0.19;
-  turn(d,cup,base+0.05,f(0.19),[[0.03,0],[0.038,0.03],[0.042,0.062],[0.037,0.062],[0.034,0.046]],cream,'laminate',14);
-  d.rod([cup,base+0.1,f(0.19)],[cup,base+0.105,f(0.19)],0.035,0x5f2915,'laminate',14);
-  d.add(new THREE.TorusGeometry(0.019,0.005,5,10).translate(cup+0.043,base+0.085,f(0.19)), cream, 'laminate');
-  const grinder = x+1.86;
-  // The grinder stands on its plinth (top 1.46 m).
-  turn(d,grinder,1.46,z,[[0.151,0],[0.168,0.04],[0.13,0.13],[0.13,0.237],[0.149,0.25],[0.149,0.289],[0,0.289]],brass);
-  turn(d,grinder,1.738,z,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
-  d.rod([grinder,2.086,z],[grinder,2.12,z],0.154,black);
-  d.rod([grinder,1.624,z-0.095],[grinder,1.555,z-0.334],0.044,steel);
+  // Keep the hopper just clear of the rear menu panel. The outlet
+  // faces the aisle and the supply enters under the counter.
+  const grinder = 0.565, gz = 0.255;
+  turn(d,grinder,0,gz,[[0.151,0],[0.168,0.04],[0.13,0.13],[0.13,0.237],[0.149,0.25],[0.149,0.289],[0,0.289]],brass);
+  turn(d,grinder,0.278,gz,[[0.067,0],[0.159,0.156],[0.156,0.32],[0.141,0.352],[0,0.352]],0x542818,'glass');
+  d.rod([grinder,0.626,gz],[grinder,0.66,gz],0.154,black);
+  d.rod([grinder,0.164,gz-0.095],[grinder,0.095,gz-0.334],0.044,steel);
+  d.pipe([[grinder,0.045,gz-0.13],[0.564,0.032,0.026],[0.56,0.009,-0.053],
+    [0.474,0.009,-0.07],[0.443,-0.003,-0.075]],0.005,ink,'paint',5,8);
+}
+
+function cafe(d, put) {
+  d = indoors(d);
+  // The café's lamps run at 2700 K, warmer than the 4000 K hall.
+  const x = -7.3, z = 6.32, warm = 0xffb066;
+  // Oak tambour frontage: D-section staves 30 x 18 mm with 6 mm gaps.
+  // Counter body and top: TidewayHall.
+  flutes(d, x, 0.635, z - 1.05, 5.37, 0.97, Math.PI);
+  for (const k of sides) {
+    const u = x+k*1.59, v=z-0.67;
+    d.rod([u,2.772,v],[u,3.15,v],0.015,black);
+    turn(d,u,2.492,v,[[0.24,0],[0.249,0.023],[0.224,0.056],[0.161,0.132],
+      [0.095,0.163],[0.056,0.192],[0.056,0.254],[0.036,0.285],[0,0.285]],brass,'metal',40);
+    d.rod([u,2.477,v],[u,2.497,v],0.232,warm,'light',18);
+    d.add(new THREE.SphereGeometry(0.08,12,6).translate(u,2.495,v), warm, 'light');
+  }
+  coffeeStation(d, put);
   // Coffee tins nest under the worktop light. The printed fronts share
   // the passenger information atlas. Shelf edges return to the back wall.
-  for (const y of [2.239,2.681]) {
+  for (const y of [1.74,2.182]) {
     d.box(-5.6,y,6.932,0.671,0.048,0.369,0x7f442e,'wood');
     d.box(-5.6,y-0.032,6.819,0.606,0.017,0.062,0xffca84,'light');
     for(const t of sides) {
@@ -258,41 +281,21 @@ function cafe(d, put) {
   }
   d.box(x,3.085,z,4.677,0.032,1.814,0x482a22,'wood');
   for(const v of [-0.81,0.49]) d.box(x,3.063,z+v,4.425,0.021,0.042,warm,'light');
-  // A low tray of pastries keeps the menu readable from either approach.
-  put.flat('shadow',x+0.157,1.182,z-0.62,1.363,0.87);
-  put.flat('shadow',a,1.182,z-0.173,1.331,1.468);
-  d.box(x+0.157,1.217,z-0.62,0.805,0.068,0.461,0xc78a46,'wood',0.03);
-  for(const u of [-0.08,0.15,0.38]) for(const v of [-0.72,-0.522]) {
-    const dx = x+u+Math.sin(u*31+v*12)*0.012;
-    // Enough segments that the rings stay round at the counter.
-    const glaze = new THREE.TorusGeometry(0.066,0.032,10,28).rotateX(halfPi);
-    const p = glaze.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getX(i), p.getZ(i));
-      p.setY(i,p.getY(i)+Math.sin(a*4+u*23)*0.004-Math.cos(a*9+v*21)*0.004);
+  // The open pastry tray has been cleared away. A few crumbs remain
+  // inside the case. Spare take-away cups nest in the service caddy.
+  d.box(-7.33,1.214,5.794,0.46,0.068,0.256,ink,'laminate',0.012);
+  for (let i = 0; i < 2; i++) {
+    const u = -7.435+i*0.21, v = 5.79;
+    const h = 0.11+i*0.025, r = 0.044+i*0.005;
+    turn(d,u,1.248,v,[[0.03,0],[r,h],[r-0.002,h],[0.029,0.003]],cream,'laminate',16);
+    for (let k = 0; k < 5-i; k++) {
+      const y = 1.248+h+k*0.011;
+      d.add(new THREE.TorusGeometry(r,0.0024,5,18).rotateX(halfPi).translate(u,y,v),cream,'laminate');
+      if (k) d.rod([u,y-0.011,v],[u,y,v],r-0.001,cream,'laminate',16);
     }
-    glaze.computeVertexNormals();
-    put.flat('shadow',dx,1.253,z+v,0.26,0.253);
-    d.add(new THREE.TorusGeometry(0.066,0.037,10,28).rotateX(halfPi).translate(dx,1.284,z+v),0xbf6c2d);
-    d.add(glaze.translate(dx,1.305,z+v),u<0?cream:u>0.3?0xdc758c:0x562b21);
-  }
-  for (let j = 0; j < 15; j++) {
-    const a = j*2.431, r = 0.0024 + 0.003*Math.sin(j*42)**2;
-    const dx = Math.cos(a)*0.108*Math.sin(j*8.433), dz = Math.sin(a*0.61)*0.084;
-    const crumb = new THREE.IcosahedronGeometry(r,0).scale(1.46,0.78,1).rotateY(a);
-    d.add(crumb.translate(x-0.381+dx,1.18+r*0.5,z-0.844+dz),j%3?0xbe874f:0xd9b882);
-  }
-  // The sleeve artwork wraps around the cup taper. The six positions
-  // match the two trays of to-go drinks in the map builder.
-  for (const t of sides) for (let i = 0; i < 3; i++) {
-    const u = x + t*0.91 + i*0.185, v = z-0.65 + i%2*0.14;
-    const yaw = Math.PI + Math.sin(i*3.82+t)*0.49, r = 0.061 + 0.018*0.077/(0.148+0.03*i);
-    put.flat('shadow', u,1.182,v,0.247,0.237);
-    put('roast',u+r*Math.sin(yaw),1.258,v+r*Math.cos(yaw),0.096,0.042,yaw,{ pitch: 0.1, curl: -0.02 });
+    put('roast',u,1.248+h*0.6,v-r*0.91,0.059,0.025,Math.PI,{pitch:0.1,curl:-0.013});
   }
   put.flat('spill',-8.146,1.183,5.481,0.432,0.272,0.134);
-  put.flat('spill',-6.343,1.183,5.661,0.401,0.299,0.914);
-  put.flat('slip',-7.835,1.185,5.414,0.101,0.205,Math.PI+0.307,0.009);
   // Customer display, angled foot, strain relief and cord passing through
   // a grommet behind the terminal.
   const tx = -8.538, tz = 5.491, yaw = Math.PI - 0.285, pitch = -0.27;
@@ -424,7 +427,7 @@ function wallPlant(d, x, y, z, f) {
   // Service valve cover, the two insulated lines and the trunking.
   d.box(out(0.2), cy - 0.2, cz + 0.481, 0.12, 0.16, 0.012, cabinet, 'powder');
   for (const [dy, r] of [[-0.24, 0.016], [-0.16, 0.012]]) d.rod([out(0.2), cy + dy, cz + 0.487], [out(0.2), cy + dy, cz + 0.63], r, 0x151617, 'rubber', 8);
-  d.box(out(0.12), cy - 0.2, cz + 0.68, 0.16, 0.13, 0.1, trunk, 'powder', 0.008);
+  d.box(out(0.139), cy - 0.2, cz + 0.68, 0.122, 0.13, 0.1, trunk, 'powder', 0.008);
   d.box(out(0.04), y + 0.33, cz + 0.68, 0.075, 1.0, 0.1, trunk, 'powder', 0.008);
 }
 
@@ -444,21 +447,21 @@ function bookingWindow(d, c, s) {
   g.setAttribute('color',color);
   d.add(g,0xffffff,'light');
   for (let k=-1;k<=1;k++) d.box(c+k*0.61,1.93,-3.514,0.011,1.47,0.018,0x573927);
-  d.box(lamp,2.587,-3.78,0.56,0.18,0.353,steel,'metal');
-  d.box(lamp,2.493,-3.78,0.513,0.022,0.306,new THREE.Color(0xffdaaf).multiplyScalar(1.7),'light');
+  d.box(lamp,2.587,-4.18,0.56,0.18,0.353,steel,'metal');
+  d.box(lamp,2.493,-4.18,0.513,0.022,0.306,new THREE.Color(0xffdaaf).multiplyScalar(1.7),'light');
   const shelf = c+s*0.456;
-  for (const y of [1.665,2.074,2.48]) d.box(shelf,y,-3.676,0.766,0.035,0.35,0x8f6044,'wood');
-  for (const t of sides) d.box(shelf+t*0.397,2.068,-3.676,0.028,0.856,0.35,0x654636,'wood');
+  for (const y of [2.074,2.48]) d.box(shelf,y,-3.676,0.766,0.035,0.35,0x8f6044,'wood');
+  for (const t of sides) d.box(shelf+t*0.397,2.277,-3.676,0.028,0.438,0.35,0x654636,'wood');
   for (let i=0;i<(s<0?6:4);i++) {
     const u = shelf+s*(0.319-i*0.085);
-    d.box(u,1.839,-3.67,0.077,0.31,0.284,i%3?0x435462:0x8c5b3f);
-    d.box(u,1.89,-3.815,0.054,0.134,0.009,0xd6bf93,'laminate');
-    d.box(u,1.745,-3.815,0.021,0.021,0.01,ink);
+    d.box(u,2.248,-3.67,0.077,0.31,0.284,i%3?0x435462:0x8c5b3f);
+    d.box(u,2.299,-3.815,0.054,0.134,0.009,0xd6bf93,'laminate');
+    d.box(u,2.154,-3.815,0.021,0.021,0.01,ink);
   }
   // Brackets on the header carry the boarding lightboxes over the glass.
   for (const k of sides) {
-    d.box(c+k*0.46,2.526,-4.302,0.035,0.312,0.038,silver,'metal');
-    d.box(c+k*0.46,2.658,-4.302,0.096,0.047,0.078,steel,'metal');
+    d.box(c+k*0.46,2.526,-4.556,0.035,0.312,0.038,silver,'metal');
+    d.box(c+k*0.46,2.658,-4.556,0.096,0.047,0.078,steel,'metal');
   }
   d.box(c,2.86,-4.785,0.195,0.174,0.04,ink,'metal');
   d.box(c,2.86,-4.809,0.123,0.111,0.019,0xff4659,'light');
@@ -478,7 +481,6 @@ function ticketOffice(d) {
     d.box(end,2.24,-3.514,0.951,4.44,0.092,ink);
     flutes(d,end,2.251,-3.57,0.86,4.01,Math.PI);
     d.box(end,0.15,-3.563,0.953,0.264,0.119,steel,'metal');
-    d.box(x+s*1.977,1.928,-3.954,0.084,1.492,0.94,0x815835,'wood');
     bookingWindow(d,x+s*0.966,s);
   }
   // A short soffit frames the roof trusses without sealing the room.
@@ -536,7 +538,7 @@ function entranceCases(d, put) {
         // A recessed opal strip between aluminium lips, capped at both ends.
         d.box(s*20.227,1.971,post,0.148,2.847,0.283,black);
         d.box(s*20.302,2.012,post,0.004,2.575,0.05,new THREE.Color(post < 0 ? 0xdcebff : 0xffdcb8).multiplyScalar(0.8),'light');
-        for (const k of sides) d.box(s*20.316,2.012,post+k*0.034,0.03,2.6,0.016,0xa7adb0,'glass');
+        for (const k of sides) d.box(s*20.316,2.012,post+k*0.034,0.03,2.588,0.016,0xa7adb0,'glass');
         for (const k of sides) d.box(s*20.316,2.012+k*1.3,post,0.03,0.012,0.084,0x3a3e42,'laminate');
       }
     }

@@ -1,4 +1,4 @@
-import { bulletin, sailings } from './TidewayService.js';
+import { bulletin, cafeHours, sailings, vesselDrums, vesselLabel } from './TidewayService.js';
 import * as THREE from 'three';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -128,7 +128,7 @@ function makeSigns(level) {
   tile('board', 0, 384, 1024, 512, () => {
     type('DEPARTURES', 28, 62, 49, '#edf3eb'); type('UPDATED', 666, 56, 22, '#b0c7c8'); type(bulletin, 825, 62, 49, mint);
     rect(24,76,976,3,mint);
-    for(const [title,x] of [['TIME',39],['DESTINATION',192],['VESSEL',455],['PIER',616],['STATUS',703]])
+    for(const [title,x] of [['TIME',39],['DESTINATION',192],['VESSEL',455],['PIER',678],['STATUS',765]])
       type(title,x,101,17,'#b0c7c8');
     // Small drums for times and names, one wide leaf for each complete
     // service message. Keep the blank flaps after the shorter place names.
@@ -152,7 +152,7 @@ function makeSigns(level) {
     // wind has delayed one sailing and cancelled another; the reason runs
     // along the matrix line under the flaps.
     sailings.slice(0,6).forEach(([time,place,vessel,pier,note],i) => {
-      const ship = vessel.replace(/^(MS|MV) /,'').toUpperCase();
+      const ship = vesselLabel(vessel);
       const status = note.toUpperCase();
       const col = /^(DELAYED|CANCELLED)/.test(status) ? rose : status.includes('CLOSED') ? sand
         : status==='DEPARTED' ? '#9fb1b4' : '#e2f3ee';
@@ -160,9 +160,9 @@ function makeSigns(level) {
       flap(time,29,y,148,sand,5);
       // Keep a blank drum between even the longest name and the vessel.
       flap(place.toUpperCase(),182,y,262,'#f3f1e5',13);
-      flap(ship,449,y,152,'#c9d3cf',7);
-      flap(pier,606,y,80,mint);
-      flap(status,691,y,306,col);
+      flap(ship,449,y,214,'#c9d3cf',vesselDrums);
+      flap(pier,668,y,80,mint);
+      flap(status,753,y,244,col);
     });
     // The backlight behind the flaps is uneven: older tubes at one end
     // and a slightly dim row.
@@ -180,8 +180,8 @@ function makeSigns(level) {
     rect(12,12,488,488,'#20272b');
     ctx.strokeStyle='#cc9e74'; ctx.lineWidth=2; ctx.strokeRect(22,22,468,468);
     ctx.fillStyle='#ffe0aa'; ctx.font='italic 30px Georgia, serif';
-    ctx.fillText('Moon Cafe',45,69);
-    type('AFTER HOURS',221,68,30,'#eba184',246);
+    ctx.fillText('Moon Café',45,69);
+    type('DRINKS & BAKES',221,68,26,'#eba184',246);
     rect(44,86,423,2,'#cc9e74');
     ['Flat white','Cold brew','Matcha','Custard','Choux'].forEach((item,i)=>{
       const y=145+i*67;
@@ -192,7 +192,7 @@ function makeSigns(level) {
     });
     rect(45,434,424,2,'#cc9e74');
     ctx.font='italic 20px Georgia, serif'; ctx.fillStyle='#e8c499';
-    ctx.fillText('Counter service until the last sailing',52,468,408);
+    ctx.fillText('Counter service daily  ' + cafeHours,52,468,408);
   });
   // The LINK 03 strip map; the ferry link leaves from the Pier 06 row.
   tile('metro', 1536, 384, 512, 512, () => drawLineMap(ctx, 0, 0, 512));
@@ -328,7 +328,7 @@ export function build(level) {
       // reads as a lightbox and not as a bare glowing slab.
       for (const k of sides) {
         const [fx, fz] = orientX ? [s * 0.235, k * 0.695] : [k * 0.695, s * 0.235];
-        edge(silver, x + fx, y + 1.58, z + fz, orientX ? 0.03 : 0.05, 2.62, orientX ? 0.05 : 0.03);
+        edge(silver, x + fx, y + 1.58, z + fz, orientX ? 0.03 : 0.05, 2.52, orientX ? 0.05 : 0.03);
         edge(silver, x + (orientX ? s * 0.235 : 0), y + 1.58 + k * 1.285, z + (orientX ? 0 : s * 0.235),
           orientX ? 0.03 : 1.44, 0.05, orientX ? 1.44 : 0.03);
       }
@@ -642,8 +642,8 @@ export function build(level) {
     const u = x+dx/2, v = z+dz/2, side = Math.sign(dx*dz);
     const normal = (offset) => [u+Math.sin(rot)*offset*side, v+Math.cos(rot)*offset*side];
     const [cx,cz] = normal(-0.16);
-    // Pier 06 and the newsagent (B) are open: TidewayHall glazes their
-    // faces and builds the rooms behind them. The box still closes the unit.
+    // TidewayHall supplies glazing and shut doors for Pier 06 and Harbour
+    // News. The solid front keeps both rooms off the playable floor.
     box(hallNavy, cx, 2.27, cz, width, 4.54, 0.33, { rot, render: label !== 'C' && label !== 'B' });
     const count = Math.ceil(Math.abs(dx)/0.74);
     for (let i=0;i<count;i++) {
@@ -658,7 +658,7 @@ export function build(level) {
     };
     // A shop unit: skirting, storefront glazing over a closed grille
     // (TidewayHall), the navy fascia as its sign band, and a stainless cap.
-    band(satin,0.05,0.1,width-0.04,0.029);
+    if (label !== 'B' && label !== 'C') band(satin,0.05,0.1,width-0.04,0.029);
     band(satin,4.42,0.18,width-0.04,0.026);
     const [a,b] = normal(0.065);
     // Shops carry their own fascias; only the gate and arrivals are named
@@ -786,36 +786,18 @@ export function build(level) {
     const x = -s * 7.3, z = 6.32 * s;
     box('wood', x, 0.56, z, 5.36, 1.12, 2.1, { render: false });
     for (const t of sides) {
-      box(graphite, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07);
-      // A plinth for the grinder; the espresso machine stands clear.
-      if (s > 0 && t > 0) edge(satin, x + 1.87, 1.32, z, 0.32, 0.28, 0.3);
-      if (s > 0) {
-        const cupX = x + t * 0.91, cupZ = z - s * 0.65;
-        for (let i = 0; i < 3; i++) {
-          const a = cupX + i * 0.185, b = cupZ + (i % 2) * 0.14, h = 0.148 + 0.03 * i;
-          // 24 sides: the cups are seen from arm's length at the counter.
-          cyl(ivory, V(a, 1.18, b), V(a, 1.18 + h, b), 0.054, 24, { ...trim, r2: 0.072 });
-          // Keep the printed sleeve 3 mm outside the paper at both edges.
-          const sleeve = dy => 0.057 + 0.018 * dy / h;
-          cyl(i % 2 ? navy : coral, V(a, 1.215, b), V(a, 1.299, b), sleeve(0.035), 24,
-            { ...trim, r2: sleeve(0.119), open: true });
-          pole(a, b, 1.18 + h, 0.019, 0.077, ivory);
-          pole(a, b, 1.199 + h, 0.014, 0.067, silver);
-        }
-      } else {
-        edge(dark, x + t, 1.37, z - s * 0.56, 0.65, 0.38, 0.31);
-        lightbox('06', x + t, 1.44, z - s * 0.72, 0.57, 0.15, face(-s));
-      }
-      // The café's own brand fascia; the ticket office a small amenity sign.
-      if (t === -s) lightbox(s > 0 ? 'M' : 'i', x, 3.62, z + t * 1.23, s > 0 ? 3.4 : 1.1, s > 0 ? 0.85 : 0.275, face(t));
+      // Retain the solid volume. TidewayHall builds the actual side
+      // panels with a locked staff entrance on the concourse side.
+      box(graphite, x + 2.49 * t, 2.16, z, 0.35, 2.1, 2.07, { render: false });
     }
+    lightbox(s > 0 ? 'M' : 'i', x, 3.62, z - s * 1.23, s > 0 ? 3.4 : 1.1, s > 0 ? 0.85 : 0.275, face(-s));
     box(graphite, x, 3.62, z, 5.8, 0.92, 2.44, high);
     edge(satin, x, 3.14, z, 5.84, 0.065, 2.48);
     box(hallNavy, x, 2.26, z + s * 0.82, 3.8, 2.14, 0.16);
     (s > 0 ? sign : print)(s > 0 ? 'menu' : 'metro', x - 0.94, 2.16, z + s * 0.73, 1.65, 1.65, face(-s));
     // The café promotes itself; the ticket office shows the penalty fares.
     print(s > 0 ? 'ad4' : 'ad8', x + 0.94, 2.16, z + s * 0.73, 0.85, 1.65, face(-s));
-    if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 2.422, 6.772, 0.213, 0.107, Math.PI);
+    if (s > 0) for (const t of sides) sign('bean', -5.6+t*0.161, 1.923, 6.772, 0.213, 0.107, Math.PI);
     // The café runs at 2700 K against the 4000 K hall.
     light(x, 2.74, z - 1.24 * s, s > 0 ? 0xffa95a : 0xffd9b0, 23, 6);
     hallTotem(14.2 * s, 2.1 * s, s > 0 ? 5 : 7, s > 0 ? 6 : 12);
@@ -900,7 +882,7 @@ export function build(level) {
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
   lightbox('i',-16.7,3.55,-4.765,3.68,0.92,Math.PI);
-  for (const t of sides) lightbox(t > 0 ? 'sales' : 'changes',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
+  for (const t of sides) lightbox(t > 0 ? 'sales' : 'changes',-16.7+0.966*t,2.37,-4.581,1.44,0.36,Math.PI);
   edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
   sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);
   light(-16.73,3.62,-6.47,0xffdbac,21,6);

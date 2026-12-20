@@ -1236,7 +1236,9 @@ export function platform(level, key, sign) {
         // Bitumen overbanding: on every cut, round the covers, and on cracks
         // in a few areas. A crack is the noise's middle contour; dividing by
         // its gradient keeps the band 3 cm wide in metres.
-        vec2 mq = deck - vec2(2.55, 21.5), vq = deck - vec2(-.95, 22.47);
+        // The valve sits in the reinstated service trench. At x = -1
+        // its frame would run underneath the cast gully beside the kerb.
+        vec2 mq = deck - vec2(2.55, 21.5), vq = deck - vec2(-2.68, 22.47);
         float frame = min(roadBox(mq, vec2(.38)), roadBox(vq, vec2(.19, .14)));
         float seal = 1. - smoothstep(.03, .03 + px, abs(cut));
         seal = max(seal, 1. - smoothstep(.035, .035 + px, frame));

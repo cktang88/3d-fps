@@ -1,4 +1,6 @@
-import { arrivals, bulletin, sailings } from './TidewayService.js';
+import { cardTerminal, counterEnds, counters, parkedStools, ticketDesk, worktop } from './TidewayKiosks.js';
+import { keycaps, terminalPrint } from './TidewayStationery.js';
+import { arrivals, bulletin, cafeHours, nightLine, pierService, sailings, salesHours } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -8,6 +10,7 @@ import { drawAreaMap, drawKeypad, drawLineMap, drawPoster, drawReader, drawTicke
 import { rainGlass } from '../../render/RainGlass.js';
 import { wireUniforms } from '../../render/WireAA.js';
 import { probeGlass } from '../../render/SceneProbes.js';
+import { markGlass } from '../GlassBreak.js';
 import { worldUV } from '../Geo.js';
 
 // Sculpted visual detail for the great hall, its ticket office, café,
@@ -221,11 +224,11 @@ function rooflightGlazing(d, level) {
     for (let k = 1; k < count; k++) d.box(-x + k * bar, y, mid, 0.05, 0.1, length, barGrey, 'powder', 0, 0, s * slope);
     // Trimmer channel carrying the deck edge, with its upstand behind.
     d.box(0, roofUnder(half) - 0.08, s * (half + 0.03), 2 * x, 0.16, 0.06, barGrey, 'powder');
-    d.box(0, roofUnder(half) - 0.155, s * (half + 0.03), 2 * x, 0.012, 0.09, barGrey, 'powder');
+    d.box(0, roofUnder(half) - 0.166, s * (half + 0.03), 2 * x, 0.012, 0.09, barGrey, 'powder');
   }
   // Ridge bar with its cap and the end kerbs at the gables.
   d.box(0, roofUnder(0) - drop - 0.055, 0, 2 * x, 0.11, 0.08, barGrey, 'powder');
-  d.box(0, roofUnder(0) - drop - 0.113, 0, 2 * x, 0.012, 0.11, barGrey, 'powder');
+  d.box(0, roofUnder(0) - drop - 0.116, 0, 2 * x, 0.012, 0.11, barGrey, 'powder');
 }
 
 // The departure board's underside: a dark powder-coated soffit over the
@@ -337,7 +340,7 @@ function sprinklers(d) {
       const branch = z => roofUnder(z) - 0.32;
       const pts = [];
       // Riser out of the tee, a long-radius bend, then down the slope.
-      d.rod([x, main + r, 0], [x, branch(0.18) - 0.03, 0], 0.021, fireRed, 'enamel', 8);
+      if (s > 0) d.rod([x, main + r, 0], [x, branch(0.18) - 0.03, 0], 0.021, fireRed, 'enamel', 8);
       d.pipe([[x, branch(0.18) - 0.04, 0], [x, branch(0.18) - 0.005, s * 0.06], [x, branch(0.3), s * 0.3]], 0.021, fireRed, 'enamel', 8, 6);
       d.rod([x, branch(0.3), s * 0.3], [x, branch(9.0), s * 9.0], 0.021, fireRed, 'enamel', 8);
       d.rod([x, branch(9.0), s * 9.0], [x, branch(9.03), s * 9.03], 0.026, fireRed, 'enamel', 8);
@@ -382,7 +385,7 @@ function trunking(d) {
     }
     d.box(cx, y + 0.03, z, step, 0.06, 0.075, alu, 'glass');
     d.box(cx, y + 0.064, z, step, 0.008, 0.052, anodised, 'laminate');
-    // After the last sailing every other fitting is off: its opal
+    // After the day shift every other fitting is off: its opal
     // diffuser stays a dull grey strip, and the lit ones carry the light.
     for (let m = 0; m < 3; m++) {
       const mx = cx - step / 2 + (m + 0.5) * step / 3;
@@ -539,7 +542,7 @@ function lineWall(d, put, run, P = null) {
   const paintTop = run.glass ? 4.5 : run.top;
   for (const [a, b] of chunks(freeSpans(run, 0.05))) {
     const len = b - a, mid = (a + b) / 2;
-    w.box(d, mid, 0.05, 0.009, len, 0.1, 0.018, stainless, 'glass');
+    w.box(d, mid, 0.05, 0.009, len - 0.004, 0.1, 0.018, stainless, 'glass');
     w.box(d, mid, 0.0975, 0.019, len, 0.005, 0.002, 0x3d4246, 'glass');
     w.plane(d, mid, 1.25, 0.0015, len, 2.3, gap, 'laminate');
     const n = Math.max(1, Math.round(len / 1.2)), step = len / n;
@@ -551,7 +554,7 @@ function lineWall(d, put, run, P = null) {
       w.box(d, u, 1.2525, 0.0075, step - 0.01, 2.285, 0.012, tint, 'laminate');
       if (i) wallSeam(w, a + i * step, 0.11, 2.395, 0.0145, 0.005);
     }
-    w.box(d, mid, 2.415, 0.012, len, 0.03, 0.024, stainless, 'glass');
+    w.box(d, mid, 2.415, 0.012, len - 0.004, 0.03, 0.024, stainless, 'glass');
   }
   // Paint, including the strips above each opening.
   for (const [a, b] of chunks(freeSpans(run, 2.43))) {
@@ -611,12 +614,43 @@ function quayGlassMaterial(level) {
   return rainGlass(probeGlass(m, { f0: 0.04, strength: 0.8 }), { drops: 1, runs: 1.3 });
 }
 
-// The shop windows, cabinet doors, screens and the info desk's glass: one
+// The shop windows, cabinet doors and screens share one
 // copy of the map's glazing that mirrors the lit hall (the probe on the
 // viewer's side) instead of the generic environment.
 function hallGlass(level) {
   if (level.hallGlass) return level.hallGlass;
   return level.hallGlass = probeGlass(level.mats.get('glass').clone(), { f0: 0.04, strength: 1 });
+}
+
+// Interior safety screens. Both exposed faces of the sheet contribute to
+// the return at normal incidence (about 4% each). A wiped panel is clear
+// at head height, with traces of handling down at the transaction slot.
+function serviceGlass(level) {
+  if (level.serviceGlass) return level.serviceGlass;
+  const m = level.serviceGlass = markGlass(level.mats.get('glass').clone(), 'laminated');
+  m.name = 'hallServiceGlass';
+  m.color.setHex(0x768c8b);
+  m.roughness = 0.058;
+  m.opacity = 0.16;
+  m.envMapIntensity = 1;
+  m.userData.glassSpec = false;
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vExitW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvExitW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + exitGlassWear)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      {
+        vec2 p = vExitW.xy + vec2(vExitW.z, 0.);
+        float reach = 1. - smoothstep(1.22, 1.55, vExitW.y);
+        float wipe = exitNoise(p * vec2(2.2, 31.) + exitNoise(p * 3.) * 1.8);
+        float touch = exitNoise(p * 24.) * exitNoise(p * 8.);
+        float film = .12 * wipe + reach * .65 * smoothstep(.31, .74, touch);
+        roughnessFactor += .36 * film;
+        diffuseColor.a += .13 * film;
+      }`);
+  };
+  m.customProgramCacheKey = () => 'hallServiceGlass';
+  return probeGlass(m, { f0: 0.076 });
 }
 
 function quayGlazing(d, level) {
@@ -638,7 +672,7 @@ function quayGlazing(d, level) {
     const c = u + step / 2, span = step - 0.05;
     for (const y of rails) {
       d.box(c, y, z + 0.055, span, 0.05, 0.1, anodised, 'laminate');
-      d.box(c, y - 0.031, z + 0.012, span, 0.012, 0.02, 0x2a2e31, 'laminate');
+      d.box(c, y - 0.031, z + 0.012, span - 0.024, 0.012, 0.02, 0x2a2e31, 'laminate');
     }
   }
   // Head channel under the fascia.
@@ -788,34 +822,29 @@ function hallAtlas() {
     text(foot, 12, 448 - 15, 12, '#d5e2ea', 'left', 'normal', w - 24);
   });
   screen('depart', 0, 'Departures', sailings.slice(1), 'Check-in closes 20 min before sailing');
-  screen('tram', 256, 'Tram  03', [
-    ['20:14', 'Junction', 'Night Line', 'A', 'Boarding'], ['20:21', 'Old Port', 'Night Line', 'B', 'On time'],
-    ['20:26', 'Victoria', 'Night Line', 'A', 'On time'], ['20:34', 'Junction', 'Night Line', 'A', 'On time'],
-    ['20:43', 'Old Port', 'Night Line', 'B', 'On time'], ['20:56', 'Palace', 'Depot', 'A', 'Delayed'],
-  ], 'Tram stop through the south doors');
+  screen('tram', 256, 'Tram  03', nightLine, 'Tram stop through the south doors');
   screen('arrive', 768, 'Arrivals', arrivals, 'Baggage reclaim in the east hall');
   cell('board', 512, 0, 256, 448, (w) => {
     rect(0, 0, w, 448, navyScreen);
     rect(0, 0, w, 54, bar);
-    text('Gate', 12, 36, 24, '#ffffff'); text('20:12', w - 10, 36, 20, amber, 'right');
-    text('06', 18, 170, 120, mint);
+    text('Gate', 12, 36, 24, '#ffffff'); text('As of '+bulletin, w - 10, 36, 20, amber, 'right');
+    text(pierService[3], 18, 170, 120, mint);
     ship(150, 86, 90, '#ffffff');
     rect(18, 192, w - 36, 2, '#2d5679');
     // The gate is shut: its next sailing is late.
-    text('Dune Pier', 18, 232, 28, '#ffffff', 'left', 'bold', w - 36);
-    text('Shuttle  ·  dep 20:15', 18, 258, 15, grey);
+    text(pierService[1], 18, 232, 28, '#ffffff', 'left', 'bold', w - 36);
+    text(pierService[2] + '  ·  dep ' + pierService[0], 18, 258, 15, grey);
     rect(18, 282, w - 36, 46, '#7a2a24');
-    text('DELAYED  20:40', w / 2, 314, 24, '#ffe9e4', 'center');
-    rect(18, 346, w - 36, 10, '#18324c');
-    text('Wait for boarding call', 18, 384, 13, '#d5e2ea');
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i * 7 + j * 3) % 5 < 3) rect(w - 70 + i * 9, 360 + j * 9, 8, 8, '#e6eef4');
+    text(pierService[4].toUpperCase(), w / 2, 314, 24, '#ffe9e4', 'center');
+    text('High winds at Dune Pier', 18, 364, 15, '#f6f8ff');
+    text('Please wait for the boarding call', 18, 391, 13, '#d5e2ea');
   });
   // Pier 06 gate banner over the sliding doors.
   cell('gate', 768, 832, 256, 48, (w) => {
     rect(0, 0, w, 48, navyScreen);
-    text('06', 8, 38, 34, mint);
-    text('Dune Pier', 60, 21, 15, '#ffffff', 'left', 'bold', 112);
-    text('Shuttle · 20:15', 60, 39, 11, grey, 'left', 'normal', 112);
+    text(pierService[3], 8, 38, 34, mint);
+    text(pierService[1], 60, 21, 15, '#ffffff', 'left', 'bold', 112);
+    text('Shuttle · ' + pierService[0], 60, 39, 11, grey, 'left', 'normal', 112);
     rect(178, 10, 70, 28, '#4a3a3a');
     text('CLOSED', 213, 29, 12, '#ffd2c8', 'center', 'bold', 64);
   });
@@ -916,10 +945,14 @@ function hallAtlas() {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   const glossy = new THREE.MeshStandardMaterial({ name: 'hallScreens', map, emissiveMap: map, emissive: 0xffffff,
-    emissiveIntensity: 1.05, roughness: 0.1, metalness: 0 });
+    emissiveIntensity: 1.05, roughness: 0.38, metalness: 0 });
   const printed = new THREE.MeshStandardMaterial({ name: 'hallLabels', map, emissiveMap: map, emissive: 0xffffff,
     emissiveIntensity: 0.32, roughness: 0.5, metalness: 0 });
   for (const m of [glossy, printed]) m.userData.noUnify = true;
+  // Only labels within the pane's footprint and 30 mm of its plane
+  // attach when GlassBreak scans this batch.
+  glossy.userData.sampleEmission = printed.userData.sampleEmission = true;
+  printed.userData.glassAttach = true;
   const lists = { glossy: [], printed: [] };
   // Place a cell on a quad facing +z, then orient and move it.
   const quad = (id, w, h, matrix, { lit = true, mirror = false } = {}) => {
@@ -949,8 +982,8 @@ function hallAtlas() {
 // and the fire action notices. ISO 7001 style pictograms, drawn simply.
 function serviceAtlas() {
   const canvas = document.createElement('canvas');
-  // The bottom 256 rows hold the lobby ticket machines' faces.
-  canvas.width = 1024; canvas.height = 768;
+  // Staff door plates, desk equipment and leaflets occupy the last strips.
+  canvas.width = 1024; canvas.height = 1024;
   const c = canvas.getContext('2d'), cells = {};
   const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
   const text = (s, x, y, size, col, align = 'left', weight = 'bold', max) => {
@@ -1033,8 +1066,8 @@ function serviceAtlas() {
     text('Phone charging lockers', 68, 32, 22, '#ffffff'); text('Free · 30 minutes · set your own code', 68, 54, 15, '#b7bfc6', 'left', 'normal');
   });
   cell('serving', 512, 320, 256, 64, () => {
-    rect(0, 0, 256, 64, '#050607'); text('NOW SERVING', 12, 26, 15, '#7b8288');
-    text('A 042', 12, 56, 30, '#ffad2a'); text('Desk 2', 244, 56, 22, '#4bf4ed', 'right');
+    rect(0, 0, 256, 64, '#050607'); text('PIER 06    CHECK-IN', 12, 24, 15, '#acb6b8');
+    text('Closed', 12, 54, 27, '#ffad2a'); text('Dune Pier', 244, 54, 19, '#d9e8e7', 'right');
   });
   // Fire action notice, A3: red head, numbered instructions.
   cell('fireAction', 768, 320, 128, 192, () => {
@@ -1069,17 +1102,67 @@ function serviceAtlas() {
     text('Keep your', 58, 56, 14, '#111315'); text('luggage with', 58, 72, 14, '#111315'); text('you', 58, 88, 14, '#111315');
     text('Unattended items may be removed', 80, 116, 10, '#5b6166', 'center', 'normal', 150);
   });
-  // The kiosk's pin board: cork with the staff rota, notices and a map.
-  // A4 sheets taped up at closing: printed headline, a few lines.
-  const a4 = (id, x, head, sub, col) => cell(id, x, 384, 96, 128, () => {
+  // Closure directions belong on the glass at eye level.
+  const a4 = (id, x, col, rows) => cell(id, x, 384, 96, 128, () => {
     rect(0, 0, 96, 128, '#f7f6f1');
-    text(head, 48, 30, head.length > 7 ? 13 : 17, col, 'center', 'bold', 88);
-    text(sub, 48, 48, 9, '#3a3f44', 'center', 'normal', 86);
-    for (let i = 0; i < 4; i++) rect(14, 66 + i * 10, 68 - (i % 2) * 18, 3, '#8a9096');
-    rect(14, 112, 40, 3, '#8a9096');
+    text('CLOSED', 48, 29, 17, col, 'center', 'bold', 88);
+    rect(9, 37, 78, 1, col);
+    rows.forEach((s, i) => text(s, 48, 55 + i*15, 10, '#29313a', 'center', i ? 'normal' : 'bold', 84));
   });
-  a4('a4cafe', 448, 'CLOSED', 'Reopens 05:30', '#b3242c');
-  a4('a4ticket', 544, 'CLOSED', 'Tickets: machines / on board', '#1d4f7a');
+  a4('a4cafe', 448, '#a8292e', ['Moon Café', cafeHours, 'We open daily', 'before the', 'first sailing']);
+  a4('a4ticket', 544, '#1d4f7a', [salesHours, 'For tickets use', 'the machines', 'in the hall', 'or a help point']);
+  cell('newsHours', 192, 848, 192, 48, () => {
+    rect(0, 0, 192, 48, '#8f262b');
+    text('CLOSED', 96, 23, 22, '#fff8ea', 'center');
+    text('Daily   ' + salesHours, 96, 41, 14, '#fff8ea', 'center');
+  });
+  cell('staff', 0, 768, 256, 64, () => {
+    rect(0, 0, 256, 64, '#173348');
+    text('Staff only', 128, 46, 39, '#f2f6f8', 'center', 'bold', 222);
+  });
+  // Keep trim and the little pieces of tape in the same printed batch
+  // as the grilles and notices so they leave with the same pane.
+  cell('tape', 0, 832, 96, 48, () => {
+    rect(0, 0, 96, 48, '#ddd4b2');
+    for (let i = 0; i < 6; i++) rect(i*15, (i*11)%46, 16, 1, '#b5a98e');
+  });
+  cell('bezel', 96, 832, 96, 48, () => {
+    rect(0, 0, 96, 48, '#8d9297');
+    rect(0, 7, 96, 4, '#d6d7d7');
+    rect(0, 27, 96, 6, '#393e43');
+  });
+  cell('terminal', 256, 768, 128, 80, () => {
+    rect(0, 0, 128, 80, '#13252c');
+    text('OFFLINE', 64, 48, 22, '#92a39b', 'center');
+  });
+  cell('serviceTag', 384, 768, 160, 64, () => {
+    rect(0, 0, 160, 64, '#adb1ae');
+    text('PORT SERVICES', 9, 24, 18, '#1f272c', 'left', 'bold', 140);
+    for (let i = 0; i < 46; i++) rect(10 + i*3, 32, 1 + (i*31 % 17)%2, 21, '#323739');
+  });
+  cell('access', 896, 768, 128, 128, () => {
+    rect(0, 0, 128, 128, '#1a5aa8');
+    wheelchair(4, 4, 120, '#ffffff', '#1a5aa8');
+  });
+  cell('duty', 672, 768, 224, 128, () => {
+    rect(0, 0, 224, 128, '#15212c');
+    rect(0, 0, 224, 22, '#255069');
+    text('Passenger assistance', 8, 15, 12, '#ddf0ed');
+    text(bulletin, 215, 15, 10, '#ddf0ed', 'right');
+    text('Pier ' + pierService[3] + '   /   ' + pierService[1], 8, 42, 14, '#ffffff');
+    text(pierService[4] + '  ·  High winds', 8, 59, 11, '#ffbf56');
+    text('Keep passengers in main hall', 8, 76, 10, '#ddf0ed', 'left', 'normal');
+    rect(8, 86, 208, 1, '#426073');
+    text('Call port operations on 213', 8, 103, 11, '#9fcadc');
+    text('Await clearance to open gate', 8, 118, 10, '#ddf0ed', 'left', 'normal');
+  });
+  cell('speaker', 544, 768, 128, 128, () => {
+    rect(0, 0, 128, 128, '#949693');
+    for (let row = -9; row <= 9; row++) for (let col = -9; col <= 9; col++) {
+      const u = col * 6 + (row & 1)*3, v = row * 5.2;
+      if (u*u + v*v < 49*49) disc(64+u, 64+v, 1.9, '#1b1e20');
+    }
+  });
   // The customer display on each Pier 06 check-in desk, closed for the night.
   cell('deskShut', 640, 384, 128, 80, (w, h) => {
     rect(0, 0, w, h, '#0b1a2a');
@@ -1091,13 +1174,15 @@ function serviceAtlas() {
   cell('pinboard', 352, 384, 96, 128, () => {
     rect(0, 0, 96, 128, '#a5774b');
     for (let i = 0; i < 160; i++) rect((i * 37) % 96, (i * 53) % 128, 2, 2, i % 2 ? '#8e6440' : '#b98a5c');
-    const sheet = (x, y, w, h, col, lines) => {
-      rect(x + 1, y + 1, w, h, 'rgba(0,0,0,0.25)'); rect(x, y, w, h, col);
-      for (let j = 0; j < lines; j++) rect(x + 4, y + 8 + j * 6, w - 8 - (j % 3) * 6, 2, '#6b737a');
-      disc(x + w / 2, y + 3, 2.2, '#c8202a');
+    const note = (x, y, col, rows) => {
+      const h = 12 + rows.length * 9;
+      rect(x+1, y+1, 74, h, 'rgba(0,0,0,0.25)'); rect(x, y, 74, h, col);
+      rows.forEach((s, i) => text(s, x+4, y+13+i*9, 7, '#20292c', 'left', i ? 'normal' : 'bold', 66));
+      disc(x+37, y+3, 2, '#b7202a');
     };
-    sheet(6, 8, 40, 54, '#f6f6f2', 7); sheet(52, 6, 38, 30, '#fff3a6', 3); sheet(54, 42, 36, 46, '#dff1f6', 6);
-    sheet(8, 70, 30, 40, '#f6f6f2', 5); sheet(42, 94, 46, 28, '#ffd8d0', 3);
+    note(7, 5, '#f6f6f2', ['TICKET OFFICE', 'Early   05:45–13:15', 'Late    13:00–20:30']);
+    note(13, 47, '#fff3a6', ['WIND WARNING', 'Call ops on 213', 'before boarding']);
+    note(8, 90, '#dff1f6', ['DUTY MANAGER', 'After hours   104']);
   });
   // Ticket machine: the touch screen's ticket menu, the PIN pad's key
   // legends and the card reader's face (TidewayArtwork).
@@ -1115,7 +1200,7 @@ function serviceAtlas() {
   });
   cell('lockerUI', 692, 576, 192, 144, () => {
     rect(0, 0, 192, 144, '#0f2a44'); rect(0, 0, 192, 24, '#173a5c');
-    text('Left luggage', 8, 17, 13, '#ffffff'); text('23:47', 184, 17, 12, '#9fb7cc', 'right', 'normal');
+    text('Left luggage', 8, 17, 13, '#ffffff'); text('Online', 184, 17, 12, '#9fb7cc', 'right', 'normal');
     [['Store a bag', '#3adf8a'], ['Collect a bag', '#ffd23a']].forEach(([t, col], i) => {
       rect(10, 34 + i * 38, 172, 30, '#ffffff'); rect(10, 34 + i * 38, 8, 30, col); text(t, 26, 54 + i * 38, 14, '#0f2a44');
     });
@@ -1149,17 +1234,23 @@ function serviceAtlas() {
     disc(34, 52, 18, '#ffffff'); poly([[34, 12], [17, 46], [51, 46]], '#ffffff');
     text('Refill', 62, 46, 24, '#ffffff'); text('Free drinking water', 70, 82, 13, '#d6e8f7', 'center', 'normal');
   });
+  terminalPrint(cell, rect, text, disc, poly);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
-  const lit = new THREE.MeshStandardMaterial({ name: 'hallServiceLit', map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.15 });
+  const lit = new THREE.MeshStandardMaterial({ name: 'hallServiceLit', map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.36 });
   const printed = new THREE.MeshStandardMaterial({ name: 'hallServiceSigns', map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.5 });
   for (const m of [lit, printed]) m.userData.noUnify = true;
+  lit.userData.sampleEmission = printed.userData.sampleEmission = true;
+  printed.userData.glassAttach = true;
   const lists = { lit: [], printed: [] };
   const quad = (id, w, h, matrix, { glow = false } = {}) => {
     const [u, v, cw, ch] = cells[id];
-    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 1 + uv.getX(i) * (cw - 2)) / 1024, 1 - (v + 1 + (1 - uv.getY(i)) * (ch - 2)) / 768);
+    const g = id === 'keys' ? keycaps(w,h)
+      : id === 'speaker' ? new THREE.CircleGeometry(w/2, 32)
+      : id === 'bezel' ? new THREE.TorusGeometry(w/2, h, 6, 24) : new THREE.PlaneGeometry(w,h);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 1 + uv.getX(i) * (cw - 2)) / 1024, 1 - (v + 1 + (1 - uv.getY(i)) * (ch - 2)) / canvas.height);
     lists[glow ? 'lit' : 'printed'].push(g.applyMatrix4(matrix));
   };
   quad.finish = level => {
@@ -1276,7 +1367,7 @@ function shopfronts(d, level, P, svc) {
     // Storefront: sill, head, mullions and the shop's fascia return.
     part(run + 0.1, 0.07, 0.09, 0, 0.12, 0.06, alu, 'glass');
     part(run + 0.1, 0.09, 0.09, 0, 2.93, 0.06, alu, 'glass');
-    for (let i = 0; i <= bays; i++) part(0.05, 2.76, 0.09, -run / 2 + i * step, 1.53, 0.06, alu, 'glass');
+    for (let i = 0; i <= bays; i++) part(0.05, 2.73, 0.09, -run / 2 + i * step, 1.52, 0.06, alu, 'glass');
     // Door pair in the middle bay with push bars and a floor lock.
     const door = bays % 2 ? 0 : step / 2;
     for (const k of sides) {
@@ -1310,7 +1401,7 @@ function luggageLockers(d, P, svc, m, run) {
   sides.forEach((k, b) => {
     const bx = k * (kiosk / 2 + 0.03 + bank / 2);
     part(bank + 0.04, y1 - y0 + 0.04, 0.04, bx, (y0 + y1) / 2, 0.02, 0x16191c, 'powder');
-    part(bank + 0.04, y0, 0.05, bx, y0 / 2, 0.025, 0x2a2d30, 'powder');
+    part(bank + 0.04, y0 - 0.02, 0.05, bx, (y0 - 0.02) / 2, 0.025, 0x2a2d30, 'powder');
     for (let c = 0; c < cols; c++) {
       const x = bx - bank / 2 + (c + 0.5) * cw, r = rows[plan[b][c]], rh = (y1 - y0) / r;
       for (let i = 0; i < r; i++, n++) {
@@ -1328,7 +1419,7 @@ function luggageLockers(d, P, svc, m, run) {
     svc('luggageHead', 1.66, 0.32, at(bx, y1 + 0.22, 0.0605), { glow: true });
   });
   // Bulkhead and light lip over the whole run.
-  part(run, 0.4, 0.06, 0, y1 + 0.22, 0.03, 0x1b2733, 'laminate');
+  part(run, 0.37, 0.06, 0, y1 + 0.235, 0.03, 0x1b2733, 'laminate');
   part(run, 0.03, 0.12, 0, y1 + 0.035, 0.06, alu, 'glass');
   part(run - 0.04, 0.004, 0.08, 0, y1 + 0.018, 0.07, glow(0xfff1dc, 1.4), 'light');
   // Pay station: brushed panel, screen in a black bezel, card reader with
@@ -1348,9 +1439,8 @@ function luggageLockers(d, P, svc, m, run) {
 
 // ------------------------------------------------------------------ closing time
 
-// After the last sailing the café is closing: its grille 60% down over the
-// counter, the lit pastry case still on, the card reader on the counter,
-// and printed notices taped to the café and ticket counter fronts.
+// The café shuts before the night sailings. The grille is part way
+// down for cleaning. One item remains in the case on each shelf.
 function cafeClosing(d, level, P, svc) {
   const x = -7.3, zf = 5.27, top = 1.18, hood = 3.16, w = 4.63;
   const bottom = hood - 0.6 * (hood - top);
@@ -1369,36 +1459,38 @@ function cafeClosing(d, level, P, svc) {
   d.box(px, top + 0.405, pz + 0.05, 0.84, 0.006, 0.02, glow(0xfff2e2, 6), 'light');
   d.box(px, top + 0.24, pz, 0.86, 0.008, 0.4, 0xd6dadb, 'glass');
   level.mesh(glass, new THREE.PlaneGeometry(0.88, 0.34).rotateY(Math.PI).translate(px, top + 0.25, pz - 0.22), { cast: false });
-  const pastry = [0xc98a4a, 0xd9a35c, 0xb8743a, 0xe3c48a];
-  for (const [y, n] of [[top + 0.1, 6], [top + 0.26, 5]]) for (let i = 0; i < n; i++) {
-    const u = px - 0.36 + i * 0.72 / (n - 1);
-    if (i % 2) d.add(new THREE.TorusGeometry(0.034, 0.016, 5, 10).rotateX(halfPi).translate(u, y + 0.016, pz - 0.04), pastry[i % 4], 'laminate');
-    else d.box(u, y + 0.022, pz - 0.04, 0.09, 0.04, 0.06, pastry[i % 4], 'laminate', 0.012);
+  // The stainless lid stands clear of the last two buns. Paper liners
+  // sit on the shelves and collect the crumbs.
+  for (const [i, y] of [top + 0.081, top + 0.245].entries()) {
+    d.box(px, y, pz, 0.8, 0.0015, 0.35, 0xe1d8c7, 'laminate');
+    const u = px + (i ? -0.22 : 0.119);
+    d.add(new THREE.TorusGeometry(0.039,0.021,10,24).rotateX(halfPi).translate(u,y+0.022,pz-0.017), i ? 0xb56c32 : 0xc58c55, 'laminate');
+    for (let j = 0; j < 16; j++) {
+      const r = 0.0016 + 0.0014*Math.sin(j*44)**2;
+      d.add(new THREE.IcosahedronGeometry(r,0).scale(1.4,0.72,1).rotateY(j).translate(
+        px+Math.cos(j*1.34)*0.307, y+r, pz+Math.sin(j*5.41+i)*0.106), j%3 ? 0xbe874f : 0xd9b882, 'laminate');
+    }
   }
-  // Card reader on the counter by the till.
-  const cx = -8.0, cz = 5.5;
-  d.box(cx, top + 0.01, cz, 0.08, 0.02, 0.08, 0x1a1c1e, 'laminate');
-  d.box(cx, top + 0.09, cz + 0.01, 0.075, 0.14, 0.028, 0x1a1c1e, 'laminate', 0, -0.45);
-  d.box(cx, top + 0.12, cz - 0.004, 0.058, 0.045, 0.001, glow(0x7fb2d6, 0.8), 'light', 0, -0.45);
+  cardTerminal(d, svc, -8, 5.5, -1);
   // Notices taped to the counter fronts, a strip of tape at each corner.
   const sheet = (id, x0, y0, z0, yaw) => {
     const m = faceMatrix(x0, y0, z0, yaw);
     svc(id, 0.21, 0.297, m);
     for (const [u, v] of [[-0.095, 0.14], [0.095, 0.14], [-0.095, -0.14], [0.095, -0.14]]) {
-      d.add(new THREE.PlaneGeometry(0.05, 0.018).rotateZ(u * v > 0 ? 0.6 : -0.6).translate(u, v, 0.0015).applyMatrix4(m), 0xe9e2c4, 'laminate');
+      const strip = new THREE.Matrix4().makeRotationZ(u * v > 0 ? 0.6 : -0.6).setPosition(u,v,0.0015);
+      svc('tape', 0.05, 0.018, m.clone().multiply(strip));
     }
   };
-  sheet('a4cafe', -6.6, 0.82, zf - 0.035, Math.PI);
-  sheet('a4ticket', 7.9, 0.82, -5.27 + 0.035, 0);
-  sheet('a4ticket', -18.268, 1.705, -4.417, Math.PI);
+  sheet('a4cafe', -6.03, 1.435, pz - 0.224, Math.PI);
+  sheet('a4ticket', 7.54, 1.56, -5.464, 0);
+  sheet('a4ticket', -18.268, 1.705, -4.566, Math.PI);
 }
 
 // ------------------------------------------------------------------ newsagent
 
-// The east tram-side unit is the newsagent, open late for the last trams:
-// its grille rolled up under the head, the middle bay an open doorway, warm
-// lit shelves of magazines and snacks, a chilled drinks cabinet and the
-// till by the door. It fills the triangle behind the face, between the
+// The tram-side newsagent has closed for the evening. A glazed leaf
+// secures the entrance while the stock and fridge remain lit. The
+// till and magazine rack fit in the triangle between the
 // ticket-control wall (x 11.52) and the tram-side wall (z 9.8).
 // Rows of the goods atlas (hallPatterns), top to bottom.
 const GOODS = { magsA: 0, magsB: 1, books: 2, crisps: 3, sweets: 4, travel: 5, papers: 6, magsC: 7 };
@@ -1408,7 +1500,7 @@ function goodsRow(g, row, du = 0, v0 = 0, v1 = 1) {
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + du, (v0 + uv.getY(i) * (v1 - v0) + 7 - row) / 8);
   return g;
 }
-function newsagent(d, level, P) {
+function newsagent(d, level, P, svc) {
   const unit = shopUnits.find(u => u[4] === 'news');
   const m = shopMatrix(unit), width = Math.hypot(unit[2], unit[3]);
   const run = width - 0.7, bays = Math.max(2, Math.round(run / 1.45)), step = run / bays;
@@ -1427,17 +1519,33 @@ function newsagent(d, level, P) {
   // Storefront: head and mullions, glass and sill in every bay but the door.
   const doorBay = Math.floor(bays / 2), bay = i => -run / 2 + (i + 0.5) * step;
   part(run + 0.1, 0.09, 0.09, 0, 2.93, 0.06, alu, 'glass');
-  for (let i = 0; i <= bays; i++) part(0.05, 2.76, 0.09, -run / 2 + i * step, 1.53, 0.06, alu, 'glass');
+  for (let i = 0; i <= bays; i++) part(0.05, 2.73, 0.09, -run / 2 + i * step, 1.52, 0.06, alu, 'glass');
   for (let i = 0; i < bays; i++) {
     if (i === doorBay) continue;
-    part(step - 0.05, 0.07, 0.09, bay(i), 0.12, 0.06, alu, 'glass');
-    level.mesh(glass, local(new THREE.PlaneGeometry(step - 0.05, 2.74).translate(bay(i), 1.53, 0.065)), { cast: false });
+    part(step - 0.05, 0.155, 0.09, bay(i), 0.0775, 0.06, alu, 'glass');
+    level.mesh(glass, local(new THREE.PlaneGeometry(step - 0.05, 2.73).translate(bay(i), 1.52, 0.065)), { cast: false });
   }
-  // The grille rolled up: its box under the head and the bottom bar just
-  // showing beneath it.
-  part(run, 0.24, 0.22, 0, 2.77, -0.08, 0x8c9296, 'stainless');
-  part(run, 0.05, 0.035, 0, 2.63, 0.02, 0x8c9296, 'stainless');
-  part(step - 0.06, 0.005, 0.2, bay(doorBay), 0.0025, 0.02, 0xb9bec2, 'stainless');
+  // The door opens out into the hall, away from the rack. Only a 10 mm
+  // threshold crosses it. The leaf stops below the fixed overlight.
+  const centre = bay(doorBay), opening = step-0.05, leaf = opening-0.012;
+  const at = (x,y,z) => m.clone().multiply(new THREE.Matrix4().makeTranslation(centre+x,y,z));
+  part(opening, 0.01, 0.2, centre, 0.005, 0.02, stainless, 'stainless');
+  part(opening, 0.063, 0.09, centre, 2.21, 0.06, alu, 'glass');
+  level.mesh(glass, local(new THREE.PlaneGeometry(opening, 0.644).translate(centre, 2.563, 0.065)), { cast: false });
+  for (const k of sides) part(0.065, 2.16, 0.058, centre+k*(leaf-0.065)/2, 1.095, 0.063, alu, 'glass');
+  for (const [h,y] of [[0.24,0.135],[0.075,2.1375],[0.103,0.94]]) {
+    part(leaf-0.13, h, 0.058, centre, y, 0.063, alu, 'glass');
+  }
+  for (const [lo,hi] of [[0.255,0.8885],[0.9915,2.1]]) {
+    level.mesh(glass, local(new THREE.PlaneGeometry(leaf-0.13, hi-lo).translate(centre, (hi+lo)/2, 0.065)), { cast: false });
+  }
+  for (const y of [0.24,1.06,1.94]) part(0.036,0.089,0.024,centre-leaf/2,y,0.11,stainless,'stainless');
+  const lock = centre+leaf/2-0.033;
+  part(0.042, 0.091, 0.021, lock, 1.39, 0.102, stainless, 'stainless');
+  part(0.005, 0.012, 0.003, lock, 1.39, 0.114, black, 'laminate');
+  for (const y of [0.88,1.26]) part(0.029,0.029,0.069,lock,y,0.126,stainless,'stainless');
+  part(0.029,0.431,0.026,lock,1.07,0.173,stainless,'stainless');
+  svc('newsHours', 0.348, 0.087, at(0,1.56,0.069));
   // Ceiling over the triangle, with two cool-white (4000 K) light lines.
   const A = new THREE.Vector3(11.52, 2.9, 9.8);
   const B = new THREE.Vector3(-width / 2, 2.9, 0).applyMatrix4(m), C = new THREE.Vector3(width / 2, 2.9, 0).applyMatrix4(m);
@@ -1446,6 +1554,7 @@ function newsagent(d, level, P) {
   if (ceiling.attributes.normal.getY(0) > 0) ceiling.setFromPoints([C, A, B]).computeVertexNormals();
   d.add(ceiling, 0xe2e0da, 'laminate');
   for (const [x0, x1, z] of [[6.4, 10.9, 9.0], [9.2, 11.0, 7.0]]) {
+    box(x1-x0, 0.009, 0.094, (x0+x1)/2, 2.8955, z, anodised, 'powder');
     box(x1 - x0, 0.012, 0.08, (x0 + x1) / 2, 2.885, z, glow(0xf6f8ff, 3.2), 'light');
   }
   // Wall shelving: oak back, white shelves, an LED strip under each shelf
@@ -1491,39 +1600,70 @@ function newsagent(d, level, P) {
   box(0.03, 0.12, 1.38, 10.81, 1.93, cz, glow(0x2a6e8c, 1.2), 'light');
   box(0.01, 0.006, 1.2, 10.82, 1.8, cz, glow(0xf0f6ff, 8), 'light');
   for (const k of sides) {
-    box(0.03, 1.62, 0.035, 10.795, 1.01, cz + k * 0.665, 0x3a3e42, 'powder');
-    box(0.03, 1.62, 0.03, 10.795, 1.01, cz + k * 0.017, 0x3a3e42, 'powder');
+    box(0.03, 1.555, 0.035, 10.795, 1.01, cz + k * 0.665, 0x3a3e42, 'powder');
+    box(0.03, 1.555, 0.03, 10.795, 1.01, cz + k * 0.017, 0x3a3e42, 'powder');
     box(0.02, 0.56, 0.018, 10.762, 1.05, cz + k * 0.065, 0xb9bec2, 'stainless');
     for (const y of [0.8, 1.3]) box(0.025, 0.012, 0.012, 10.775, y, cz + k * 0.065, 0xb9bec2, 'stainless');
   }
   for (const y of [0.215, 1.805]) box(0.03, 0.035, 1.36, 10.795, y, cz, 0x3a3e42, 'powder');
   level.mesh(glass, new THREE.PlaneGeometry(1.36, 1.84).rotateY(-halfPi).translate(10.8, 1.0, cz), { cast: false });
-  // The till by the door: a counter with an oak top, the screen, a card
-  // reader, and the day's papers in a rack turned to the doorway.
-  const tx = 9.3, tz = 7.55;
-  box(1.3, 0.95, 0.6, tx, 0.475, tz, 0xe8e6e0, 'laminate');
-  box(1.34, 0.035, 0.64, tx, 0.97, tz, 0xb48b5e, 'laminate');
-  box(0.3, 0.22, 0.03, tx + 0.3, 1.2, tz + 0.12, 0x16181a, 'laminate');
-  box(0.27, 0.18, 0.002, tx + 0.3, 1.2, tz + 0.104, glow(0x7fb2d6, 1.0), 'light');
-  box(0.07, 0.12, 0.04, tx - 0.2, 1.05, tz - 0.2, 0x1a1c1e, 'laminate');
-  const rack = new THREE.Matrix4().makeRotationY(Math.PI + Math.atan2(5.18, 7.2)).setPosition(tx - 1.0, 0, tz - 0.75);
-  d.add(new THREE.BoxGeometry(0.9, 0.62, 0.32).translate(0, 0.31, 0).applyMatrix4(rack), 0x2a2d30, 'powder');
-  // The stand holds a paper in each slot, mastheads up (papers row: each
-  // folded paper 196 px wide on a 204 px pitch, its lower 246 px).
+  // The clerk faces the entrance from the ticket-control side. Turn the
+  // counter across the floor. There is just over a metre of staff aisle
+  // between the back of the counter and the short wall shelving.
+  const till = faceMatrix(9.74,0,7.1,-halfPi);
+  const register = Object.create(d);
+  register.add = (g,...finish) => d.add(g.applyMatrix4(till),...finish);
+  const cabinet = (x,y,z,w,h,dep,col,kind='laminate',r=0) => register.box(x,y,z,w,h,dep,col,kind,r);
+  const top = 0.985;
+  cabinet(0,0.06,0,1.24,0.12,0.54,anodised);
+  cabinet(0,0.535,0,1.30,0.83,0.60,0xe8e6e0);
+  cabinet(0,top-0.0175,0,1.34,0.035,0.64,0xb48b5e,'laminate',0.004);
+  // Sleeping touchscreen on a weighted pedestal. No unattended purchases.
+  cabinet(0.26,top+0.008,-0.024,0.24,0.016,0.18,anodised,'powder',0.005);
+  cabinet(0.26,top+0.117,-0.033,0.054,0.202,0.046,anodised,'powder');
+  cabinet(0.26,top+0.21,-0.066,0.332,0.222,0.026,black,'laminate',0.006);
+  cabinet(0.26,top+0.21,-0.080,0.31,0.194,0.003,0x0b141a,'glass');
+  for(let i=-5;i<=5;i++) cabinet(0.26+i*0.019,top+0.275,-0.052,0.0035,0.036,0.003,0x262b2d);
+  // Same reader as the rest of the station on the lower shop worktop.
+  const mount = Object.create(register);
+  mount.add = (g,...finish) => register.add(g.translate(0,top-1.18,0),...finish);
+  const card = (id,w,h,xf) => svc(id,w,h,till.clone().multiply(new THREE.Matrix4().makeTranslation(0,top-1.18,0)).multiply(xf));
+  cardTerminal(mount,card,0.06,0.205,1);
+  // The papers face into the shop, one bay over from the door. Keep the
+  // whole stand inboard of the storefront and incline the pad with its rack.
+  const rack = m.clone().multiply(faceMatrix(1.81,0,-0.164,Math.PI));
+  const pad = rack.clone().multiply(new THREE.Matrix4().makeRotationX(-1.1).setPosition(0,0.777,0.005));
+  d.add(new THREE.BoxGeometry(0.848,0.61,0.302).translate(0,0.305,0).applyMatrix4(rack),0x2a2d30,'powder');
+  d.add(new THREE.BoxGeometry(0.848,0.376,0.018).applyMatrix4(pad),anodised,'powder');
+  d.add(new THREE.BoxGeometry(0.836,0.014,0.045).translate(0,-0.182,0.021).applyMatrix4(pad),stainless,'stainless');
+  // Folded end brackets follow the slope of the underside. Without them
+  // the lower edge of the paper tray would sit 74 mm above the cabinet.
+  for (const k of sides) {
+    const bracket = new THREE.BoxGeometry(0.019,1,0.275);
+    const p = bracket.attributes.position;
+    for (let i=0; i<p.count; i++) {
+      const y = p.getY(i)>0 ? 0.771-p.getZ(i)/Math.tan(1.1) : 0.608;
+      p.setY(i,y);
+    }
+    bracket.computeVertexNormals();
+    d.add(bracket.translate(k*0.376,0,0).applyMatrix4(rack),anodised,'powder');
+  }
   for (let i = 0; i < 3; i++) {
-    const g = uvPlane(0.27, 0.36, 0.27, 0.36).rotateX(-1.1).translate(-0.3 + i * 0.3, 0.68, 0.02), uv = g.attributes.uv;
-    for (let k = 0; k < uv.count; k++) uv.setXY(k, (2 + 204 * i + 196 * uv.getX(k)) / 1024, (uv.getY(k) * 246 / 256 + 7 - GOODS.papers) / 8);
-    P.add(P.goods, g.applyMatrix4(rack));
+    const x=0.28*(i-1);
+    d.add(new THREE.BoxGeometry(0.263,0.35,0.024).translate(x,0,0.021).applyMatrix4(pad),0xccc6b1,'laminate');
+    const g = uvPlane(0.263,0.35,0.263,0.35).translate(x,0,0.0338), uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (2+204*i+196*uv.getX(k))/1024, (uv.getY(k)*246/256+7-GOODS.papers)/8);
+    P.add(P.goods, g.applyMatrix4(pad));
   }
-  // Till-point sweets: trays of bars down the counter's customer face and
-  // a stepped stand on the top by the card reader.
-  for (const [y, du] of [[0.33, 0.1], [0.62, 0.55]]) {
-    P.add(P.goods, goodsRow(uvPlane(1.2, 0.27, 1.2, 0.27), GOODS.sweets, du).rotateY(Math.PI).translate(tx, y, tz - 0.304));
-    box(1.2, 0.012, 0.05, tx, y - 0.14, tz - 0.325, 0x9ea3a6, 'stainless');
+  // Sweets live within reach of the waiting customer.
+  for (const [y,du] of [[0.33,0.1],[0.62,0.55]]) {
+    P.add(P.goods,goodsRow(uvPlane(1.2,0.27,1.2,0.27),GOODS.sweets,du).translate(0,y,0.316).applyMatrix4(till));
+    cabinet(0,y-0.14,0.325,1.2,0.012,0.05,0x9ea3a6,'stainless');
   }
-  box(0.36, 0.03, 0.24, tx - 0.45, 1.003, tz - 0.14, 0x2a2d30, 'powder');
-  box(0.36, 0.22, 0.02, tx - 0.45, 1.12, tz - 0.03, 0x2a2d30, 'powder');
-  P.add(P.goods, goodsRow(uvPlane(0.34, 0.27, 1.2, 0.27), GOODS.sweets, 0.3).rotateY(Math.PI).rotateX(0.6).translate(tx - 0.45, 1.13, tz - 0.12));
+  cabinet(-0.35,top+0.015,0.14,0.36,0.03,0.24,0x2a2d30,'powder');
+  cabinet(-0.35,top+0.13,0.03,0.36,0.20,0.02,0x2a2d30,'powder');
+  P.add(P.goods,goodsRow(uvPlane(0.34,0.27,1.2,0.27),GOODS.sweets,0.3)
+    .rotateX(-0.6).translate(-0.35,top+0.1415,0.12).applyMatrix4(till));
 }
 
 // ------------------------------------------------------------------ Pier 06
@@ -1648,12 +1788,12 @@ function pierGate(d, level, P, quad) {
   const door = step, top = gateRoom.doorTop, sillW = run / 2 + 0.05 - door;
   for (const k of sides) frame(sillW, 0.07, 0.09, k * (door + sillW / 2), 0.12, 0.06);
   frame(run + 0.1, 0.09, 0.09, 0, 2.93, 0.06);
-  frame(2 * door, 0.07, 0.09, 0, top + 0.035, 0.06);
+  frame(2 * door - 0.05, 0.07, 0.09, 0, top + 0.035, 0.06);
   for (let i = 0; i <= bays; i++) {
     const x = -run / 2 + i * step;
-    if (Math.abs(x) > 0.01) frame(0.05, 2.76, 0.09, x, 1.53, 0.06);
+    if (Math.abs(x) > 0.01) frame(0.05, 2.73, 0.09, x, 1.52, 0.06);
   }
-  for (const k of sides) pane(run / 2 - door, 2.74, k * (door + (run / 2 - door) / 2), 1.53, 0.065);
+  for (const k of sides) pane(run / 2 - door, 2.73, k * (door + (run / 2 - door) / 2), 1.52, 0.065);
   pane(2 * door, 2.885 - top - 0.07, 0, (2.885 + top + 0.07) / 2, 0.065);
   // Frosted manifestation at both Approved Document K heights
   // (TidewayArtwork glassMarks), clear of the mullions.
@@ -1665,8 +1805,8 @@ function pierGate(d, level, P, quad) {
   for (const k of sides) {
     const cx = k * door / 2, w = door - 0.01;
     for (const e of sides) frame(0.05, top - 0.005, 0.045, cx + e * (w / 2 - 0.025), top / 2, -0.04);
-    frame(w, 0.06, 0.045, cx, top - 0.035, -0.04);
-    frame(w, 0.11, 0.045, cx, 0.06, -0.04);
+    frame(w - 0.1, 0.06, 0.045, cx, top - 0.035, -0.04);
+    frame(w - 0.1, 0.11, 0.045, cx, 0.06, -0.04);
     pane(w - 0.1, top - 0.18, cx, (top + 0.05) / 2 + 0.02, -0.04);
     marks.pane(m, cx, w - 0.1, { z: -0.04 });
     part(0.012, 1.1, 0.03, cx - k * (w / 2 - 0.08), 1.05, -0.075, 0xb9bec2, 'stainless');
@@ -1892,7 +2032,7 @@ function vendingBank(d, level) {
       let y = y0;
       stock.rows.forEach(([item, h], r) => {
         part(ww, 0.008, 0.04, wx, y + 0.004, 0.02, 0x9aa0a6, 'stainless');
-        part(ww, 0.022, 0.003, wx, y - 0.003, 0.0405, 0xe9ecec, 'laminate');
+        part(ww, 0.022, 0.003, wx, y - 0.003, 0.0425, 0xe9ecec, 'laminate');
         part(ww - 0.01, 0.004, 0.004, wx, y + h - 0.006, 0.036, glow(0xf4f8ff, 1.6), 'light');
         const per = item === 'can' ? 7 : item === 'bottle' ? (kind === 'drinks' ? 6 : 5) : 5, pitch = ww / per;
         for (let j = 0; j < per; j++) {
@@ -1915,7 +2055,7 @@ function vendingBank(d, level) {
         }
         y += h;
       });
-      for (const e of sides) part(0.02, y1 - y0 + 0.04, 0.012, wx + e * (ww / 2 + 0.01), (y0 + y1) / 2, 0.036, 0x9aa0a6, 'stainless');
+      for (const e of sides) part(0.02, y1 - y0, 0.012, wx + e * (ww / 2 + 0.01), (y0 + y1) / 2, 0.036, 0x9aa0a6, 'stainless');
       for (const yy of [y0 - 0.01, y1 + 0.01]) part(ww + 0.04, 0.02, 0.012, wx, yy, 0.036, 0x9aa0a6, 'stainless');
       level.mesh(glass, new THREE.PlaneGeometry(ww, y1 - y0).translate(wx, (y0 + y1) / 2, 0.043).applyMatrix4(m), { cast: false });
     } else {
@@ -1931,7 +2071,7 @@ function vendingBank(d, level) {
   // A stainless surround ties the bank into the lining.
   const m = faceMatrix(x - 0.008, 0, from + vending.kinds.length * width / 2, -halfPi);
   const run = vending.kinds.length * width;
-  for (const e of sides) d.add(new THREE.BoxGeometry(0.03, top + 0.03, 0.04).translate(e * (run / 2 + 0.015), (top + 0.03) / 2, 0.02).applyMatrix4(m), 0xb9bec2, 'stainless');
+  for (const e of sides) d.add(new THREE.BoxGeometry(0.03, top, 0.04).translate(e * (run / 2 + 0.015), top / 2, 0.02).applyMatrix4(m), 0xb9bec2, 'stainless');
   d.add(new THREE.BoxGeometry(run + 0.06, 0.03, 0.04).translate(0, top + 0.015, 0.02).applyMatrix4(m), 0xb9bec2, 'stainless');
 }
 
@@ -2226,10 +2366,10 @@ function afterHours(d) {
     for (const a of sides) {
       // Side panels across local z, the back panel across x.
       for (let i = 0; i <= 5; i++) wire(0.008, H - 0.2, 0.008, a * W / 2, 0.2 + (H - 0.2) / 2, -D / 2 + i * D / 5);
-      for (let j = 0; j <= 6; j++) wire(0.008, 0.008, D, a * W / 2, 0.2 + j * (H - 0.2) / 6, 0);
+      for (let j = 0; j <= 6; j++) wire(0.008, 0.008, D, a * (W / 2 + 0.008), 0.2 + j * (H - 0.2) / 6, 0);
     }
-    for (let i = 0; i <= 4; i++) wire(0.008, H - 0.2, 0.008, -W / 2 + i * W / 4, 0.2 + (H - 0.2) / 2, -D / 2);
-    for (let j = 0; j <= 6; j++) wire(W, 0.008, 0.008, 0, 0.2 + j * (H - 0.2) / 6, -D / 2);
+    for (let i = 1; i < 4; i++) wire(0.008, H - 0.2, 0.008, -W / 2 + i * W / 4, 0.2 + (H - 0.2) / 2, -D / 2);
+    for (let j = 0; j <= 6; j++) wire(W, 0.008, 0.008, 0, 0.2 + j * (H - 0.2) / 6, -D / 2 - 0.008);
     add(merge(mesh), galv, 'stainless');
     const kraft = [0xa57c4f, 0x9a7247, 0xb08a5a];
     for (let i = 0; i < 9; i++) {
@@ -2531,7 +2671,7 @@ function canopy(d, level, m, { w, top, half }) {
   const taper = Math.atan2(0.16, reach);
   for (const k of sides) {
     const x = k * (span / 2 - 0.05);
-    const web = new THREE.Shape([[0, -0.26], [reach, -0.1], [reach, 0], [0, 0]].map(([a, b]) => new THREE.Vector2(a, b)));
+    const web = new THREE.Shape([[0, -0.26], [reach, -0.1], [reach, -0.012], [0, -0.012]].map(([a, b]) => new THREE.Vector2(a, b)));
     const g = new THREE.ExtrudeGeometry(web, { depth: 0.012, bevelEnabled: false }).rotateY(halfPi)
       .translate(x - 0.006, y0, -half);
     d.add(g.applyMatrix4(m), 0x4a4f53, 'enamel');
@@ -2551,7 +2691,7 @@ function canopy(d, level, m, { w, top, half }) {
   const glazing = new THREE.PlaneGeometry(span, reach + 0.05).rotateX(-halfPi).translate(0, y0 + 0.03, -half - reach / 2)
     .applyMatrix4(m);
   level.mesh(hallGlass(level), glazing, { cast: false });
-  for (let i = 0; i <= 4; i++) part(0.04, 0.03, reach, -span / 2 + i * span / 4, y0 + 0.012, -half - reach / 2, alu, 'glass');
+  for (let i = 0; i <= 4; i++) part(0.04, 0.03, reach - 0.02, -span / 2 + i * span / 4, y0 + 0.012, -half - (reach - 0.02) / 2, alu, 'glass');
   part(span + 0.04, 0.14, 0.08, 0, y0 - 0.02, -half - reach - 0.02, alu, 'glass');
   part(span + 0.04, 0.04, 0.04, 0, y0 + 0.07, -half - 0.02, alu, 'glass');
   for (const k of sides) {
@@ -2582,30 +2722,32 @@ function dripEdge(level, a, b, y, mid) {
 // Ticket counters, as at the Helsinki and Tallinn terminals: a laminated
 // glass screen from the worktop to 2.2 m in a stainless frame, numbered
 // windows, speak-through grilles and deal trays under the glass.
-const counters = [
-  { x0: -18.66, x1: -14.74, z: -4.42, face: -1, y0: 1.18, n: 2 },
-  { x0: 4.99, x1: 9.61, z: -5.47, face: 1, y0: 1.18, n: 3 },
-];
-
-function counterScreen(d, level, quad, { x0, x1, z, face, y0, n }) {
-  const w = x1 - x0, top = 2.2, bay = w / n;
-  const m = faceMatrix((x0 + x1) / 2, 0, z, face > 0 ? 0 : Math.PI);
+function counterScreen(d, level, quad, svc, { x, glass, face, desks, bay }) {
+  const n = desks.length, w = n*bay, y0 = 1.18, top = 2.2;
+  const m = faceMatrix(x, 0, glass, face > 0 ? 0 : Math.PI);
   const at = (x, y, zz) => m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, zz));
   const add = (g, color, kind) => d.add(g.applyMatrix4(m), color, kind);
   const part = (bw, bh, bd, x, y, zz, color, kind) => add(new THREE.BoxGeometry(bw, bh, bd).translate(x, y, zz), color, kind);
-  part(w, 0.05, 0.05, 0, y0 + 0.025, 0, stainless, 'glass');
+  const sill = y0 + 0.147, mid = (top+sill)/2, height = top-sill;
   part(w, 0.04, 0.05, 0, top + 0.02, 0, stainless, 'glass');
-  for (let i = 0; i <= n; i++) part(0.06, top - y0 - 0.05, 0.05, -w / 2 + i * bay, (top + y0 + 0.05) / 2, 0, stainless, 'glass');
+  for (let i = 0; i <= n; i++) part(0.06, top-y0, 0.05, -w/2 + i*bay, (top+y0)/2, 0, stainless, 'glass');
   for (let i = 0; i < n; i++) {
     const cx = -w / 2 + (i + 0.5) * bay;
-    level.mesh(hallGlass(level), new THREE.PlaneGeometry(bay - 0.06, top - y0 - 0.09)
-      .translate(cx, (top + y0 + 0.01) / 2, 0).applyMatrix4(m), { cast: false });
+    const span = bay - 0.06, cheek = (span-0.488)/2;
+    level.mesh(serviceGlass(level), new THREE.PlaneGeometry(span, height)
+      .translate(cx, mid, 0).applyMatrix4(m), { cast: false });
+    for (const k of sides) {
+      // Full-height shoe each side of the opening. Recess the black
+      // compression seals inside the steel channel on all four edges.
+      part(cheek, 0.147, 0.041, cx+k*(span-cheek)/2, y0+0.0735, 0, alu, 'stainless');
+      part(0.011, height, 0.016, cx+k*(span-0.011)/2, mid, 0, black, 'laminate');
+      part(span-0.022, 0.011, 0.016, cx, mid+k*(height-0.011)/2, 0, black, 'laminate');
+    }
     // Deal tray through the shoe: a dished trough and its dark slot.
     // The front edge rises into a stainless surround below the grille.
     for (const side of sides) part(0.038, 0.138, 0.073, cx + side * 0.225, y0 + 0.078, 0, alu, 'stainless');
     part(0.412, 0.028, 0.073, cx, y0 + 0.133, 0, alu, 'stainless');
     part(0.412, 0.023, 0.073, cx, y0 + 0.02, 0, alu, 'stainless');
-    part(0.412, 0.075, 0.054, cx, y0 + 0.074, 0, black, 'laminate');
     part(0.442, 0.009, 0.108, cx, y0 + 0.115, 0, stainless, 'glass');
     part(0.422, 0.006, 0.114, cx, y0 + 0.034, 0, alu, 'glass');
     part(0.4, 0.008, 0.408, cx, y0 + 0.004, 0, stainless, 'glass');
@@ -2614,11 +2756,8 @@ function counterScreen(d, level, quad, { x0, x1, z, face, y0, n }) {
     // on both faces of the glass.
     for (const k of sides) {
       const r = new THREE.Matrix4().makeRotationY(k > 0 ? 0 : Math.PI).setPosition(cx, 1.69, k * 0.004);
-      add(new THREE.TorusGeometry(0.068, 0.007, 6, 24).applyMatrix4(r), stainless, 'glass');
-      add(new THREE.CircleGeometry(0.064, 24).applyMatrix4(r), 0x5d6266, 'glass');
-      for (const rr of [0.022, 0.038, 0.054]) {
-        add(new THREE.RingGeometry(rr - 0.004, rr, 24).applyMatrix4(r.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.001))), black, 'laminate');
-      }
+      svc('bezel', 0.136, 0.007, m.clone().multiply(r));
+      svc('speaker', 0.128, 0.128, m.clone().multiply(r));
     }
     quad('speak', 0.15, 0.056, at(cx, 1.58, 0.004), { lit: false });
     quad('win' + (i + 1), 0.13, 0.13, at(cx - bay / 2 + 0.15, 2.05, 0.004), { lit: false });
@@ -2691,7 +2830,7 @@ function wayfinding(d, quad) {
     part(w, h, 0.09, 0, y, 0, 0x16181a, 'laminate');
     part(w + 0.02, 0.03, 0.1, 0, y + h / 2 + 0.015, 0, alu, 'glass');
     part(w + 0.02, 0.012, 0.1, 0, y - h / 2 - 0.006, 0, alu, 'glass');
-    for (const k of sides) part(0.012, h + 0.04, 0.1, k * (w / 2 + 0.006), y, 0, alu, 'glass');
+    for (const k of sides) part(0.012, h, 0.1, k * (w / 2 + 0.006), y, 0, alu, 'glass');
     quad(front, w - 0.08, (w - 0.08) * 96 / 1024, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0.0455)));
     quad(back, w - 0.08, (w - 0.08) * 96 / 1024, m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, y, -0.0455)));
     for (const k of sides) {
@@ -3988,7 +4127,7 @@ function deskBodies(d, P) {
     d.add(new THREE.PlaneGeometry(1.19, 0.91).rotateY(s > 0 ? 0 : Math.PI).translate(x, 0.585, f + s * 0.001), 0x0b0c0d, 'powder');
     P.add(P.perf, uvPlane(1.19, 0.91, 0.006, 0.006).rotateY(s > 0 ? 0 : Math.PI).translate(x, 0.585, f + s * 0.005));
     for (const e of sides) {
-      d.box(x + e * 0.61, 0.585, f + s * 0.004, 0.03, 0.97, 0.012, 0xc4c9cd, 'stainless');
+      d.box(x + e * 0.612, 0.585, f + s * 0.004, 0.034, 0.97, 0.012, 0xc4c9cd, 'stainless');
       d.box(x, 0.585 + e * 0.47, f + s * 0.004, 1.19, 0.03, 0.012, 0xc4c9cd, 'stainless');
     }
     d.box(x, 1.085, v, 1.29, 0.03, 1.34, 0xe6e6e2, 'laminate', 0.006);
@@ -4003,19 +4142,21 @@ function deskBodies(d, P) {
 // panels 0.6 m wide with 4 mm reveals (or the café's oak staves), laminate
 // sides and back, and a bullnose top. Behind the glass sit the agents'
 // screens and keyboards under a warm 3500 K glow.
-const counterBodies = [
-  { x: 7.3, z: -6.32, w: 5.36, depth: 2.1, face: 1, panels: true, top: 0xe6e6e2, desks: [5.76, 7.3, 8.84], glass: -5.47, glowY: 3.152, well: 1.06 },
-  { x: -7.3, z: 6.32, w: 5.36, depth: 2.1, face: -1, panels: false, top: 0x2f2d2b, desks: [] },
-  { x: -16.7, z: -4.12, w: 4.1, depth: 1.28, face: -1, panels: true, veneer: true, top: 0x262a2d, desks: [-17.68, -15.72], glass: -4.42, glowY: 2.677 },
-];
-
 function ticketCounters(d, P, svc) {
-  for (const { x, z, w, depth, face, panels, veneer, top, desks, glass, glowY, well = 0 } of counterBodies) {
-    const zf = z + face * depth / 2, toe = panels ? 0.1 : 0.15;
-    // The kiosk keeps a staff well behind its counter; the others are solid.
-    const deep = depth - well, zb = zf - face * deep / 2;
-    d.box(x, toe / 2, zb, w - 0.12, toe, deep - 0.12, 0x0e0f10, 'powder');
-    d.box(x, (toe + 1.12) / 2, zb, w, 1.12 - toe, deep, 0xd7d9d8, 'laminate');
+  for (const kiosk of counters) {
+    const { x, w, face, panels, veneer, top, desks, bay } = kiosk;
+    counterEnds(d, svc, kiosk);
+    const { lip: zf, core, chase, middle: zb, deep } = worktop(kiosk);
+    const toe = panels ? 0.1 : 0.15;
+    d.box(x, toe / 2, chase, w - 0.12, toe, core - 0.12, 0x0e0f10, 'powder');
+    d.box(x, (toe + 1.12) / 2, chase, w, 1.12 - toe, core, 0xd7d9d8, 'laminate');
+    if (core < deep) {
+      const span = deep - core - 0.035;
+      for (let i = 0; i <= desks.length; i++) {
+        const u = desks[0] + (i - 0.5) * bay;
+        d.box(u, 0.56, zf - face * (core + span/2), 0.033, 1.12, span, 0x929391, 'laminate');
+      }
+    }
     if (veneer) {
       // The older west counter keeps its oak facing above a replaceable
       // kick plate. The front and sides meet under a narrow steel return.
@@ -4029,7 +4170,7 @@ function ticketCounters(d, P, svc) {
       for (const k of sides) {
         const u = x + k * (w / 2 - 0.014);
         d.box(u, 0.609, zf - 0.021, 0.027, 1.018, 0.01, alu, 'stainless');
-        d.box(u + k * 0.018, 0.607, z - 0.008, 0.009, 1.014, depth + 0.016, 0x915c38, 'oak');
+        d.box(u + k * 0.018, 0.607, zb - 0.008, 0.009, 1.014, deep + 0.016, 0x915c38, 'oak');
       }
       for (let i = 0; i <= n; i++) {
         const u = x + (i - n / 2) * (w - 0.116) / n;
@@ -4042,76 +4183,26 @@ function ticketCounters(d, P, svc) {
         P.add(P.steel, new THREE.BoxGeometry(pw - 0.004, 1.12 - toe - 0.004, 0.012).translate(x - w / 2 + (i + 0.5) * pw, (toe + 1.12) / 2, zf + face * 0.008));
       }
     }
-    d.box(x, 1.15, zb, w + 0.04, 0.06, deep + 0.02, top, 'laminate', 0.006);
+    d.box(x, 1.15, zb, w + 0.04, 0.06, deep + 0.02, top, 'laminate');
     // Ticket counters have an oak nosing, banded onto the laminate top.
     const nosing = desks.length ? 0xa8805a : top;
-    d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.042, 16).rotateZ(halfPi).translate(x, 1.15, zf + face * 0.012), nosing, 'laminate');
-    if (desks.length) d.box(x, 1.1805, zf - face * 0.02, w + 0.04, 0.001, 0.004, 0x6b5a48, 'laminate');
-    desks.forEach((cx, i) => {
-      const zs = glass - face * 0.33, at = v => zs - face * v;
-      d.box(cx, 1.38, zs, 0.52, 0.32, 0.04, 0x1a1c1e, 'laminate', 0.006);
-      d.add(new THREE.PlaneGeometry(0.49, 0.29).rotateY(face > 0 ? Math.PI : 0).translate(cx, 1.38, zs - face * 0.021), glow(0x9fb8d0, 0.7), 'light');
-      d.box(cx, 1.23, zs - face * 0.02, 0.05, 0.1, 0.03, powderDark, 'powder');
-      d.box(cx, 1.185, zs - face * 0.02, 0.2, 0.01, 0.14, powderDark, 'powder');
-      d.box(cx, 1.188, at(0.24), 0.42, 0.015, 0.14, 0x1a1c1e, 'laminate');
-      // Cable grommet behind the screen, its lead up into the stand.
-      d.add(new THREE.CylinderGeometry(0.03, 0.03, 0.003, 8).translate(cx - 0.16, 1.1815, at(0.07)), 0x2a2d30, 'laminate');
-      d.add(new THREE.CircleGeometry(0.018, 8).rotateX(-halfPi).translate(cx - 0.16, 1.1835, at(0.07)), 0x0b0c0d, 'laminate');
-      d.pipe([[cx - 0.16, 1.183, at(0.07)], [cx - 0.12, 1.2, at(0.05)], [cx - 0.03, 1.24, at(0.035)]], 0.004, 0x0b0c0d, 'laminate', 4, 4);
-      // Ticket printer with a ticket in its mouth, and its ready LED.
-      d.box(cx + 0.36, 1.235, at(0.22), 0.17, 0.11, 0.2, 0x2a2d30, 'laminate');
-      d.box(cx + 0.36, 1.2905, at(0.29), 0.1, 0.002, 0.012, 0x0b0c0d, 'laminate');
-      d.box(cx + 0.36, 1.292, at(0.33), 0.055, 0.0015, 0.075, 0xf1e6c8, 'laminate', 0, 0, -face * 0.25);
-      d.box(cx + 0.42, 1.2905, at(0.16), 0.006, 0.002, 0.006, glow(0x58e08a, 1.6), 'light');
-      // Card terminal for the customer, on a swivel stand under the glass.
-      const tx = cx + (veneer ? 0.5 : -0.33), tz = zf - face * 0.1, tilt = new THREE.Matrix4().makeRotationY(face > 0 ? 0 : Math.PI)
-        .multiply(new THREE.Matrix4().makeRotationX(-0.45)).setPosition(tx, 1.265, tz);
-      d.add(new THREE.CylinderGeometry(0.045, 0.05, 0.012, 8).translate(tx, 1.186, tz), 0x2a2d30, 'laminate');
-      d.rod([tx, 1.19, tz], [tx, 1.235, tz], 0.012, 0x2a2d30, 'laminate', 8);
-      d.add(new THREE.BoxGeometry(0.085, 0.16, 0.035).applyMatrix4(tilt), 0x1a1c1e, 'laminate');
-      d.add(new THREE.PlaneGeometry(0.06, 0.045).translate(0, 0.04, 0.0181).applyMatrix4(tilt), glow(0x7fb2d6, 0.8), 'light');
-      for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
-        const cap = row === 3 ? [0xc34d35, 0xffbc23, 0x2f9a4f][col] : 0xbcc0c4;
-        d.add(new THREE.PlaneGeometry(0.016, 0.011).translate((col - 1) * 0.022, -0.01 - row * 0.017, 0.0184).applyMatrix4(tilt), cap, 'laminate');
-      }
-      // Papers by the keyboard: a booking printout and two leaflets.
-      [[0, 0.21, 0.297, 0xf4f4ef, 0.12], [0.002, 0.1, 0.21, 0x1f6b8a, -0.2], [0.003, 0.1, 0.21, 0xf2c21b, 0.05]].forEach(([dy, pw, pl, col, yaw]) =>
-        d.box(cx - 0.4 + dy * 20, 1.1815 + dy, at(0.3), pw, 0.0012, pl, col, 'laminate', 0, yaw + i * 0.35));
-      if (i === 1) {
-        // A staff mug: navy with a white band.
-        d.add(lathe([[0, 0], [0.038, 0], [0.04, 0.095], [0.036, 0.095], [0.034, 0.006], [0, 0.006]], 14).translate(cx + 0.14, 1.18, at(0.36)), 0x163a5c, 'enamel');
-        d.add(new THREE.CylinderGeometry(0.0405, 0.0405, 0.014, 14, 1, true).translate(cx + 0.14, 1.248, at(0.36)), 0xf1f1ec, 'enamel');
-        d.add(new THREE.TorusGeometry(0.022, 0.006, 4, 8, Math.PI).rotateZ(-halfPi).translate(cx + 0.18, 1.228, at(0.36)), 0x163a5c, 'enamel');
-      }
-    });
-    if (desks.length) d.box(x, glowY, z - face * (depth / 2 - 0.15), w - 0.4, 0.008, 0.08, glow(0xffd2a0, 1.4), 'light');
-    if (well) staffWell(d, svc, x, z - face * depth / 2, w, face, desks);
+    // Only the outer half of the bullnose is exposed. Its two tangents
+    // meet the top and underside and its end caps butt up to the slab.
+    d.add(new THREE.CylinderGeometry(0.03, 0.03, w + 0.04, 12, 1, false, -face * halfPi, Math.PI)
+      .rotateZ(halfPi).translate(x, 1.15, zf + face * 0.01), nosing, 'laminate');
+    // The 12 mm inlay sits flat. A raised 4 mm strip flickered into
+    // individual dashes on the long, brightly lit customer approach.
+    if (desks.length) d.add(new THREE.PlaneGeometry(w + 0.04, 0.012)
+      .rotateX(-halfPi).translate(x, 1.1807, zf - face * 0.006), 0x795f42, 'laminate');
+    for (const cx of desks) ticketDesk(d, svc, kiosk, cx);
+    if (desks.length && !veneer) staffWell(d, svc, kiosk);
   }
 }
 
-// The kiosk's staff side: a back counter of cupboards with a banded edge,
-// ticket stock, a pin board, a bin and two counter-height chairs.
-function staffWell(d, svc, x, back, w, face, desks) {
-  const z = v => back + face * v, x0 = x - w / 2 + 0.38, x1 = x + w / 2 - 0.38, cw = x1 - x0, cx = (x0 + x1) / 2;
-  d.box(cx, 0.05, z(0.24), cw - 0.06, 0.1, 0.4, 0x0e0f10, 'powder');
-  d.box(cx, 0.48, z(0.225), cw, 0.76, 0.45, 0xd7d9d8, 'laminate');
-  const doors = Math.round(cw / 0.6);
-  for (let i = 1; i < doors; i++) d.box(x0 + i * cw / doors, 0.48, z(0.451), 0.004, 0.74, 0.002, 0x7c8084, 'laminate');
-  for (let i = 0; i < doors; i++) d.box(x0 + (i + 0.5) * cw / doors + 0.2, 0.8, z(0.455), 0.012, 0.12, 0.012, stainless, 'stainless');
-  d.box(cx, 0.88, z(0.235), cw + 0.02, 0.03, 0.49, 0xe6e6e2, 'laminate');
-  // 2 mm grey edge banding on the worktop's front and ends.
-  d.box(cx, 0.88, z(0.481), cw + 0.024, 0.03, 0.002, 0x8f9396, 'laminate');
-  for (const k of sides) d.box(cx + k * (cw / 2 + 0.011), 0.88, z(0.235), 0.002, 0.03, 0.49, 0x8f9396, 'laminate');
-  // Ticket stock in its boxes, a ring binder and a desk phone.
-  for (let i = 0; i < 3; i++) d.box(x0 + 0.25 + i * 0.2, 0.95 + (i === 1 ? 0.01 : 0), z(0.2), 0.16, 0.11 + (i === 1 ? 0.02 : 0), 0.26, i === 1 ? 0xc33b52 : 0xd8cdb4, 'laminate');
-  d.box(x1 - 0.4, 1.03, z(0.15), 0.06, 0.27, 0.3, 0x163a5c, 'laminate', 0.004);
-  d.box(x1 - 0.7, 0.92, z(0.25), 0.2, 0.05, 0.18, 0x1a1c1e, 'laminate', 0.01);
-  d.box(x1 - 0.7, 0.96, z(0.2), 0.2, 0.035, 0.05, 0x1a1c1e, 'laminate', 0.012);
-  // Bin under the counter end.
-  d.add(lathe([[0, 0], [0.13, 0], [0.15, 0.36], [0.155, 0.37], [0, 0.37]], 14).translate(x0 + 0.1, 0, z(0.75)), 0x2a2d30, 'powder');
-  for (const [i, yaw] of [[1, 0.3], [2, -0.5]]) staffChair(d, desks[i], z(0.68), yaw + (face > 0 ? 0 : Math.PI));
-  // Pin board between the route map and the poster on the back panel.
-  const pin = faceMatrix(x + 0.2, 1.98, z(0.31), face > 0 ? 0 : Math.PI);
+function staffWell(d, svc, kiosk) {
+  const { x, z, depth } = kiosk;
+  for (const seat of parkedStools(kiosk)) staffChair(d, ...seat);
+  const pin = faceMatrix(x + 0.2, 1.98, z-depth/2+0.31, 0);
   d.add(new THREE.BoxGeometry(0.56, 0.74, 0.018).translate(0, 0, 0.009).applyMatrix4(pin), alu, 'glass');
   svc('pinboard', 0.52, 0.7, pin.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0185)));
 }
@@ -4124,11 +4215,16 @@ function staffChair(d, x, z, yaw) {
   for (let i = 0; i < 5; i++) {
     const a = i * 2 * Math.PI / 5;
     add(new THREE.BoxGeometry(0.3, 0.025, 0.04).translate(0.15, 0.075, 0).rotateY(a), 0x1a1c1e, 'powder');
-    add(new THREE.CylinderGeometry(0.025, 0.025, 0.03, 6).rotateX(halfPi).translate(0.29, 0.03, 0).rotateY(a), 0x0b0c0d, 'laminate');
+    add(new THREE.CylinderGeometry(0.029, 0.029, 0.03, 10).rotateX(halfPi).translate(0.29, 0.029, 0).rotateY(a), 0x0b0c0d, 'laminate');
+    add(new THREE.BoxGeometry(0.018, 0.02, 0.012).translate(0.29, 0.058, 0).rotateY(a), 0x414449, 'powder');
   }
   add(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 10).translate(0, 0.09, 0), 0x1a1c1e, 'powder');
-  add(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 8).translate(0, 0.43, 0), 0x6b7175, 'stainless');
-  add(new THREE.TorusGeometry(0.21, 0.01, 4, 10).rotateX(halfPi).translate(0, 0.42, 0), 0x6b7175, 'stainless');
+  add(new THREE.CylinderGeometry(0.022, 0.022, 0.626, 8).translate(0, 0.425, 0), 0x6b7175, 'stainless');
+  // The height-adjustable footrest clamps to the centre column.
+  add(new THREE.CylinderGeometry(0.033, 0.033, 0.04, 10).translate(0, 0.42, 0), 0x373d40, 'powder');
+  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.18, 0.013, 0.018)
+    .translate(0.12, 0.42, 0).rotateY(i * 2 * Math.PI / 3), 0x6b7175, 'stainless');
+  add(new THREE.TorusGeometry(0.21, 0.01, 6, 18).rotateX(halfPi).translate(0, 0.42, 0), 0x6b7175, 'stainless');
   add(roundBox(0.46, 0.07, 0.44, 0.03).translate(0, 0.77, 0), 0x22313b, 'laminate');
   add(new THREE.BoxGeometry(0.05, 0.3, 0.03).translate(0, 0.9, -0.21), 0x1a1c1e, 'powder');
   add(roundBox(0.42, 0.36, 0.06, 0.03).translate(0, 1.15, -0.24).rotateX(0), 0x22313b, 'laminate');
@@ -4189,7 +4285,7 @@ function lobbyFinish(d, P) {
     }
     // The oak runs stop in anodised channels against the end walls, and
     // against the tiles at z = 4.2.
-    if (s > 0) for (const z of [-lobby.z + 0.016, 4.2, lobby.z - 0.016]) d.box(wx - s * 0.018, (lobby.slatTop + 0.1) / 2, z, 0.036, lobby.slatTop - 0.1, 0.032, 0x3a3e42, 'stainless');
+    if (s > 0) for (const z of [-lobby.z + 0.016, 4.2, lobby.z - 0.016]) d.box(wx - s * 0.018, (lobby.slatTop + 0.08) / 2, z, 0.036, lobby.slatTop - 0.12, 0.032, 0x3a3e42, 'stainless');
     // The slats are drawn on the plane of their faces (P.slats), so the
     // pattern is filtered instead of beating against the pixel grid.
     // The west lobby is the lift and stair core: porcelain instead of oak.
@@ -4213,7 +4309,7 @@ function lobbyFinish(d, P) {
     // Ceiling: dark perforated tiles on a 600 mm grid, with the light
     // lines set flush in anodised trims.
     P.add(P.ceiling, uvPlane(width, 2 * lobby.z, 0.6, 0.6).rotateX(halfPi).translate(mid, lobby.ceiling, 0));
-    const y = lobby.ceiling - 0.003;
+    const y = lobby.ceiling - 0.0045;
     const line = (x, z, lx, lz) => {
       d.box(x, y, z, lx, 0.006, lz, lobbyLight, 'light');
       for (const e of sides) {
@@ -4235,8 +4331,8 @@ function lobbyFinish(d, P) {
       const [x0, x1] = lobbyLines.along, z0 = xBay + 0.12, z1 = lobbyLines.ends[1];
       const len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
       for (const t of sides) {
-        d.box(cx, y, cz, 0.06, 0.006, len, lobbyLight, 'light', 0, t * a);
-        for (const e of sides) d.box(cx + e * 0.038 * Math.cos(a), y - 0.002, cz - t * e * 0.038 * Math.sin(a), 0.016, 0.01, len + 0.03, anodised, 'laminate', 0, t * a);
+        d.box(cx, y - (t > 0 ? 0.008 : 0), cz, 0.06, 0.006, len, lobbyLight, 'light', 0, t * a);
+        for (const e of sides) d.box(cx + e * 0.038 * Math.cos(a), y - (t > 0 ? 0.010 : 0.002), cz - t * e * 0.038 * Math.sin(a), 0.016, 0.01, len + 0.03, anodised, 'laminate', 0, t * a);
       }
     }
   }
@@ -4288,7 +4384,7 @@ function liftCore(d, P, svc) {
   // Single doors in a steel frame, with kick and push plates and a sign.
   const door = (z, leaf, kind, [id, sw, sh]) => {
     const m = wall(z), w = 1.0, h = 2.1;
-    for (const k of sides) piece(m, 0.06, h + 0.06, 0.03, k * (w / 2 + 0.03), (h + 0.06) / 2, face + 0.015, 0x3a3f44, 'powder');
+    for (const k of sides) piece(m, 0.06, h, 0.03, k * (w / 2 + 0.03), h / 2, face + 0.015, 0x3a3f44, 'powder');
     piece(m, w + 0.12, 0.06, 0.03, 0, h + 0.03, face + 0.015, 0x3a3f44, 'powder');
     piece(m, w - 0.006, h - 0.006, 0.01, 0, h / 2, face + 0.005, leaf, kind);
     piece(m, w - 0.04, 0.25, 0.003, 0, 0.14, face + 0.0115, 0xb9bec2, 'stainless');
@@ -4552,7 +4648,7 @@ const lightboxCells = [
     c.fillStyle = '#26323b'; c.fillRect(0, 0, w, h);
     c.save(); c.translate(36, 32); c.scale(42, 42); pictogram(c, 'case', '#f2c14e'); c.restore();
     type('Left luggage', 68, 44, 34, '#eef1ee', 250);
-    type('OPEN 06:00 – 20:00', 340, 40, 15, '#aab7bd', 160);
+    type('OPEN 24 HOURS', 340, 40, 15, '#aab7bd', 160);
   }],
   // Header over the Pier 06 check-in desks, in the gate's sand colour.
   ['checkin', true, (c, w, h, type) => {
@@ -4783,11 +4879,15 @@ function infoDeskBody(d, level, quad, svc) {
   const { x, z, hw, hd, top, low: [lx0, lx1, ly], glass: gy, canopy, sign, chairs } = infoDesk;
   const zf = z + hd, zb = z - hd, mx0 = lx1, mx1 = x + hw, mw = mx1 - mx0, mcx = (mx0 + mx1) / 2;
   const solid = 0xe9e8e3, oak = 0xa8805a, dark = 0x16181a;
-  // Plinth set back 60 mm under both sections.
-  d.box(x, 0.05, z, 2 * hw - 0.12, 0.1, 2 * hd - 0.12, 0x0e0f10, 'powder');
+  // Keep the toe space under the low shelf unobstructed. The agents
+  // sit on the other side and need the opposite recess at the tall bays.
+  d.box(mcx, 0.05, zf - 0.115, mw - 0.12, 0.1, 0.11, 0x0e0f10, 'powder');
   // Main counter: the body, three solid-surface front panels on 8 mm
   // reveals, a 30 mm top with a 40 mm oak nosing to the customer side.
-  d.box(mcx, (top + 0.07) / 2, z, mw - 0.02, top - 0.13, 2 * hd - 0.04, 0xd7d9d8, 'laminate');
+  d.box(mcx, (top + 0.07) / 2, zf - 0.095, mw - 0.02, top - 0.13, 0.15, 0xd7d9d8, 'laminate');
+  for (const u of [mx0 + 0.03, mcx - 0.12, mx1 - 0.03]) {
+    d.box(u, (top - 0.03)/2, z - 0.076, 0.032, top - 0.03, 0.35, solid, 'laminate');
+  }
   d.box(mcx, 0.58, zf - 0.006, mw - 0.02, 0.96, 0.004, dark, 'powder');
   for (let i = 0; i < 3; i++) {
     const pw = mw / 3, cx = mx0 + (i + 0.5) * pw;
@@ -4797,31 +4897,39 @@ function infoDeskBody(d, level, quad, svc) {
   d.box(mcx, 0.097, zf - 0.05, mw - 0.1, 0.006, 0.02, glow(0xfff1dc, 1.2), 'light');
   d.box(mcx, top - 0.015, z - 0.01, mw + 0.02, 0.03, 2 * hd + 0.03, solid, 'laminate', 0.006);
   d.add(new THREE.CylinderGeometry(0.02, 0.02, mw + 0.02, 12).rotateZ(halfPi).translate(mcx, top - 0.012, zf + 0.022), oak, 'laminate');
-  // Accessible section: a 760 mm worktop over a 300 mm knee space, its
-  // modesty panel set back, and a dark recess behind the knees.
+  // Accessible section. The modesty panel is 450 mm behind the oak edge.
   const lcx = (lx0 + lx1) / 2, lw = lx1 - lx0;
-  d.box(lcx, (0.1 + ly - 0.03) / 2, z - 0.15, lw - 0.02, ly - 0.13, 2 * hd - 0.34, 0xd7d9d8, 'laminate');
-  d.box(lcx, (0.1 + ly - 0.03) / 2, zf - 0.3, lw - 0.03, ly - 0.13, 0.004, dark, 'powder');
-  for (const e of [lx0 + 0.02, lx1 - 0.02]) d.box(e, (ly - 0.03) / 2, zf - 0.15, 0.03, ly - 0.03, 0.3, solid, 'laminate', 0.004);
+  d.box(lcx, 0.05, zb + 0.05, lw - 0.1, 0.1, 0.08, dark, 'powder');
+  d.box(lcx, (0.1 + ly - 0.03) / 2, zb + 0.07, lw - 0.074, ly - 0.13, 0.06, 0x565b60, 'laminate');
+  for (const e of [lx0 + 0.02, lx1 - 0.02]) d.box(e, (ly - 0.03) / 2, z, 0.03, ly - 0.03, 2 * hd, solid, 'laminate', 0.004);
   d.box(lcx, ly - 0.015, z, lw, 0.03, 2 * hd + 0.03, solid, 'laminate', 0.006);
   d.add(new THREE.CylinderGeometry(0.02, 0.02, lw, 12).rotateZ(halfPi).translate(lcx, ly - 0.012, zf + 0.022), oak, 'laminate');
   // The wheelchair symbol on the low front, white on blue.
-  d.box(lcx, ly - 0.09, zf + 0.004, 0.12, 0.12, 0.003, 0x1a5aa8, 'laminate');
+  d.box(lx0 + 0.066, ly - 0.092, zf + 0.003, 0.12, 0.12, 0.006, 0x1a5aa8, 'laminate');
+  svc('access', 0.116, 0.116, faceMatrix(lx0 + 0.066, ly - 0.092, zf + 0.0064, 0));
   // The screen: glass in a stainless shoe on the counter centreline, a
   // 60 mm transaction gap over the oak, posts at the ends and the step.
-  const glassMat = hallGlass(level);
+  const glassMat = serviceGlass(level);
   const panes = [[mx0, mx1, top + 0.06], [lx0, lx1, ly + 0.06]];
   for (const [a, b, y0] of panes) {
-    level.mesh(glassMat, new THREE.PlaneGeometry(b - a - 0.05, gy - y0).translate((a + b) / 2, (y0 + gy) / 2, z), { cast: false });
-    d.box((a + b) / 2, y0 - 0.06 + 0.012, z, b - a, 0.024, 0.05, stainless, 'glass');
+    const left = a === lx0 ? 0.04 : 0.02, right = b === mx1 ? 0.04 : 0.02;
+    const cx = (a+b+left-right)/2, width = b-a-left-right;
+    level.mesh(glassMat, new THREE.PlaneGeometry(width, gy-y0).translate(cx, (y0+gy)/2, z), { cast: false });
+    for (const k of sides) d.box(cx+k*(width-0.009)/2, (y0+gy)/2, z, 0.009, gy-y0, 0.015, black, 'laminate');
+    d.box((a + b + left - right) / 2, y0 - 0.06 + 0.012, z, b - a - left - right, 0.024, 0.05, stainless, 'glass');
     d.box((a + b) / 2, gy + 0.012, z, b - a, 0.024, 0.04, stainless, 'glass', 0.004);
   }
-  for (const [px, y0] of [[lx0 + 0.02, ly], [lx1, ly], [mx1 - 0.02, top]]) d.box(px, (y0 + gy + 0.024) / 2, z, 0.04, gy + 0.024 - y0, 0.04, stainless, 'glass');
+  for (const [px, y0] of [[lx0 + 0.02, ly], [lx1, ly], [mx1 - 0.02, top]]) d.box(px, (y0 + gy) / 2, z, 0.04, gy - y0, 0.04, stainless, 'glass');
   // Speech grilles, "Speak here" and the hearing loop on the glass.
   for (const cx of [mcx - 1.1, mcx + 0.9, lcx]) {
     const y = cx === lcx ? ly + 0.42 : top + 0.42;
-    d.add(new THREE.RingGeometry(0.045, 0.06, 20).translate(cx, y, zf - hd + 0.008), stainless, 'stainless');
-    d.add(new THREE.CircleGeometry(0.045, 20).translate(cx, y, zf - hd + 0.007), 0x2a2d30, 'powder');
+    for (const k of sides) {
+      const side = faceMatrix(cx, y, z + k * 0.007, k > 0 ? 0 : Math.PI);
+      svc('bezel', 0.104, 0.0075, side);
+      svc('speaker', 0.09, 0.09, side);
+    }
+    svc('paperBack', 0.16, 0.06, faceMatrix(cx, y + 0.11, z - 0.002, Math.PI));
+    svc('paperBack', 0.08, 0.08, faceMatrix(cx + 0.14, y, z - 0.002, Math.PI));
     quad('speak', 0.16, 0.06, faceMatrix(cx, y + 0.11, zf - hd + 0.007, 0), { lit: false });
     quad('loop', 0.08, 0.08, faceMatrix(cx + 0.14, y, zf - hd + 0.007, 0), { lit: false });
   }
@@ -4830,38 +4938,79 @@ function infoDeskBody(d, level, quad, svc) {
   d.add(new THREE.BoxGeometry(0.33, 0.56, 0.035).translate(0, 1.47, -0.018).applyMatrix4(cd), 0x1a1c1e, 'laminate');
   d.add(new THREE.BoxGeometry(0.04, 0.24, 0.03).translate(0, 1.18, -0.05).applyMatrix4(cd), powderDark, 'powder');
   quad('depart', 0.3, 0.525, cd.clone().multiply(new THREE.Matrix4().makeTranslation(0, 1.47, 0.0005)));
-  // The agents' side: monitors on arms, keyboards, a phone, papers, a mug.
-  for (const [cx, turn] of [[mcx - 1.15, 0.08], [mcx + 1.25, -0.1], [lcx, 0]]) {
-    const y = cx === lcx ? ly : top, m = new THREE.Matrix4().makeRotationY(Math.PI + turn).setPosition(cx, y, zb + 0.16);
+  // The desk has a usable depth of 275 mm on the staff side. Move the
+  // screens to one side of each speech grille. The low transaction bay
+  // stays clear for the agent to reach over with a document or receipt.
+  for (const [cx, live] of [[mcx - 1.59, true], [mcx + 1.39, false]]) {
+    const m = faceMatrix(cx, top, z - 0.086, Math.PI);
     const add = (g, c, k) => d.add(g.applyMatrix4(m), c, k);
-    add(new THREE.BoxGeometry(0.2, 0.01, 0.15), powderDark, 'powder');
-    add(new THREE.BoxGeometry(0.05, 0.22, 0.03).translate(0, 0.11, -0.02), powderDark, 'powder');
-    add(new THREE.BoxGeometry(0.54, 0.33, 0.04).translate(0, 0.38, -0.01), 0x1a1c1e, 'laminate');
-    // The booking system, windowed on a dark desktop.
-    add(new THREE.PlaneGeometry(0.51, 0.3).translate(0, 0.38, 0.0102), 0x0d1a26, 'laminate');
-    svc('tvmUI', 0.41, 0.298, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.38, 0.0108)), { glow: true });
-    add(new THREE.BoxGeometry(0.42, 0.015, 0.14).translate(0.02, 0.008, 0.2), 0x1a1c1e, 'laminate');
-    add(new THREE.BoxGeometry(0.06, 0.012, 0.1).translate(0.3, 0.006, 0.21), 0x1a1c1e, 'laminate', 0.004);
+    add(new THREE.BoxGeometry(0.19, 0.008, 0.108).translate(0, 0.004, 0), powderDark, 'powder');
+    add(new THREE.BoxGeometry(0.043, 0.203, 0.026).translate(0, 0.109, -0.018), powderDark, 'powder');
+    add(roundBox(0.43, 0.256, 0.035, 0.005).translate(0, 0.279, 0.011), 0x202429, 'laminate');
+    // Recessed grille and an equipment tag on the public side.
+    for (let i=-7; i<=7; i++) add(new THREE.BoxGeometry(0.006, 0.023, 0.0015)
+      .translate(i*0.014, 0.362, -0.0068), 0x080b0d, 'laminate');
+    svc('serviceTag', 0.092, 0.037, faceMatrix(cx+0.123, top+0.206, z-0.0784, 0));
+    if (live) {
+      svc('duty', 0.409, 0.233, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.28, 0.029)), { glow: true });
+    } else {
+      add(new THREE.PlaneGeometry(0.409, 0.233).translate(0, 0.28, 0.029), 0x10161c, 'glass');
+    }
+    const shift = live ? -0.11 : 0.11;
+    add(new THREE.BoxGeometry(0.326, 0.013, 0.103).translate(shift, 0.0065, 0.12), 0x1a1c1e, 'laminate');
+    svc('keys', 0.314, 0.099, m.clone().multiply(new THREE.Matrix4()
+      .makeRotationX(-halfPi).setPosition(shift, 0.013, 0.12)));
+    const mouse = shift + 0.21;
+    add(new THREE.SphereGeometry(1, 16, 10).scale(0.029, 0.022, 0.045)
+      .translate(mouse, 0.009, 0.127), 0x252a31, 'laminate');
+    add(new THREE.CylinderGeometry(0.009,0.009,0.005,10).rotateZ(halfPi)
+      .translate(mouse,0.025,0.113), 0x121517, 'laminate');
+    add(new THREE.BoxGeometry(0.0015,0.008,0.018).translate(mouse,0.022,0.098), 0x0d1114, 'laminate');
+    d.rod([cx+0.14,top,z-0.057], [cx+0.14,top+0.004,z-0.057], 0.018, dark, 'powder', 8);
+    d.pipe([[cx+0.14,top+0.003,z-0.057],[cx+0.13,top+0.03,z-0.058],
+      [cx+0.078,top+0.083,z-0.071],[cx+0.072,top+0.165,z-0.087]],0.0038,dark,'laminate',6,5);
+    d.pipe([[cx-shift,top+0.006,z-0.157],[cx-shift*1.21,top+0.003,z-0.128],
+      [cx+0.108,top+0.015,z-0.09],[cx+0.135,top+0.003,z-0.057]],0.0021,dark,'laminate',6,4);
   }
-  // A desk phone and a ring binder on the main counter, a mug by the low one.
-  d.box(mcx - 0.1, top + 0.03, zb + 0.14, 0.2, 0.05, 0.18, 0x1a1c1e, 'laminate', 0.01);
-  d.box(mcx - 0.1, top + 0.07, zb + 0.1, 0.2, 0.035, 0.05, 0x1a1c1e, 'laminate', 0.012);
-  d.box(mcx + 0.45, top + 0.14, zb + 0.12, 0.06, 0.27, 0.3, 0x163a5c, 'laminate', 0.004);
-  for (const [dx, col, yaw, dy] of [[0.7, 0xf4f4ef, 0.1, 0.0006], [0.75, 0x1f6b8a, -0.25, 0.0018]]) d.box(mcx + dx, top + dy, zb + 0.17, 0.21, 0.0012, 0.297, col, 'laminate', 0, yaw);
-  d.add(lathe([[0, 0], [0.038, 0], [0.04, 0.095], [0.036, 0.095], [0.034, 0.006], [0, 0.006]], 14).translate(lx1 - 0.18, ly, zb + 0.1), 0xf1f1ec, 'enamel');
+  // The port operations number on the screen matches the pinned roster.
+  const phone = mcx - 0.21;
+  const onDesk = (x, y, z, yaw = 0) => new THREE.Matrix4().makeRotationY(yaw)
+    .multiply(new THREE.Matrix4().makeRotationX(-halfPi)).setPosition(x,y,z);
+  d.box(phone, top+0.026, zb+0.14, 0.2, 0.052, 0.18, 0x1a1c1e, 'laminate', 0.01);
+  d.box(phone, top+0.084, zb+0.186, 0.18, 0.022, 0.036, 0x24272d, 'laminate', 0.008);
+  for (const k of sides) d.box(phone+k*0.081, top+0.069, zb+0.186, 0.052, 0.041, 0.054, 0x252b2f, 'laminate', 0.012);
+  svc('phone', 0.116, 0.096, onDesk(phone,top+0.0526,zb+0.109,Math.PI));
+  d.pipe([[phone-0.1,top+0.067,zb+0.18],[phone-0.125,top+0.004,zb+0.167],
+    [phone-0.151,top+0.004,zb+0.092],[phone-0.126,top+0.009,zb+0.062],
+    [phone-0.095,top+0.025,zb+0.086]],0.003,dark,'laminate',8,5);
+  // A single D-ring log book, pages within the two covers and the spine
+  // facing the operators. The public side of the desk has the timetables.
+  const folder = mcx+0.45;
+  for (const k of sides) d.box(folder+k*0.028, top+0.135, zb+0.13, 0.004, 0.27, 0.22, 0x18384e, 'laminate');
+  d.box(folder, top+0.135, zb+0.022, 0.052, 0.268, 0.004, 0x18384e, 'laminate');
+  d.box(folder, top+0.135, zb+0.129, 0.052, 0.26, 0.21, 0xcccbc2, 'laminate');
+  svc('folder',0.057,0.265,faceMatrix(folder,top+0.135,zb+0.019,Math.PI));
+  for (const [dx, col, yaw, dy] of [[0.7, 0xf4f4ef, 0.1, 0.0006], [0.74, 0x1f6b8a, -0.14, 0.0018]]) {
+    d.box(mcx + dx, top + dy, zb + 0.135, 0.148, 0.0012, 0.21, col, 'laminate', 0, yaw);
+  }
+  svc('guide0',0.144,0.207,onDesk(mcx+0.74,top+0.0031,zb+0.135,Math.PI-0.14));
   for (const [cx, cz, yaw] of chairs) staffChair(d, cx, cz, yaw);
-  // Leaflet rack on the counter front by the screen's east post: clear
-  // acrylic pockets, three rows of three, each with its timetables.
-  const rack = mx1 - 0.55, colours = [0x1f6b8a, 0xf2c21b, 0xc33b52, 0x2c8a4b, 0xf4f4ef, 0x163a5c, 0xe36d2b, 0x7d4ea0, 0x1f6b8a];
-  d.box(rack, 0.66, zf + 0.012, 0.62, 0.72, 0.012, alu, 'glass');
-  for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) {
-    const cx = rack - 0.2 + i * 0.2, y = 0.44 + r * 0.23;
-    d.box(cx, y + 0.06, zf + 0.026, 0.1, 0.2, 0.008, colours[r * 3 + i], 'laminate');
-    d.box(cx, y + 0.03, zf + 0.042, 0.18, 0.1, 0.004, 0xd8e4ea, 'glass');
-    d.box(cx, y - 0.02, zf + 0.03, 0.18, 0.006, 0.03, 0xd8e4ea, 'glass');
+  // Each rack row has a base and a front return. Leaflets rest on
+  // the base. Their route and pier remain above the return.
+  const rack = mx1 - 0.55;
+  d.box(rack, 0.66, zf+0.010, 0.62, 0.72, 0.012, alu, 'glass');
+  for (let r=0; r<3; r++) for (let i=0; i<3; i++) {
+    const cx = rack-0.2+i*0.2, y = 0.35+r*0.226;
+    const route = [[4,5,4],[1,2,3],[0,0,1]][r][i];
+    d.box(cx,y,zf+0.030,0.18,0.006,0.03,0xadb5b7,'glass');
+    d.box(cx,y+0.036,zf+0.043,0.18,0.068,0.004,0xd8e4ea,'glass');
+    d.box(cx,y+0.102,zf+0.024,0.102,0.198,0.015,0xdad7ca,'laminate');
+    svc('guide'+route,0.101,0.197,faceMatrix(cx,y+0.102,zf+0.0321,0));
   }
-  // A fanned stack of leaflets on the counter.
-  for (let i = 0; i < 4; i++) d.box(mcx + 1.6 - i * 0.012, top + 0.002 + i * 0.0015, zf - 0.1, 0.1, 0.0014, 0.21, colours[i], 'laminate', 0, 0.2 - 0.12 * i);
+  // Handouts for the passengers waiting for the delayed Dune Pier boat.
+  for (let i=0; i<4; i++) d.box(mcx+1.6-i*0.012, top+0.0007+i*0.0014, zf-0.11,
+    0.102,0.0014,0.20, i===3 ? 0x235c77 : 0xd8d6cb,'laminate',0,0.2-0.12*i);
+  svc('guide0',0.101,0.199,onDesk(mcx+1.564,top+0.0063,zf-0.11,-0.16));
   // Canopy: an anodised box on four rods with the Information lightboxes on
   // both long faces (tideway.js) and four downlights and a linear light
   // over the counter on its soffit.
@@ -5044,7 +5193,9 @@ function prints(level, d) {
       d.box(x - nx * 0.03, y, z - nz * 0.03, w + 0.05, h + 0.05, 0.06, 0x26292c, 'stainless', 0, yaw);
       fx = x + nx * 0.001; fz = z + nz * 0.001;
     }
-    const g = framed ? new THREE.PlaneGeometry(w, h) : signPanel(w, h), uv = g.attributes.uv;
+    // The quay map already has a recessed light box and a metal frame in
+    // TidewayPier. Its print is a thin film over the diffuser.
+    const g = framed || id === 'quaymap' ? new THREE.PlaneGeometry(w, h) : signPanel(w, h), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       uv.setXY(i, (u + 3 + (cw - 6) * uv.getX(i)) / canvas.width, 1 - (v + 3 + (ch - 6) * (1 - uv.getY(i))) / canvas.height);
     }
@@ -5070,7 +5221,7 @@ function lobbyMats(d, P) {
     const frame = [], shadow = [], ribs = [];
     for (const e of sides) {
       frame.push(new THREE.PlaneGeometry(0.03, ml + 0.08).rotateX(-halfPi).translate(x + e * (mw / 2 + 0.025), 0.0125, z));
-      frame.push(new THREE.PlaneGeometry(mw + 0.08, 0.03).rotateX(-halfPi).translate(x, 0.0125, z + e * (ml / 2 + 0.025)));
+      frame.push(new THREE.PlaneGeometry(mw + 0.02, 0.03).rotateX(-halfPi).translate(x, 0.0125, z + e * (ml / 2 + 0.025)));
       shadow.push(new THREE.PlaneGeometry(0.008, ml).rotateX(-halfPi).translate(x + e * (mw / 2 + 0.005), 0.0121, z));
       shadow.push(new THREE.PlaneGeometry(mw + 0.016, 0.008).rotateX(-halfPi).translate(x, 0.0121, z + e * (ml / 2 + 0.005)));
     }
@@ -5167,7 +5318,7 @@ const footprints = [
     const leg = n * 0.315 - 0.275, c = Math.cos(yaw), s = Math.sin(yaw), across = Math.abs(s) > 0.5;
     return [-leg, leg].map(k => [x + c * k - 0.02 * s, z - s * k - 0.02 * c, across ? 0.31 : 0.035, across ? 0.035 : 0.31, -0.85]);
   }),
-  ...counterBodies.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
+  ...counters.map(({ x, z, w, depth }) => [x, z, w / 2 + 0.2, depth / 2, 0.9]),
   ...lobbyBins.map(([x, z]) => [x, z, 0.18, 0.31, 0.6]),
   // The wet-floor signs at the lobby doors (tideway.js).
   ...sides.flatMap(s => sides.map(k => [s * 34.35, k * 6.7, 0.2, 0.2, 0.45])),
@@ -5211,11 +5362,11 @@ export function hallDetail(level, d, put) {
   shopfronts(d, level, P, svc);
   pierGate(d, level, P, quad);
   checkInDesks(d, level, svc);
-  newsagent(d, level, P);
+  newsagent(d, level, P, svc);
   cafeClosing(d, level, P, svc);
   exits(d, level, quad, P);
   lobbyDoors(d, level, quad);
-  for (const c of counters) counterScreen(d, level, quad, c);
+  for (const c of counters) if (c.desks.length) counterScreen(d, level, quad, svc, c);
   queueLane(d);
   wallWashers(d);
   kioskLights(d);

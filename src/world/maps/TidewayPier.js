@@ -118,7 +118,11 @@ function rainPaneMeshes(level) {
 // drawn upward.
 function floorPatch(d, pts, y, color, kind = 'powder') {
   const pos = [], nrm = [];
-  for (let i = 1; i + 1 < pts.length; i++) for (const [x, z] of [pts[0], pts[i + 1], pts[i]]) {
+  // A scuff may be concave. A fan from its first tip can double back on
+  // itself. Keep the four-point tread strips on the inexpensive path.
+  const triangles = pts.length === 4 ? [[0, 1, 2], [0, 2, 3]]
+    : THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []);
+  for (const [a, b, c] of triangles) for (const [x, z] of [pts[a], pts[c], pts[b]]) {
     pos.push(x, y, z);
     nrm.push(0, 1, 0);
   }
@@ -142,7 +146,9 @@ function chip(u, v, r, k, seed) {
 // tapering to a point, with a bead where a drip stopped.
 function streak(u, y, w, len, bead = 0) {
   const b = y - len;
-  return bead ? [[u - w / 2, y], [u - w * 0.18, b + bead], [u - bead * 0.6, b], [u + bead * 0.6, b], [u + w * 0.18, b + bead], [u + w / 2, y]]
+  // Start the triangle fan at the neck. A larger bead can project past
+  // either side, so a fan from the top would fold back over the drip.
+  return bead ? [[u - w * 0.18, b + bead], [u - bead * 0.6, b], [u + bead * 0.6, b], [u + w * 0.18, b + bead], [u + w / 2, y], [u - w / 2, y]]
     : [[u - w / 2, y], [u - w * 0.1, b], [u + w * 0.1, b], [u + w / 2, y]];
 }
 
@@ -380,8 +386,8 @@ function treadWear(d, s, t, i, x, y) {
   // Paint worn to bare steel where feet land: a few small scuffs near the
   // nosing on each walking line.
   for (const [j, z] of lines.entries()) for (let m = 0; m < 3; m++) {
-    const q = j * 3 + m, u = x - s * (0.06 + 0.16 * rnd(k, q)), w = 0.018 + 0.03 * rnd(k, q + 20);
-    floorPatch(d, chip(u, z + t * (rnd(k, q + 30) - 0.5) * 0.3, w, 1.4 + rnd(k, q + 40), k * 7 + q), y + 0.0048, 0x7d878c, 'metal');
+    const q = j * 3 + m, u = x - s * (0.06 + 0.16 * rnd(k, q)), w = 0.018 + 0.017 * rnd(k, q + 20);
+    floorPatch(d, chip(u, z + t * ((m - 1) * 0.12 + (rnd(k, q + 30) - 0.5) * 0.012), w, 1.2 + 0.3 * rnd(k, q + 40), k * 7 + q), y + 0.0048, 0x7d878c, 'metal');
   }
   // Grit and leaves at the back of the tread.
   const xb = x - s * 0.49;
@@ -471,7 +477,10 @@ function deckEdge(d) {
       if (rnd(i + 31 * k, 42) > 0.8) t.lerp(new THREE.Color(0x4a3a2c), 0.35);
       d.box(a + (i + 0.5) * Lb, -0.0024, z + 0.064, Lb - 0.008, 0.0192, 0.12, t, 'stone');
     }
-    d.box((a + b) / 2, 0.0074, z + 0.009, b - a, 0.0004, 0.01, 0x0c0d0e, 'rubber');
+    // Match the precast breaks. Long sub-pixel sides of the seal can
+    // produce stray fragments at the opposite end of the concourse.
+    d.add(new THREE.PlaneGeometry(b-a,0.01,nb).rotateX(-Math.PI/2)
+      .translate((a+b)/2,0.0076,z+0.009),0x0c0d0e,'rubber');
     // The angle in lengths of about 0.9 m, each its own state of wear.
     const n = Math.max(1, Math.round((b - a) / 0.9)), L = (b - a) / n;
     for (let i = 0; i < n; i++, k++) {
@@ -491,7 +500,7 @@ function deckEdge(d) {
       k++;
       const thick = (1 - 0.8 * trodden(x)) * (0.5 + 0.5 * rnd(k, 6));
       if (thick < 0.25) continue;
-      floorPatch(d, chip(x, z + 0.155 + 0.02 * rnd(k, 7), 0.05 + 0.06 * thick, 0.45, k + 900), 0.0006, new THREE.Color(0x1c1a17).multiplyScalar(0.8 + 0.4 * rnd(k, 8)));
+      floorPatch(d, chip(x, z + 0.155 + 0.02 * rnd(k, 7), 0.03 + 0.035 * thick, 0.45, k + 900), 0.0006, new THREE.Color(0x1c1a17).multiplyScalar(0.8 + 0.4 * rnd(k, 8)));
       for (let j = 0; j < 3; j++) if (rnd(k, 10 + j) < thick) {
         floorPatch(d, chip(x + 0.1 * (rnd(k, 13 + j) - 0.5), z + 0.14 + 0.05 * rnd(k, 16 + j), 0.006 + 0.008 * rnd(k, 19 + j), 1, k * 3 + j + 1300), 0.0012, j ? 0x77736a : 0x4c443c);
       }
@@ -648,8 +657,10 @@ function corrugatedSheet(d, x, y, z, w, h, nz, color = 0x3f4b55) {
     }
   }
   // Rust bleeds from a few of the bottom screws.
-  for (let i = 0; i < 8; i++) {
-    const u = -w / 2 + pitch * 0.25 + pitch * 2 * Math.floor(rnd(i, w * 10) * (w / pitch / 2 - 1));
+  const screwCount = Math.ceil((w - 0.02 - pitch * 0.25) / (pitch * 2));
+  const marks = Math.min(8, screwCount);
+  for (let i = 0; i < marks; i++) {
+    const u = -w / 2 + pitch * 0.25 + pitch * 2 * Math.floor((i + rnd(i, w * 10)) * screwCount / marks);
     const len = 0.05 + 0.12 * rnd(i, 3);
     d.box(x + u, y - h / 2 + 0.06 - len / 2, z + nz * (amp + 0.0015), 0.006, len, 0.002, rust, 'powder');
   }
@@ -697,11 +708,11 @@ function baggageAnnex(d) {
   faces.forEach((f, fi) => {
     const L = f.len / 2, side = f.n[0] !== 0;
     // Precast plinth and the drip flashing over it.
-    f.box(d, 0, 0.225, 0.02, f.len + 0.04, 0.45, 0.04, 0x6f716e, 'stone');
-    f.box(d, 0, 0.47, 0.03, f.len + 0.06, 0.03, 0.05, 0x8c9396, 'metal');
+    f.box(d, 0, 0.225, 0.02, f.len + (side ? 0.08 : 0), 0.45, 0.04, 0x6f716e, 'stone');
+    f.box(d, 0, 0.47, 0.03, f.len + (side ? 0.11 : 0), 0.03, 0.05, 0x8c9396, 'metal');
     // A flashing under the coping and one aluminium angle on each corner.
     f.box(d, 0, ANNEX.top - 0.01, 0.025, f.len, 0.03, 0.03, 0x2a2f33, 'metal');
-    for (const e of [-1, 1]) f.box(d, e * (L - 0.03), (0.5 + ANNEX.top) / 2, 0.02, 0.06, ANNEX.top - 0.5, 0.04, 0x9aa1a5, 'metal');
+    for (const e of [-1, 1]) f.box(d, e * (L - 0.03), (0.475 + ANNEX.top) / 2, 0.02, 0.06, ANNEX.top - 0.525, 0.04, 0x9aa1a5, 'metal');
     if (side) {
       // Long sides: cladding round two glazed bays behind the fins and a
       // clad middle bay for the sign.
@@ -715,8 +726,10 @@ function baggageAnnex(d) {
         // a pressed sill flashing and a head flashing.
         const [gx, , gz] = f.at(c, 2.25, 0.004);
         rainPanes.bays.push(new THREE.BoxGeometry(f.n[0] ? 0.008 : w, 2.6, f.n[0] ? w : 0.008).translate(gx, 2.25, gz).toNonIndexed());
-        for (const y of [0.97, 2.25, 3.53]) f.box(d, c, y, 0.02, w + 0.02, 0.05, 0.04, 0x9aa1a5, 'metal');
-        for (const du of [-w / 2, 0, w / 2]) f.box(d, c + du, 2.25, 0.02, 0.05, 2.6, 0.04, 0x9aa1a5, 'metal');
+        for (const y of [0.97, 2.25, 3.53]) f.box(d, c, y, 0.02, w + 0.05, 0.05, 0.04, 0x9aa1a5, 'metal');
+        for (const du of [-w / 2, 0, w / 2]) for (const y of [1.61, 2.89]) {
+          f.box(d, c + du, y, 0.02, 0.05, 1.23, 0.04, 0x9aa1a5, 'metal');
+        }
         f.box(d, c, 0.93, 0.035, w + 0.1, 0.025, 0.07, 0x8c9396, 'metal');
         f.box(d, c, 3.57, 0.03, w + 0.06, 0.02, 0.06, 0x8c9396, 'metal');
         // A dim baggage hall behind the glass: the ceiling line and the top
@@ -767,7 +780,7 @@ function baggageAnnex(d) {
     f.box(d, 0, 3.69, (D - 0.06) / 2, w, 0.12, D - 0.06, 0xc9ccce, 'powder');
     f.box(d, 0, 3.72, D - 0.03, w + 0.06, 0.24, 0.06, 0x8f979b, 'metal');
     for (const e of [-1, 1]) f.box(d, e * (w / 2 + 0.01), 3.72, (D - 0.06) / 2, 0.04, 0.24, D - 0.06, 0x8f979b, 'metal');
-    f.box(d, 0, 3.6, D - 0.03, w + 0.06, 0.012, 0.07, 0x5b6166, 'metal');
+    f.box(d, 0, 3.594, D - 0.03, w + 0.072, 0.012, 0.07, 0x5b6166, 'metal');
     f.box(d, 0, 3.86, 0.02, w, 0.06, 0.04, 0x8c9396, 'metal');
     for (const e of [-1, 1]) {
       d.rod(f.at(e * 2.1, 3.84, D - 0.1), f.at(e * 2.1, 4.3, 0.02), 0.018, 0xb9c0c3, 'stainless', 8);
