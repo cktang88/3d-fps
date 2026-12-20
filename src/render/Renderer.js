@@ -920,11 +920,12 @@ export class Renderer {
       c.inputBuffer.setSize(iw, ih);
       c.outputBuffer.setSize(iw, ih);
       c.depthRenderTarget?.setSize(iw, ih);
-      this.bloom.stagger = liveScale;
+      const bloom = liveScale && this.bloom;
+      if (bloom) bloom.stagger = true;
       try {
         for (const p of c.passes) p.setSize(iw, ih);
       } finally {
-        this.bloom.stagger = false;
+        if (bloom) bloom.stagger = false;
       }
     }
     const upscale = iw !== out.x || ih !== out.y;
