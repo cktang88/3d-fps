@@ -164,6 +164,13 @@ CPU work every time you move. See [FastRender measurements and comparison settin
   by bots uses images up to 256 px on Low and 512 px on automatic Medium. Selecting a model restores
   its original detail for the rest of the session. When Settings shows the texture resolution notice,
   reload after the match to apply the new texture sizes. Reloading ends the current match.
+- **Low and Medium** use about 200 triangles for each bot shadow and
+  up to 200 for its weapon. [Buildings cast into a cached map](docs/PERF.md#shadow-visibility).
+  An opponent behind a corner can still cast a shadow into the lane. The game skips moving
+  shadows that cannot reach the view, fall beyond the preset range or are fully blocked from
+  sunlight. Tideway has no sun pass.
+- The game [adjusts bot detail](docs/PERF.md#visible-characters-in-the-distance) using screen size
+  and zoom. Moving closer restores the original geometry. First-person equipment keeps its detail.
 - **Settings → Video** shows P10 FPS for the last 600 live frames. **Save report** includes
   the average time spent in each game stage during the slowest 10% of those frames.
 - If **Game interrupted** appears, expand **Error details** to see the first failed frame,
@@ -175,9 +182,10 @@ CPU work every time you move. See [FastRender measurements and comparison settin
 - If the graphics connection is lost, **Reload on Low** restarts the game with Low graphics and
   Performance upscaling for one session. Reloading ends the match. The next normal reload
   uses your saved graphics settings. Controls and career progress are preserved.
-- **Adaptive quality**: while the quality is still automatic, a machine that averages under 30 fps steps one feature
-  down at a time (AO → god rays → shadow map → viewmodel probe → bloom → render scale) and shows a toast. It never steps
-  back up by itself.
+- **Adaptive quality** lowers one active feature at a time when automatic quality averages under
+  30 fps. A notice names the change. It skips inactive features such as sun shafts at night.
+  [Bloom resizes over several frames](docs/PERF.md#automatic-reductions-during-play).
+  These reductions persist until you reset the preset. Dynamic resolution can still recover.
 - Between matches, choose **Settings → Video → Run graphics benchmark**. It replays a fixed five-view tour once per
   step to compare individual features and preset combinations. It reports mean, median, p95, p99 and maximum frame
   times, main-thread time, GPU time per pass (where

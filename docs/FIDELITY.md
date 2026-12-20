@@ -31,7 +31,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Audit Tideway geometry](PERF.md#tideway-geometry-storage) by mesh and stream. Include lighting coordinates, identify shared buffers and separate texture storage.
 - [x] Replace twelve large, immutable Tideway detail buffers with [shared vertex and triangle patterns](PERF.md#tideway-geometry-storage). Check the full near and far index order, every attribute bit, rain cover and cold and restored reflections. Include the integer textures and report draw scratch separately.
 - [x] Profile the default and optional FastRender paths over 21 moving views. Compare CPU visibility for different fields of view, mirrored objects, both windings, cache conflicts and crossings behind the camera.
-- [x] Extend packing to 69 Tideway building, platform and vehicle meshes. Include shared tram shadow positions, retained contact charts and all reflection cells. Check the same eight cold views, including the canopy.
+- [x] Extend packing to 69 Tideway meshes, then eliminate four unused solar casters for a final 65. Check retained contact charts and all reflection cells, including the canopy.
 - [x] [Reject hidden groups on all six maps](PERF.md#visibility-inside-a-batch). Check 106 camera positions and compare the entire rendered buffer in eight Keel views.
 - [x] Match eight native 1080p images, eight zooms and eight cold reflection records after the wider conversion. Both contexts installed 353 window depth stops.
 - [ ] Recheck contact lighting, glass interactions and moving playback after removing the night-only shadow copies.
@@ -48,7 +48,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Measure actual frame pacing on an M2 Air at Auto Medium. Isolate remaining allocations on resolution changes from skin uploads and late combat effects.
 - [x] [Stop repeated uploads for settled bodies](PERF.md#settled-bodies). Check moving parents, sinking, shadows, loose weapons and respawns.
 - [ ] Measure the remaining late-match cost of occluded actors and combat effects separately.
-- [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
+- [x] Exercise live automatic quality changes on Keel and Tideway. Count shader links and texture reallocations through the transition and follow five more frames on Keel.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

@@ -315,13 +315,15 @@ Use `?map=tideway&meshpages=0` to compare ordinary buffers. Under
 and `bounds` the culling boxes, all in bytes. The optional SIMD
 `arena` **includes** the tables, topology, draw buffer, projection
 cache and alignment.
-Count it once. A cold Chromium run including local font outlines
-converted 69 meshes in 40 groups. It used 105,558,982 source bytes,
-14,659,584 table bytes, 2,464,212 topology bytes and 669,624 bytes
-of bounds. The SIMD arena occupied 18,087,936 bytes. This reduces storage after
+Count it once. A cold Chromium run including local font outlines and
+excluding the four unused tram shadow meshes converted 65 meshes.
+It used 105,148,484 source bytes, 14,659,584 table bytes, 2,403,560
+topology bytes and 669,624 bytes of bounds. The SIMD arena occupied
+18,022,400 bytes. This reduces storage after
 loading. The worker still needs the source mesh during construction.
 
-There is a second way the originals can stay resident. The 4096 × 1752
+There is a second way the originals can stay resident. In the initial
+twelve-batch experiment the 4096 × 1752
 contact image and the UV attributes initially share one decompressed
 23,166,776-byte buffer. After converting the first twelve batches only
 15,485,756 bytes in it were still in use on the Node fixture. At load
@@ -330,8 +332,8 @@ chunks of at most 1 MiB, yielding on a time budget. This releases the
 7,681,020 unused bytes without changing the image or its receivers.
 The active geometry totals above already omit these unused bytes.
 `level.pageStats.releasedCharts` reports the actual backing-store saving
-for a browser load. The wider conversion released 8,783,016 bytes in
-Chromium. The geometry saving already includes those bytes.
+for a browser load. The current conversion released 8,485,812 bytes
+in Chromium. The geometry saving already includes those bytes.
 
 If the page worker is unavailable the original draw path remains valid.
 Without WebAssembly SIMD the same data expands in JavaScript. Rebuild
@@ -554,6 +556,13 @@ blur targets per frame. A new request replaces the pending dimensions.
 This uses one pyramid throughout. Manual changes and window resizes
 still take effect immediately. At intermediate sizes the width of a
 bright halo can vary slightly.
+
+A second Keel WebGL replay on Balanced, at the same 512 × 288 output,
+recorded 6, 1, 2, 2 and 1 texture creations across the five frames
+starting with the last reduction. Both following frames recorded zero.
+There were no program links or GL errors in those frames. This count
+excludes underlying driver work and says nothing about a guaranteed
+maximum frame time.
 
 ```sh
 node --test tools/perf/{resolution,adaptive,visibility,frame_recovery}.test.mjs
