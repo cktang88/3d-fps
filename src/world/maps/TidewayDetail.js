@@ -388,15 +388,11 @@ function pier(d) {
   }
 }
 
-// Plant on the upper wall of each ticket hall, as on a UK terminal at
-// night: a louvred exhaust grille set in the wall (aluminium frame, raked
-// blades, bird mesh behind them) and a split-system condenser on wall
-// brackets, its insulated refrigerant lines boxed in white trunking that
-// runs up into the wall. x, y, z is the old cassette's centre; f is the
-// direction the wall faces.
-function wallPlant(d, x, y, z, f) {
-  const wall = x - 0.11 * f, out = dx => wall + f * dx;
-  const alu = 0xa9afb2, cabinet = 0xd2d4d0, trunk = 0xe2e3df, grille = 0x2a2d30;
+// A split unit serves each hall and service wing. The drawing datum is
+// the finished wall face. Both bracket plates and the louvre sit on it.
+export function wallPlant(d, wall, y, z, f) {
+  const out = dx => wall + f * dx;
+  const alu = 0xa9afb2, cabinet = 0xd2d4d0, trunk = 0xe2e3df;
   // Louvre: mesh panel, a 50 mm frame and ten blades raked down outward.
   const gz = z - 0.8, gw = 1.5, gh = 0.9;
   d.box(out(0.01), y, gz, 0.02, gh - 0.1, gw - 0.1, 0x0e1011, 'paint');
@@ -407,30 +403,62 @@ function wallPlant(d, x, y, z, f) {
   for (let i = 0; i < 10; i++) {
     d.box(out(0.035), y - gh / 2 + 0.08 + i * 0.081, gz, 0.07, 0.006, gw - 0.1, alu, 'metal', 0, 0, 0, -f * 0.75);
   }
-  // Condenser cabinet on two brackets with rubber feet.
-  const cz = z + 0.75, cy = y + 0.02, front = out(0.38);
-  d.box(out(0.22), cy, cz, 0.32, 0.8, 0.95, cabinet, 'powder', 0.015);
+  // The removable face is 42 mm in front of the coil, giving the three
+  // swept blades space behind the punched outlet and welded wire guard.
+  const cz = z + 0.75, cy = y + 0.02, fz = cz - 0.13;
+  const pt = (r,h,t) => [out(r),cy+h,fz+t];
+  const skin = (g,r) => g.rotateY(f * halfPi).translate(...pt(r,0,0));
+  d.box(out(0.201), cy, cz, 0.282, 0.8, 0.95, cabinet, 'powder', 0.012);
+  d.box(out(0.218), cy+0.399, cz, 0.328, 0.016, 0.959, cabinet, 'powder', 0.004);
   for (const e of sides) {
     const bz = cz + e * 0.33;
     d.box(out(0.006), y - 0.48, bz, 0.012, 0.2, 0.06, 0x5e6366, 'metal');
-    d.box(out(0.24), y - 0.405, bz, 0.46, 0.04, 0.04, 0x5e6366, 'metal');
-    d.rod([out(0.012), y - 0.56, bz], [out(0.42), y - 0.425, bz], 0.012, 0x5e6366, 'metal', 6);
-    d.box(out(0.22), y - 0.38, bz, 0.08, 0.012, 0.05, 0x151617, 'rubber');
+    d.box(out(0.224), y - 0.411, bz, 0.428, 0.038, 0.04, 0x5e6366, 'metal');
+    d.rod([out(0.012), y - 0.56, bz], [out(0.40), y - 0.428, bz], 0.012, 0x5e6366, 'metal', 6);
+    d.box(out(0.223), y - 0.386, bz, 0.38, 0.012, 0.057, 0x212224, 'rubber');
+    d.rod([out(0.4), y - 0.391, bz], [out(0.4), y - 0.373, bz], 0.009, alu, 'metal', 6);
   }
-  // Fan behind a round guard on the left of the front, coil slats right.
-  const fz = cz - 0.14;
-  d.add(new THREE.CircleGeometry(0.3, 24).rotateY(f * halfPi).translate(front + f * 0.001, cy, fz), 0x141617, 'paint');
-  for (let i = 0; i < 3; i++) d.box(front - f * 0.03, cy, fz, 0.01, 0.5, 0.1, 0x3a3d40, 'metal', 0, 0, i * Math.PI / 1.5 + 0.3);
-  d.rod([front - f * 0.04, cy, fz], [front + f * 0.006, cy, fz], 0.05, grille, 'metal', 12);
-  for (const r of [0.1, 0.17, 0.24, 0.3]) d.add(new THREE.TorusGeometry(r, 0.004, 3, 28).rotateY(halfPi).translate(front + f * 0.006, cy, fz), grille, 'metal');
-  for (let i = 0; i < 4; i++) d.box(front + f * 0.006, cy, fz, 0.006, 0.6, 0.008, grille, 'metal', 0, 0, i * halfPi / 2);
-  for (let i = 0; i < 10; i++) d.box(front + f * 0.002, cy - 0.32 + i * 0.07, cz + 0.33, 0.004, 0.012, 0.22, 0x9a9d9b, 'metal');
-  d.box(front + f * 0.002, cy + 0.33, cz + 0.33, 0.003, 0.04, 0.12, 0x5a6064, 'metal');
-  // Service valve cover, the two insulated lines and the trunking.
-  d.box(out(0.2), cy - 0.2, cz + 0.481, 0.12, 0.16, 0.012, cabinet, 'powder');
-  for (const [dy, r] of [[-0.24, 0.016], [-0.16, 0.012]]) d.rod([out(0.2), cy + dy, cz + 0.487], [out(0.2), cy + dy, cz + 0.63], r, 0x151617, 'rubber', 8);
-  d.box(out(0.139), cy - 0.2, cz + 0.68, 0.122, 0.13, 0.1, trunk, 'powder', 0.008);
-  d.box(out(0.04), y + 0.33, cz + 0.68, 0.075, 1.0, 0.1, trunk, 'powder', 0.008);
+  // Intake slots are on the coil side. The opposite end houses the valves.
+  for (let j = -7; j <= 7; j++)
+    d.box(out(0.181), cy + j * 0.045, cz-0.475, 0.205, 0.032, 0.002, 0x22282a, 'paint');
+  const apron = new THREE.Shape();
+  apron.moveTo(-0.343,-0.395).lineTo(-0.343,0.395).lineTo(0.343,0.395).lineTo(0.343,-0.395).closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0,0,0.276,0,2*Math.PI,false);
+  apron.holes.push(hole);
+  d.add(skin(new THREE.ExtrudeGeometry(apron, {depth:0.039,curveSegments:20,bevelEnabled:false}),0.341), cabinet, 'powder');
+  d.box(out(0.36), cy, cz+0.345, 0.04, 0.789, 0.258, cabinet, 'powder', 0.005);
+  for (const a of [-0.308,0.306,0.563]) for (const b of [-0.362,0.365])
+    d.rod(pt(0.379,b,a), pt(0.383,b,a), 0.005, alu, 'metal', 6);
+  d.add(skin(new THREE.CircleGeometry(0.279, 40),0.343), 0x101415, 'paint');
+  const blade = new THREE.Shape();
+  blade.moveTo(0.02,-0.023).quadraticCurveTo(0.106,-0.08,0.212,-0.12)
+    .bezierCurveTo(0.27,-0.088,0.27,0.01,0.239,0.1)
+    .quadraticCurveTo(0.185,0.005,0.02,0.028).closePath();
+  for (let i=0;i<3;i++) {
+    const g = new THREE.ExtrudeGeometry(blade, {depth:0.003,curveSegments:6,bevelEnabled:false});
+    g.rotateX(0.085).rotateZ(i*2*Math.PI/3 + z);
+    d.add(skin(g,0.36), 0x343838, 'powder');
+  }
+  d.rod(pt(0.342,0,0),pt(0.377,0,0),0.058,0x282c2c,'powder',20);
+  d.rod(pt(0.376,0,0),pt(0.38,0,0),0.011,alu,'metal',6);
+  // 12 mm pitch. Coverage in the distance comes from the wire pass, so
+  // the crossbars can stay at their physical 2.4 mm diameter up close.
+  for (const e of sides) {
+    d.box(out(0.386),cy,fz+e*0.303,0.019,0.626,0.018,cabinet,'powder',0.005);
+    d.box(out(0.386),cy+e*0.305,fz,0.019,0.016,0.591,cabinet,'powder',0.004);
+  }
+  for (let j=-24;j<=24;j++)
+    d.rod(pt(0.392,0.012*j,-0.299), pt(0.392,0.012*j,0.299),0.0012,cabinet,'wire',6);
+  for (let j=-3;j<=3;j++)
+    d.rod(pt(0.389,-0.301,0.088*j), pt(0.389,0.301,0.088*j),0.002,cabinet,'wire',6);
+  // Insulated pipes turn into the return duct. Its top lands under
+  // the coping, with no open end poking above the roof.
+  d.box(out(0.2), cy - 0.2, cz + 0.483, 0.12, 0.16, 0.02, cabinet, 'powder');
+  for (const [dy, r] of [[-0.24, 0.016], [-0.16, 0.012]])
+    d.rod([out(0.2), cy + dy, cz + 0.49], [out(0.2), cy + dy, cz + 0.643], r, 0x151617, 'rubber', 8);
+  d.box(out(0.142), cy - 0.2, cz + 0.68, 0.156, 0.13, 0.1, trunk, 'powder', 0.008);
+  d.box(out(0.038), y + 0.196, cz + 0.68, 0.08, 0.842, 0.102, trunk, 'powder', 0.008);
 }
 
 // The wall behind the booth is only 94 cm back from the glazing. Fit
@@ -835,7 +863,7 @@ function terminal(d, put, wipers) {
     // The lateral entrances carry their plant on the wall above the boards.
     // On the east lobby the condenser went in later, off to the north
     // over the second machine, so the plant does not sit over the map.
-    for (const mid of [0, -15.45]) wallPlant(d, s * 32.624, 4.487, mid + (s > 0 && mid === 0 ? 3.1 : 0), -s);
+    for (const mid of [0, -15.45]) wallPlant(d, s * 32.75, 4.487, mid + (s > 0 && mid === 0 ? 3.1 : 0), -s);
     // The supply ducts along the roof stringers are in TidewayHall.
     // A two-sided station clock suspended just inside each arrival arch.
     const x = 15*s, y = 3.94;

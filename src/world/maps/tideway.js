@@ -399,11 +399,6 @@ export function build(level) {
       edge(satin,s*36.8,5.1,z,7.4,0.08,0.07);
       for (const t of sides) edge(satin,s*36.8,5.08,z+1.15*t,7.65,0.18,0.12);
       light(s*36.5,3.7,z,k<0?0xdcecff:0xffe2c8,15,9);
-      // The street end is dressed as a terrace by TidewayStreet.
-      if (k < 0) {
-        edge(navy,32.708*s,2.15,22*k,0.134,3.79,5.25);
-        edge(silver,32.63*s,3.91,22*k,0.074,0.078,5.08);
-      }
     }
     // The west back wall is the lift core. Eastbound passengers can
     // read the line map from the waiting area at the oak wall.

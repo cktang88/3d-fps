@@ -702,8 +702,7 @@ function baggageAnnex(d) {
     f.box(d, 0, ANNEX.top - 0.01, 0.025, f.len, 0.03, 0.03, 0x2a2f33, 'metal');
     for (const e of [-1, 1]) f.box(d, e * (L - 0.03), (0.475 + ANNEX.top) / 2, 0.02, 0.06, ANNEX.top - 0.525, 0.04, 0x9aa1a5, 'metal');
     if (side) {
-      // Long sides: cladding round two glazed bays behind the fins and a
-      // clad middle bay for the sign.
+      // Fins shade two glazed bays flanking a solid panel.
       cladPanels(d, f, -L + 0.03, L - 0.03, 0.5, 0.95, fi * 5);
       cladPanels(d, f, -L + 0.03, L - 0.03, 3.55, ANNEX.top - 0.03, fi * 5 + 1);
       cladPanels(d, f, -1.93, 1.93, 0.95, 3.55, fi * 5 + 2);
@@ -723,10 +722,6 @@ function baggageAnnex(d) {
         // A dim baggage hall behind the glass: the ceiling line and the top
         // of a belt, seen through the lower light.
         f.box(d, c, 3.3, 0.009, w - 0.1, 0.02, 0.002, new THREE.Color(0xfff0d8).multiplyScalar(0.6), 'light');
-      }
-      // Stand-off pins behind the sign, which sits 0.1 m out.
-      for (const du of [-1.55, 1.55]) for (const y of [1.95, 2.55]) {
-        d.rod(f.at(du, y, 0.015), f.at(du, y, 0.095), 0.014, 0xb9c0c3, 'stainless', 8);
       }
       return;
     }

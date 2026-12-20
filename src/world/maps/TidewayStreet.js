@@ -3173,6 +3173,107 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       .rotateX(tilt).translate(px, 1.12, pz), 0x08090a, 'laminate');
   }
 
+  // Half-size Gastronorm pans. Roll a lip round each corner, then
+  // return down the inside of the well. A shallow, scooped bed carries
+  // individual pieces cut to the scale of the ingredient.
+  function coldPans(W, center, z) {
+    const path = [];
+    for (const [i, [u, v]] of rect(0.209, 0.269).entries()) for (let j = 0; j <= 2; j++) {
+      const a = PI * (1 + i / 2 + j / 4);
+      path.push([u + 0.028 * cos(a), v + 0.028 * sin(a)]);
+    }
+    const rim = sweep(prof([0, 0], [0, 0.035], [-0.003, 0.039], [-0.012, 0.039],
+      [-0.015, 0.035], [-0.015, 0.002]), path, true).rotateX(-PI / 2);
+    let seed = 128;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // Sweetcorn, olives, red cabbage, cucumber, tomato and lettuce.
+    const pans = [
+      [0xb17616, 0xffda5b, 6, 7], [0x3e391d, 0xa4a260, 5, 6],
+      [0x611138, 0xc07489, 6, 7], [0x305d22, 0xd4dc8b, 5, 6],
+      [0xa72411, 0xff8b45, 4, 5], [0x456617, 0xd5df78, 5, 6],
+    ];
+    pans.forEach(([dark, light, cols, rows], i) => {
+      const x = center + (i - 2.5) * 0.276, low = new THREE.Color(dark), high = new THREE.Color(light);
+      W.add(rim.clone().translate(x, 1.02, z), 0xb8bec0, 'stainless');
+      const tone = k => low.clone().lerp(high, k).toArray();
+      const dx = (random() - 0.5) * 0.14, dz = (random() - 0.5) * 0.18;
+      const height = (u, v) => 1.036 + 0.013 * min(1, hypot(u - dx, v - dz) * 10);
+      const grain = i < 2;
+      W.add(field(0.238, 0.298, grain ? 11 : 6, grain ? 13 : 7,
+        (u, v) => height(u, v) + (grain ? 0.004 - random() * 0.012 : -random() * 0.007),
+        () => tone(random() * (grain ? 0.96 : 0.45))).translate(x, 0, z), 0xffffff, 'leaf');
+      const cuts = [];
+      const face = (p, ...t) => cuts.push({ p, c: t.map(tone), n: [0, 1, 0] });
+      for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+        const u = grain ? (random() - 0.5) * 0.211 : ((col + random() * 0.6 + 0.2) / cols - 0.5) * 0.194;
+        const v = grain ? (random() - 0.5) * 0.27 : ((row + random() * 0.6 + 0.2) / rows - 0.5) * 0.25;
+        const y = height(u, v), a = random() * 2 * PI, c = cos(a), s = sin(a);
+        const at = (r, t, h) => [u + c * r - s * t, y + h, v + s * r + c * t];
+        if (i === 2 || i === 5) {
+          // Fold one cabbage shred or a lettuce leaf along its vein.
+          const w = i === 2 ? 0.004 : 0.017, l = 0.019 + random() * 0.012;
+          const crest = i === 2 ? 0.008 + random() * 0.008 : 0.009 + random() * 0.021;
+          const start = at(-l, 0, -0.011), end = at(l, 0, -0.01), mid = at(0, 0, crest);
+          const tint = 0.1 + 0.48 * random();
+          for (const sign of sides) {
+            const b = at(-0.012, w * sign, crest * random()), e = at(0.012, w * sign, crest * (0.4 + random()));
+            face([start, b, mid], 0.1, tint, tint + 0.42);
+            face([mid, b, e, end], tint + 0.42, tint, tint / 2, 0.2);
+          }
+        } else if (i === 4) {
+          // A tomato wedge, skin around the outside and a paler core.
+          const l = 0.024 + random() * 0.009, crest = 0.009 + random() * 0.017;
+          const tip = at(-l, 0, -0.011), end = at(l, 0, -0.01);
+          const a = at(-l / 2, 0, crest), b = at(l / 2, 0, crest * 0.75);
+          for (const sign of sides) {
+            const edge = at(0, 0.019 * sign, crest * random()), cut = at(0, 0.017 * sign, -0.011);
+            face([tip, a, edge], 0.23, 0.72, 0.11);
+            face([a, b, edge], 0.72, 0.6, 0.1);
+            face([b, end, edge], 0.6, 0.23, 0.11);
+            face([tip, edge, cut], 0.23, 0.11, 0);
+            face([end, edge, cut], 0.23, 0.11, 0);
+          }
+        } else {
+          // Scattered kernels and olives, then oblique cucumber discs
+          // with a band of skin round the pale cut face.
+          const slice = i === 3, count = slice ? 6 : 4, r = slice ? 0.018 : i ? 0.011 : 0.007;
+          const thickness = (slice ? 0.008 : 0.001) + random() * 0.006;
+          const tilt = slice ? 0.2 + random() * 0.48 : 0.1;
+          const edge = (j, top) => {
+            const k = j * 2 * PI / count;
+            const radius = top && !slice ? r * 0.72 : r;
+            return at(radius * cos(k), radius * 0.86 * sin(k), top ? thickness + radius * tilt * cos(k) : -0.011);
+          };
+          const cut = at(0, 0, thickness + 0.002);
+          for (let j = 0; j < count; j++) {
+            const b = edge(j, true), e = edge(j + 1, true);
+            face([cut, b, e], 0.98, 0.55, 0.55);
+            face([b, e, edge(j + 1, false), edge(j, false)], 0.15, 0.15, 0, 0);
+          }
+        }
+      }
+      W.add(quads(cuts).translate(x, 0, z), 0xffffff, 'leaf');
+      // The tips sit in the filling. Angle the handles towards the
+      // cook and stagger their ends across the row.
+      const side = i % 2 ? -1 : 1;
+      const handle = [x - side * (0.024 + random() * 0.055), 1.155 + random() * 0.054, z - 0.183];
+      if (i < 2) {
+        W.rod([x, 1.055, z - 0.008], handle, 0.008, 0x2c2524, 'laminate', 6);
+        W.turn(prof([0.013, 0], [0.035, 0.022], [0.031, 0.022], [0.013, 0.003]),
+          x, 1.036, z + 0.023, 0x2c2524, 'laminate', 8, { sx: 0.75 });
+        return;
+      }
+      const bend = Math.atan2(handle[2] - z - 0.015, handle[1] - 1.036);
+      W.add(new THREE.TorusGeometry(0.009, 0.005, 5, 5, PI).rotateX(bend)
+        .translate(...handle), 0x42302a, 'laminate');
+      for (const s of sides) {
+        const a = [x + 0.027 * s, 1.036, z + 0.015];
+        W.rod(a, [handle[0] + 0.009 * s, handle[1], handle[2]], 0.005, 0x42302a, 'laminate', 6);
+        W.box(a[0], 1.05, z, 0.008, 0.026, 0.048, 0x42302a, 'laminate', 0, 0, 0.57);
+      }
+    });
+  }
+
   function grillCounter(W, x0, x1, zb, floorY) {
     const left = x0 + 1.75, right = x1 - 2.66, mid = (left + right) / 2, width = right - left;
     const z = zb + 1.18, steel = 0xb8bec0, ink = 0x1e2527;
@@ -3191,35 +3292,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.pipe([[x - 0.055, 1.046, z], [x - 0.055, 1.082, z],
         [x + 0.055, 1.082, z], [x + 0.055, 1.046, z]], 0.006, ink, 'laminate', 5, 5);
     }
-    // Cold fillings in half pans. Surface depth changes as portions
-    // are served. Each ingredient has its own scale, cut and colour.
-    const pans = [
-      [0xb4b771, 0xece2c7, 0.017, 0.014], [0x533e25, 0x969052, 0.009, 0.007],
-      [0x592b42, 0xbc7a8a, 0.023, 0.02], [0x325736, 0xc0cb7e, 0.014, 0.015],
-      [0x962e1b, 0xe36b40, 0.024, 0.028], [0x6e822d, 0xc7d387, 0.046, 0.032],
-    ];
     const center = mid + 0.21;
-    let seed = 128;
-    const point = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    pans.forEach(([dark, light, depth, grain], i) => {
-      const x = center + (i - 2.5) * 0.276, low = new THREE.Color(dark), high = new THREE.Color(light);
-      W.box(x, 1.028, z, 0.265, 0.016, 0.325, steel, 'stainless', 0.006);
-      W.box(x, 1.036, z, 0.245, 0.004, 0.305, 0x353f3f, 'metal');
-      const filling = field(0.231, 0.291, 8, 9, (u, v) => {
-        const rim = max(abs(u) / 0.1155, abs(v) / 0.1455);
-        const scoop = min(1, Math.hypot(u - 0.04, v + 0.078) * 9);
-        return (depth * scoop + point() * grain) * min(1, (1 - rim) * 4);
-      }, () => low.clone().lerp(high, point() ** 2).toArray());
-      W.add(filling.translate(x, 1.0385, z), 0xffffff, 'paint');
-      // Separate tongs for each pan, jaws buried in the filling,
-      // handles angled back towards the cook.
-      const side = i % 2 ? -1 : 1;
-      for (const s of sides) {
-        const a = [x + 0.027 * s, 1.044, z + 0.015], b = [x - side * 0.041, 1.183, z - 0.187];
-        W.rod(a, b, 0.006, 0x42302a, 'laminate', 5);
-        W.box(a[0], 1.06, z, 0.008, 0.026, 0.048, 0x42302a, 'laminate', 0, 0, 0.57);
-      }
-    });
+    coldPans(W, center, z);
     // The glass is seated in a channel on the front lip. The same
     // brackets carry a folded stainless shelf clear of the pan grips.
     const end = center + 1.1, start = left + 0.2, xc = (end + start) / 2, length = end - start;
@@ -3258,14 +3332,29 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   function chiller(W, cx, zb, floorY, count, pitch) {
     const w = count * pitch, left = cx - w / 2;
     const base = 0.32, head = 2.08, mid = (base + head) / 2;
-    const graphite = 0x31373a, steel = 0xb8bec2, liner = 0xcbd2d0;
-    W.box(cx, (base + floorY) / 2, zb + 0.36, w, base - floorY, 0.64, graphite, 'metal');
-    W.box(cx, mid, zb + 0.067, w, head - base, 0.054, liner, 'enamel');
-    W.box(cx, head + 0.058, zb + 0.36, w, 0.116, 0.64, graphite, 'enamel', 0.006);
-    for (let j = 0; j < 5; j++) W.box(left + 0.45, 0.186 + j * 0.018, zb + 0.682, 0.74, 0.007, 0.004, 0x111417, 'metal');
+    const graphite = 0x43484b, steel = 0xb8bec2, liner = 0xcbd2d0;
+    const plinth = floorY + 0.022;
+    // The bottom condenser exhausts through a removable grille. Set
+    // the plinth back so the cabinet settles on the tiled floor.
+    W.box(cx, plinth - 0.011, zb + 0.353, w - 0.02, 0.022, 0.56, 0x222526, 'rubber');
+    W.box(cx, (base + plinth) / 2, zb + 0.342, w, base - plinth, 0.604, 0x161818, 'powder');
+    W.frame(prof([0, -0.036], [0, 0], [-0.016, 0], [-0.016, -0.036]),
+      cx, (base + plinth) / 2, w, base - plinth, zb + 0.68, graphite, 'powder');
+    for (let j = 0; j < 5; j++) W.box(cx, plinth + 0.034 + j * 0.026, zb + 0.661,
+      w - 0.032, 0.004, 0.032, graphite, 'powder', 0, 0, 0.39);
+    W.box(cx, mid, zb + 0.067, w, head - base, 0.054, liner, 'powder');
+    W.box(cx, head + 0.058, zb + 0.36, w, 0.116, 0.64, graphite, 'powder', 0.006);
     W.card(lit, 'fridge', left + w - 0.137, 2.14, zb + 0.681, 0.094, 0.043, drinkCrop(-1), 0.67);
-    for (const e of sides) W.box(cx + e * (w / 2 + 0.013), (floorY + 2.196) / 2, zb + 0.36,
-      0.026, 2.196 - floorY, 0.64, graphite, 'enamel');
+    // Narrow folded returns alongside the door seals. The insulated
+    // sides have the same satin powder coat as the header and a pale
+    // liner facing the shelves. Top and bottom trim are independent.
+    for (const e of sides) {
+      const x = cx + e * (w / 2 + 0.013);
+      W.box(x, (plinth + head) / 2, zb + 0.335, 0.026, head - plinth, 0.59, graphite, 'powder', 0.003);
+      W.box(x, head + 0.058, zb + 0.36, 0.026, 0.116, 0.64, graphite, 'powder', 0.003);
+      W.box(x, (plinth + head) / 2, zb + 0.655, 0.026, head - plinth, 0.05, 0x32373a, 'powder', 0.003);
+      W.box(x - e * 0.014, mid, zb + 0.33, 0.002, head - base, 0.472, liner, 'powder');
+    }
     for (let i = 0; i <= count; i++) {
       const x = left + i * pitch;
       W.box(x, mid, zb + 0.609, 0.023, head - base, 0.042, graphite, 'metal');
@@ -3274,7 +3363,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const rows = [[4,4,5], [6,7,6], [2,2,3], [0,1,0], [4,5,4], [0,1,3]];
     for (const [row, labels] of rows.entries()) {
       const y = 0.368 + row * 0.286;
-      W.box(cx, y - 0.006, zb + 0.33, w - 0.004, 0.012, 0.472, liner, 'enamel');
+      W.box(cx, y - 0.006, zb + 0.33, w - 0.004, 0.012, 0.472, liner, 'powder');
       W.box(cx, y - 0.01, zb + 0.571, w - 0.008, 0.032, 0.01, 0x626c70, 'metal');
       for (let i = 0; i < count; i++) {
         const k = labels[i], x = left + (i + 0.5) * pitch;
@@ -3296,8 +3385,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const stile = x + hand * (pitch / 2 - 0.025), pull = stile - hand * 0.05;
       W.frame(prof([0, -0.03], [0, 0], [-0.027, 0], [-0.027, -0.03]), x, mid, pitch - 0.006, head - base, zb + 0.66, graphite, 'metal');
       glass(W, x, mid, zb + 0.64, pitch - 0.06, head - base - 0.054);
-      W.rod([pull, 0.87, zb + 0.72], [pull, 1.52, zb + 0.72], 0.011, steel, 'metal', 8);
-      for (const y of [0.89, 1.5]) W.rod([stile, y, zb + 0.652], [pull, y, zb + 0.72], 0.009, steel, 'metal', 6);
+      W.rod([pull, mid - 0.1525, zb + 0.72], [pull, mid + 0.1525, zb + 0.72], 0.011, steel, 'stainless', 8);
+      for (const y of [mid - 0.137, mid + 0.137]) W.rod([stile, y, zb + 0.652], [pull, y, zb + 0.72], 0.009, steel, 'stainless', 6);
     }
   }
   // The confectionery rack is fastened to the counter. Slim packets

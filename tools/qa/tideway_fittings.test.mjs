@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Vector3 } from 'three';
+import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
-import { ticketMachine } from '../../src/world/maps/TidewayDetail.js';
+import { ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
 import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
 import { bikeStands } from '../../src/world/maps/TidewayPier.js';
 import { canvasDocument } from './depot_fixture.mjs';
@@ -97,5 +97,50 @@ test('both wheels meet the paving, clear the frame and reach the hub on 2 mm spo
       const radial = Math.hypot(p.getY(i)-c.y,p.getZ(i)-c.z);
       assert.ok(Math.hypot(radial-.325,p.getX(i)-c.x)>.014,'frame clips a tyre');
     }
+  }
+});
+
+test('hall cooling units sit on the wall and expose the impeller through a welded guard', () => {
+  for (const f of [-1,1]) for (const z of [-15.45, f<0 ? 3.1 : 0]) {
+    const wall=-f*32.75, y=4.487, hub=y+.02, axis=z+.62;
+    const d=new DetailLayer({});
+    wallPlant(d,wall,y,z,f);
+    const shapes = kind => d.batches.get(kind).map(q=>q.geometry);
+    const wires = shapes('wire'), rods = wires.filter(g=>size(bounds(g)).z>.5);
+    const distance = b => Math.min((b.min.x-wall)*f,(b.max.x-wall)*f);
+    assert.equal(rods.length,49);
+    assert.equal(wires.length-rods.length,7);
+    for (const [i,g] of rods.entries()) {
+      near(g.parameters.radiusTop,.0012);
+      near(center(bounds(g)).y,hub+(i-24)*.012);
+    }
+    const metal = shapes('metal').map(bounds);
+    const plates=metal.filter(b=>Math.abs(size(b).y-.2)<1e-4);
+    assert.equal(plates.length,2);
+    for (const b of plates) near(distance(b),0);
+    const frame=metal.filter(b=>size(b).y>.8);
+    assert.equal(frame.length,2);
+    for (const b of frame) near(distance(b),0);
+    const powder=shapes('powder');
+    const shroud = powder.find(g=>g.type==='ExtrudeGeometry' && g.parameters.shapes.holes.length);
+    const rotor = powder.filter(g=>g.type==='ExtrudeGeometry' && g!==shroud);
+    assert.equal(rotor.length,3);
+    const hit = (gs,v,h) => new Raycaster(new Vector3(wall+f,hub+h,axis+v),new Vector3(-f,0,0))
+      .intersectObjects(gs.map(g=>new Mesh(g)),false)[0];
+    assert.equal(hit([shroud],0,0), undefined);
+    near(hit([shroud],.29,0).distance,.62);
+    let visible=0, free=0;
+    for (let j=0;j<72;j++) {
+      const a=j*Math.PI/36, v=.19*Math.sin(a), h=.19*Math.cos(a);
+      assert.equal(hit([shroud],v,h),undefined);
+      const blade=hit(rotor,v,h);
+      if (blade) {
+        assert.ok(blade.distance>.62 && blade.distance<.657);
+        visible++;
+      } else free++;
+    }
+    assert.ok(visible>12 && free>12);
+    for (const parts of d.batches.values()) for (const {geometry} of parts)
+      assert.ok(bounds(geometry).max.y<5.2, 'valve cover and trunking below the coping');
   }
 });

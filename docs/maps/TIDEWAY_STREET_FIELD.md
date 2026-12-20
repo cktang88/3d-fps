@@ -24,6 +24,8 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Retake the shop checkout and the booth after the close review.
 - [x] Check seat and screen sections, case supports, individual price tickets, merchandise volume and the shop's closed door.
 - [x] Compare the projected tram door against the loaded leaves and check parallax through both windows.
+- [x] Inspect eight standing views of the grill, newsagent and lanterns. Compare the same camera angles at the shop windows and enlarge the areas around the fixtures.
+- [x] Trace the cold pans, serving utensils, shelf, chiller base and pulls through the loaded meshes.
 
 The first set of captures predates the smaller signs and the two distinct
 return destinations. In that pass, the approaching camera sees 3 Junction
@@ -51,6 +53,7 @@ checkout and the ticket office.
 | [Nisa stores](https://www.nisalocally.co.uk/retailers/) and [a grocery till in Nigeria](https://commons.wikimedia.org/wiki/File:Cashier_stand_in_a_Nigerian_Grocery_store.jpg) | Packs sit in small groups behind narrow price strips. Repeated designs identify a line of stock. Look for folds, changes in setback and a gap where a packet has sold. |
 | [NSK checkout](https://commons.wikimedia.org/wiki/File:NSK_Trade_City_Kota_Damansara_-_Cashier_Counter.jpg) and [a card terminal in Laos](https://commons.wikimedia.org/wiki/File:Credit_card_terminal_in_Laos.jpg) | Trace which person uses each device. Look for the counter's clear area, the clerk's controls and the customer's keypad. The equipment references come from several countries. The hours, currency and service information here belong to Tideway. |
 | [Vienna kebab shop](https://commons.wikimedia.org/wiki/File:Wien_Bellaria_Kebab_Pizza_Dez2006.jpg), [heated wells](https://commons.wikimedia.org/wiki/File:Heisse-theke-bain-marie.jpg) and [cold service](https://commons.wikimedia.org/wiki/File:Salad_bar.JPG) | The extraction hood follows the heat source. Look down the guard to its mounting channel and follow the pan rims along the worktop. Separate cooking, cold fillings, payment and pickup. |
+| [Preparing a salad bar](https://commons.wikimedia.org/wiki/File:US_Navy_031119-N-4768W-008_Mess_Management_Specialist_1st_Class_Pearlie_Lewis%2C_from_Santa_Clara%2C_Calif.%2C_adds_a_creative_touch_to_the_salad_bar_in_the_wardroom_aboard_USS_John_C._Stennis_%28CVN_74%29.jpg) and [commercial display refrigerator](https://www.truemfg.com/product/gdm-49-hctsl01/) | Sliced cucumber, chopped tomato and shredded greens have different edge shapes and heights. The drink cabinet has a plain coated side, a narrow handle on each door and a grille across the base. |
 | [Dickson Newsagency](https://commons.wikimedia.org/wiki/File:Interior_of_Dickson_Newsagency_January_2025.jpg) and [drinks in a refrigerated display](https://commons.wikimedia.org/wiki/File:Energy_drinks_in_Thailand.jpg) | Headlines and prices occupy a small part of the customer's view. Look for groups of one title, rounded shoulders on drink bottles, changes in depth where items have sold and shelf-edge tickets. |
 
 The panorama comparisons use perspective views projected from the 8192 × 4096
@@ -158,21 +161,38 @@ The first night camera flattened the cloth into light pink. The new
 vertex colours reduce the glow to about 44% of its former value on average
 at the waist and darken the doubled cloth behind each gilt rib.
 
+The near lantern in the earlier `frontages` frame at 91° gave median RGB
+(253, 175, 172) across (592, 179, 645, 226). The retake at 95° gave
+(244, 83, 75) after matching the field. To align the view, keep the middle
+tan(45.5°) / tan(47.5°) of both dimensions and resample bicubically to
+1088 × 612. The body is now red and the rib shadows survive across the
+bright centre. The tassel stays much darker.
+
 **At no. 37, the grill.** Three covered 325 × 530 mm hot wells face the
 spit and its overhead extractor. A clear wrap station separates them
-from six 265 × 325 mm filling pans with individual tongs. A sloped glass
+from six 265 × 325 mm filling pans. A sloped glass
 guard sits in a channel fixed to the worktop. Three brackets bear the
 12 mm shelf above. Check the handover space beside the till. The cook
 can reach the drinks without crossing the customer queue. The window
 ledge has its own brackets fixed to mullions.
 
+The first close shot still showed six similar peaked mounds. Look at
+`grillWells` for changes in the outlines. Spoons serve loose corn and
+olives. Four pairs of spring tongs rest in the cabbage, cucumber, tomato
+and lettuce. Each pan has a scooped surface under the top layer of cuts.
+The folded leaves and wedges reach above the rolled rim in places.
+
 Rays through the assembled shelf at x 30.736, 28.990 and 26.584 m
 find the upper face of each bracket and the underside of the shelf
-at y 1.456 m. The guard meets its channel at y 1.026 m. The pan
-rims meet the counter at y 1.020 m. Projecting the 17,431 triangles
+at y 1.456 m. The guard meets its channel at y 1.026 m. The six cold
+pan lips are at y 1.059 m. All five 11 mm gaps expose the worktop
+at y 1.020 m. Projecting the 19,877 triangles
 between y 0.17 and 1.94 m onto a 10 mm grid, then a 5 mm grid,
 left a path for a 660 mm circle from inside the door to the till,
-chiller, preparation surface, hot wells and spit.
+chiller, preparation surface, hot wells and spit. This slice grew by
+2,446 triangles after revising the chiller and cold wells. Both use
+existing materials. The count includes surrounding fixtures and skips
+triangles wholly above or below that height range.
 
 The grill and mart formerly had a single picture of the entire fridge
 stock across each door. Each cabinet now holds six physical shelves.
@@ -181,13 +201,23 @@ shops use the existing street atlas and draw batches. The stock receives
 the room lighting. Narrow jamb lights and a small thermostat replace
 a broad luminous header. The handles return to the door stiles.
 
+True's GDM-49 reference measures 1,374 × 754 × 1,994 mm. The two-door
+grill cabinet measures 1,352 × 640 × 2,072 mm excluding the pulls.
+Both use 305 mm pulls. The camera at `grillGlass` had shown a large
+black rectangle at the end of the counter. The side now has a narrow
+folded return and the same satin powder finish as the removable grille
+below. Check the pale shelf lining through the door and the base against
+the tiled floor. The plinth sits 36 mm in from the outside face.
+
 For `grillChiller`, stand at (24.30, 0.14, 24.12) and
 look at (23.15, 1.22, 27.73) at 52°. For `grillCounter`, step to (26, 0.14, 24.16)
 and look at (26, 1.14, 27.10) at 66°. At these two stands, rays aimed
 through the window at 106 mm above each stocked shelf met 47 and 36
-drink containers respectively within 50 mm of their targets. In the
-second view all twelve arms of the six pairs of tongs are visible in
-the geometry. Rain and reflection can still obscure them on screen.
+drink containers respectively within 50 mm of their targets. From the
+second position rays also reach both spoons and the eight tong arms.
+The camera framing crops the row. To see all six pans, move to
+(26.82, 0.14, 24.79) and look at (27.67, 1.06, 27.06) at 55°.
+Rain, reflections and the window frame can still obscure detail.
 
 Look west along the glass from the pavement. The east tram faces the
 fenced yard on this side, so the three sets of doors here stay shut.
@@ -239,6 +269,32 @@ the stocked shelves visible after closing.
 These are sightline and construction checks on scenery behind glass. The
 shops remain outside the playable route. The clearances are measurements
 of the model and carry no building-code claim.
+
+## At the window after the scale pass
+
+The eight standing views below ran on native Medium at 1088 × 612 in
+rain at night. All eight positions passed the standing test. There were
+no browser errors. This pass prompted the final change to the grill's
+pans and cabinet. Pixel rectangles run from the top left to the
+exclusive lower right. Near-white means all three channels reached 248
+or higher out of 255.
+
+| View and field | Observation at player height | What to check close up |
+| --- | --- | --- |
+| `newsDoor`, 95° | Reflections cross the transom. The closure notice stands in front of the books and the door pull turns back into the stile. | The grip at the right of the door is dark. The smaller hours need a closer look than the closure heading. |
+| `newsRack`, 95° | Three headlines face the glass. The right foot is visible below the stand. The former solid block hid the floor. | The folded edges are fine and the frame hides part of the left support. The articles use simulated columns below the headlines. |
+| `newsRegister`, 95° | Dots mark the glass in front of the card terminal. Gaps and bag shoulders now break up the rows under the books. | Some publications repeat. Shelf tickets shrink to a few pixels at this distance. |
+| `chiller`, 44° | The newsagent's stock still catches light from the inside of the doors. The header now carries only a temperature display. | In (646, 238, 686, 596), the near-white area along the right edge fell from 22.5% to 11.4%. A vertical mullion still obscures the centre. |
+| `grillGlass`, 54° | The near counter carries a till and keypad. Red and blue labels turn round bottle shoulders. The reflection shows the poles behind the window seals. | Near-white coverage in the former fridge header (306, 141, 415, 214) fell from 30.0% to zero. The reflected tram is faint against the cream wall. |
+| `grillCounter`, 66° and `grillChiller`, 52° | Trays and the customer keypad face the window. The fridge shows caps, price strips, a setback row and gaps. | At the oblique angle, the first version's shallow trays still showed peaked polygon faces. The cream liner makes contact under a rear bottle hard to judge. |
+| `frontages`, 95° | The paper lanterns retain red centres. Looking toward the street axis, the inner cab to the left has red rear lamps. | The pale hours sheet on the door is only readable from closer to the shop. |
+
+The three earlier newsagent views used 60°. To compare shapes, centre
+the later shots on the same direction and keep the middle
+tan(30°) / tan(47.5°) of each dimension. This enlargement cannot recover
+the smaller print. The two matched measurements above use the original
+44° and 54° frames at full resolution. The lamp bake, glass and camera
+grade also changed between passes.
 
 ## Route and time
 
@@ -336,6 +392,13 @@ packet cleared both in a repeat. The repeat had no findings in the street,
 newsagent, tram or harbour builders. Work on separate hall and pier
 fittings was still in progress at the time.
 
+A further check kept the loaded triangles crossing the grill frontage
+between x 21.55 and 33.33, z 23.19 and 28.61 and y 0.10 and 2.50 m.
+The same overlap scanner found zero visible pairs in this crop at 236
+eye positions. These included the five close angles, plus standing,
+crouching and prone views at quarter-metre spacing along the two
+pavement lines z 23.96 and 24.84 where the player could stand.
+
 Run these from the repository root.
 
 ```sh
@@ -371,6 +434,7 @@ horizontal field of view. Let each shot settle for eight frames.
 | Mart door | −18.24, 0.272, 23.72 | −2.4245 | 0.0178 | 94° |
 | Oblique sight line, geometry only | −21.19, 0.14, 23.77 | 2.6339 | −0.1506 | 76° |
 | Grill reflection | 28, 0.14, 24.84 | 1.9228 | −0.0362 | 54° |
+| Cold wells | 26.82, 0.14, 24.79 | −2.7833 | −0.2849 | 55° |
 
 For the reflection angle use `node tools/qa/workplaces.mjs tideway grillGlass --rain`.
 This six-frame inspection sets its own 54° field. The two windows project
@@ -382,4 +446,5 @@ To repeat the full shop pass, use the following standing views together.
 
 ```sh
 node tools/qa/workplaces.mjs tideway grillGlass newsDoor newsRack newsRegister chiller grillChiller grillCounter frontages --rain
+node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller --rain
 ```

@@ -1,5 +1,5 @@
 // node tools/qa/tideway_harbour.mjs --check        Run the fixture, no browser
-// node tools/qa/tideway_harbour.mjs --overlap      Also scan 23 player positions
+// node tools/qa/tideway_harbour.mjs --overlap      Also scan all standing viewpoints
 // node tools/qa/tideway_harbour.mjs transfer elbow isolation thruster
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -29,6 +29,7 @@ const cameras = [
   ['quayBench', 5.84, 0, -13.71, 5, 0.65, -12.12, 80],
   ['caseFace', -0.81, 0.25, 16.09, -2.166, 1.67, 15.75, 85],
   ['eastCab', 24.7, 0, 21.5, 19.7, 2.6, 21.5, 67],
+  ['condenser', 30.5, 0, -13.22, 32.53, 4.50, -14.82, 41],
 ];
 
 // The physics proxies intentionally omit thin grab rails. Check the loaded
@@ -156,6 +157,17 @@ function checkFittings(group) {
     measure('shelf underside', [x, 1.397, 26.977], [0, 1, 0], 0.059, metal);
   }
   const down = [0, -1, 0];
+  // The cold pans have 39 mm raised lips. The 11 mm gap between
+  // pans should expose the counter. A single solid tray fails here.
+  for (let j = 0; j < 6; j++) {
+    const x = 26.98 + j * 0.276;
+    measure('rolled pan lip', [x, 1.18, 26.905], down, 0.121, steel);
+    if (j < 5) measure('counter between pans', [x + 0.138, 1.18, 27.06], down, 0.16, steel);
+  }
+  for (const x of [23.075, 23.225])
+    measure('chiller pull', [x, 1.2, 27.4], [0, 0, 1], 0.109, steel);
+  measure('insulated side', [24.1, 1.2, 27.91], [-1, 0, 0], 0.274);
+  measure('recessed plinth', [24.1, 0.134, 27.91], [-1, 0, 0], 0.31);
   for (const [x, y, z] of [[-5, 0, -12.12], [5, 0, -12.12], [-7.58, 0.25, 14.7],
     [7.58, 0.25, 14.7], [0, 0.25, 15.24]]) {
     measure('pressed pan', [x, y + 0.6, z], down, 0.13, panels);
