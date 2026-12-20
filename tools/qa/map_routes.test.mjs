@@ -15,6 +15,8 @@ import { consolidateStaticShadows } from '../../src/render/Lod.js';
 import { PVS_GRID, pvsTargets } from '../../src/render/Pvs.js';
 import { loadMap } from './depot_fixture.mjs';
 import { drawPlan } from './map_plan.mjs';
+import { cameraPose } from '../../src/world/MapViews.js';
+import scaleViews from './scale_views.json' with { type: 'json' };
 
 // Authored waypoints [x, z, elevation] give each route an identity. Every
 // connecting line on the plan comes from the live Detour pathfinder.
@@ -344,12 +346,28 @@ function jumpAtBoundary(game, start, takeoff, edge) {
   }
 }
 
+function cameraChecks(t, game, id) {
+  return t.test('standing inspection cameras clear the scenery and sit on a walkable floor', () => {
+    const player = game.player ??= new Player(game);
+    for (const pose of scaleViews[id]) {
+      const { pos, yaw, name } = cameraPose(pose);
+      const feet = new Vector3(...pos);
+      player.spawn(feet, yaw);
+      assert(player.canStand(), name + ' overlaps an obstacle');
+      for (let i=0; i<45; i++) player.update(1/60, {moveX:0,moveY:0});
+      assert(player.grounded && player.canStand(), name + ' cannot settle upright');
+      assert(feet.distanceTo(player.position)<.012, name + ' moved away from its camera');
+    }
+  });
+}
+
 const write = process.argv.includes('--write');
 const allStarts = process.argv.includes('--all-starts');
 const only = process.argv.find(key => key === 'depot' || Object.hasOwn(maps, key));
 if (!only || only === 'depot') test('depot rotating objectives from both teams', async t => {
   const game = await loadMap('depot');
   t.after(() => game.physics.world.free());
+  await cameraChecks(t,game,'depot');
   rotationChecks(t, game, rotationSites('depot'));
 });
 for (const [id, map] of Object.entries(maps)) {
@@ -359,6 +377,7 @@ for (const [id, map] of Object.entries(maps)) {
     const { nav, level } = game, { query } = nav;
     t.after(() => game.physics.world.free());
     if (!write) await t.test('shipping bakes match geometry', () => checkAssets(game));
+    await cameraChecks(t,game,id);
     // The surrounding terrain is only scenery. Prune disconnected triangles
     // on this test copy AFTER comparing the shipped binary.
     const control = new Match(game).beginControl();
