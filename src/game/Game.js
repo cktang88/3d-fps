@@ -45,6 +45,7 @@ import { Bot } from './bots/Bot.js';
 import { notifyAllyLoss } from './bots/Witness.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
+import { FlightProp } from '../render/ThrownProps.js';
 import { SmokeClouds } from './Smoke.js';
 import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
@@ -120,13 +121,8 @@ export class Game {
     this.smokes = 1;
     this.grenadeObjs = [];
     this.smoke = new SmokeClouds(this);
-    this._smokeGeometry = new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10);
-    this._smokeMaterial = new THREE.MeshStandardMaterial({ color: 0x92a7ab, roughness: 0.55, metalness: 0.4 });
     this._pendingShells = [];
     this._rosterWaiters = 0;
-    // Only the transform is per instance. Reuse the GPU buffers and material across rounds.
-    this._grenadeGeometry = new THREE.SphereGeometry(0.05, 12, 8);
-    this._grenadeMaterial = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
     this.uavTime = 0;
     this._leanToggle = 0; // Latched lean in Toggle mode, see _lean().
     this.paused = true;
@@ -976,10 +972,7 @@ export class Game {
       const h = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       vel = h.multiplyScalar(Math.cos(ang) * Math.min(v, 22)).add(new THREE.Vector3(0, Math.sin(ang) * Math.min(v, 22), 0));
     }
-    const mesh = smoke ? new THREE.Mesh(this._smokeGeometry, this._smokeMaterial)
-      : new THREE.Mesh(this._grenadeGeometry, this._grenadeMaterial);
-    mesh.scale.set(1, 1.3, 1);
-    mesh.castShadow = true;
+    const mesh = new FlightProp(smoke, vel);
     mesh.position.copy(from);
     this.renderer.scene.add(mesh);
     this.grenadeObjs.push({ mesh, vel, owner, fuse, smoke, bounces: 0 });
@@ -995,11 +988,12 @@ export class Game {
       g.vel.y -= 9.81 * dt;
       const step = g.vel.clone().multiplyScalar(dt);
       const len = step.length();
+      let hit = null;
       if (len > 1e-5) {
         const dir = step.clone().divideScalar(len);
         // A thrown grenade goes through a window, breaking it.
         this.glass?.pierce(g.mesh.position, dir, len + 0.05);
-        let hit = this.physics.raycast(g.mesh.position, dir, len + 0.05, G.WORLD);
+        hit = this.physics.raycast(g.mesh.position, dir, len + 0.05, G.WORLD);
         if (hit && this.glass?.passable(hit.data)) hit = null;
         if (hit) {
           g.mesh.position.copy(hit.point).addScaledVector(hit.normal, 0.06);
@@ -1008,13 +1002,13 @@ export class Game {
           if (g.bounces++ < 4 && vn.length() > 1) this.audio.impact(hit.point, 'metal');
         } else g.mesh.position.add(step);
       }
-      g.mesh.rotation.x += dt * 8; g.mesh.rotation.z += dt * 5;
+      g.mesh.tumble?.(dt, g.vel, hit);
       if (g.fuse <= 0) {
         // Consume before dispatch. A failure partway through the effect
         // must never replay the explosion on the next frame or on Retry.
         this.grenadeObjs.splice(i, 1);
         this.renderer.scene.remove(g.mesh);
-        if (g.smoke) this.smoke.add(g.mesh.position);
+        if (g.smoke) this.smoke.add(g.mesh.position, g.mesh.settled ? g.mesh : null);
         else this.explode(g.mesh.position.clone(), g.owner);
       }
     }

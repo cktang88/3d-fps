@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { thrownModel } from '../../render/ThrownProps.js';
 import { cullRigidParts } from '../../render/ForegroundCull.js';
 import { foregroundDetail } from '../../render/ForegroundDetail.js';
 import { skipEmptyBatches } from '../../render/BatchDraws.js';
@@ -2331,13 +2332,8 @@ export class ViewModel {
     // Frag in the fingers until release.
     if (!showNade) return;
     if (!this.nade) {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), M('od'));
-      body.scale.set(1, 1.25, 1);
-      const spoon = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.05, 0.016), M('steel'));
-      spoon.position.set(0.026, 0.02, 0);
-      g.add(body, spoon); g.traverse((o) => { o.frustumCulled = false; });
-      this.nade = g; this.viewCam.add(g);
+      this.nade = thrownModel(false,true);
+      this.viewCam.add(this.nade);
     }
     this.nade.visible = true;
     this.nade.position.copy(vp).add(_v.set(0, 0.015, 0)); // in the fist, where the grip would be
