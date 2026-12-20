@@ -1219,6 +1219,17 @@ class BotRoot extends THREE.Group {
   updateMatrixWorld(force) {
     const frame = this.parent?._botDrawFrame;
     if (frame !== undefined && frame === this._drawFrame) return;
+    // The fall solver owns the body until it settles. During the rest
+    // interval the joints stay fixed. Preserve the draw serial so the
+    // shadow and colour passes can keep the uploaded bone texture too.
+    if (frame !== undefined && this._settled && this._drawnSettled) {
+      this.updateWorldMatrix(false, false, force);
+      if (this.matrixWorld.equals(this._poseRoot)) {
+        for (const child of this.children) if (child !== this._bodyPivot) child.updateMatrixWorld(true);
+        this._drawFrame = frame;
+        return;
+      }
+    }
     if (frame !== undefined && frame === this._poseFrame) {
       // The full pose already propagated the body. The root and attached
       // props can still change, including the carried mag after hand IK.
@@ -1234,6 +1245,8 @@ class BotRoot extends THREE.Group {
     } else super.updateMatrixWorld(force);
     this._poseFrame = undefined;
     this._drawFrame = frame;
+    this._drawnSettled = frame !== undefined && this._settled;
+    if (this._drawnSettled) this._poseRoot.copy(this.matrixWorld);
     if (frame !== undefined) this._drawSerial++;
   }
 }
@@ -1577,6 +1590,7 @@ export class Character {
     }
     this.lastHit = null;
     this.deadTime = 0; this._hidden = false;
+    this.root._settled = this.root._drawnSettled = false;
     this.wallPose?.reset();
     this.root._drawFrame = this.root._poseFrame = this.root._heldFrame = undefined;
     this._resetFootContacts();
@@ -3427,6 +3441,7 @@ export class Character {
 
   _finishDeath(dt, d) {
     const sinkStart = Character.CORPSE_TIME;
+    this.root._settled = d.still && this.deadTime < sinkStart;
     if (this.deadTime >= sinkStart) {
       // Leaving the ground releases the final procedural knee bend once.
       if (this._procSaved) {

@@ -657,6 +657,16 @@ node --test tools/perf/actor_detail.test.mjs
 node tools/perf/match_work.mjs --map=keel --apple --width=960 --detail --checkpoints=1,5,15,30,45,60,90,120,150,180
 ```
 
+#### Settled bodies
+
+After the fall solver reports rest, the renderer reuses the last
+propagated joints and bone texture across frames. A changed parent or
+root transform, the start of sinking, a fresh spawn or an independent
+matrix update ends that reuse. Detached weapons and loose magazines
+continue their own motion. The rematch test checks 30 consecutive frames
+with zero additional bone uploads, moves the parent and checks sinking
+and reuse. It compares the palette to the bone and inverse bind transforms.
+
 ### Shadow visibility
 
 The sun map covers the full playable area. Keep static structures in it

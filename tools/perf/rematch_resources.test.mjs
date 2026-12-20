@@ -219,6 +219,57 @@ test('rematches release both bot rigs and loose props while keeping shared asset
   }
 });
 
+test('settled bot retains its bone texture until moved, sinking or reused', async () => {
+  const g = await characterGame(),
+    { scene, camera } = g.renderer;
+  g.charTemplate.camera = camera;
+  const bot = g.addBot(1),
+    actor = bot.model,
+    skin = skins(actor.root)[0];
+  const dt = 1 / 30;
+  g.frame = 0;
+  bot.spawn(new Vector3(0, 0, -4), 0);
+  actor.update(dt, bot);
+  bot.alive = false;
+  const expected = new Matrix4(),
+    data = new Float32Array(skin.bones.length * 16);
+  function draw() {
+    scene._botDrawFrame = ++g.frame;
+    try {
+      scene.updateMatrixWorld(true);
+      skin.update();
+      if (!skin.boneTexture) skin.computeBoneTexture();
+      skin.bones.forEach((b, i) =>
+        expected.multiplyMatrices(b.matrixWorld, skin.boneInverses[i]).toArray(data, i * 16)
+      );
+      assert.deepEqual(skin.boneMatrices.subarray(0, data.length), data);
+      return skin.boneTexture.version;
+    } finally {
+      scene._botDrawFrame = undefined;
+    }
+  }
+  for (let i = 0; i < 150 && !actor.dying?.still; i++) {
+    actor.update(dt, bot);
+    draw();
+  }
+  assert(actor.dying.still);
+  const frozen = draw();
+  for (let i = 0; i < 30; i++) {
+    actor.update(dt, bot);
+    assert.equal(draw(), frozen);
+  }
+  scene.position.x += 0.2;
+  assert(draw() > frozen);
+  const shifted = draw();
+  assert.equal(draw(), shifted);
+  actor.deadTime = actor.constructor.CORPSE_TIME;
+  actor.update(dt, bot);
+  assert(draw() > shifted);
+  const sinking = draw();
+  actor.onSpawn(bot);
+  assert(draw() > sinking);
+});
+
 test('detached props age once per actor tick and retire with their owner or model', async () => {
   const g = await characterGame(true, ['scar', 'm4']);
   const bot = g.addBot(1), dt = 1 / 60;

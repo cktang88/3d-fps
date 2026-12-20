@@ -45,7 +45,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check final scale changes with Balanced on Auto Medium and with upscaling switched off. Prelink both drawing routes when either controller can reduce resolution.
 - [x] [Reduce visible bot and weapon geometry](PERF.md#visible-characters-in-the-distance). Check the original inputs, dropped weapons, close views, movement, zoom and a three-minute Keel match with 11 bots.
 - [ ] Measure actual frame pacing on an M2 Air at Auto Medium. Isolate remaining allocations on resolution changes from skin uploads and late combat effects.
-- [ ] Reduce late-match work on covered actors and character uploads. Check visible movement, aiming, falls, shadows and respawns.
+- [x] [Stop repeated uploads for settled bodies](PERF.md#settled-bodies). Check moving parents, sinking, shadows, loose weapons and respawns.
+- [ ] Measure the remaining late-match cost of occluded actors and combat effects separately.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
