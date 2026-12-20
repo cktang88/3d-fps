@@ -35,7 +35,7 @@ Object.assign(r, {
   aoPass: {},
   sharpenPass: {},
   fsrPass: { setOutputSize() {} },
-  noise: { blendMode: {} },
+  noise: { blendMode: { opacity: { value: 0 } } },
   lens: { uniforms: new Map([['aspect', {}]]) },
   grade: new GradeEffect(),
   sharpen: new SharpenEffect(),
@@ -53,6 +53,7 @@ function tick(n = 1) {
 }
 g.match = { state: 'live', update() {} };
 resize(1280, 720);
+assert.equal(r.noise.blendMode.opacity.value, 0.02);
 equip();
 tick(60);
 const fp = g.viewmodel.rig.fp,
