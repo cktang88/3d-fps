@@ -54,6 +54,35 @@ node --test tools/perf/detail_worker.test.mjs
 node tools/perf/detail_worker.mjs
 ```
 
+### Lamps and 2D canvases
+
+Lamp emission depends on each browser’s lettering and canvas pixels. Keep
+the input check on a warm load. On a cold load, scan the geometry in
+slices, give the cache key’s packed Float64 emitter records to a worker
+and transfer the two half-float textures and the meter values back. On
+failure the loading screen runs the same integration in small batches.
+Inspect `__lampBake.stats()` and `__game.level.lampBakeInfo`. A restored
+record does zero lighting evaluations. In the Tideway Node fixture, all
+184,675 cells matched the earlier single-threaded result byte for byte.
+The worker moves work off the main thread. It adds messaging time.
+
+Chrome can block at the end of a 2D canvas frame waiting for earlier GPU
+commands. This can happen outside the measured game update. The minimap
+layers and the few canvases read back for glyphs, LED dots and illuminated
+artwork request CPU storage using `willReadFrequently` when first created.
+The map still uses the same CSS transforms and 30 Hz marker sampling.
+In a 35 s simulated Tideway bot match on SwiftShader, a trace of the
+original canvases contained 226 waits of at least 3 ms labelled
+`GPU backpressure via GL_COMMANDS_COMPLETED_CHROMIUM`. The minimap change
+alone left zero such waits in the repeat. Both used the main draw skip
+for isolating CPU and HUD work. The environment was shared, the inputs
+were scripted and the bot paths varied. Compare traces on the same GPU
+before inferring a change in frame rate.
+
+```sh
+node --test tools/perf/lamp_bake.test.mjs tools/perf/minimap.test.mjs tools/qa/emitter*.test.mjs
+```
+
 ## FastRender in WebGL
 
 **Settings → Video → FastRender** is on by default at every quality level,
@@ -165,6 +194,20 @@ triangles and the largest submissions under `data` in the job's `result.json`.
 The `batch` row is a diagnostic with group rejection disabled. The `default`
 row corresponds to `?fastrender=batch`. The `combined` row adds triangle
 filtering. Compare the repeat against the first draw to catch a moving frame.
+
+In the 1920 × 1080 WebGL run `1797784010460_maps_readmetideway1080`,
+all modes and the repeated baseline matched the first image byte for
+byte. The values are calls / triangles for each complete frame.
+
+| View | Off | Batching only | Default | With triangle filtering |
+| --- | ---: | ---: | ---: | ---: |
+| Hall | 317 / 975,277 | 233 / 975,277 | 233 / 625,190 | 233 / 356,458 |
+| Tram | 294 / 1,080,193 | 222 / 1,080,193 | 221 / 774,375 | 221 / 398,620 |
+| Waterfront | 306 / 947,594 | 230 / 947,594 | 230 / 675,504 | 230 / 384,835 |
+
+No solar shadow map was allocated. Restoring the old solar pass for the
+waterfront check cost 312 calls and 973,167 triangles in total and kept
+the same pixels. These three static views cannot establish moving FPS.
 
 The Node test isolates 23 batches on a sweep of 21 cameras. It omits baked
 visibility, the rest of the world, GPU work and browser overhead. With those

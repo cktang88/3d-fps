@@ -3,8 +3,9 @@
 // light exactly as a fresh bake: textures, exposure meter and light flags. A changed input must bake afresh.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { moduleWorker } from './module_worker.mjs';
 import { loadMap } from '../qa/depot_fixture.mjs';
-import { bakeIrradianceAt, bakeLamps, bakeUniforms, decodeLampBake, encodeLampBake, lampBakeCpu, stageLampBake } from '../../src/world/LampBake.js';
+import { bakeIrradianceAt, bakeLamps, bakeLampsForPlay, lampBakeStats, bakeUniforms, decodeLampBake, encodeLampBake, lampBakeCpu, stageLampBake } from '../../src/world/LampBake.js';
 
 const bytes = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength);
 
@@ -43,10 +44,24 @@ test('Tideway: a restored bake leaves the fresh light exactly', async (t) => {
   const marks = flags(), lamps = level.lamps.length;
   assert(marks.some(([b]) => b), 'some point light is baked');
 
+  const worker = () => moduleWorker(new URL('../../src/world/LampWorker.js', import.meta.url));
+  const threaded = await bakeLampsForPlay(level, level.lampBake, worker);
+  assert.equal(lampBakeStats().worker, true, lampBakeStats().error);
+  assert.equal(threaded.evals, fresh.evals);
+  assert.equal(threaded.hash, fresh.hash);
+  assert(bytes(bakeUniforms.uBakeA.value.image.data).equals(bytes(A)));
+  assert(bytes(bakeUniforms.uBakeB.value.image.data).equals(bytes(B)));
+  assert(bytes(lampBakeCpu().lumA).equals(bytes(lum)));
+  assert.deepEqual(flags(), marks);
+  assert.deepEqual(probes.map(p => bakeIrradianceAt(...p)), meter);
+
   // What the menu would store, read back as the next load would.
   assert(stageLampBake('tideway', encodeLampBake({ hash: fresh.hash, n, A, B, lumA: lum })));
   for (const l of lights) { delete l.userData.baked; delete l.userData.lampRadius; }
-  const restored = bakeLamps(level, level.lampBake);
+  let starts = 0;
+  const blocked = () => { starts++; throw Error('blocked'); };
+  const restored = await bakeLampsForPlay(level, level.lampBake, blocked);
+  assert.equal(starts,0);
   assert.equal(restored.restored, 'cache');
   assert.equal(restored.evals, 0);
   assert.equal(restored.hash, fresh.hash);
@@ -59,7 +74,13 @@ test('Tideway: a restored bake leaves the fresh light exactly', async (t) => {
 
   // A record of another map, or of a level that no longer matches, is not used.
   stageLampBake('depot', encodeLampBake({ hash: fresh.hash, n, A, B, lumA: lum }));
-  assert.equal(bakeLamps(level, level.lampBake).restored, null);
+  const local = await bakeLampsForPlay(level, level.lampBake, blocked);
+  assert.equal(starts,1);
+  assert.equal(lampBakeStats().worker,false);
+  assert.equal(local.restored,null);
+  assert(bytes(bakeUniforms.uBakeA.value.image.data).equals(bytes(A)));
+  assert(bytes(bakeUniforms.uBakeB.value.image.data).equals(bytes(B)));
+  assert(bytes(lampBakeCpu().lumA).equals(bytes(lum)));
   stageLampBake('tideway', encodeLampBake({ hash: fresh.hash, n, A, B, lumA: lum }));
   const again = bakeLamps(level, { ...level.lampBake, eps: 0.004000001 });
   assert.equal(again.restored, null);

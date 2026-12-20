@@ -19,7 +19,7 @@ import { build as caldera } from './maps/caldera.js';
 import { build as saffron } from './maps/saffron.js';
 import { build as keel } from './maps/keel.js';
 import { build as orchard } from './maps/orchard.js';
-import { TaskBudget } from '../core/TaskBudget.js';
+import { runNow, runSliced, yieldTask } from '../core/TaskBudget.js';
 import { finishDetails } from './DetailQueue.js';
 import { build as tideway, buildSteps as tidewaySteps } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -44,7 +44,7 @@ import { filterEnvironment } from '../render/SkyLibrary.js';
 import { DAY_SKY } from '../render/DaySky.js';
 import { applyProbes, probeUniforms, setupLevelProbes } from '../render/SceneProbes.js';
 import { rainGlass } from '../render/RainGlass.js';
-import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
+import { bakeIrradianceAt, bakeLampsForPlay, bakeUniforms, clearBake } from './LampBake.js';
 import { buildOccField, occFieldAt, occUniforms } from '../render/OccField.js';
 
 const builders = { caldera, saffron, tideway, orchard, keel };
@@ -840,16 +840,13 @@ export class Level {
   // Offline bakes, route tests and the running game consume the same
   // ordered construction steps. Only the interactive path yields to input.
   build() {
-    for (const _ of this.buildSteps()) { /* synchronous */ }
+    runNow(this.buildSteps());
   }
 
   async buildForPlay(factory) {
-    const budget = new TaskBudget();
     this.pendingDetails = [];
     try {
-      for (const _ of this.buildSteps()) {
-        if (budget.spent) await budget.pause();
-      }
+      await runSliced(this.buildSteps());
       this.detailBuild = await finishDetails(this.pendingDetails, this.mapId, factory);
     } finally {
       delete this.pendingDetails;
@@ -1897,7 +1894,7 @@ export class Level {
   }
 
   finalize() {
-    for (const _ of this.finalizeSteps()) { /* synchronous */ }
+    runNow(this.finalizeSteps());
   }
 
   *finalizeSteps() {
@@ -2000,11 +1997,14 @@ export class Level {
   }
 
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */
-  setupEnvironment(hdr, skyLibrary = null) {
+  async setupEnvironment(hdr, skyLibrary = null) {
     const g = this.game, scene = g.renderer.scene;
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
-    if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
+    if (this.lampBake) {
+      this.lampBakeInfo = await bakeLampsForPlay(this, this.lampBake);
+      await yieldTask();
+    } else clearBake();
     // Reflection occlusion for wet and polished floors (render/OccField.js), from the colliders.
     this.occFieldInfo = buildOccField(g.physics);
     this.lighting = { probes: probeUniforms, bake: bakeUniforms, daylight: daylightUniforms, contacts, rainGlass, occ: occUniforms, occAt: occFieldAt }; // QA handles

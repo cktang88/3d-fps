@@ -200,7 +200,7 @@ export class Game {
     }
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     await yieldTask();
-    this.level.setupEnvironment(sky.hdr, sky.records ? sky : null);
+    await this.level.setupEnvironment(sky.hdr, sky.records ? sky : null);
     // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
     this.lampHalos = installLampHalos(this);
     if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();

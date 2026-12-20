@@ -617,7 +617,7 @@ function outlines(text, font) {
   if (outlineCache.has(key)) return outlineCache.get(key);
   const px = 120, pad = 12;
   const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
   const spec = font.replace('PX', px + 'px');
   ctx.font = spec;
   const width = ctx.measureText?.(text)?.width;
@@ -647,10 +647,13 @@ function traceMask(data, W, H) {
     return id;
   };
   for (let y = 0; y + 1 < H; y++) for (let x = 0; x + 1 < W; x++) {
+    // Only the contour needs vertices. Skip uniform cells directly
+    // in the alpha plane before constructing any arrays or edges.
+    const i = (y * W + x) * 4 + 3, j = i + W * 4;
+    const ink = data[i] >= 128;
+    if ((data[i+4] >= 128) === ink && (data[j] >= 128) === ink && (data[j+4] >= 128) === ink) continue;
     const c = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
     const inside = c.map(([cx, cy]) => at(cx, cy) > 0);
-    const count = inside.filter(Boolean).length;
-    if (count === 0 || count === 4) continue;
     // Crossings alternate entering and leaving the glyph round the cell;
     // each entry pairs with the following exit, keeping the ink on the left.
     const hits = [];
@@ -754,7 +757,7 @@ function streetAtlas() {
   const W = 2048, H = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
   const cells = {};
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -5774,7 +5777,7 @@ const PID_GRID = [192, 48];
 function pidLeds() {
   const [W, H] = PID_GRID, c = document.createElement('canvas');
   c.width = W; c.height = H;
-  const x = c.getContext('2d');
+  const x = c.getContext('2d', {willReadFrequently:true});
   x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#fff'; x.textBaseline = 'alphabetic';
   const line = (t, px, py, size, align) => { x.font = `bold ${size}px Arial, Helvetica, sans-serif`; x.textAlign = align; x.fillText(t, px, py); };

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { extractEmitters } from './Emitters.js';
+import { emitterSteps } from './Emitters.js';
+import { lampVolume } from './LampVolume.js';
+import { runNow, runSliced, yieldTask } from '../core/TaskBudget.js';
 import { bakeCacheGet, bakeCachePut, bakeKey } from '../render/BakeCache.js';
 
 /**
@@ -122,109 +124,79 @@ export const lampBakeCpu = () => cpu;
  * @param opts.eps irradiance below which a light's reach ends
  * @param opts.reach hard limit on any light's reach (m)
  */
-export function bakeLamps(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1, surfaceGain = 1, detailGain = 1 } = {}) {
+export function bakeLamps(level, options) {
+  const job = runNow(prepareBake(level, options));
+  return job.ready ?? job.install(runNow(lampVolume(job.input)));
+}
+
+function createWorker() {
+  return new Worker(new URL('./LampWorker.js', import.meta.url), {type:'module'});
+}
+
+async function computeVolume(input, factory) {
+  const worker = factory();
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = ({data}) => resolve(data);
+      worker.onerror = event => {
+        event.preventDefault?.();
+        reject(Error(event.message || 'Lamp worker failed'));
+      };
+      worker.onmessageerror = () => reject(Error('Lamp worker decode failed'));
+      timer = setTimeout(() => reject(Error('Lamp worker timed out')), 30000);
+      worker.postMessage(input);
+    });
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
+}
+
+// The font outlines and emissive canvases depend on the browser. Extract
+// their light here. Only send numeric emitter data, never a scene graph.
+export async function bakeLampsForPlay(level, options, factory = createWorker) {
+  const job = await runSliced(prepareBake(level, options));
+  if (job.ready) return job.ready;
+  await yieldTask();
+  let volume;
+  try {
+    volume = await computeVolume(job.input, factory);
+    stored.stats.worker = true;
+  } catch (error) {
+    stored.stats.worker = false;
+    stored.stats.error = String(error);
+    volume = await runSliced(lampVolume(job.input));
+  }
+  return job.install(volume);
+}
+
+function* prepareBake(level, { min, max, cell = [1, 0.5, 1], eps = 0.004, reach = 24, gain = 1, surfaceGain = 1, detailGain = 1 } = {}) {
   const t0 = performance.now();
-  const { vpls, lamps } = extractEmitters(level, { detailGain });
+  const { vpls, lamps } = yield* emitterSteps(level, { detailGain });
   level.lamps = lamps;
   const n = [0, 1, 2].map(i => Math.max(2, Math.ceil((max[i] - min[i]) / cell[i]) + 1));
-  const [nx, ny, nz] = n, N = nx * ny * nz;
+  const cells = n[0] * n[1] * n[2];
+  yield;
   markPointLights(vpls, lamps);
-  const hash = lampBakeHash(level, { min, max, cell, eps, reach, surfaceGain, detailGain }, vpls, n);
+  yield;
+  const {hash, sources} = bakeInput(level, { min, max, cell, eps, reach, surfaceGain, detailGain }, vpls, n);
   const map = level.mapId ?? level.game?.mapId;
-  const kept = takeStored(map, hash, n);
-  if (kept) {
-    install(kept.A, kept.B, kept.lumA, n, min, cell, gain);
-    return { ms: performance.now() - t0, vpls: vpls.length, lamps: lamps.length, cells: N, evals: 0, hash, restored: 'cache' };
-  }
-  const A = new Float32Array(N * 3), B = new Float32Array(N * 3);
-  // Which indoor volume holds each cell centre (-1 outdoors).
-  const vols = level.indoorVolumes;
-  const cellVol = new Int8Array(N).fill(-1);
-  const c = new THREE.Vector3();
-  vols.forEach((box, v) => {
-    const i0 = Math.max(0, Math.ceil((box.min.x - min[0]) / cell[0])), i1 = Math.min(nx - 1, Math.floor((box.max.x - min[0]) / cell[0]));
-    const j0 = Math.max(0, Math.ceil((box.min.y - min[1]) / cell[1])), j1 = Math.min(ny - 1, Math.floor((box.max.y - min[1]) / cell[1]));
-    const k0 = Math.max(0, Math.ceil((box.min.z - min[2]) / cell[2])), k1 = Math.min(nz - 1, Math.floor((box.max.z - min[2]) / cell[2]));
-    for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cellVol[i + nx * (j + ny * k)] = v;
-  });
-  let evals = 0;
-  // Outdoor lamp heads (glass facing down over 2.5 m, outside the halls and
-  // the still air of a tram saloon) have optics that throw their light
-  // down: a cos³ beam with the same flux as the bare glass, so each lamp
-  // leaves a pool on the wet ground beneath it instead of a flat wash.
-  // Their reflectors add a tight bright pool on top: a share of the
-  // glass's flux in a cos^n beam, cos^6 for a street lantern and cos^12
-  // (a smaller share) for a lamp hung over 7 m, the catenary lamps over
-  // the tram street and the quay's mast floods. The pools stand out from
-  // the walls round them, which keep their light.
-  const still = level.clearAir ?? [];
-  const beam = (v) => v.kind === 'surface' && v.indoor < 0 && v.n && v.n.y < -0.7 && v.p.y > 2.5 && !still.some(b => b.containsPoint(v.p));
-  for (const v of vpls) {
-    const focus = beam(v), high = v.p.y > 7, nExp = focus ? (high ? 12 : 6) : 1;
-    const pGain = focus ? (nExp + 1) / 2 * (high ? 0.25 : 0.45) : 0;
-    // Emissive levels are set for how a lamp looks; a real lamp outshines a
-    // lit wall by far more. surfaceGain restores the light it throws.
-    const k = v.kind === 'surface' ? surfaceGain : 1;
-    const r = v.rgb[0] * k, g = v.rgb[1] * k, b = v.rgb[2] * k, L = lum(r, g, b);
-    if (!(L > 0)) continue;
-    let rmax = Math.min(reach, Math.sqrt(L * (focus ? 2 + pGain : 1) / eps));
-    if (v.kind === 'point' && v.distance > 0) rmax = Math.min(rmax, v.distance);
-    const p = v.p, nn = v.n, r2 = v.r * v.r, down = v.kind === 'point' && !!v.light.userData.down;
-    const i0 = Math.max(0, Math.ceil((p.x - rmax - min[0]) / cell[0])), i1 = Math.min(nx - 1, Math.floor((p.x + rmax - min[0]) / cell[0]));
-    const j0 = Math.max(0, Math.ceil((p.y - rmax - min[1]) / cell[1])), j1 = Math.min(ny - 1, Math.floor((p.y + rmax - min[1]) / cell[1]));
-    const k0 = Math.max(0, Math.ceil((p.z - rmax - min[2]) / cell[2])), k1 = Math.min(nz - 1, Math.floor((p.z + rmax - min[2]) / cell[2]));
-    const vol = v.indoor, rm2 = rmax * rmax;
-    for (let k = k0; k <= k1; k++) {
-      const dz = p.z - (min[2] + k * cell[2]);
-      for (let j = j0; j <= j1; j++) {
-        const dy = p.y - (min[1] + j * cell[1]);
-        for (let i = i0; i <= i1; i++) {
-          const dx = p.x - (min[0] + i * cell[0]);
-          const d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > rm2) continue;
-          const id = i + nx * (j + ny * k);
-          if (cellVol[id] !== vol) continue;
-          const d = Math.sqrt(d2) || 1e-4;
-          let s, extra = 0;
-          if (v.kind === 'point') {
-            s = 1 / Math.max(Math.pow(d, v.decay), 0.01);
-            // A downlight's fill (light.userData.down): only the half-space
-            // below, a cosine lobe with half the omni flux, so the soffit or
-            // ceiling round the fitting stays unlit.
-            if (down) { if (dy <= 0) continue; s *= 2 * dy / d; }
-            if (v.distance > 0) { const q = Math.max(0, 1 - (d / v.distance) ** 4); s *= q * q; }
-          } else {
-            // Lambertian emitter: intensity falls with the cosine off its normal.
-            const ce = nn ? -(nn.x * dx + nn.y * dy + nn.z * dz) / d : 1;
-            if (ce <= 0) continue;
-            s = (focus ? 2 * ce * ce * ce : ce) / (d2 + r2);
-            if (focus) extra = pGain * Math.pow(ce, nExp) / (d2 + r2);
-          }
-          evals++;
-          s += extra;
-          const er = r * s, eg = g * s, eb = b * s, el = lum(er, eg, eb) * 0.5 / d;
-          A[id * 3] += er * 0.25; A[id * 3 + 1] += eg * 0.25; A[id * 3 + 2] += eb * 0.25;
-          B[id * 3] += el * dx; B[id * 3 + 1] += el * dy; B[id * 3 + 2] += el * dz;
-        }
-      }
+  const publish = ({A, B, lumA, evals = 0}, restored = null) => {
+    install(A, B, lumA, n, min, cell, gain);
+    if (map && !restored) {
+      // Only the menu may write a newly integrated volume.
+      bakeCachePut(bakeKey('lamps', map), { product:'lamps', map, hash }, () => encodeLampBake({hash,n,A,B,lumA}));
     }
-  }
-  const half = THREE.DataUtils.toHalfFloat;
-  const pack = (src) => {
-    const out = new Uint16Array(N * 4);
-    for (let q = 0; q < N; q++) {
-      out[q * 4] = half(Math.min(src[q * 3], 6e4)); out[q * 4 + 1] = half(Math.min(src[q * 3 + 1], 6e4));
-      out[q * 4 + 2] = half(Math.min(src[q * 3 + 2], 6e4)); out[q * 4 + 3] = 0;
-    }
-    return out;
+    return { ms:performance.now()-t0, vpls:vpls.length, lamps:lamps.length, cells, evals, hash, restored };
   };
-  const lumA = new Float32Array(N);
-  for (let q = 0; q < N; q++) lumA[q] = lum(A[q * 3], A[q * 3 + 1], A[q * 3 + 2]);
-  const halfA = pack(A), halfB = pack(B);
-  install(halfA, halfB, lumA, n, min, cell, gain);
-  // Keep it for the next visit of this build (written from the menu only).
-  if (map) bakeCachePut(bakeKey('lamps', map), { product: 'lamps', map, hash }, () => encodeLampBake({ hash, n, A: halfA, B: halfB, lumA }));
-  return { ms: performance.now() - t0, vpls: vpls.length, lamps: lamps.length, cells: N, evals, hash, restored: null };
+  const kept = takeStored(map, hash, n);
+  if (kept) return {ready:publish(kept,'cache')};
+  yield;
+  return {
+    input:{n, min, cell, eps, reach, surfaceGain, vols:level.indoorVolumes, clearAir:level.clearAir ?? [], sources},
+    install:publish,
+  };
 }
 
 /** Every baked point light: flag it for LightPool, and size its highlight by the fitting round it. */
@@ -265,6 +237,12 @@ function install(halfA, halfB, lumA, n, min, cell, gain) {
  * FNV-1a lanes over the float64 bytes, 16 hex digits.
  */
 export function lampBakeHash(level, opts, vpls, n) {
+  return bakeInput(level, opts, vpls, n).hash;
+}
+
+// Reuse the contiguous input used for the cache key. Sending the graph
+// would clone thousands of vectors and the lights' entire parent scene.
+function bakeInput(level, opts, vpls, n) {
   const box = b => [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
   const head = [LAMP_FORMAT, ...n, ...opts.min, ...opts.max, ...opts.cell, opts.eps, opts.reach, opts.surfaceGain, opts.detailGain,
     level.indoorVolumes.length, ...level.indoorVolumes.flatMap(box), (level.clearAir ?? []).length, ...(level.clearAir ?? []).flatMap(box), vpls.length];
@@ -280,7 +258,8 @@ export function lampBakeHash(level, opts, vpls, n) {
   const u = new Uint32Array(f.buffer);
   let h1 = 0x811c9dc5, h2 = 0x01000193 ^ u.length;
   for (let i = 0; i < u.length; i++) { h1 = Math.imul(h1 ^ u[i], 16777619); h2 = Math.imul(h2 ^ (u[i] >>> 11 | u[i] << 21), 2246822519); }
-  return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+  const hash = (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+  return {hash, sources:f.subarray(head.length)};
 }
 
 /**

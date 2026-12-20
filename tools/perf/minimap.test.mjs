@@ -22,7 +22,11 @@ function canvas() {
     createRadialGradient: () => ({ addColorStop() {} }),
     translate() {}, beginPath() {}, closePath() {}, stroke() {}, save() {}, restore() {}, moveTo() {}, lineTo() {},
   };
-  return ctx.canvas = { style: {}, getContext: () => ctx, ctx };
+  return ctx.canvas = { style: {}, getContext: (kind, opts) => {
+    assert.equal(kind, '2d');
+    assert.equal(opts.willReadFrequently, true);
+    return ctx;
+  }, ctx };
 }
 
 function fixture() {

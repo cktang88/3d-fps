@@ -1,23 +1,7 @@
-// Run the browser module in a real, isolated worker with transferable buffers.
-import { Worker } from 'node:worker_threads';
+import { moduleWorker } from './module_worker.mjs';
 
 export function detailWorker() {
-  const module = new URL('../../src/world/DetailWorker.js', import.meta.url);
-  const script = `
-    import { parentPort } from 'node:worker_threads';
-    globalThis.self = globalThis;
-    self.postMessage = (data, buffers) => parentPort.postMessage(data, buffers);
-    await import(${JSON.stringify(module.href)});
-    parentPort.on('message', data => self.onmessage({data}));
-  `;
-  const thread = new Worker(new URL('data:text/javascript,' + encodeURIComponent(script)));
-  const client = {
-    postMessage: data => thread.postMessage(data),
-    terminate: () => thread.terminate(),
-  };
-  thread.on('message', data => client.onmessage({data}));
-  thread.on('error', error => client.onerror(error));
-  return client;
+  return moduleWorker(new URL('../../src/world/DetailWorker.js', import.meta.url));
 }
 
 // Slow all-map parity check, including the actual procedural builders.

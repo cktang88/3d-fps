@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runNow } from '../core/TaskBudget.js';
 
 /**
  * Static light emitters of a built level: every emissive surface (merged
@@ -13,7 +14,6 @@ import * as THREE from 'three';
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3(), _n = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _w = new THREE.Matrix4();
 const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 // Mean radiance of a textured emitter (posters, screens): most of a print is far below its peak.
@@ -86,7 +86,14 @@ function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) retu
  * @param opts.cell cluster size in metres
  * @param opts.lampMin radiance luminance above which a surface counts as a lamp (halos)
  */
-export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0.9, detailGain = 1 } = {}) {
+export function extractEmitters(level, options) {
+  return runNow(emitterSteps(level, options));
+}
+
+// Canvas sampling needs the live DOM and matrix transforms. Give the
+// browser control between meshes and within large emissive surfaces.
+export function* emitterSteps(level, { cell = 0.6, lampMin = 1.5, lampCell = 0.9, detailGain = 1 } = {}) {
+  const _m = new THREE.Matrix4(), _w = new THREE.Matrix4();
   const bins = new Map(), lampBins = new Map();
   const cache = new Map(), average = new THREE.Color();
   const add = (map, key, p, n, rgb, size) => {
@@ -98,10 +105,13 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
     b.min.min(_e1.copy(p).subScalar(size)); b.max.max(_e1.copy(p).addScalar(size));
   };
   level.group.updateMatrixWorld(true);
-  level.group.traverse((o) => {
-    if (!(o.isMesh || o.isInstancedMesh) || o.isSkinnedMesh || !visibleChain(o)) return;
+  const meshes = [];
+  level.group.traverse(o => {
+    if ((o.isMesh || o.isInstancedMesh) && !o.isSkinnedMesh && visibleChain(o)) meshes.push(o);
+  });
+  for (const o of meshes) {
     const g = o.geometry, pos = g?.attributes?.position;
-    if (!pos) return;
+    if (!pos) continue;
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const groups = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
     const col = g.attributes.color, idx = g.index;
@@ -119,6 +129,7 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
         _w.copy(o.matrixWorld);
         if (o.isInstancedMesh) { o.getMatrixAt(inst, _m); _w.multiply(_m); }
         for (let t = start; t + 2 < end; t += 3) {
+          if ((t - start) % (3 * 512) === 0) yield;
           const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
           _a.fromBufferAttribute(pos, i0).applyMatrix4(_w);
           _b.fromBufferAttribute(pos, i1).applyMatrix4(_w);
@@ -153,7 +164,7 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
         }
       }
     }
-  });
+  }
   const indoorOf = (p) => level.indoorVolumes.findIndex(b => b.containsPoint(p));
   const vpls = [];
   for (const b of bins.values()) {

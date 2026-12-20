@@ -94,7 +94,10 @@ function mapLayer(canvas, radius) {
   canvas.width = canvas.height = Math.ceil(radius * MAP_SCALE) * 2;
   const extent = canvas.width / MAP_SIZE * 100;
   canvas.style.cssText = `position:absolute;left:50%;top:50%;width:${extent}%;height:${extent}%;transform:translate(-50%,-50%)`;
-  const ctx = canvas.getContext('2d');
+  // These small layers update while WebGL can be many commands behind.
+  // A GPU-backed 2D canvas can block the main thread at FinalizeFrame
+  // waiting for the shared graphics queue, even without a pixel read.
+  const ctx = canvas.getContext('2d', {willReadFrequently:true});
   ctx.translate(canvas.width / 2, canvas.height / 2);
   return ctx;
 }
@@ -223,7 +226,7 @@ export class HUD {
     }
     this.el.compass.innerHTML = strip;
     this.el.compass.style.setProperty('--tick', `${this.compassPxPerDeg * 5}px`);
-    this.mm = this.el.minimap.getContext('2d');
+    this.mm = this.el.minimap.getContext('2d', {willReadFrequently:true});
     this._prepareMinimap(game.level);
     this.hitT = 0;
     this.wedges = new Map();

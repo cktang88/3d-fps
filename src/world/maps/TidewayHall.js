@@ -708,7 +708,7 @@ function posts(d) {
 function hallAtlas() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
-  const c = canvas.getContext('2d'), cells = {};
+  const c = canvas.getContext('2d', {willReadFrequently:true}), cells = {};
   const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
   const text = (s, x, y, size, col, align = 'left', weight = 'bold', max) => {
     c.font = weight + ' ' + size + 'px sans-serif'; c.textAlign = align; c.fillStyle = col;
@@ -911,7 +911,7 @@ function serviceAtlas() {
   const canvas = document.createElement('canvas');
   // Staff door plates, desk equipment and leaflets occupy the last strips.
   canvas.width = 1024; canvas.height = 1024;
-  const c = canvas.getContext('2d'), cells = {};
+  const c = canvas.getContext('2d', {willReadFrequently:true}), cells = {};
   const rect = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
   const text = (s, x, y, size, col, align = 'left', weight = 'bold', max) => {
     c.font = weight + ' ' + size + 'px sans-serif'; c.textAlign = align; c.fillStyle = col;

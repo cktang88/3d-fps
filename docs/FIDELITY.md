@@ -12,6 +12,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Correct [the four Depot roofs](maps/DEPOT_FIELD.md#the-view-beyond-the-yard). Check the 960 samples at and above their eaves. Verify that the invisible perimeter blocks movement without intercepting shots.
 - [x] Add a [moving FastRender comparison](PERF.md#compare-on-a-graphics-card) including a repeat with the feature off. Check resolution, cancellation and restoration of each switch.
 - [x] Move detail merging, spatial sorting and distance simplification to a worker. Match all [45 detail meshes](PERF.md#building-the-scene) on six maps and verify recovery from a failed worker.
+- [x] Trace waits outside the frame loop. Check the [minimap canvas change and threaded lamp bake](PERF.md#lamps-and-2d-canvases). Compare all lighting texture bytes and exposure values. Verify the blocked-worker and cache paths.
+- [ ] Prepare the rain cover, splash and drip data before the first playable frame. Verify the number of one-time passes.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

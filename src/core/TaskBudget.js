@@ -17,3 +17,20 @@ export class TaskBudget {
     this.until = performance.now() + this.ms;
   }
 }
+
+// The last value of a generator is the result. Offline tools run the same
+// algorithm synchronously, as does a worker that owns its whole task.
+export function runNow(steps) {
+  while (true) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+export async function runSliced(steps, budget = new TaskBudget()) {
+  while (true) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (budget.spent) await budget.pause();
+  }
+}
