@@ -8,35 +8,52 @@ const yaw=.24;
 const along=(distance,h,side=0)=>[4+distance*Math.sin(yaw)+side*Math.cos(yaw),h,
   5-distance*Math.cos(yaw)+side*Math.sin(yaw)];
 
+// Work in the wheel's XZ plane. The pawl reaches forward from its pin
+// to the steep face of a tooth. Seating it in the nearer valley would
+// jam the toe against the following tooth on the return stroke.
+export function ratchetProfile() {
+  const rim=[], count=26, pitch=2*pi/count;
+  const radial=(a,r)=>new THREE.Vector2(r*Math.cos(a),r*Math.sin(a));
+  for(let i=0;i<count;i++)rim.push(radial(i*pitch,.179),radial(i*pitch+.037,.206));
+  const pivot=radial(yaw-pi/2,.235);
+  const tooth=Math.ceil((yaw+1.5*pi)/pitch)+1;
+  const root=rim[tooth*2], tip=rim[tooth*2+1], face=tip.clone().sub(root);
+  const seat=new THREE.Vector2(face.y,-face.x).setLength(.00015);
+  const nose=t=>root.clone().lerp(tip,t).add(seat);
+  const side=new THREE.Vector2(-.007,.007);
+  const pawl=[pivot.clone().add(side),pivot.clone().sub(side),nose(.965),nose(.70)];
+  return {rim,pivot,pawl};
+}
+
 // A captive lead nut sits at the crossbeam. The operator turns the
 // spindle from the paving in front, pumping a short lever between the
 // uprights. The toothed ring below the nut takes the pawl on each stroke.
 function ratchet(l,d) {
-  const h=1.849, ring=new THREE.Shape();
-  const n=26, pitch=2*pi/n;
-  for(let i=0;i<n;i++) {
-    const a=i*pitch;
-    const x=.179*Math.cos(a), y=.179*Math.sin(a);
-    if(i===0)ring.moveTo(x,y);
-    else ring.lineTo(x,y);
-    ring.lineTo(.206*Math.cos(a+.037),.206*Math.sin(a+.037));
-  }
-  ring.closePath();
-  const wheel=new THREE.ExtrudeGeometry(ring,{depth:.04,bevelEnabled:false}).rotateX(pi/2);
-  d.add(wheel.translate(4,h+.018,5),0x806950,'metal');
-  const metal=[wheel];
-  metal.push(d.rod([4,1.516,5],[4,3.491,5],.048,iron,'metal',20));
+  const h=1.849, {rim,pivot,pawl}=ratchetProfile();
+  const plate=(outline,depth,top,color)=>{
+    const shape=new THREE.Shape(outline);
+    shape.closePath();
+    const g=new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false});
+    return d.add(g.rotateX(pi/2).translate(4,h+top,5),color,'metal');
+  };
+  const metal=[plate(rim,.04,.018,0x806950),plate(pawl,.032,.016,bright)];
+  metal.push(d.rod([4,1.516,5],[4,3.486,5],.048,iron,'metal',20));
+  // A thrust pad closes the open shoulder of the wooden follower.
+  metal.push(d.rod([4,1.598,5],[4,1.615,5],.089,iron,'metal',20),
+    d.rod([4,1.615,5],[4,1.627,5],.069,bright,'metal',20));
   metal.push(d.rod([4,h-.087,5],[4,h+.089,5],.094,iron,'metal',18));
   for(const y of [h-.051,h+.035]) {
     metal.push(d.rod([4,y,5],[4,y+.016,5],.116,bright,'metal',20));
     metal.push(d.box(...along(.176,y+.008),.076,.016,.178,0x665848,'metal',0,-yaw));
   }
-  metal.push(d.rod(along(.235,h-.062),along(.235,h+.073),.016,iron,'metal',12));
-  metal.push(d.rod(along(.235,h+.072),along(.235,h+.085),.024,bright,'metal',6));
-  metal.push(d.box(...along(.209,h,.021),.021,.032,.085,bright,'metal',0,-yaw+.479));
+  const pin=t=>[4+pivot.x,h+t,5+pivot.y];
+  metal.push(d.rod(pin(-.059),pin(.054),.009,iron,'metal',12),
+    d.rod(pin(-.02),pin(.02),.015,bright,'metal',12),
+    d.rod(pin(.051),pin(.062),.016,bright,'metal',6));
   // The short forged yoke bends down to the lever. Keep the oak clear
   // of the two pawl cheeks and taper it to fit a 40 mm leather grip.
-  metal.push(d.rod(along(.249,h),along(.388,h),.029,iron,'metal',12,.043));
+  metal.push(d.box(...along(.268,h),.054,.1,.028,iron,'metal',0,-yaw),
+    d.rod(along(.273,h),along(.388,h),.029,iron,'metal',12,.043));
   const armPoint=t=>along(t,h-(t-.391)*.483);
   metal.push(d.rod(armPoint(.376),armPoint(.592),.049,iron,'metal',16,.039));
   const arm=d.rod(armPoint(.553),armPoint(1.448),.034,oak,'wood',16,.015);
@@ -50,12 +67,33 @@ function ratchet(l,d) {
   // grip have distinct surfaces. Leave the gap under the handle clear.
   solidParts(l,'metal',metal);
   const basket=new THREE.CylinderGeometry(.831,.831,.999,32).translate(4,.9605,5);
-  solidParts(l,'wood',[arm,grip,basket]);
   // A solid core stops a shot inside the loaded basket.
   l.box('wood',4,.961,5,1.046,.905,1.046,{render:false,map:false,nav:false});
+  return [arm,grip,basket];
 }
 
 export const outlet=-.745;
+
+// Straight legs pass outside the rolled rim as the bail swings up. Two
+// quarter bends meet a straight section through the drilled oak sleeve.
+const halfSpan=.187, gripDrop=.06, gripOffset=.202;
+export function bailWire() {
+  const reach=Math.hypot(gripDrop,gripOffset);
+  const flat=.072, bend=halfSpan-flat, leg=reach-bend;
+  const k=4/3*Math.tan(pi/8)*bend;
+  const at=(u,r)=>new THREE.Vector3(u,-gripDrop*r/reach,gripOffset*r/reach);
+  const curve=new THREE.CurvePath();
+  const shoulder=s=>{
+    const path=[at(s*halfSpan,leg),at(s*halfSpan,leg+k),at(s*(flat+k),reach),at(s*flat,reach)];
+    return new THREE.CubicBezierCurve3(...(s>0?path:path.reverse()));
+  };
+  curve.add(new THREE.LineCurve3(at(halfSpan,0),at(halfSpan,leg)));
+  curve.add(shoulder(1));
+  curve.add(new THREE.LineCurve3(at(flat,reach),at(-flat,reach)));
+  curve.add(shoulder(-1));
+  curve.add(new THREE.LineCurve3(at(-halfSpan,leg),at(-halfSpan,0)));
+  return new THREE.TubeGeometry(curve,30,.0035,6);
+}
 
 // Guide the juice into a removable pail. When the basket is washed,
 // the grate behind the pail takes spill and rinse water.
@@ -68,21 +106,27 @@ function pail(l,d) {
   d.add(shell.translate(x,grate,z),0xa97655,'metal');
   const base=d.rod([x,grate,z],[x,grate+.047,z],.132,0x67402a,'metal',18);
   d.rod([x,grate+.047,z],[x,grate+.067,z],.126,0x532420,'paint',18);
+  const parts=[shell,base], pivot=grate+.321;
   for(const k of sides) {
-    d.box(x+.173*k,grate+.308,z,.009,.061,.034,iron,'metal',.003);
-    d.bolt(x+.178*k,grate+.321,z,.013,bright,k,0,0);
+    const axle=t=>[x+t*k,pivot,z];
+    parts.push(d.box(x+.173*k,grate+.308,z,.009,.061,.034,iron,'metal',.003),
+      d.rod(axle(.168),axle(.188),.008,iron,'metal',10),
+      d.rod(axle(.182),axle(.19),.012,0x635746,'metal',10),
+      d.rod(axle(.19),axle(.195),.013,bright,'metal',10));
   }
-  const loop=new THREE.TorusGeometry(.187,.0035,6,26,pi);
-  d.add(loop.rotateX(1.904).translate(x,grate+.321,z),0x635746,'metal');
-  d.rod([x-.062,grate+.261,z+.179],[x+.062,grate+.261,z+.179],.013,oak,'wood',12);
+  parts.push(d.add(bailWire().translate(x,pivot,z),0x635746,'metal'));
+  const end=s=>[x+s*.062,pivot-gripDrop,z+gripOffset];
+  const sleeve=d.rod(end(-1),end(1),.013,oak,'wood',12);
   l.blob(x,z,.555,.555);
   // The rim must stay open. A shot down into the pail reaches the base.
-  solidParts(l,'metal',[shell,base,loop]);
+  solidParts(l,'metal',parts);
+  return sleeve;
 }
 
 export function pressDrive(l,d) {
-  ratchet(l,d);
-  pail(l,d);
+  const wood=ratchet(l,d);
+  wood.push(pail(l,d));
+  solidParts(l,'wood',wood);
   const lip=new THREE.CylinderGeometry(.766,.766,.031,32,1,true);
   d.add(lip.translate(4,1.457,5),0x583a27,'wood');
   d.add(oakHead(.768,3.774,8).rotateX(-pi/2).translate(4,1.473,5),0x865b36,'wood');

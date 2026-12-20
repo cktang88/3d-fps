@@ -12,6 +12,7 @@ import { ironHoop, oakBoard, oakHead, stavedShell } from '../../src/world/maps/O
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
 import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
 import { flight } from '../../src/world/maps/OrchardGallery.js';
+import { bailWire, outlet, ratchetProfile } from '../../src/world/maps/OrchardPress.js';
 import { loadMap } from './depot_fixture.mjs';
 import { orchardCameras, orchardRoutes } from './orchard_work.mjs';
 
@@ -132,6 +133,51 @@ test('the terrace boards meet, with each end joint and fixing over a cellar jois
   const caps=floor.batches.get('metal').map(bounds).filter(b=>b.max.z-b.min.z<.04);
   assert.equal(caps.length,4*joints);
   for(const {min,max} of caps)assert(supported(min.x,max.x));
+});
+
+test('the pawl seats on the tooth face and lifts clear on the return stroke',()=>{
+  const {rim,pawl,pivot}=ratchetProfile();
+  const axis=pivot.clone().normalize();
+  const clearance=p=>{
+    for(let i=0;i<rim.length;i++) {
+      const a=rim[i], b=rim[(i+1)%rim.length];
+      if(a.cross(p)<0 || p.cross(b)<0)continue;
+      const edge=b.clone().sub(a);
+      return p.clone().sub(a).cross(edge)/edge.length();
+    }
+    assert.fail('point outside the angular coverage of the wheel');
+  };
+  assert.equal(rim.length,52);
+  const outer=Math.max(...rim.map(p=>p.length()));
+  for(let k=0;k<=24;k++)for(let j=0;j<pawl.length;j++)for(let i=0;i<=24;i++){
+    const p=pawl[j].clone().lerp(pawl[(j+1)%pawl.length],i/24);
+    p.rotateAround(pivot,-k*Math.PI/720);
+    const gap=clearance(p);
+    assert(gap>0 && p.dot(axis)<.25);
+    if(k===0&&j===2)assert(gap<.0002);
+    if(k===24)assert(p.length()>outer+.001);
+  }
+});
+
+test('the pail bail can lift past the rolled rim',()=>{
+  const {attributes:{position},index}=bailWire();
+  // Rotation about the pin axis preserves X and distance to the pivot.
+  // At every height swept by the handle the outer corner of the lip
+  // is the farthest point on the shell. Check whole triangles so a
+  // short chord through the rim cannot hide between two clear vertices.
+  const lip=Math.hypot(.181,.381-.321), origin=new Vector3();
+  const p=i=>new Vector3().fromBufferAttribute(position,index.getX(i));
+  for(let i=0;i<index.count;i+=3) {
+    const a=p(i), b=p(i+1), c=p(i+2);
+    if([a,b,c].every(v=>v.x*Math.sign(a.x)>.183))continue;
+    const nearest=new Triangle(a,b,c).closestPointToPoint(origin,new Vector3());
+    assert(nearest.length()>lip+.014);
+  }
+  for(let i=0;i<position.count;i++) {
+    if(Math.abs(position.getX(i))>.062)continue;
+    const offset=Math.hypot(position.getY(i)+.06,position.getZ(i)-.202);
+    assert(offset<.00351);
+  }
 });
 
 test('Orchard working areas',async t=>{
@@ -395,6 +441,29 @@ test('Orchard working areas',async t=>{
     assert(thickness>.037 && thickness<.044);
   });
 
+  await t.test('pail wire passes through the hand grip and pivots on the side tabs',()=>{
+    const x=4+1.47*Math.sin(outlet), z=6.17;
+    const inside=cast([x,.2845,z+.18],front,.02);
+    const outside=cast([x,.2845,z+.24],back,.075);
+    assert.equal(inside.data.surface,'wood');
+    const r=(outside.point.z-inside.point.z)/2;
+    const reach=Math.hypot(outside.point.z-z-r,.3445-outside.point.y);
+    assert(r>.012 && r<=.0131 && reach-r>Math.hypot(.181,.06)+.007);
+    for(const s of [-1,1]){
+      const pin=cast([x+.26*s,.3445,z],[-s,0,0],.1);
+      assert.equal(pin.data.surface,'metal');
+      assert(Math.abs(pin.distance-.065)<.001);
+      const wire=cast([x+.067*s,.2845,z+.24],back,.075);
+      assert.equal(wire.data.surface,'metal');
+      assert(Math.abs(wire.distance-.0345)<.002);
+      for(const u of [0,.04,.061]) {
+        const grip=cast([x+u*s,.2845,z+.24],back,.075);
+        assert.equal(grip.data.surface,'wood');
+        assert(Math.abs(grip.distance-.025)<.001);
+      }
+    }
+  });
+
   await t.test('the terrace casks have iron on their shoulders and clear oak on the bilge',()=>{
     for(const x of [-4.3,4.3]){
       for(const y of [.031,.123,.298,.842,1.017,1.109]){
@@ -472,7 +541,7 @@ test('Orchard working areas',async t=>{
     // Keep the original inspection rays through every former sign position.
     const expected={turn:'concrete',plan:'concrete',arrow:'concrete',welcome:'wood',bureau:'wood',deliveries:'wood',private:'wood',stamp:'wood',
       rackEnd:'wood',bung:'wood',ledger:'wood',hose:'wood',cradle:'metal',cellarPlate:'concrete',wheel:'metal',grip:'wood',spindle:'metal',pressHandle:'concrete',
-      ratchet:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood',
+      ratchet:'metal',pawl:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood',
       tunSide:'wood',drain:'metal',iron:'wood',puncheon:'wood'};
     const impacts=[];
     const shot=new Ballistics({physics,player,mode:{},actors:[],bots:[],

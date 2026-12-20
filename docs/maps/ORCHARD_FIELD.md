@@ -91,6 +91,17 @@ plans, direction boards and oversized fittings.
 - [x] Verify refreshed daylight, contacts, visibility and shipped routes.
 - [ ] Review both vine views and the tasting dish with the scaled fruit.
 
+### Press mechanism at hand height
+
+- [x] Measure the pivot, tooth, bearing, sleeve and pail handle in the
+  hand positions. Test a full tooth of return travel at the catch.
+- [x] Fit the pawl to the working face and check the wire through the grip.
+- [x] Recheck material hits, headroom, delivery routes and cost.
+- [x] Reconcile the route guide with the current map and archived views.
+- [x] Lift the pail handle through its full arc. Check clearance at the
+  sleeve, wire, upper rim and outlet channel.
+- [ ] Verify the final lighting rebuild against the press surfaces.
+
 ## Baseline
 
 The starting point is the [estate overview](orchard.md), [previous close
@@ -279,8 +290,8 @@ can reach the order pad, pencil and open bottles from the other side.
 | --- | --- |
 | `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed with the corrected cooperage ledge and new fruit, including the shipping data. There were 10,163 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Thirty-one passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader, the floorboards over the joists and support under every bunch. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 426,253 triangles (+24.8% from baseline), 47 meshes, 22,308,908 buffer bytes (+24.9%), 528,384 canvas pixels. Six detail batches, 271,947 triangles, 15,667,176 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes without changing the mesh or texture count. |
+| `node --test tools/qa/orchard*.test.mjs` | Thirty-four passing. The fixture walks eleven sequences and the tun ledge in each direction and turns down both rack aisles at 60 Hz. It checks all 47 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile, the plaster shader, the floorboards over the joists, support under every bunch, the pawl and bail. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 426,713 triangles (+25.0% from baseline), 47 meshes, 22,333,572 buffer bytes (+25.0%), 528,384 canvas pixels. Six detail batches, 272,407 triangles, 15,691,840 detail buffer bytes, zero invalid normals. The fruit pass removed 2,227 triangles and 206,512 buffer bytes. The press fit added 460 triangles and 24,664 bytes. Neither added a mesh or texture. |
 | Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `313d74d4` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `24035f51` and `63ced426` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
@@ -344,17 +355,17 @@ The thin stone cap retains clearance behind the host.
 The [regression test](../../tools/qa/orchard_estate.test.mjs) fires
 actual game projectiles with the named camera's yaw, pitch and player
 eye position, then compares each impact against an independent triangle
-ray including the first 60 Hz step of drop. All 29 first contacts are
+ray including the first 60 Hz step of drop. All 30 first contacts are
 within 7 mm of the drawn surface. These cover `turn`, `plan`, `arrow`,
 `welcome`, `bureau`, `deliveries`, `private`, `stamp`, `rackEnd`, `bung`,
 `ledger`, `hose`, `cradle`, `cellarPlate`, `wheel`, `grip`, `spindle`,
-`pressHandle`, `ratchet`, `tap`, `pail`, `host`, `hatch`, `draw`, `deck`,
+`pressHandle`, `ratchet`, `pawl`, `tap`, `pail`, `host`, `hatch`, `draw`, `deck`,
 `tunSide`, `drain`, `iron` and `puncheon`.
 The old `pressHandle` ray misses the slimmer spindle and reaches masonry.
 The centred `spindle` ray hits iron. Another run of the glass coverage
 script in the local fixture reproduced all 136 hits, breaks and resets.
-The map has 230 collision meshes comprising 74,792 triangles and
-1,963,812 bytes of vertex and index data before physics engine overhead.
+The map has 230 collision meshes comprising 75,564 triangles and
+1,984,596 bytes of vertex and index data before physics engine overhead.
 These rose from 204 meshes, 42,972 triangles and 1,079,880 bytes when
 the uprights gained full shells and steel impacts. The player volume
 keeps its simple cylinder.
@@ -1108,6 +1119,67 @@ along it. In `wires` two 3 mm wires fasten to both end posts beneath a
 54 × 111 mm timber. The cane is tied to the lower wire. At `riser` the
 supply is 28 mm across, the hose 20 mm and the valve crossbar 16 mm.
 The separate 46 mm hose in the cellar is for transferring wine.
+
+### Does the lever have room to move?
+
+The [press drive](../../src/world/maps/OrchardPress.js) has a 26-tooth
+wheel. Its old rectangular catch passed through the iron to a depth of
+17.8 mm. In a 101 × 337 sample grid over the catch about 29% fell inside
+the wheel. Merely shortening it would let the tip jam on the next tooth
+when swung out. The new pawl reaches the second steep flank in front
+of the pivot. The contact face measures 7.4 × 32 mm with 0.15 mm running
+clearance. Both cheeks now join a forged back behind the pivot. A thrust
+pad closes the collar between the follower and the screw.
+
+The fixture samples all four edges of the pawl every 0.25° between
+seated and lifted. The tip clears the outer radius of every tooth
+by 1.36 mm at 6°. This leaves the wheel free to turn a full tooth
+(13.85°) while the handle returns. The study checks fit in a static
+model. The game has no lever animation. At the `ratchet` pose a ray
+toward the tip reaches metal at 1.785 m. From `spindle` the middle and
+tip show at 2.593 and 2.613 m. From `pawl` the sightline clears the
+socket and looks between the cheeks.
+
+At the centre of the leather wrap the arm is 36.0 mm across inside a
+40.5 mm grip. An operator one step back from the basket can follow the
+stroke. Put the feet on a 1.89 m radius in front of the axle. Use 27
+equally spaced angles one tooth either side of the nominal heading of
+0.24 radians. A standing body fits at each point. At shoulder height
+1.46 m the reach to the centre of the moving grip is 0.59 m. The rays
+encounter no fixed obstacles on the way.
+
+On the removable pail the original wire emerged through the oak sleeve
+by up to 3.32 mm. The revised 7 mm wire runs straight through the
+124 mm handle, leaving a 9.5 mm nominal wall. A pin passes through
+each mounting tab with its head beyond the wire. At each end the
+fixture fires a ray at the pin, a ray at the wire and three into the
+wood. A shot down the middle still enters the pail.
+
+The first straightened grip fitted at rest but crossed the rim when
+lifted. The old semicircle had a radius of 187 mm. The rim corner
+is 191 mm from the centre of the pivot axis. Keep the pins where they
+are, run the legs straight outside the rim and add two 115 mm bends
+to a flat centre. Moving the grip 23 mm toward the operator leaves
+room for fingers between the wood and the shell.
+
+For the full 106.54° arc, each wire triangle either stays outside
+the rim laterally by at least 2 mm or clears the rim's bounding sphere
+by over 14 mm. The measured sleeve clears that sphere by over 7 mm.
+Sampling the actual vertices in 361 positions from rest to upright
+also gives a minimum fore-and-aft gap of 13.6 mm to the spout. Slide
+the pail out from under the channel before lifting the vessel itself.
+As with the pawl, the sweep is a geometry check on the static prop.
+
+### Measured detour through the cooperage
+
+Use the eight east starting pads and the actual Vine Arbour centre
+(4.5, 0, 15.7). The direct navigation paths pass through the eastern
+vault and average 40.93 m. For the outer route, visit the arbour
+crossing's last five waypoints in reverse from the cart road through
+(19, 17), (17, 24.5), (12, 28), (7, 25) and (6.85, 18.2) before
+reaching the objective. Those paths average 52.92 m. The
+[route guide](orchard.md) lists the measured 12 m difference and
+identifies the older in-game photographs separately.
 
 ### Checks after thinning
 

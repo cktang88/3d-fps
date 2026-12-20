@@ -1,20 +1,22 @@
 # Orchard
 
-[Player-height comparisons and prompts](ORCHARD_PHOTO.md) · [Independent review](PHOTO_REVIEW.md#orchard)
+[Current field notes and measured checks](ORCHARD_FIELD.md) · [Route plan](orchard.svg)
 
-[Compare the current game, earlier frames and photographic targets](ORCHARD_REVIEW.md).
-[Open the reference images and prompts](ORCHARD_PHOTO.md) or [see the earlier surface pass](SURFACES.md#orchard).
+For earlier builds see the [player-height study](ORCHARD_REVIEW.md),
+[reference images and prompts](ORCHARD_PHOTO.md),
+[independent review](PHOTO_REVIEW.md#orchard) and
+[surface study](SURFACES.md#orchard).
 
 The outer walk climbs to the cellar loft in the north. On the west side
 it runs past the tasting counter, while the east side follows the cart road
-around the cooperage. Two oak vats mark the turn at the far end of the
+around the cooperage. Two oak tuns mark the turn at the far end of the
 yard. The winery buildings enclose a smaller octagonal court around the
 hand press.
 
 Each team starts together under a timber canopy in its own courtyard.
-Two carriage entrances lead around the garden walls. Green boards point to
-the cellar and red boards to the vines. In Rotating Control, each crossing has its
-own capture zone.
+Two carriage entrances lead around the garden walls. Follow the stone steps
+to the loft or stay at ground level for the cellar. Follow the trellises
+to the vines. In Rotating Control, each crossing has its own capture zone.
 
 ![Orchard routes around the wine court](orchard.svg)
 
@@ -22,17 +24,22 @@ own capture zone.
 | --- | ---: | --- |
 | Cellar loft | 78.9 m | Climb either staircase to the 3 m gallery. A low vaulted passage connects the barrel store beneath it to the court. |
 | Wine court | 69.3 m | Round the staggered corners of the two wings and cross between the olive trees. The oak doors behind the press are closed. |
-| Vine arbour | 96.0 m | Walk past the tasting counter, turn south at the grape rows and pass the oak vats. Follow the shaded loading arcade back to the gate. |
+| Vine arbour | 96.0 m | Walk past the tasting counter, turn south at the grape rows and pass the oak tuns. Follow the shaded loading arcade back to the gate. |
 
-The west vault opens beside the trellises. From the east courtyard, the
-inner route through the opposite vault saves about 10 m on the way to the
-arbour. The longer outside route enters the vines from the south and stays
-out of sight of the wine court.
+The west vault opens beside the trellises. From the east courtyard,
+the inner route through the opposite vault reaches the arbour in
+40.9 m on average. Taking the cart road around the tuns instead covers
+52.9 m. The longer route approaches the grape rows from the south.
 
-In Rotating Control, the west team has a 4.2 m shorter walk to the loft and the
-east team has a 3.8 m shorter walk to the arbour. Both teams start within
-34 m of the wine court on average. These distances follow the shortest
-walkable routes from the eight starting positions on each side.
+In Rotating Control, the west team has the shorter walk to the loft
+and the east team reaches the arbour sooner. The following distances
+average the navigation paths from all eight starts on each side.
+
+| Objective | West | East |
+| --- | ---: | ---: |
+| Wine Court | 33.4 m | 33.7 m |
+| Cellar Loft | 38.3 m | 42.7 m |
+| Vine Arbour | 44.7 m | 40.9 m |
 
 ## Design references
 
@@ -46,8 +53,8 @@ walkable routes from the eight starting positions on each side.
   have their own walls, and the lower crossing stays open beneath the loft.
 * [Valve, The Return of Dust II](https://www.counter-strike.net/dust2).
   Valve brought light into dark tunnels and moved distracting details outside
-  the play space. The cellar uses a pair of hanging lanterns to light its
-  back wall. Raised plantings and flags mark the turns above eye level.
+  the play space. Two shaded work lights hang above the handling aisles
+  in the cellar. Outside, planted piers and vine canopies frame the turns.
 
 ## Traversal checks
 
@@ -68,18 +75,19 @@ same test.
 * [Three.js LatheGeometry](https://github.com/mrdoob/three.js/blob/dev/src/geometries/LatheGeometry.js)
   revolves a section around its vertical axis. The tasting bottles use a
   profile through the base, shoulders, neck and lip. The paper label follows
-  the curvature of the glass. The copper fruit dish has a shallow centre
-  and rolled rim. Two bunches of grapes taper along separate stems.
+  the curvature of the glass. The bronze fruit dish has a shallow centre
+  and rolled rim. Two bunches of grapes rest on the flat base.
 * [Three.js TubeGeometry](https://github.com/mrdoob/three.js/blob/dev/src/geometries/TubeGeometry.js)
-  carries a ring along a curve. The press thread follows a continuous helix,
-  the tap bends down from the basket and the vine tendrils curl around their
-  supports. The detail layer combines these parts by surface for rendering.
+  carries a ring along a curve. Each sampling tap bends down from a tun
+  and vine tendrils curl away from the canes. At the press, a helical
+  screw drives the oak follower. A sloping channel carries the juice
+  from under the basket to a pail on the grate.
 
-## In-game views
+## Archived in-game views
 
-These earlier views show the original winery before the new gates and
-team courtyards. They were captured in Chromium at 1088 × 612 on Medium.
-Select a frame for the full image.
+These views predate the new gates, team courtyards and working equipment.
+Signs, lighting and furniture have changed. The captures used Chromium
+at 1088 × 612 on Medium. Select a frame for the full image.
 
 | | |
 | --- | --- |
@@ -90,7 +98,7 @@ Select a frame for the full image.
 
 ### Checking the geometry
 
-The second frame uses neutral clay shading on opaque level meshes. See
+The second archived frame uses neutral clay shading on opaque level meshes. See
 [how to repeat this comparison](MODELING.md).
 
 | | |
