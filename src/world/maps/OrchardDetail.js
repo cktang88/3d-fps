@@ -44,19 +44,19 @@ export function tasting(level,d,contacts,fruit) {
   // Bake contact at the foot of each bottle and the shallow bronze dish
   // into the slab. A bevel catches the light around the broken edge.
   contacts.push([-3.9,18.05,.159]);
-  d.box(-4,1.031,18,4,.164,1.36,0xcbb088,'stone',.027);
-  level.box('chalk',-4,1.035,18,3.96,.17,1.325,{render:false,nav:false,map:false});
+  d.box(-4,1.09,18,4,.051,1.36,0xcbb69a,'stone',.006);
+  level.box('chalk',-4,1.092,18,3.99,.056,1.35,{render:false,nav:false,map:false});
   const slab=new THREE.PlaneGeometry(3.95,1.31,80,24).rotateX(-pi/2).translate(-4,1.12,18);
   const points=slab.attributes.position, tint=[];
   for(let i=0;i<points.count;i++){
     const x=points.getX(i),z=points.getZ(i);
-    let value=.94+.11*Math.cos(i*4.1);
+    let value=.971+.047*Math.cos(i*4.1);
     for(const [u,w,r,strength=.92] of contacts){
       const edge=Math.max(0,Math.hypot(u-x,w-z)-r*.8);
       value*=1-strength*Math.exp(-edge*edge/.0027);
     }
     const rim=Math.min(1.975-Math.abs(x+4),.655-Math.abs(z-18));
-    if(rim<.028) {
+    if(rim<.018) {
       points.setY(i,1.111+.0015*Math.cos(i*8.4));
       value*=.71;
     }
@@ -70,21 +70,20 @@ export function tasting(level,d,contacts,fruit) {
   hoop(d,x,1.161,z,.216,.005,brass);
   for(const s of sides)bunch(level,d,fruit,x+.013*s,1.134,z+.048*s,s);
   for (const s of sides) {
-    d.box(-4,1.01,18+s*.641,3.88,.072,.042,oak,'wood',.012);
-    d.box(-4,.317,18+s*.639,3.979,.048,.082,brass,'metal');
-    d.box(-4+s*1.968,.317,18,.043,.048,1.196,brass,'metal');
-    for(let i=0;i<4;i++)d.box(-5.85+i*1.23,.67,18+s*.619,.074,.667,.063,0x50321c,'wood');
+    d.box(-4,1.037,18+s*.627,3.901,.053,.031,oak,'wood',.004);
+    d.box(-4,.324,18+s*.648,3.955,.019,.012,0x75624c,'metal');
+    d.box(-4+s*1.972,.324,18,.014,.019,1.29,0x75624c,'metal');
+    for(let i=0;i<4;i++)d.box(-5.85+i*1.23,.68,18+s*.619,.052,.715,.037,0x50321c,'wood');
   }
 }
 
 // A square screw thread has a narrow polished crest and a dull root.
 // Sweep the profile into the bearings at both ends of the spindle.
 function spindle(d) {
-  const pos=[], tint=[], faces=[], turns=11, steps=turns*18;
-  const tooth=[[.132,-.038,.21],[.182,-.019,.52],[.189,-.009,.89],
-    [.189,.011,1.06],[.182,.019,.67],[.132,.037,.19]];
+  const pos=[], tint=[], faces=[], turns=50, segments=16, steps=turns*segments;
+  const tooth=[[.047,-.011,.24],[.059,-.006,.77],[.059,.006,1.08],[.047,.011,.32]];
   for(let i=0;i<=steps;i++) {
-    const a=i*2*pi/18, y=1.564+i*.0088;
+    const a=i*2*pi/segments, y=1.585+i*.036/segments;
     for(let j=0;j<tooth.length;j++) {
       const [r,h,t]=tooth[j], k=pos.length/3, prev=k-tooth.length;
       pos.push(4+r*Math.sin(a),y+h,5+r*Math.cos(a));
@@ -111,18 +110,18 @@ function juiceTray(d) {
   const tray=new THREE.LatheGeometry(section.map(p=>new THREE.Vector2(...p)),38,yaw+.094,2*pi-.188);
   d.add(tray.translate(4,0,5),0x8a5f3c,'metal');
   const at=(u,h,r)=>[4+r*Math.sin(yaw)+u*Math.cos(yaw),h,5+r*Math.cos(yaw)-u*Math.sin(yaw)];
-  const channel=[tray,d.box(...at(0,.542,1.153),.184,.013,.673,0x7c5032,'metal',0,yaw,.022)];
-  for(const s of sides)channel.push(d.box(...at(s*.082,.567,1.153),.018,.059,.673,0xb68251,'metal',.005,yaw,.022));
-  channel.push(d.box(...at(0,.504,1.476),.179,.074,.023,0x986844,'metal',0,yaw,.28));
+  const channel=[tray,d.box(...at(0,.542,1.153),.144,.005,.673,0x7c5032,'metal',0,yaw,.022)];
+  for(const s of sides)channel.push(d.box(...at(s*.069,.561,1.153),.005,.042,.673,0x967354,'metal',.001,yaw,.022));
+  channel.push(d.box(...at(0,.514,1.476),.143,.052,.008,0x986844,'metal',0,yaw,.28));
   return channel;
 }
 
 export function press(d) {
-  // The basket is assembled from separate staves. Two tension bands sit
+  // The basket is assembled from separate staves. Three tension bands sit
   // proud of the wood and carry projecting iron rivets.
-  for(let k=0;k<32;k++){
-    const a=pi*k/16, x=4+.804*Math.sin(a), z=5+.804*Math.cos(a);
-    const stave=new THREE.BoxGeometry(.144,.961+.013*Math.cos(3.73*k),.056,1,5,1);
+  for(let k=0;k<56;k++){
+    const a=pi*(k+.5)/28, x=4+.804*Math.sin(a), z=5+.804*Math.cos(a);
+    const stave=new THREE.BoxGeometry(.084,.963+.007*Math.cos(3.73*k),.056,1,5,1);
     stave.userData.detailUV=true;
     const {position,uv}=stave.attributes;
     const tones=[];
@@ -133,48 +132,66 @@ export function press(d) {
       const red=THREE.MathUtils.smoothstep(h+grain*.076,.23,.49);
       const value=1.04+.11*grain;
       tones.push(value*(1-.49*dark),value*(1-.69*dark-.26*red),value*(1-.41*dark-.06*red));
-      uv.setXY(i,uv.getX(i)*.132+k*.231,uv.getY(i)*.84+k*.421);
+      uv.setXY(i,uv.getX(i)*.083+k*.231,uv.getY(i)*.84+k*.421);
     }
     stave.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
     d.add(stave.rotateY(a).translate(x,.956,z),
       [0xaa6340,0xbf7c58,0x9c5138,0xb35c3f,0xc27455][k%5],'wood');
-    for(const y of [.58,1.32])d.bolt(4+.84*Math.sin(a),y,5+.84*Math.cos(a),.021,0xc89a6b,Math.sin(a),0,Math.cos(a));
+    if(k%2===0)for(const y of [.58,.946,1.32])d.bolt(4+.839*Math.sin(a),y,5+.839*Math.cos(a),.009,0x968365,Math.sin(a),0,Math.cos(a));
   }
   // Both halves of the cage release at the pinned lugs. The flared
   // collecting tray catches seepage between staves before it reaches stone.
-  for(const y of [.527,.636,1.269,1.377])hoop(d,4,y,5,.842,.013,0x81664c);
   const hardware=[...juiceTray(d),spindle(d)];
-  for(const s of sides)for(const y of [.58,1.32]) {
-    const z=5+s*.831;
-    for(const t of sides)d.box(4+.066*t,y,z,.056,.092,.115,0x815a43,'metal',.008);
-    d.rod([3.872,y,5+s*.871],[4.128,y,5+s*.871],.02,0xb08152,'metal',8);
+  for(const y of [.58,.946,1.32]) {
+    // Roll a lip at the outer edges, only a few millimetres beyond
+    // the flat band. A real split cage opens at the two pinned lugs.
+    const band=new THREE.LatheGeometry([[.823,-.033],[.839,-.033],[.841,-.031],
+      [.841,.031],[.839,.033],[.823,.033]].map(p=>new THREE.Vector2(...p)),56);
+    hardware.push(d.add(band.translate(4,y,5),0x665543,'metal'));
+    for(const s of sides) {
+      const z=5+s*.852;
+      for(const t of sides)hardware.push(d.box(4+.045*t,y,z,.029,.062,.061,0x674e3e,'metal',.004));
+      hardware.push(d.rod([3.912,y,5+s*.865],[4.088,y,5+s*.865],.012,0x987452,'metal',10));
+    }
   }
-  turned(d,4,1.451,5,[[.528,0],[.524,.061],[.441,.073],[.41,.105],[.22,.13],[.17,.18]],0x533522,'wood',28);
-  turned(d,4,2.805,5,[[.18,0],[.257,.033],[.26,.061],[.215,.089],[.21,.371],[.268,.401],[.269,.462],[.18,.534]],0x8e5b2b,'metal',24);
-  for (const s of sides) {
-    const column=d.box(4+s*1.1,1.775,5,.266,2.453,.351,0x875430,'wood');
+  turned(d,4,1.451,5,[[.419,0],[.416,.049],[.342,.059],[.326,.084],[.111,.105],[.082,.153]],0x644730,'wood',28);
+  turned(d,4,2.852,5,[[.063,0],[.082,.023],[.103,.052],[.124,.061],[.124,.091],[.088,.112],
+    [.088,.314],[.134,.332],[.134,.354],[.085,.37],[.077,.407],[.056,.414]],0x786148,'metal',24);
+  const columns=[];
+  for(const s of sides) {
+    const x=4+s*1.1;
+    const column=d.box(x,1.748,5,.199,2.437,.228,0x875430,'wood',.008);
+    columns.push(column);
     const post=column.attributes.position, shade=[];
     for(let i=0;i<post.count;i++) {
       const t=post.getY(i)<1 ? .58 : 1;
       shade.push(t,t,t);
     }
     column.setAttribute('color',new THREE.Float32BufferAttribute(shade,3));
-    d.box(4+s*1.1,3.058,5,.331,.39,.445,0x785f49,'metal',.018);
+    // Thin, folded steel straps bind the bearing joint. A pair of
+    // washers seats each of the long diagonal tension straps.
     for (const t of sides) {
-      d.bolt(4+s*1.1,3.05,5+t*.224,.052,brass,0,0,t);
-      // A flattened strap bears on the wood at either end. Fasteners
-      // project beyond the washer so their heads are visible from below.
-      hardware.push(d.box(4+s*.812,2.655,5+t*.228,.088,.844,.032,0x705e50,'metal',0,0,0,s*.757));
-      for(const [u,h] of [[.524,2.96],[1.1,2.35]]) {
-        const x=4+s*u;
-        d.rod([x,h,5+t*.174],[x,h,5+t*.246],.067,0x544437,'metal',10);
-        d.rod([x,h,5+t*.245],[x,h,5+t*.256],.046,0x8e785b,'metal',10);
-        d.bolt(x,h,5+t*.256,.033,brass,0,0,t);
+      hardware.push(d.box(x,3.021,5+t*.143,.125,.342,.012,0x615347,'metal'));
+      hardware.push(d.box(x,2.857,5+t*.126,.124,.073,.034,0x615347,'metal'));
+      for(const h of [2.856,3.057]) {
+        hardware.push(d.rod([x,h,5+t*.146],[x,h,5+t*.155],.029,0x4f4538,'metal',12));
+        d.bolt(x,h,5+t*.155,.018,0x957858,0,0,t);
       }
-      d.box(4+s*1.1,.793,5+t*.194,.18,.136,.033,0x613113,'wood',.008);
+      hardware.push(d.box(4+s*.812,2.689,5+t*.145,.061,.887,.013,0x705e50,'metal',0,0,0,s*.707));
+      for(const [u,h] of [[.524,3.027],[1.1,2.35]]) {
+        const a=4+s*u;
+        hardware.push(d.rod([a,h,5+t*.112],[a,h,5+t*.152],.025,0x544437,'metal',12));
+        hardware.push(d.rod([a,h,5+t*.151],[a,h,5+t*.157],.035,0x8e785b,'metal',14));
+        d.bolt(a,h,5+t*.157,.017,0x987551,0,0,t);
+      }
     }
-    d.box(4+s*1.1,.535,5,.406,.193,.48,iron,'metal',.018);
+    hardware.push(d.box(x,.546,5,.264,.035,.292,iron,'metal',.005));
+    for(const t of sides) {
+      hardware.push(d.box(x,.635,5+t*.117,.2,.16,.01,iron,'metal'));
+      hardware.push(d.bolt(x,.662,5+t*.122,.014,0x99856d,0,0,t));
+    }
   }
+  solidParts(d.level,'wood',columns);
   solidParts(d.level,'metal',hardware);
 }
 
@@ -197,43 +214,50 @@ export function archTrim(d,x,z,y) {
 // A split rail is pinned to each upright. Chamfered edges catch light
 // above the rows, with checks along the grain on both exposed faces.
 export function trellis(d,x,z,n,height) {
-  for(const s of sides) {
-    const end=x+s*(n/2-.17);
-    d.box(end,(height+.66)/2,z,.156,height-.62,.162,0x846340,'wood',.012);
-    const y=height-.42+s*.36, len=n+.28;
-    // Project the same wood scan lengthwise. A pine rail cut across
-    // the grain would show vertical fibres all along its front face.
-    const rail=new RoundedBoxGeometry(len,.114,.188,1,.011);
-    const {position,normal,uv}=rail.attributes;
-    for(let i=0;i<position.count;i++){
-      const top=Math.abs(normal.getY(i))>.7, end=Math.abs(normal.getX(i))>.7;
-      const across=top?position.getZ(i):position.getY(i);
-      const along=end?position.getZ(i):position.getX(i);
-      uv.setXY(i,across/.37+s*z,along/1.82+x);
+  const near=x-n/2+.17, far=x+n/2-.17;
+  for(const end of [near,far])
+    d.box(end,(height+.66)/2,z,.098,height-.62,.104,0x846340,'wood',.005);
+  // One slim crosspiece resists tension in the wires. Each wire is
+  // pinned to the face of both end posts, clear of the trunk.
+  for(const wireY of [height-.724,height-.415]){
+    d.level.beam('cable',new THREE.Vector3(near,wireY,z+.055),
+      new THREE.Vector3(far,wireY,z+.055),.003,.003,{cast:false});
+    for(const end of [near,far])
+      d.rod([end-.042,wireY,z+.055],[end+.042,wireY,z+.055],.006,iron,'metal',6);
+  }
+  const y=height-.045, len=n+.024;
+  // Project the same wood scan lengthwise. A pine rail cut across
+  // the grain would show vertical fibres all along its front face.
+  const rail=new RoundedBoxGeometry(len,.054,.111,1,.005);
+  const {position,normal,uv}=rail.attributes;
+  for(let i=0;i<position.count;i++){
+    const top=Math.abs(normal.getY(i))>.7, end=Math.abs(normal.getX(i))>.7;
+    const across=top?position.getZ(i):position.getY(i);
+    const along=end?position.getZ(i):position.getX(i);
+    uv.setXY(i,across/.37+z,along/1.82+x);
+  }
+  d.level.mesh('wood',rail.translate(x,y,z),{cast:false});
+  for(const side of sides) {
+    const face=z+side*.0555;
+    for(const t of sides){
+      const pin=x+t*(n/2-.17);
+      d.bolt(pin,y,face,.013,0x49301f,0,0,side);
+      d.bolt(pin,y,face+.008*side,.007,0xba8458,0,0,side);
     }
-    d.level.mesh('wood',rail.translate(x,y,z),{cast:false});
-    for(const side of sides) {
-      const face=z+side*.094;
-      for(const t of sides){
-        const pin=x+t*(n/2-.17);
-        d.bolt(pin,y,face,.023,0x49301f,0,0,side);
-        d.bolt(pin,y,face+.014*side,.012,0xba8458,0,0,side);
-      }
-      // Tapered patches follow the long grain, with pale edge wear.
-      const checks=[], tints=[];
-      for(let i=0;i<n*7;i++){
-        const a=i*3.47+x+z*s, k=.063+.045*Math.cos(a*1.19);
-        const ox=x+(i+.5)/7-n*.5, oy=y+(i%3?.036*Math.sin(a):.044);
-        const tint=new THREE.Color(i%3?0x452e1a:0xbf9f76);
-        const depth=face+side*.0008;
-        checks.push(ox+k*side,oy,depth,ox,oy+.0027,depth,ox-k*side,oy+.002*Math.sin(7*a),depth);
-        for(let j=0;j<3;j++)tints.push(tint.r,tint.g,tint.b);
-      }
-      const wear=new THREE.BufferGeometry();
-      wear.setAttribute('position',new THREE.Float32BufferAttribute(checks,3));
-      wear.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
-      d.add(wear,0xffffff,'wood');
+    // Tapered patches follow the long grain, with pale edge wear.
+    const checks=[], tints=[];
+    for(let i=0;i<n*7;i++){
+      const a=i*3.47+x+z, k=.063+.045*Math.cos(a*1.19);
+      const ox=x+(i+.5)/7-n*.5, oy=y+(i%3?.016*Math.sin(a):.019);
+      const tint=new THREE.Color(i%3?0x452e1a:0xbf9f76);
+      const depth=face+side*.0008;
+      checks.push(ox+k*side,oy,depth,ox,oy+.0027,depth,ox-k*side,oy+.002*Math.sin(7*a),depth);
+      for(let j=0;j<3;j++)tints.push(tint.r,tint.g,tint.b);
     }
+    const wear=new THREE.BufferGeometry();
+    wear.setAttribute('position',new THREE.Float32BufferAttribute(checks,3));
+    wear.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+    d.add(wear,0xffffff,'wood');
   }
 }
 
@@ -243,25 +267,28 @@ export function cane(d,x,z,height,s,h) {
     const trunk=[[x,.64,z],[x+.085*a,.93,z+.046],[x+.13,height-.63,z-.044*a],
       [x+.08,height-.31,z+.036],joint,[x+.21,height-.06,z]];
     // Cut shallow, twisting furrows directly into the stock.
-    const bark=d.pipe(trunk,.061,0x855d39,'wood',9,8);
+    const bark=d.pipe(trunk,.041,0x855d39,'wood',9,8);
     const {position,normal,uv}=bark.attributes;
     for(let i=0;i<position.count;i++) {
-      const ridge=.011*Math.cos(6*pi*uv.getY(i)+4*uv.getX(i)+a);
+      const ridge=.006*Math.cos(6*pi*uv.getY(i)+4*uv.getX(i)+a);
       position.setXYZ(i,position.getX(i)+normal.getX(i)*ridge,
         position.getY(i)+normal.getY(i)*ridge,position.getZ(i)+normal.getZ(i)*ridge);
     }
     bark.computeVertexNormals();
+    d.pipe([[x+.109,height-.688,z-.044*a],[x+.087,height-.724,z+.052],
+      [x+.126,height-.729,z+.061],[x+.157,height-.724,z+.043],
+      [x+.144,height-.694,z-.044*a]],.0026,0x69512f,'wood',4,5);
   }
   const elbow=[x+.11*a,height-.13,z+s*.294];
   const fork=[x+.08,height-.195+.032*a,z+s*.448];
   const peduncle=[x+.047,h+.02,z+s*.476];
-  d.rod(joint,elbow,.023,0x765131,'wood',5,.017);
-  d.rod(elbow,fork,.018,0x805636,'wood',5,.014);
+  d.rod(joint,elbow,.014,0x765131,'wood',6,.009);
+  d.rod(elbow,fork,.009,0x805636,'wood',6,.007);
   const bud=[x+.22*s,height-.13+.11*a,z+.51*s];
-  d.rod(fork,bud,.014,0x926f3e,'wood',5,.008);
-  d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.008,0xa6833a,'wood',4,.002);
-  const stem=d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.0095,0xa98c3d,'wood',4,3);
-  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.014,0x8f7036,'wood',4,.003);
+  d.rod(fork,bud,.007,0x926f3e,'wood',5,.004);
+  d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.004,0xa6833a,'wood',4,.002);
+  const stem=d.pipe([fork,[x+.043-.034*a,(h+fork[1])*.5,z+s*.452],peduncle],.005,0xa98c3d,'wood',4,3);
+  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.008,0x8f7036,'wood',4,.003);
   // A thin, tapering coil starts at the live spur, clear of the fruit.
   const curl=[elbow];
   for(let j=0;j<11;j++){
@@ -269,22 +296,30 @@ export function cane(d,x,z,height,s,h) {
     curl.push([elbow[0]-.033*s*j+radius*Math.sin(angle),
       elbow[1]-.014*j+radius*Math.cos(angle),elbow[2]+.018*j*s]);
   }
-  d.pipe(curl,.0033,0xae933e,'leaf',3,10);
+  d.pipe(curl,.0017,0xae933e,'leaf',3,10);
   return stem.parameters.path.getPointAt(2/3).toArray();
 }
 
 export function frame(d,x,y,z,rot) {
   const timber=(u,h,t,w,a,b,col,surface='wood')=>d.box(x+u*Math.cos(rot)+t*Math.sin(rot),y+h,z+t*Math.cos(rot)-u*Math.sin(rot),w,a,b,col,surface,0,rot);
   for(const s of sides){
-    timber(s*.634,0,.174,.061,1.976,.13,0x714930);
-    timber(0,s*.956,.174,1.29,.073,.12,0x714930);
+    timber(s*.625,0,.16,.051,1.974,.095,0x73543a);
+    timber(0,s*.96,.16,1.2,.054,.09,0x73543a);
     for(const t of sides) {
-      timber(s*1.058,t*.62,.187,.55,.068,.045,0x2b332a,'metal');
-      timber(s*(1.058+t*.261),0,.158,.047,1.896,.064,0x235137);
+      // Crank each strap forward to a pintle outside the casing. The
+      // closed leaf passes in front of the projecting glazing bars.
+      timber(s*.946,t*.62,.159,.538,.028,.006,0x34332d,'metal');
+      timber(s*(.962+t*.283),0,.141,.037,1.892,.033,0x475645);
+      timber(s*.681,t*.62,.176,.012,.028,.046,0x34332d,'metal');
+      timber(s*.651,t*.62,.196,.054,.028,.008,0x34332d,'metal');
+      timber(s*.632,t*.62,.196,.018,.067,.022,0x34332d,'metal');
     }
+    // Turn the bottom stay over the shutter to keep it open in wind.
+    timber(s*1.178,-.954,.086,.012,.014,.184,0x4b392c,'metal');
+    timber(s*1.178,-.929,.174,.017,.072,.008,0x4b392c,'metal');
   }
-  timber(0,1.235,.182,1.91,.092,.474,0xe1c796,'stone');
-  timber(0,-1.216,.164,1.58,.118,.288,0xc19d68,'stone');
+  timber(0,1.175,.163,1.567,.045,.36,0xe1c796,'stone');
+  timber(0,-1.178,.119,1.446,.051,.243,0xc19d68,'stone');
 }
 
 // A cordon and a row of opposite blades. The wood sags at the free end,
@@ -363,8 +398,8 @@ export function cellar(d) {
     }
     // Rain spouts, lead collars, and projecting eaves above the loft.
     const u=s*5.599;
-    d.pipe([[u,2.85,-17.89],[u,7.59,-17.89],[u,8.29,-17.549],[u,8.78,-17.549]],.069,0x855231,'metal',8,11);
-    for(let j=0;j<4;j++) d.rod([u,3.25+j*1.44,-17.89],[u,3.346+j*1.44,-17.89],.094,brass,'metal',8);
+    d.pipe([[u,2.85,-17.89],[u,7.59,-17.89],[u,8.29,-17.549],[u,8.78,-17.549]],.047,0x855231,'metal',8,11);
+    for(let j=0;j<4;j++) d.rod([u,3.25+j*1.44,-17.89],[u,3.283+j*1.44,-17.89],.053,brass,'metal',8);
     for(let j=0;j<5;j++){
       const a=1+j*2.04;
       d.box(a*s,8.185,-9.46,.26,.107,1.031,0x643721,'wood');
@@ -449,8 +484,8 @@ export function flowerBox(d,x,y,z,rot) {
   d.box(...xyz(0,-.85,.293),1.338,.064,.289,0xca6636,'stone',0,rot);
   d.box(...xyz(0,-.817,.293),1.253,.006,.231,0x4d3922,'stone',0,rot);
   for(const s of sides) {
-    d.box(...xyz(s*.511,-.968,.429),.057,.248,.052,iron,'metal',0,rot);
-    d.box(...xyz(s*.511,-1.118,.299),.057,.052,.312,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-.959,.43),.032,.222,.026,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-1.059,.292),.032,.022,.302,iron,'metal',0,rot);
   }
   const k=x*3+y+z*4;
   for(let i=0;i<7;i++) {

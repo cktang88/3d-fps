@@ -1,12 +1,11 @@
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
-import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
 import { cellarStore, serviceDoor } from './OrchardCellar.js';
 import { orchardStairs, terrace } from './OrchardGallery.js';
-import { estatePrint, lots } from './OrchardLabels.js';
+import { estatePrint } from './OrchardLabels.js';
 import { pressDrive } from './OrchardPress.js';
 import { wineBottles, setTastingBench } from './OrchardTasting.js';
 import { cask } from './OrchardCask.js';
@@ -26,33 +25,7 @@ const v = (x,y,z) => new THREE.Vector3(x,y,z);
 const S = [-1,1], P = Math.PI;
 const trim = { nav:false, map:false, collide:false, cast:false };
 
-// The four flags have three finishes. Give the cloth, borders and lettering
-// matching columns so they bend together without the print cutting through.
 const towers = [[13,-5.4,8.4],[8,-20.4,13.6]];
-const flagWidth = 1.61, flagRise = 6.13, flagColumns = 14;
-function flagWind(l, material) {
-  windMaterial(l,material,'estateFlags',`
-    float pole = 0.;
-    ${towers.map(([x,z,h])=>`
-      if (abs(position.y - ${h+flagRise}) < .47 && abs(position.z - (${z})) < .05)
-        pole = sign(position.x) * ${x}.;
-    `).join('')}
-    if (pole != 0.) {
-      float u = clamp((position.x - pole - .005) / ${flagWidth}, 0., 1.);
-      float phase = 6.4*u - 5.8*breezeTime + pole;
-      float flutter = sin(phase) + .23*sin(phase*2.1);
-      float yaw = atan(wind.y,wind.x) + .14*sin(breezeTime*2.3-pole);
-      vec2 along = vec2(cos(yaw),sin(yaw)), across = vec2(-along.y,along.x);
-      // Droop in the lulls. A raised ripple travels away from the mast.
-      float reach = u * (1.38 + .12*strength);
-      bend.xz = along*reach + across*(.123*u*strength*flutter) - vec2(${flagWidth}*u,0.);
-      bend.y = u*u*(.084*strength*flutter - .31 + .19*strength);
-      float slope = .123*strength*(flutter+6.4*u*(cos(phase)+.483*cos(phase*2.1)));
-      vec2 tangent = normalize(along*(1.38+.12*strength) + across*slope);
-      objectNormal.xz = mat2(tangent,vec2(-tangent.y,tangent.x))*objectNormal.xz;
-    }
-  `);
-}
 
 // Layer leafy cutouts in the trellises and olive trees. A single local
 // atlas avoids a mesh per leaf and keeps the branches visible at arm's length.
@@ -236,91 +209,6 @@ function foliage(l, detail) {
   };
 }
 
-// Painted direction boards and the estate marque share one texture.
-function plaques(l) {
-  const cv=document.createElement('canvas');
-  cv.width=512; cv.height=2048;
-  const ctx=cv.getContext('2d');
-  const names=['CELLAR','CELLAR','VINES','VINES','ORCHARD','CAVE  •  1896','RÉSERVE','O','FOUDRE'];
-  const gold='#cb9f60', cream='#f6e8be', ink='#432722';
-  const letters=(label,x,y,size,w,color,style='bold')=>{
-    ctx.fillStyle=color; ctx.textAlign='center'; ctx.font=style+' '+size+'px Georgia, serif';
-    ctx.fillText(label,x,y,w);
-  };
-  const grapes=(x,y,r,color)=>{
-    ctx.fillStyle=color;
-    for(let j=0;j<3;j++) for(let i=0;i<3-j;i++) {
-      ctx.beginPath(); ctx.arc(x+(i-1+j/2)*r*2.25,y+r*2*j,r,0,Math.PI*2); ctx.fill();
-    }
-    for(const side of [-1,1]) {
-      ctx.beginPath(); ctx.ellipse(x+side*r*1.7,y-r*1.96,r*1.92,r*.79,side*.41,0,Math.PI*2); ctx.fill();
-    }
-  };
-  names.forEach((label,i)=>{
-    ctx.save(); ctx.translate(0,128*i);
-    if (i===6 || i===7 || i===8) {
-      // Use both halves of each small label cell for different bottlings.
-      // The barrel cards sit on wood. Only the bottle stamps wrap around glass.
-      for(let lot=0;lot<2;lot++) {
-        ctx.save(); ctx.translate(lot*256,0);
-        const stamp=lot?'#355441':'#773a2a';
-        ctx.fillStyle=lot?'#d1b785':'#e7d9b6'; ctx.fillRect(0,0,256,128);
-        ctx.strokeStyle=stamp; ctx.lineWidth=2; ctx.strokeRect(9,8,238,111);
-        if(i===7) {
-          letters('O R C H A R D',128,36,25,212,ink);
-          grapes(128,58,5,stamp);
-          letters(lots[lot].name,128,98,20,183,stamp);
-          letters('Domaine fondé en 1896',128,113,13,199,ink,'italic');
-        } else {
-          letters(i===8?label+'   N° '+(lot+1):'O R C H A R D',128,31,18,207,ink);
-          letters(lots[lot].name,128,77,48,214,stamp);
-          letters(lots[lot].year+'    •    LOT  '+lots[lot].code,128,105,20,207,ink);
-        }
-        ageSign(ctx,0,0,256,128,717+4*i+lot,i===7?'paper':'wood');
-        ctx.restore();
-      }
-      ctx.restore(); return;
-    }
-    ctx.fillStyle=i<2?'#2b5545':'#742d38'; ctx.fillRect(0,0,512,128);
-    ctx.strokeStyle=gold; ctx.lineWidth=2.6; ctx.strokeRect(13,13,486,102);
-    ctx.lineWidth=0.85; ctx.strokeRect(18,18,476,92);
-    const center=i<4 ? (i%2 ? 212 : 300) : 256;
-    if(i<4) {
-      // Draw the arrow explicitly so the direction and stroke survive
-      // font substitution. The longer tail points towards the caption.
-      ctx.save(); ctx.translate(i%2?438:74,64); ctx.scale(i%2?1:-1,1);
-      ctx.fillStyle=cream; ctx.beginPath(); ctx.moveTo(-42,-5);
-      for(const [u,v] of [[11,-5],[0,-28],[42,0],[0,28],[11,5],[-42,5]]) ctx.lineTo(u,v);
-      ctx.fill(); ctx.restore();
-    }
-    const size=73, width=i<4?325:i===4?352:440;
-    letters(label,center+1,82,size,width,'#291914');
-    letters(label,center,80,size,width,cream);
-    if(i===4) for(const x of [54,458]) grapes(x,54,6,gold);
-    const subtitle = i<2?'C H A I S':i<4?'V I G N E S':i===4?'É T A B L I   E N   1 8 9 6':'O R C H A R D';
-    letters(subtitle,center,102,16,328,'#e0be85');
-    ageSign(ctx,0,0,512,128,287+i,'wood');
-    ctx.restore();
-  });
-  const mat=signMaterial(cv,'estate',.12,.76);
-  flagWind(l,mat);
-  const sign=(id,x,y,z,r=0,w=2,h=w/4,columns=0,lot=Number(Math.sin(x*7.15+z*2.63)>0))=>{
-    const small=id===7 || id===6 || id===8;
-
-    const radius=lot?.0415:.0435;
-    const g=columns ? new THREE.PlaneGeometry(w,h,columns)
-      : id===6 ? new THREE.CylinderGeometry(.487,.506,h,12,1,true,-.415,.83)
-      : id===7 ? new THREE.CylinderGeometry(radius,radius,h,12,1,true,-1.33,2.66) : signPanel(w,h);
-    const uv=g.attributes.uv;
-    for(let i=0;i<uv.count;i++) {
-      const u=uv.getX(i);
-      uv.setXY(i,small?(lot+0.01+u*0.98)/2:u,1-(id+.99-.98*uv.getY(i))*128/cv.height);
-    }
-    l.mesh(mat,g.rotateY(r).translate(x,y,z),trim);
-  };
-  return {sign,print:estatePrint(l,mat,ctx,128*names.length)};
-}
-
 export function build(l) {
   const detail=new DetailLayer(l);
   const glass=glazing(l,true);
@@ -328,7 +216,7 @@ export function build(l) {
   const pane=glazing(l);
   let seed=338390679; // Estate layout seed after the legacy canvas atlas.
   const rand = () => (seed=seed*16807%2147483647)/2147483647;
-  const leaf=foliage(l,detail), {sign,print}=plaques(l);
+  const leaf=foliage(l,detail), print=estatePrint(l);
   const b=l.box.bind(l), c=l.cyl.bind(l);
   const edge=(m,x,y,z,w,h,d,r=0)=>b(m,x,y,z,w,h,d,{...trim,rot:r});
   // Weld the unit templates before projection replaces their seam UVs.
@@ -337,8 +225,7 @@ export function build(l) {
   const stone='chalk', slate='slate', wood='woodDark', metal='metalDark', green='ivy';
   for (const [name,base,col] of [
     [stone,'concrete',0xffe1ab],[slate,'tiles',0x395068],[green,'wornPlaster',0x386322],
-    ['moss','ground',0x88ac3b],['shutter','wood',0x689378],
-    ['burgundy','plasterWhite',0xa42a42],['brass','metalPainted',0xe9aa36],
+    ['moss','ground',0x829449],['shutter','wood',0x738775],
   ]) {
     const src=l.mats.get(base), mat=src.clone();
     mat.name=name; mat.color.setHex(col); delete mat.userData.unify;
@@ -353,38 +240,30 @@ export function build(l) {
     timber.roughnessMap=l.timberRoughness;
   }
   l.mats.get('planks').color.setHex(0xf7dfbe);
-  flagWind(l,l.mats.get('burgundy'));
-  flagWind(l,l.mats.get('brass'));
   function low(x,z,w,d,h,m='concreteDirty',plinth=.32) {
     b(m,x,h/2,z,w,h,d,{uv:2.2});
     edge(stone,x,h,z,w+0.13,0.16,d+0.13);
     edge('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07);
     l.blob(x,z,w+1.35,d+1.35);
   }
-  function lantern(x,y,z,lit=false) {
-    // Four glazed lights are brightest just below centre. The top
-    // cap pitches out over the glass and sits on the corner posts.
-    const glass=new THREE.BoxGeometry(.204,.35,.204,2,4,2);
+  function lantern(x,y,z) {
+    // Frosted panes reflect the sky. Exterior lamps stay unlit in daylight.
+    const glass=new THREE.BoxGeometry(.148,.25,.148,2,4,2);
     const p=glass.attributes.position, tint=[];
     for(let i=0;i<p.count;i++) {
       const h=p.getY(i), radius=Math.hypot(p.getX(i),p.getZ(i));
-      const fire=Math.exp(-42*(radius-.102)-90*(h+.029)**2);
-      if(lit)tint.push(.83+3*fire,.32+2.1*fire,.073+1.3*fire);
-      else {
-        // Frosted panes in daylight reflect the sky. Only the working
-        // cellar pendants are switched on beneath the gallery.
-        const haze=.61+.29*Math.max(0,fire)+.45*h;
-        tint.push(haze,haze*.911,haze*.757);
-      }
+      const haze=.61+.29*Math.exp(-55*(radius-.074)-146*(h+.021)**2)+.57*h;
+      tint.push(haze,haze*.935,haze*.823);
     }
     glass.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
-    detail.add(glass.translate(x,y,z),0xffffff,lit?'light':'paint');
+    detail.add(glass.translate(x,y,z),0xffffff,'paint');
     for(const s of S){
-      edge(metal,x,y+s*.191,z,.289,.047,.289);
-      for(const t of S)edge(metal,x+s*.108,y,z+t*.108,.023,.36,.023);
-      const hood=new THREE.CylinderGeometry(s>0?.056:.207,s>0?.222:.08,.119,4).rotateY(P/4);
-      detail.add(hood.translate(x,y+s*.269,z),0x635342,'metal');
+      edge(metal,x,y+s*.131,z,.181,.014,.181);
+      for(const t of S)edge(metal,x+s*.076,y,z+t*.076,.008,.256,.008);
+      const hood=new THREE.CylinderGeometry(s>0?.033:.135,s>0?.138:.042,.096,4).rotateY(P/4);
+      detail.add(hood.translate(x,y+s*.19,z),0x635342,'metal');
     }
+    detail.rod([x,y+.23,z],[x,y+.27,z],.009,0x423c37,'metal',8);
   }
   function cypress(x,z,h,base=0,potted=base>0) {
     const phase=x*3.83+z*1.37;
@@ -425,12 +304,6 @@ export function build(l) {
   }
   function barrel(x,z,y=0,solid=true) {
     cask(detail,x,y,z);
-    if(!y) for(const s of S){
-      const yaw=s>0?0:P;
-      const plaque=new THREE.CylinderGeometry(.482,.504,.171,12,1,true,-.445,.89);
-      detail.add(plaque.rotateY(yaw).translate(x,y+.837,z),0x502718,'wood');
-      sign(6,x,y+.837,z,yaw,.4,.148);
-    }
     if (solid) {
       const body=new THREE.CylinderGeometry(0.46,0.46,1.13,10).translate(x,y+0.565,z);
       l.game.physics.addTrimesh(new THREE.Mesh(body),{surface:'wood'}); l.navGeos.push(body);
@@ -438,7 +311,7 @@ export function build(l) {
     l.blob(x,z,1.75,1.75,0,y+0.01);
   }
   const counter=[];
-  const bottle=wineBottles(l,detail,glass,sign,counter);
+  const bottle=wineBottles(l,detail,glass,print,counter);
   // A little of the powdery blue bloom rubs off the ripe skins. Project
   // each berry onto a 32 px swatch, darkening the side against the stalk.
   const pigment=[
@@ -552,7 +425,7 @@ export function build(l) {
   }
   function window(x,y,z,rot=0) {
     const part=(m,u,h,t,w,a,d)=>edge(m,x+u*Math.cos(rot)+t*Math.sin(rot),y+h,z+t*Math.cos(rot)-u*Math.sin(rot),w,a,d,rot);
-    part(stone,0,0,0.02,1.54,2.14,0.18);
+    part(stone,0,0,.038,1.424,2.096,.131);
     frame(detail,x,y,z,rot);
     if (y>3 && y<6 && Math.sin(x*2.71+z*1.23)>.05) flowerBox(detail,x,y,z,rot);
     // Keep local coordinates for the slight warp of each pane.
@@ -562,19 +435,20 @@ export function build(l) {
       const u=(position.getX(i)-x)*Math.cos(rot)-(position.getZ(i)-z)*Math.sin(rot);
       uv.setXY(i,u,position.getY(i)-y);
     }
-    for(let k=-1;k<=1;k++)part(stone,0,k*0.52,0.18,1.23,0.05,0.065);
+    for(let k=-1;k<=1;k++)part(wood,0,k*.468,.177,1.2,.018,.022);
     // The vertical mullion projects beyond the crossing glazing bars.
-    part(stone,0,0,0.18,0.05,1.86,0.09);
+    part(wood,0,0,.18,.036,1.87,.039);
     for(const s of S){
-      part(stone,0,s*1.12,0.17,1.73,0.16,0.41);
-      part('shutter',s*1.058,0,.083,.55,1.9,.151);
+      part(stone,0,s*1.101,.145,1.498,.106,.317);
+      // The two 602 mm leaves close over the 1.20 m opening.
+      part('shutter',s*.962,0,.138,.602,1.892,.031);
       // A shutter is five vertical tongue-and-groove boards between
       // two edge stiles, held open on a pair of iron strap hinges.
       for(let k=-2;k<=2;k++) {
-        const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x51755a : 0x42634d;
-        const u=s*1.058+k*.094;
-        const board=new THREE.PlaneGeometry(.09,1.894).rotateY(rot);
-        board.translate(x+u*Math.cos(rot)+.162*Math.sin(rot),y,z+.162*Math.cos(rot)-u*Math.sin(rot));
+        const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x657462 : 0x556456;
+        const u=s*.962+k*.106;
+        const board=new THREE.PlaneGeometry(.103,1.89).rotateY(rot);
+        board.translate(x+u*Math.cos(rot)+.155*Math.sin(rot),y,z+.155*Math.cos(rot)-u*Math.sin(rot));
         detail.add(board,color,'wood');
       }
     }
@@ -600,16 +474,10 @@ export function build(l) {
     edge(stone,x,h-0.32,z,5.65,0.27,5.65);
     const roof=new THREE.CylinderGeometry(0.64,4.21,4.96,4).rotateY(P/4).translate(x,h+2.48,z);
     l.mesh(slate,roof,{worldUV:1.88});
-    c('brass',v(x,h+4.9,z),v(x,h+6.64,z),0.055,8);
-    sphere('brass',x,h+5.26,z,0.29);
-    l.mesh('burgundy',new THREE.BoxGeometry(flagWidth,.92,.048,flagColumns)
-      .translate(x+.81,h+flagRise,z),trim);
-    for(const s of S) {
-      // Stitch the trim to the two faces without duplicate end caps.
-      for(const t of S) l.mesh('brass',new THREE.PlaneGeometry(flagWidth,.063,flagColumns)
-        .rotateY(t>0?0:P).translate(x+.81,h+flagRise+s*.354,z+t*.032),trim);
-      sign(4,x+.81,h+flagRise,z+s*.035,s>0?0:P,flagWidth*(1-2/flagColumns),.42,flagColumns-2);
-    }
+    // A rolled zinc cap seals the four hip joints at the summit.
+    detail.add(new THREE.CylinderGeometry(.074,.742,.167,4).rotateY(P/4).translate(x,h+5.003,z),0x655e55,'metal');
+    detail.rod([x,h+5.077,z],[x,h+5.487,z],.042,0x6b6255,'metal',8,.014);
+    detail.add(new THREE.IcosahedronGeometry(.073,1).translate(x,h+5.203,z),0x776650,'metal');
   }
   function arch(x,z,y=0,open=true,facing=0) {
     archTrim(detail,x,z,y);
@@ -701,7 +569,7 @@ export function build(l) {
       }
     }
     // The eave stops short of the garden wall. Daylight falls across
-    // both exits and their route boards, leaving the rear in shade.
+    // the openings at either end, leaving the rear in shade.
     const roof=b('planks',30.79*s,4.36,0,4.51,.18,17.78,{nav:false,map:false});
     l.rainShelter(roof);
     edge(slate,30.79*s,4.53,0,4.73,.17,17.82);
@@ -718,23 +586,11 @@ export function build(l) {
       leaf(s*32.72,3.622,z+1.47,2.22,1.47,0,1.51);
     }
     // Two tie beams span the slot between canopy and carriage screen.
-    // Frame the estate name above the visitor map between their braces.
     for(const k of S) {
       edge(wood,s*27.874,3.947,k*2.01,2.103,.223,.182);
       l.beam(wood,v(s*27.04,3.29,k*2.01),v(s*27.81,3.941,k*2.01),.11,.128);
     }
     low(26.66*s,0,.67,7.4,4.19,'plaster');
-    // A garden screen has no room behind it. Orient the vineyard plan
-    // to the actual view from this gate, under an eave over the print.
-    b(wood,27.035*s,2.014,0,.083,1.943,1.943,{...trim,collide:true});
-    edge(stone,27.131*s,3.042,0,.412,.118,2.21);
-    print(s<0?'west':'east',27.081*s,2.014,0,1.814,s*P/2);
-    for(const t of S){
-      edge('shutter',27.081*s,2.014,t*.927,.076,1.937,.057);
-      for(const h of [1.118,2.904])detail.bolt(27.119*s,h,t*.927,.022,0xac8957,s,0,0);
-    }
-    edge(wood,s*27.057,3.67,0,.144,.607,2.36);
-    sign(4,s*27.136,3.67,0,s*P/2,2.24,.534);
     for(const t of S) {
       // The return projects toward the lane to screen even a diagonal
       // from the opposite outermost start. The second turn opens onto
@@ -758,7 +614,6 @@ export function build(l) {
       for(let k=0;k<3;k++)leaf(s*26.95,4.15,t*(3.65+k*.75),1.96,1.17,0,1.47);
     }
     for(const z of [-6.6,6.6]) {
-      const north=z<0;
       // A shallow vine awning hangs from the lantern piers. Stagger the
       // sprays so gaps in the leaves break the shadow across the stone.
       for(const side of S) {
@@ -770,16 +625,16 @@ export function build(l) {
       for(let j=-2;j<=2;j++) {
         const u=z+.799*j;
         const turn=Math.sin(7.2*z+j*4.41);
-        l.beam('cable',v(s*23.7,3.69,u),v(s*25.11,3.663,u),.014,.014);
+        l.beam('cable',v(s*23.7,3.69,u),v(s*25.11,3.663,u),.005,.005);
         detail.rod([s*23.73,3.75,u],[s*25.18,3.68,u+.16*turn],.021,0x795538,'wood',5,.008);
         leaf(24.84*s,3.714,u+.16*turn,1.25+.29*turn,.93+.21*turn,j%2===0?0:1,1.38+turn*.23,false,true);
       }
-      sign((north?0:2)+(north!==(s<0)?1:0),s*23.827,2.053,z,s*P/2,2.25);
-      edge(wood,s*23.78,2.053,z,.076,.656,2.362);
       for(const k of S){
         edge(stone,s*23.79,1.85,z+k*1.98,0.19,3.62,0.38);
-        edge(metal,s*24,2.44,z+k*1.98,0.52,0.12,0.155);
-        lantern(s*24.14,2.19,z+k*1.98);
+        if(k*z<0){
+          edge(metal,s*24,2.453,z+k*1.98,.396,.023,.029);
+          lantern(s*24.14,2.19,z+k*1.98);
+        }
       }
       edge('shutter',s*23.84,0.76,z,0.14,0.79,3.68);
       edge(stone,s*23.84,1.18,z,0.32,0.096,3.84);
@@ -823,17 +678,8 @@ export function build(l) {
   // Keep the central approach to the press clear on both sides.
   low(4,5,2.8,1.9,0.45,'brick');
   c('planks',v(4,0.45,5),v(4,1.45,5),0.81,24);
-  // Keep the flats between vertices clear of the outer stave corners at r=.835.
-  for(const y of [0.54,1.28]) c(metal,v(4,y,5),v(4,y+0.084,5),0.843,48);
-  c(metal,v(4,1.42,5),v(4,3.47,5),0.14,12);
-  for(const s of S) {
-    edge(metal,4+s*1.1,2.35,5,0.28,0.23,0.37);
-    edge('brass',4+s*1.1,0.79,5,0.27,0.24,0.37);
-  }
-  edge(wood,-4,.742,17.351,1.391,.411,.087);
-  print('counter',-4,.742,17.303,1.307,P);
   // Quarter-turn the grain across the head of the press.
-  const beam=new THREE.BoxGeometry(2.85,.29,.4);
+  const beam=new THREE.BoxGeometry(2.698,.242,.276);
   const {normal,position,uv}=beam.attributes;
   for(let i=0;i<position.count;i++) {
     const u=normal.getY(i) ? position.getZ(i) : position.getY(i);
@@ -842,7 +688,7 @@ export function build(l) {
   }
   beam.userData.detailUV=true;
   detail.add(beam.translate(4,3.05,5),0x8c6346,'wood');
-  b('wood',-4,.52,18,3.87,1.04,1.23,{uv:2.2});
+  b('wood',-4,.533,18,3.87,1.066,1.23,{uv:2.2});
   edge('concreteWall',-4,.16,18,3.94,.32,1.30);
   l.blob(-4,18,5.22,2.58);
   setTastingBench(l,detail,print,bottle,counter);
@@ -850,12 +696,12 @@ export function build(l) {
   // sprays cast into the cached shadow map, so gaps follow the actual sun.
   for(const u of [-6.79,-3.87,-.95]) {
     l.beam(wood,v(u,3.81,22.87),v(u,3.81,17.79),.14,.16);
-    l.beam(metal,v(u,5.35,22.87),v(u,3.81,17.96),.017,.017);
+    l.beam(metal,v(u,5.35,22.87),v(u,3.81,17.96),.007,.007);
     detail.box(u,3.8,22.71,.225,.339,.2,0x504032,'metal');
   }
   for(let k=0;k<5;k++) {
     const z=18.08+k*.96;
-    l.beam(k===0?wood:metal,v(-6.94,3.92,z),v(-.80,3.92,z),k===0?.119:.015,k===0?.119:.015);
+    l.beam(k===0?wood:metal,v(-6.94,3.92,z),v(-.80,3.92,z),k===0?.084:.004,k===0?.096:.004);
     for(let j=0;j<6;j++) {
       if(Math.sin(k*3.4+j*1.7)<-.48)continue;
       const u=-6.35+j*.982;
@@ -865,7 +711,7 @@ export function build(l) {
   }
   tasting(l,detail,counter,fruit);
   press(detail);
-  pressDrive(l,detail,print);
+  pressDrive(l,detail);
   drainage(detail);
   barrel(-1.39,18);
   const railHeights=[1.82,3.51,5.16];
@@ -915,13 +761,13 @@ export function build(l) {
   low(0,-20.5,11,5,8.79,'plasterWhite',.36);
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
-  const masonryParts={edge,window,lantern,sign,print,arch,low,leaf,cypress};
+  const masonryParts={edge,window,lantern,print,arch,low,leaf,cypress};
   estate(l,detail,masonryParts);
   cooperage(l,detail,masonryParts);
   estateJoinery(detail,leaf);
   cellar(detail);
-  cellarStore(l,detail,{print,bottle,glass,lantern});
-  terrace(l,detail,{print,bottle});
+  cellarStore(l,detail,{print,bottle,glass});
+  terrace(l,detail,{bottle});
   galleryFloor(detail);
   valley(l);
   patina(l,detail,leaf);

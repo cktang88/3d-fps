@@ -57,7 +57,7 @@ function outerRooms(l,s,edge) {
 
 // The press yard backs onto a locked pair of oak doors. The two faces
 // have their own hinges and ring handles under the projecting archivolt.
-function pressGate(l,d,{edge,arch,sign,lantern}) {
+function pressGate(l,d,{edge,arch,lantern}) {
   l.box('plasterWhite',0,2.66,9.47,4.94,5.32,1.2);
   edge('chalk',0,5.28,9.47,5.22,.19,1.61);
   hipRoof(l,0,5.37,9.47,5.48,2.14,.76);
@@ -73,19 +73,17 @@ function pressGate(l,d,{edge,arch,sign,lantern}) {
     for(const side of sides) {
       edge('woodDark',side*.063,1.608,z+face*.154,.119,3.214,.074);
       const x=side*.308;
-      edge('metalDark',x,1.31,z+face*.17,.193,.275,.101);
-      d.add(new THREE.TorusGeometry(.139,.022,6,16).translate(x,1.23,z+face*.259),0xbe9153,'metal');
-      d.rod([x,1.365,z+face*.19],[x,1.365,z+face*.293],.044,0xc48d4c,'metal',8);
+      edge('metalDark',x,1.126,z+face*.151,.109,.171,.032);
+      d.add(new THREE.TorusGeometry(.067,.01,6,16).translate(x,1.101,z+face*.198),0x96734b,'metal');
+      d.rod([x,1.163,z+face*.151],[x,1.163,z+face*.213],.02,0x957755,'metal',8);
     }
     gateDetails(d,z,face,lantern);
-    edge('woodDark',0,3.68,z+face*.159,2.4,.68,.128);
-    sign(4,0,3.68,z+face*.231,face>0?0:pi,2.29,.573);
   }
 }
 
 // The barrel store opens into a single, lower passage under the gallery.
 // A shallow segmental vault keeps the view down from the upper arcade.
-function cellarPortico(l,{edge,lantern,sign,leaf}) {
+function cellarPortico(l,{edge,lantern,leaf}) {
   const front=-9.42, back=-5.53;
   vault(l,0,front,back,2,2.11,.88,3.78,'plasterWhite');
   l.doors.push({name:'Cellar portico',x:0,z:back,nx:0,nz:1,w:3.86,y0:0,top:2.11});
@@ -118,14 +116,11 @@ function cellarPortico(l,{edge,lantern,sign,leaf}) {
       const x=s*(2.82+i*1.26);
       leaf(x,3.84+.1*Math.sin(4*x),back+.09,1.81,1.05+.46*Math.cos(x*5),i%2,.29*x);
     }
-    edge('metalDark',s*2.106,2.01,back+.37,.068,.075,.428);
-    lantern(s*2.106,1.765,back+.52);
+    if(s<0) {
+      edge('metalDark',s*2.106,2.027,back+.37,.03,.025,.371);
+      lantern(s*2.106,1.765,back+.52);
+    }
   }
-  // Visitors need the name before choosing a passage. A single plate
-  // on the arch leaves the two side walls clear for people rolling casks.
-  edge('woodDark',0,3.518,back+.226,1.455,.375,.084);
-  sign(5,0,3.518,back+.271,0,1.39,.312);
-  for(const s of sides)edge('metalDark',s*.619,3.53,back+.098,.057,.295,.221);
 }
 
 function vinePassage(l,s,{edge,arch,window,lantern,leaf}) {
@@ -144,8 +139,10 @@ function vinePassage(l,s,{edge,arch,window,lantern,leaf}) {
     arch(x,z,0,true,t);
     // Only the longer eastern wall clears the return by the garden.
     if(t===1 && s===1) window(x+4.051,3.665,6.108,pi/2);
-    edge('metalDark',x+t*1.81,2.535,mid,.366,.072,.08);
-    lantern(x+t*1.69,2.31,mid);
+    if(t===s) {
+      edge('metalDark',x+t*1.81,2.567,mid,.366,.028,.034);
+      lantern(x+t*1.69,2.31,mid);
+    }
     for(let i=0;i<4;i++) {
       const offset=1.12+.41*Math.sin(3*i+4*x);
       leaf(x+(i<2?-1:1)*(2.54+1.05*(i%2)),5.41-offset*.15,z+.122*t,1.73,offset,i%2,.3*t);

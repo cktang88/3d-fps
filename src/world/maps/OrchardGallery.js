@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { solidParts } from './OrchardCollision.js';
 import { oakBoard } from './OrchardCask.js';
 
 const sides = [-1,1];
@@ -8,7 +8,7 @@ export const flight={bottom:18,z:-13,width:4,rise:3,run:7};
 const {bottom,z,width,rise,run}=flight;
 const top=bottom-run, count=Math.round(rise/.2);
 const tread=run/count, step=rise/count;
-const railWidth=.067, offset=width/2-.112;
+const gripRadius=.021, railWidth=.044, offset=width/2-.112;
 
 // Turn the rail back under the parapet on the short landing. Each
 // upright foot shares the centre line of a stone tread. Model both the
@@ -19,38 +19,44 @@ export function orchardStairs(level,d,side) {
   const bars={metal:[],wood:[]};
   for(let i=0;i<count;i++) {
     const y=(i+1)*step, x=side*(bottom-i*tread);
-    d.box(x,y-.025,z,.057,.052,width-.01,0xd9b77e,'stone');
-    d.box(x,y-.083,z,.017,.047,width-.06,0x745443,'stone');
-    for(const s of sides)d.box(...at(i+.5,y+.004,s*offset),tread-.021,.012,.139,0x82765b,'stone');
+    d.box(x,y-.017,z,.043,.034,width-.01,0xc0a982,'stone',.004);
+    d.box(x,y-.042,z,.009,.014,width-.06,0x745443,'stone');
   }
   for(const s of sides) {
     const w=s*offset;
     const x=side*top;
     const heights=[.434,1.061];
-    for(let i=0;i<count;i++) {
-      const y=(i+1)*step, h=i*step+1.161;
-      const post=i%7===0;
-      const start=at(i+.5,y+.01,w), end=at(i+.5,h,w);
-      bars.metal.push(d.rod(start,end,post?.036:.017,iron,'metal',post?8:6));
-      if(post) {
-        d.box(...at(i+.5,y+.035,w),.147,.063,.128,iron,'metal');
-        for(const j of [.081,.793])d.rod(at(i+.5,y+j,w),at(i+.5,y+j+.045,w),.046,brass,'metal',8);
-      }
+    // The iron bar stock is narrow. Add intermediate pickets to
+    // keep the open gap around 103 mm. Each newel is socketed to stone
+    // every three treads. The midrail and wood cap bind the five bays.
+    function upright(u,y,v,h,post) {
+      const a=post?.032:.014;
+      bars.metal.push(d.box(u,(y+h)/2,v,a,h-y,a,iron,'metal'));
+      if(!post)return;
+      bars.metal.push(d.box(u,y+.006,v,.082,.012,.07,0x574b41,'metal'));
+      for(const k of sides)d.bolt(u+k*.029,y+.012,v,.006,brass,0,1,0);
+      for(const a of [y+.05,h-.104])d.box(u,a,v,.041,.017,.041,0x866548,'metal');
+    }
+    for(let k=0;k<count*4;k++) {
+      const i=(k+.5)/4, y=(Math.floor(i)+1)*step;
+      upright(...at(i,y,w),i*step+heights[1],k%12===0);
     }
     for(const h of heights) {
-      const grip=h===heights[1], r=grip?.034:.019;
-      const low=at(.5,h+.1,w), high=at(count,h+rise,w), end=[x,h+rise,z+s*3.288];
+      const grip=h===heights[1], r=grip?gripRadius:.009;
+      const low=at(.125,h+.125*step,w), high=at(count,h+rise,w), end=[x,h+rise,z+s*3.288];
       const kind=grip?'wood':'metal';
-      bars[kind].push(d.rod(low,high,r,grip?oak:iron,kind,8));
-      bars[kind].push(d.rod(high,end,r,grip?oak:iron,kind,8));
+      bars[kind].push(d.rod(low,high,r,grip?oak:iron,kind,12));
+      bars[kind].push(d.rod(high,end,r,grip?oak:iron,kind,12));
       if(grip) {
-        // End returns are kept inside the flight so sleeves cannot catch.
-        d.pipe([low,at(.34,h+.022,w),at(.34,h-.054,w),at(.5,h-.103,w)],r,oak,'wood',7,7);
-        d.rod([x,h+rise,z+s*3.158],end,.052,iron,'metal',8);
+        // Return the end to the first newel to leave no projecting tip.
+        bars.wood.push(d.pipe([low,at(.016,h-.014,w),at(.018,h-.082,w),at(.125,h-.109,w)],
+          r,oak,'wood',10,10));
+        bars.metal.push(d.rod([x,h+rise,z+s*3.239],end,.024,iron,'metal',10));
+        bars.metal.push(d.rod([x,h+rise-.032,z+w],[x,h+rise+.017,z+w],.024,iron,'metal',10));
       }
     }
-    for(const u of [offset,2.227,2.564,2.901,3.238])
-      bars.metal.push(d.rod([x,rise,z+s*u],[x,rise+1.062,z+s*u],u===offset?.034:.017,iron,'metal',7));
+    for(let k=0;k<=13;k++)
+      upright(x,rise,z+s*(offset+k*.106),rise+heights[1],k===0||k===13);
     // A clip surface keeps bodies between the rails. It follows the stair
     // pitch and lets bullets pass through the open gaps in the ironwork.
     const guard=new THREE.BoxGeometry(run,1.074,railWidth);
@@ -69,12 +75,12 @@ export function orchardStairs(level,d,side) {
   // A round through a gap clears the clip above. A direct hit on a
   // banister uses the visible rod profile and the struck material.
   for(const [surface,parts] of Object.entries(bars))
-    level.game.physics.addTrimesh(new THREE.Mesh(mergeGeometries(parts)),{surface});
+    solidParts(level,surface,parts);
 }
 
 // At the tasting terrace, two retired barrels serve as the table
 // supports. A shallow top spreads the load across their rims.
-export function terrace(level,d,{print,bottle}) {
+export function terrace(level,d,{bottle}) {
   for(const s of sides) {
     const x=s*4.81, z=-14.57, top=4.196;
     level.box('wood',x,top-.029,z,2.036,.058,.954,{render:false,nav:false,map:false});
@@ -88,13 +94,19 @@ export function terrace(level,d,{print,bottle}) {
       d.box(x,top-.102,z+v,.084,.094,.211,0x643d23,'wood');
     }
     const a=x-s*.234;
-    oakBoard(d,a,top+.039,z,.417,.076,.242,0x6b3a25);
-    print('table',a,top+.039,z+.122,.194);
+    oakBoard(d,a,top+.008,z,.406,.016,.231,0x785236);
     // One end is set up with bottles, the other has only the empty tray.
-    for(const k of sides)d.box(a+.197*k,top+.052,z,.024,.098,.24,0xb98857,'wood');
+    for(const k of sides) {
+      oakBoard(d,a,top+.024,z+.112*k,.38,.031,.009,0x986841);
+      d.box(a+.197*k,top+.036,z,.014,.051,.232,0xb1885d,'wood');
+      // Wire handles are fixed to the end grain, clear of the bottles.
+      const u=a+.197*k;
+      d.pipe([[u,top+.056,z-.052],[u,top+.087,z-.048],[u,top+.089,z+.048],
+        [u,top+.056,z+.052]],.004,0x9b8865,'metal',5,8);
+    }
     if(s<0) {
-      bottle(a+.09,z-.025,top+.077,0);
-      bottle(a-.08,z+.018,top+.077,1);
+      bottle(a+.09,z-.025,top+.016,0);
+      bottle(a-.08,z+.018,top+.016,1);
     }
     // The single cask opposite is a stand-up table against the parapet.
     d.rod([4.61*s,4.138,-11.1],[4.61*s,4.187,-11.1],.502,oak,'wood',24);

@@ -17,35 +17,34 @@ function patch(d, kind, points, colors, faces) {
   d.add(g, 0xffffff, kind);
 }
 
-// Lamps on either side of the courtyard shutters. Ground glass reflects
+// One lamp beside each courtyard window. Ground glass reflects
 // the pale court through a darker rim beneath the wrought iron cap.
 function lamp(d, x, z, face) {
   const at = (y, depth) => [x, y, z + face * depth];
-  d.box(...at(2.583,.41),.075,.088,.336,iron,'metal');
-  d.box(...at(2.316,.532),.152,.36,.173,0xd9c990,'paint');
+  d.box(...at(2.316,.532),.122,.194,.126,0xcbbea1,'paint');
   for(const a of sides){
-    d.box(...at(2.316+.192*a,.532),.252,.061,.224,0x463835,'metal',.015);
-    for(const t of sides)d.box(x+.083*a,2.316,z+face*.532+.091*t,.018,.36,.018,iron,'metal');
+    d.box(...at(2.316+.104*a,.532),.156,.016,.16,0x463835,'metal',.003);
+    for(const t of sides)d.box(x+.062*a,2.316,z+face*.532+.064*t,.008,.194,.008,iron,'metal');
+    d.box(...at(2.316+.121*a,.414),.02,.021,.294,iron,'metal');
   }
-  d.box(...at(2.278, .267), .125, .73, .037, iron, 'metal');
-  for (const y of [1.95, 2.61]) d.bolt(...at(y, .286), .015, rubbed, 0, 0, face);
-  d.box(...at(2.08, .414), .045, .031, .284, iron, 'metal');
+  d.box(...at(2.308,.262),.074,.368,.026,iron,'metal');
+  for(const y of [2.153,2.463])d.bolt(...at(y,.275),.008,rubbed,0,0,face);
   // The iron scroll rises from the wall into the underside of the shelf.
-  d.pipe([at(1.972,.28),at(1.964,.32),at(2.013,.387),
-    at(2.066,.466),at(2.052,.516),at(2.027,.486)], .014, iron, 'metal', 4, 10);
+  d.pipe([at(2.136,.272),at(2.109,.327),at(2.139,.387),
+    at(2.186,.466),at(2.168,.51),at(2.14,.486)],.007,iron,'metal',5,10);
   const center = z + face * .532;
   for (const side of [0, -1, 1]) {
-    const panel = new THREE.PlaneGeometry(side ? .17 : .152, .328, 2, 3);
+    const panel = new THREE.PlaneGeometry(side ? .124 : .118, .181, 2, 3);
     const color = [], uv = panel.attributes.uv;
     for (let i = 0; i < uv.count; i++) {
       const u = uv.getX(i), h = uv.getY(i);
       const rim = Math.abs(u - .5) * 2;
       const glaze=(.71-.24*rim)*(.91+.25*h);
-      color.push(glaze,glaze*.88,glaze*.7);
+      color.push(glaze,glaze*.938,glaze*.82);
     }
     panel.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     const yaw = side ? side * Math.PI / 2 : face > 0 ? 0 : Math.PI;
-    panel.rotateY(yaw).translate(x + .078 * side, 2.316, center + (side ? 0 : face * .089));
+    panel.rotateY(yaw).translate(x + .062 * side, 2.316, center + (side ? 0 : face * .064));
     d.add(panel, 0xffffff, 'paint');
   }
 }
@@ -98,11 +97,11 @@ function masonry(d, s, z, along, rand) {
 function hitch(l, d, s, t) {
   // Hitching rings at the outer turns of the carriage entrance.
   const z = t * 8.04;
-  d.box(s * 27.007, 1.507, z, .036, .218, .14, iron, 'metal');
-  for (const a of sides) d.bolt(s * 27.025, 1.51 + .071*a, z, .017, rubbed, s, 0, 0);
-  const loop = new THREE.TorusGeometry(.124, .014, 5, 16);
-  d.add(loop.rotateY(Math.PI / 2).translate(s * 27.061, 1.374, z), iron, 'metal');
-  d.rod([s * 27.02,1.493,z], [s * 27.085,1.493,z], .032, iron, 'metal', 8);
+  d.box(s * 27.004, 1.482, z, .018, .144, .077, iron, 'metal');
+  for (const a of sides) d.bolt(s * 27.013, 1.482 + .049*a, z, .009, rubbed, s, 0, 0);
+  const loop = new THREE.TorusGeometry(.058, .007, 6, 20);
+  d.add(loop.rotateY(Math.PI / 2).translate(s * 27.044, 1.424, z), iron, 'metal');
+  d.rod([s * 27.011,1.482,z], [s * 27.059,1.482,z], .016, iron, 'metal', 8);
   l.decalA('leak3', v(s * 26.995, 1.073, z), v(s,0,0), .225, .87, 0, { lift:.005 });
 }
 
@@ -113,7 +112,7 @@ function planter(d, leaf, s, z, rand) {
   for (let j = 0; j < 18; j++) {
     const panel = new THREE.PlaneGeometry(.197, .68);
     panel.rotateY(side).translate(x + s*.005, .761, z + (j - 8.5) * .204);
-    d.add(panel, j % 3 ? 0x30644e : 0x365542, 'paint');
+    d.add(panel, j % 3 ? 0x485d4d : 0x465345, 'paint');
   }
   for (const a of sides) {
     d.box(x + s*.012, .76 + .334*a, z, .049, .066, 3.67, 0x435943, 'wood');
@@ -142,7 +141,7 @@ export function patina(l, detail, leaf) {
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (const s of sides) {
     for (const t of sides) {
-      for (const x of [28.24,31.96]) lamp(detail, s*x, t*9.05, -t);
+      lamp(detail, s*31.96, t*9.05, -t);
       hitch(l, detail, s, t);
       masonry(detail, s, t * 1.29, t, rand);
       masonry(detail, s, t * 8.03, t, rand);

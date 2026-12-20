@@ -6,7 +6,7 @@ const tube=(points,n)=>new THREE.LatheGeometry(points.map(p=>new THREE.Vector2(.
 
 // A 75 cl bottle is about 30 cm tall. Shoulder, capsule, lip and label
 // all follow the same axis. Orient the paper towards the reading side.
-export function wineBottles(l,d,glass,sign,contacts) {
+export function wineBottles(l,d,glass,print,contacts) {
   return (x,z,y,lot,opened=false) => {
     const table=z>0, loft=y>3;
     const height=lot?.316:.302;
@@ -20,7 +20,7 @@ export function wineBottles(l,d,glass,sign,contacts) {
     const paper=new THREE.CylinderGeometry(r+.001,r+.001,.097,16,1,true);
     d.add(paper.translate(x,y+.104,z),lot?0xf0c993:0xf4e8c4,'paint');
     const yaw=(table?Math.PI:0)+.49*Math.sin(x*73+z*19);
-    sign(7,x,y+.104,z,yaw,.112,.088,0,lot);
+    print('bottle'+lot,x,y+.104,z,.109,yaw,0,0,r+.0021);
     const reach=y+height-(opened?.023:0);
     d.rod([x,y+height-.053,z],[x,reach,z],.016,lots[lot].cap,'metal',12);
     if(opened)d.rod([x,y+height-.006,z],[x,y+height-.001,z],.01,0x130f0e,'paint',10);
@@ -81,10 +81,18 @@ export function setTastingBench(l,d,print,bottle,contacts) {
       d.add(sample.translate(x,1.121,z),lot?0xd7ab50:0x691831,'metal');
     }
   }
-  d.box(-2.651,1.139,17.794,.454,.038,.127,0x603621,'wood',.007);
-  for(let i=-3;i<=3;i++)contacts.push([-2.651+i*.062,17.794,.031,.49]);
-  d.box(-2.651,1.256,17.794,.412,.226,.021,0x6b5431,'wood',.006);
-  print('wines',-2.651,1.256,17.781,.386,Math.PI);
+  // A small price card slips into a cut in a low wooden foot.
+  d.box(-2.651,1.128,17.794,.124,.016,.047,0x614733,'wood',.002);
+  for(let i=-2;i<=2;i++)contacts.push([-2.651+i*.024,17.794,.012,.44]);
+  d.box(-2.651,1.175,17.794,.151,.087,.002,0xcabc9e,'paint');
+  print('wines',-2.651,1.175,17.792,.15,Math.PI);
+  // The host keeps a tear-off order pad and pencil on the working side,
+  // away from wet rims. The card faces guests on the opposite edge.
+  d.box(-4.222,1.126,18.306,.119,.012,.157,0xb4a993,'paint',0,.13);
+  print('order',-4.222,1.133,18.306,.118,.13,-Math.PI/2);
+  d.rod([-4.125,1.124,18.22],[-4.102,1.124,18.352],.004,0x885737,'wood',6);
+  d.rod([-4.102,1.124,18.352],[-4.1,1.124,18.363],.004,0xba9974,'wood',6,.001);
+  for(const s of [-1,1])contacts.push([-4.221,18.306+s*.031,.044,.32]);
   // A dark spittoon beside the host's end of the table.
   const bowl=tube([[.074,0],[.093,.012],[.113,.132],[.111,.171],
     [.119,.19],[.111,.194],[.042,.144],[.039,.103]],18);

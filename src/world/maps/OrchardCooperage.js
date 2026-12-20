@@ -65,7 +65,7 @@ function braceHead(d,x,bands,wood) {
 
 // A full-size oak tun rests on two chocks. The side tap and drip tray
 // leave the hatch accessible for washing out the lees.
-function tun(l,d,x,lot,{edge,sign}) {
+function tun(l,d,x,lot,{print}) {
   const body=new THREE.LatheGeometry([[1.23,22.96],[1.317,23.53],[1.361,24.08],
     [1.311,24.71],[1.228,25.215],[1.109,25.215],[1.109,25.125]]
     .map(p=>new THREE.Vector2(...p)),36).rotateX(pi/2).translate(x,1.91,0);
@@ -83,14 +83,14 @@ function tun(l,d,x,lot,{edge,sign}) {
     bands.push(d.box(x+s*.919,.533,25.285,.27,.13,.067,0x4d443e,'metal'));
   }
   braceHead(d,x,bands,wood);
-  wood.push(edge(dark,x,2.128,25.162,.723,.365,.052));
-  sign(8,x,2.128,25.196,0,.68,.327,0,lot);
-  for(const s of sides)d.bolt(x+.349*s,2.128,25.19,.01,0xa5906d);
+  // Stamp the serial and lot into the existing head batten.
+  print('tun'+lot,x,2.46,25.2175,.134);
   const tap=x+.43;
-  bands.push(d.rod([tap,1.222,25.13],[tap,1.222,25.216],.137,0x563329,'metal',12));
-  bands.push(d.pipe([[tap,1.222,25.204],[tap,1.222,25.34],[tap,1.166,25.397],[tap,1.086,25.397]],.054,0xcc904e,'metal',8,7));
-  bands.push(d.rod([tap,1.224,25.278],[tap,1.476,25.278],.027,0xad7335,'metal',8));
-  wood.push(d.rod([tap-.131,1.476,25.278],[tap+.131,1.476,25.278],.032,0x92512b,'wood',9));
+  bands.push(d.rod([tap,1.222,25.13],[tap,1.222,25.179],.076,0x614537,'metal',12));
+  bands.push(d.pipe([[tap,1.222,25.166],[tap,1.222,25.34],[tap,1.166,25.397],[tap,1.086,25.397]],.026,0xac7e4e,'metal',9,9));
+  bands.push(d.rod([tap,1.168,25.278],[tap,1.27,25.278],.043,0x8e673f,'metal',8));
+  bands.push(d.rod([tap,1.261,25.278],[tap,1.362,25.278],.013,0x956b36,'metal',8));
+  wood.push(d.rod([tap-.082,1.362,25.278],[tap+.082,1.362,25.278],.018,0x8d6147,'wood',9));
   // A slotted drip tray just under the draw tap. The projecting brass
   // brackets anchor in the plinth, clear of the removable stave head.
   for(const s of sides){
@@ -120,12 +120,12 @@ export function cooperage(l,d,parts) {
       wide?.404:.556,.407,wide?.471:.268,i%3?0xccad82:0xdab98d,'stone');
   }
   const outlet=[[13.174,5.112,13.536],[13.023,4.93,13.515],[12.987,4.63,13.566]];
-  d.pipe(outlet,.064,0x614436,'metal',8,5);
-  d.rod(outlet[2],[12.987,.358,13.566],.065,0x70503a,'metal',9);
-  d.pipe([[12.987,.39,13.566],[12.955,.264,13.566],[12.832,.165,13.566]],.073,0x4f3728,'metal',8,5);
+  d.pipe(outlet,.043,0x614436,'metal',8,5);
+  d.rod(outlet[2],[12.987,.358,13.566],.043,0x70503a,'metal',9);
+  d.pipe([[12.987,.39,13.566],[12.955,.264,13.566],[12.832,.165,13.566]],.049,0x4f3728,'metal',8,5);
   for (const y of [.55,2.41,4.33]) {
-    d.box(13.076,y,13.566,.114,.067,.097,0x433729,'metal');
-    d.rod([12.987,y-.046,13.566],[12.987,y+.046,13.566],.079,0x403730,'metal',9);
+    d.box(13.06,y,13.64,.095,.026,.174,0x433729,'metal');
+    d.rod([12.987,y-.016,13.566],[12.987,y+.016,13.566],.048,0x403730,'metal',9);
   }
   for(const z of [16.52,20.79])window(8.731,2.14,z,-pi/2);
   // A pair of outward-facing loading doors opens onto the cart road.
@@ -164,7 +164,7 @@ export function cooperage(l,d,parts) {
     // One task lamp between the taps. The covered loading side has
     // separate light along the path to the doors.
     if(k===0) {
-      edge(iron,x,4.226,25.492,.103,.087,.614);
+      edge(iron,x,4.22,25.492,.037,.032,.566);
       lantern(x,3.956,25.728);
     }
     leaf(x,5.169,25.747,2.371,1.473,Math.abs(k));
@@ -179,7 +179,7 @@ export function cooperage(l,d,parts) {
     for(const h of [.216,3.681])edge('concreteWall',20.295,h,z,.771,.39,.757);
     edge(dark,18.37,4.018,z,4.737,.242,.224);
     l.beam(dark,v(20.28,3.1,z),v(19.27,4.037,z),.154,.166);
-    edge(iron,19.63,3.829,z,.051,.411,.056);
+    edge(iron,19.63,3.829,z,.023,.289,.023);
     lantern(19.63,3.464,z);
   }
   for(let i=0;i<6;i++) {

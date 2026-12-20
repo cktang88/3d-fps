@@ -55,13 +55,13 @@ export function vent(d, x, z, yaw, width, height, paint) {
     d.box(...at(u,y,v),w,h,depth,color,kind,0,yaw,tilt);
   part(0,height,.027,width,.994,.068,0x372821,'wood');
   for (const k of sides) {
-    part(k*(width/2+.06),height,.048,.135,1.062,.107,stone,'stone');
-    part(0,height+k*.548,.077,width+.393,.138,.197,k>0?light:stone,'stone');
-    part(k*(width/2-.046),height,.091,.09,.973,.117,dark,'wood');
-    for (const t of sides) d.bolt(...at(k*(width/2-.046),height+t*.344,.147),.021,brass,s,0,c);
+    part(k*(width/2+.046),height,.048,.097,1.026,.107,stone,'stone');
+    part(0,height+k*.551,.077,width+.276,.101,.197,k>0?light:stone,'stone');
+    part(k*(width/2-.034),height,.091,.067,.995,.117,dark,'wood');
+    for (const t of sides) d.bolt(...at(k*(width/2-.034),height+t*.344,.147),.012,brass,s,0,c);
   }
   for (let i=-3; i<=3; i++) {
-    part(0,height+i*.134,.097,width-.181,.116,.052,paint,'wood',-.31);
+    part(0,height+i*.134,.097,width-.132,.116,.052,paint,'wood',-.31);
   }
 }
 
@@ -97,24 +97,24 @@ export function wallVine(d,leaf,x,z,yaw,span,phase) {
 // of the loop meet the rack, with the lower tail returning to the bib.
 function waterPoint(d,x,z,s) {
   const at=(a,y,w)=>[x+s*w,y,z-s*a];
-  d.rod(at(-.389,0,.075),at(-.389,1.046,.075),.021,0x836342,'metal',8);
+  d.rod(at(-.389,0,.075),at(-.389,1.046,.075),.014,0x836342,'metal',8);
   for(const h of [.26,.85]){
-    d.box(...at(-.389,h,.052),.1,.064,.079,iron,'metal');
-    d.rod(at(-.389,h-.013,.076),at(-.389,h+.013,.076),.032,0x73644e,'metal',8);
+    d.box(...at(-.389,h,.043),.064,.027,.056,iron,'metal');
+    d.rod(at(-.389,h-.013,.076),at(-.389,h+.013,.076),.019,0x73644e,'metal',8);
   }
-  d.rod(at(-.389,1.04,.073),at(-.389,1.04,.173),.031,brass,'metal',8);
-  d.rod(at(-.389,1.065,.115),at(-.389,1.136,.115),.014,brass,'metal',6);
-  d.rod(at(-.451,1.136,.115),at(-.327,1.136,.115),.016,0x62452c,'wood',7);
-  d.box(...at(.066,1.37,.094),.192,.049,.266,iron,'metal');
-  d.box(...at(.066,1.39,.182),.031,.102,.245,iron,'metal');
+  d.rod(at(-.389,1.04,.073),at(-.389,1.04,.173),.02,brass,'metal',8);
+  d.rod(at(-.389,1.052,.115),at(-.389,1.136,.115),.009,brass,'metal',6);
+  d.rod(at(-.451,1.136,.115),at(-.327,1.136,.115),.008,0x62452c,'wood',7);
+  d.box(...at(.066,1.37,.094),.192,.019,.245,iron,'metal');
+  d.box(...at(.066,1.39,.182),.015,.086,.232,iron,'metal');
   const hose=[at(-.389,1.04,.175),at(-.371,.91,.175),at(-.206,.77,.156)];
   for(let j=0;j<=53;j++) {
     const a=-2.28+Math.PI*j/8;
     hose.push(at(.062+.26*Math.cos(a),1.07+.339*Math.sin(a),.156-.0019*j));
   }
   hose.push(at(.356,.929,.072),at(.391,.743,.065));
-  d.pipe(hose,.014,0x304835,'paint',5,64);
-  d.rod(hose.at(-2),hose.at(-1),.021,brass,'metal',7);
+  d.pipe(hose,.01,0x304835,'paint',5,64);
+  d.rod(hose.at(-2),hose.at(-1),.014,brass,'metal',7);
 }
 
 // The two parallel garden walls carry a narrow grape arbour. Mortised
@@ -182,26 +182,22 @@ function washFountain(d, leaf) {
       d.box(face+.062*s,.55,z+.535*t,.192,.28,.166,shade,'stone',0,0,0,-s*.323);
     }
     // A turned brass spout and a narrow grate seated inside the rim.
-    d.rod(at(1.604,.04),at(1.604,.092),.22,0x615039,'metal',18);
-    d.rod(at(1.604,.083),at(1.604,.124),.146,brass,'metal',12);
-    d.pipe([at(1.604,.11),at(1.604,.192),at(1.546,.228),at(1.465,.228)],.053,0x986531,'metal',9,7);
-    d.rod(at(1.516,.228),at(1.46,.228),.062,brass,'metal',10);
+    d.rod(at(1.33,.04),at(1.33,.072),.091,0x615039,'metal',16);
+    d.rod(at(1.33,.069),at(1.33,.107),.057,0x94704c,'metal',12);
+    d.pipe([at(1.33,.094),at(1.33,.15),at(1.306,.187),at(1.251,.187)],.019,0x866447,'metal',9,7);
+    d.rod(at(1.265,.187),at(1.238,.187),.026,0x9a804d,'metal',10);
+    d.rod(at(1.237,.187),at(1.239,.187),.017,0x2c2721,'metal',10);
+    // Quarter-turn valve stem and cross handle behind the outlet.
+    d.rod(at(1.328,.132),at(1.396,.132),.011,brass,'metal',8);
+    d.rod([face+s*.132,1.396,z-.052],[face+s*.132,1.396,z+.052],.009,brass,'metal',8);
     d.box(...at(.715,.098),.32,.189,1.676,stone,'stone',.035);
     d.box(...at(.81,.118),.223,.03,1.422,iron,'metal');
     d.box(...at(.811,.256),.058,.091,1.621,light,'stone');
     for(let j=-4;j<=4;j++)d.box(face+s*.137,.828,z+j*.149,.196,.023,.026,0x8f795b,'metal');
     for(const y of [.365,3.327])d.box(face+s*.062,y,z,.138,.114,2.73,stone,'stone');
   }
-  // The estate crest faces the vines. A raised bunch of grapes sits
-  // inside an iron hoop on the end block of the stonework.
+  // Three stone courses return across the bare end of the wash wall.
   for(const y of [.39,2.859,3.247])d.box(x,y,13.284,1.539,.134,.132,stone,'stone');
-  d.rod([x,1.995,13.233],[x,1.995,13.28],.575,shade,'stone',28);
-  d.add(new THREE.TorusGeometry(.558,.052,6,24).translate(x,1.995,13.296),iron,'metal');
-  for(let j=0;j<3;j++)for(let i=0;i<=j;i++) {
-    d.add(new THREE.IcosahedronGeometry(.11,1).scale(1,1,.63)
-      .translate(x+(i-j/2)*.214,1.71+j*.189,13.291),brass,'metal');
-  }
-  d.pipe([[x,2.171,13.296],[x+.048,2.345,13.296],[x+.203,2.386,13.296]],.031,iron,'metal',5,6);
   d.box(x,3.791,11.53,.252,.223,4.077,dark,'wood');
   for(let i=0;i<5;i++) {
     const u = 10.079+i*.797;

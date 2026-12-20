@@ -7,6 +7,7 @@ import { Ballistics } from '../../src/game/Ballistics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { extractEmitters } from '../../src/world/Emitters.js';
 import { oakBoard, oakHead } from '../../src/world/maps/OrchardCask.js';
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
 import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
@@ -221,13 +222,75 @@ test('Orchard working areas',async t=>{
     assert(!cover([0,4.7,-13]));
   });
 
+  await t.test('the approaches are bare and printing is confined to working surfaces',()=>{
+    const [material,{geos}]=[...level.batches].find(([m])=>m.name==='estate');
+    assert.equal(material.emissiveIntensity,0);
+    assert.equal(material.map.image.height,1024);
+    let books=0,rooms=0;
+    for(const {g} of geos) {
+      g.computeBoundingBox();
+      const size=g.boundingBox.getSize(new Vector3());
+      const span=Math.max(size.x,size.z), mid=g.boundingBox.getCenter(new Vector3());
+      if(span>.18) {
+        books++;
+        assert(size.y<.001&&span<.4&&Math.abs(mid.y-.882)<.002,'large lettering outside the book');
+      }
+      if(Math.abs(mid.x)>20) {
+        rooms++;
+        assert(Math.abs(mid.x)>32.85&&Math.abs(mid.z)<.1,'printing away from the occupied rooms');
+      }
+    }
+    assert.equal(books,1);
+    assert.equal(rooms,2);
+    for(const s of [-1,1]) {
+      const toward=[-s,0,0];
+      const screen=cast([s*28.5,1.563,0],toward,2);
+      assert.equal(screen.data.surface,'concrete');
+      assert(Math.abs(screen.point.x-26.995*s)<.001);
+      for(const z of [-6.6,6.6]) {
+        const wall=cast([s*25,1.87,z],toward,2);
+        assert.equal(wall.data.surface,'concrete');
+        assert(Math.abs(wall.point.x-23.785*s)<.001);
+      }
+    }
+    for(const x of [-.21,0,.21]) {
+      const arch=cast([x,3.518,-5],back,.6);
+      assert.equal(arch.data.surface,'concrete');
+      assert(Math.abs(arch.point.z+5.53)<.001);
+    }
+  });
+
+  await t.test('reflectors face the handling aisle and the transfer gear clears the shelf',()=>{
+    const {lamps,vpls}=extractEmitters(level);
+    const work=p=>Math.abs(p.x)<5&&p.z< -10&&p.z> -17&&p.y<2.68;
+    const fixtures=lamps.filter(({pos})=>work(pos));
+    const lights=vpls.filter(v=>v.kind==='point'&&work(v.p));
+    assert.equal(fixtures.length,2);
+    assert.equal(lights.length,2);
+    for(const {pos,facing} of fixtures) {
+      assert(facing.y<-.8&&pos.y>2.22);
+      assert(lights.some(({p,light})=>p.distanceTo(pos)<.05&&light.userData.down));
+      assert(stand(pos.x,0,pos.z));
+    }
+    const wheel=puncheons.find(c=>c.mobile);
+    assert.equal(cast([wheel.x+.362,.054,wheel.z+1],back,1).data.surface,'metal');
+    // Through the middle of the coil, reach the wall panel. Offset to
+    // the right to strike a hose fitting. Check space below the union.
+    assert.equal(cast([4.74,1.502,-16.8],back,1.2).data.surface,'wood');
+    assert.equal(cast([5.123,1.116,-16.8],back,1.2).data.surface,'metal');
+    assert.equal(cast([5.123,.96,-16.8],back,1.2).data.surface,'wood');
+  });
+
   await t.test('vessels, cupboard doors and backing stop shots at the wood',()=>{
     for(const {x,z,i} of puncheons) {
       const head=cast([x+.219,.66,z+1],back,1);
       assert.equal(head.data.surface,'wood');
       assert(Math.abs(head.point.z-z-.516)<.002);
-      const card=cast([x,.71,z+1],back,1);
-      assert(Math.abs(card.point.z-z-.5345)<.002);
+      const phase=x*17.7+z*9.39;
+      const card=cast([x+.085*Math.cos(phase*.519),.801+.048*Math.sin(phase),z+1],back,1);
+      assert(Math.abs(card.point.z-z-.52)<.001);
+      // The new tag leaves the centre line on the actual head.
+      assert(Math.abs(cast([x,.71,z+1],back,1).point.z-z-.516)<.001);
       assert(Math.abs(cast([x,1.7,z],down,1).point.y-1.147)<.002);
       const hoop=cast([x+.72,.666,z+(i===1?.124:.144)],[-1,0,0],.6);
       assert.equal(hoop.data.surface,'metal');
@@ -263,6 +326,31 @@ test('Orchard working areas',async t=>{
     assert(Math.abs(counter.point.y-1.12)<.002);
   });
 
+  await t.test('the press has a hand-sized grip and clear space either side of the spindle',()=>{
+    // Measure the actual collider at the middle of the leather. Cast
+    // across the lever, then move up half a hand to check free space.
+    const yaw=.24, c=Math.cos(yaw), s=Math.sin(yaw);
+    const u=1.306, y=1.849-(u-.391)*.483;
+    let thickness=.24;
+    for(const side of [-1,1]){
+      const p=[4+s*u+side*.12*c,y,5-c*u+side*.12*s];
+      const dir=[-side*c,0,-side*s];
+      const grip=cast(p,dir,.12);
+      assert.equal(grip.data.surface,'wood');
+      thickness-=grip.distance;
+      p[1]+=.056;
+      assert.equal(cast(p,dir,.24),null);
+      for(const h of [2.19,2.456,2.63]){
+        const thread=cast([4,h,5-.21*side],[0,0,side],.2);
+        assert.equal(thread.data.surface,'metal');
+        const radius=.21-thread.distance;
+        assert(radius>.045 && radius<.061);
+        assert.equal(cast([4+side*.068,h,4.79],front,.42),null);
+      }
+    }
+    assert(thickness>.037 && thickness<.044);
+  });
+
   await t.test('both tuns have a reachable hatch and a tray below the tap',()=>{
     for (const x of [10.842,14.198]) {
       assert(stand(x,0,26));
@@ -275,7 +363,9 @@ test('Orchard working areas',async t=>{
       }
       const tap=x+.43;
       assert.equal(cast([tap,1.166,26],back,1).data.surface,'metal');
-      assert.equal(cast([tap,1.476,26],back,1).data.surface,'wood');
+      const handle=cast([tap,1.362,26],back,1);
+      assert.equal(handle.data.surface,'wood');
+      assert(Math.abs(handle.point.z-25.295)<.003);
       const grille=cast([tap,1.04,25.397],down,.6);
       assert.equal(grille.data.surface,'metal');
       assert(Math.abs(grille.point.y-.584)<.002);
@@ -286,8 +376,9 @@ test('Orchard working areas',async t=>{
     // Use the game projectile against the actual world. The comparison
     // ray sees the render batches, including any thin paper over the wood.
     const stats={velocity:900,penetration:1,damage:[30,20],range:[20,40]};
-    const expected={turn:'wood',welcome:'wood',bureau:'wood',deliveries:'wood',private:'wood',stamp:'wood',
-      rackEnd:'wood',bung:'wood',basket:'metal',pressHandle:'metal',
+    // Keep the original inspection rays through every former sign position.
+    const expected={turn:'concrete',plan:'concrete',arrow:'concrete',welcome:'wood',bureau:'wood',deliveries:'wood',private:'wood',stamp:'wood',
+      rackEnd:'wood',bung:'wood',ledger:'wood',hose:'wood',cradle:'metal',cellarPlate:'concrete',wheel:'metal',grip:'wood',spindle:'metal',pressHandle:'concrete',
       ratchet:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood'};
     const impacts=[];
     const shot=new Ballistics({physics,player,mode:{},actors:[],bots:[],
@@ -339,8 +430,11 @@ test('Orchard working areas',async t=>{
       const c=Math.cos(yaw), s=Math.sin(yaw), pair=width>2;
       const length=pair?width/2:width;
       for(const hand of pair?[-1,1]:[-1])for(let i=1;i<=18;i++)for(let j=1;j<=12;j++) {
-        const angle=i*Math.PI/36, reach=length*j/12;
-        const u=hand*(width/2-reach*Math.cos(angle)), w=.158+reach*Math.sin(angle);
+        // Hinge centre lies 11 mm beyond the leaf and 53 mm in front
+        // of the outer planks. Sweep that face about the offset pintle.
+        const angle=i*Math.PI/36, reach=length*j/12+.011;
+        const u=hand*(width/2+.011-reach*Math.cos(angle)-.053*Math.sin(angle));
+        const w=.134+reach*Math.sin(angle)-.053*Math.cos(angle);
         const p=[x+c*u+s*w,height,z-s*u+c*w];
         assert.equal(cast(p,down,height-.045),null,'door blocked at '+p);
       }
@@ -399,9 +493,19 @@ test('Orchard working areas',async t=>{
         assert(cast(point,dir,reach,false)?.data.clip);
         assert.equal(cast(point,dir,reach),null);
         point[1]=f*flight.rise+1.061;
-        assert.equal(cast(point,dir,reach).data.surface,'wood');
+        const cap=cast(point,dir,reach);
+        assert.equal(cap.data.surface,'wood');
+        assert(Math.abs(cap.distance-(1.888-.021))<.001);
         point[1]=f*flight.rise+.434;
         assert.equal(cast(point,dir,reach).data.surface,'metal');
+        // Every narrow picket stops a shot. A point 10 mm from its
+        // centre is already clear of the iron, well inside the gap.
+        const picket=Math.floor(f*60/12)*12+4;
+        const a=(picket+.5)/60;
+        const bar=[s*(flight.bottom-a*flight.run),a*flight.rise+.72,flight.z];
+        assert.equal(cast(bar,dir,reach).data.surface,'metal');
+        bar[0]+=.01;
+        assert.equal(cast(bar,dir,reach),null);
       }
       const tabletop=cast([s*4.78,4.6,-14.57],down,1);
       assert(Math.abs(tabletop.point.y-4.196)<.001);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { signMaterial } from './Signage.js';
 
 // From the receiving book to the tasting bench. The east and west sides
 // of the store hold different wines. Serials identify individual vessels.
@@ -7,11 +8,16 @@ export const lots = [
   { name:'BLANC', year:2019, code:'21', ink:'#294838', cap:0xb99a56 },
 ];
 
-// Extra rows of the existing sign canvas hold paper tags, a price
-// list and small door plates. Leave a gutter inside each cell for mips.
-export function estatePrint(level, material, c, row) {
+// One non-emissive print atlas for the desk, merchandise, stock numbers and a
+// handful of room identifiers. Leave room for the mip footprint at edges.
+export function estatePrint(level) {
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=1024;
+  const c=canvas.getContext('2d');
+  let row=0;
   const regions = new Map();
-  const paper = '#d9c8a5', ink = '#2b2520', cream = '#f8e8be';
+  const paper = '#c4b99f', ink = '#3c3325', cream = '#d2cab8';
   function panel(key, x, y, w, h, back, colour, paint) {
     regions.set(key,[x,row+y,w,h]);
     c.save();
@@ -19,8 +25,7 @@ export function estatePrint(level, material, c, row) {
     c.fillStyle=back;
     c.fillRect(0,0,w,h);
     c.strokeStyle=colour;
-    c.lineWidth=2;
-    c.strokeRect(8,8,w-16,h-16);
+    c.lineWidth=1;
     c.textAlign='center';
     c.textBaseline='middle';
     const word=(s,v,px,col=colour,style='bold',family='Georgia, serif')=>{
@@ -31,12 +36,10 @@ export function estatePrint(level, material, c, row) {
     paint(word);
     c.restore();
   }
-  // The visitor sign belongs on the path side of the counter. Its
-  // smaller width leaves room in this row for the two entrance plates.
-  panel('counter',0,0,348,93,'#552921',cream,word=>word('DÉGUSTATION',50,39));
-  panel('welcome',350,0,162,64,'#254437',cream,word=>word('ACCUEIL',34,26));
-  panel('office',350,64,162,64,'#3e2b22',cream,word=>word('BUREAU',34,26));
-  row+=128;
+  panel('welcome',0,0,162,64,'#37453b',cream,word=>word('Accueil',33,25));
+  panel('office',162,0,162,64,'#443c32',cream,word=>word('Bureau',33,25));
+  panel('private',324,0,188,64,'#3a433f',cream,word=>word('Privé',33,25));
+  row=128;
   for (let side=0;side<2;side++) {
     const {name,year,code,ink:stamp}=lots[side];
     for(let i=0;i<3;i++) {
@@ -46,63 +49,68 @@ export function estatePrint(level, material, c, row) {
         word('N° '+serial,59,29,ink,'bold','monospace');
       });
     }
-    panel('case'+side,side*256,180,256,92,'#c49c69','#522f22',word=>{
+    panel('bottle'+side,side*256,768,256,128,side?'#cdc0a2':'#ded6c0',stamp,word=>{
+      c.strokeRect(10,10,236,108);
+      word('Vin de France',28,15,ink,'italic');
+      word(name,56,23);
+      word(String(year),81,20,ink);
+      word('75 cl     •     LOT '+code,103,12,ink);
+    });
+    panel('tun'+side,side*230,274,230,70,'#a48861',ink,word=>{
+      word('N° '+(side+1)+'    /    '+code,36,27,ink,'normal','monospace');
+    });
+    panel('case'+side,side*256,180,256,92,'#b18b67','#522f22',word=>{
       word(name+'  ·  '+year,32,24);
       word('6 × 75 cl    LOT '+code,65,19);
     });
   }
-  panel('private',0,272,224,78,'#203b36',cream,word=>word('PRIVÉ',41,40));
-  panel('workshop',224,272,288,78,'#412920',cream,word=>word('TONNELLERIE',42,33));
-  panel('press',0,350,224,82,'#7c6441','#302417',word=>{
-    word('PRESSOIR',30,27);
-    word('N° 3   ·   1924',58,16);
+  panel('wines',0,350,288,162,'#dfd5bc',ink,word=>{
+    word(lots[1].name+'   '+lots[1].year,36,21,ink,'italic');
+    word(lots[0].name+'   '+lots[0].year,75,21,ink,'italic');
+    word('2 × 5 cl    /    8 €',125,20);
   });
-  panel('table',0,432,224,80,'#5f3021',cream,word=>word('DÉGUSTATION',43,26));
-  panel('wines',224,350,288,162,'#272d29','#e9dfc2',word=>{
-    word('VINS DU DOMAINE',30,23);
-    word(lots[1].name+'   '+lots[1].year,72,26,cream,'italic');
-    word(lots[0].name+'   '+lots[0].year,103,26,cream,'italic');
-    word('2 × 5 cl    /    8 €',136,19);
-  });
-  for(const s of [-1,1]) {
-    panel(s<0?'west':'east',s<0?0:256,512,256,256,'#d7c9aa','#433124',word=>{
-      word('P L A N   D U   D O M A I N E',26,13);
-      // Rotate the plan to the person facing this sign. The local
-      // horizontal axis points north when entering from the east.
-      const x=z=>124-s*z*3.03, y=u=>132+s*u*2.43;
-      const box=(a,b,w,d,col)=>{
-        c.fillStyle=col;
-        c.fillRect(x(b)-1.515*d,y(a)-1.215*w,d*3.03,w*2.43);
-      };
-      box(0,3,68,53,'#ece0bf');
-      for(const t of [-1,1]) {
-        box(25*t,0,4,8,'#99764f');
-        for(const k of [-1,1])box(24*t,11*k,4,8,'#99764f');
-        box(10*t,0,5,15,'#c3a071');
-        box(14*t,-12,11,4,'#b29b78');
-      }
-      box(0,-16,18,8,'#946d48');
-      box(0,10,14,2,'#99764f');
-      box(12,19,8,13,'#946d48');
-      for(const t of [-17,-9,-3,3,18])box(t,18,1.8,9,'#758046');
-      // Keep all lettering on the paper. The gap between the two
-      // western vineyard rows leaves a 15 px strip clear for VIGNES.
-      c.fillStyle='#412a1a';
-      c.font='bold 13px Georgia, serif';
-      c.fillText('CAVE',x(-28),y(0),38);
-      c.fillText('COUR',x(0),y(0),43);
-      c.fillText('VIGNES',x(21),y(-13),51);
-      c.fillStyle='#9c3123';
-      c.beginPath();
-      c.arc(x(0),y(30*s),5,0,2*Math.PI);
-      c.fill();
-      word('•   VOUS ÊTES ICI',230,13,'#9c3123');
-    });
-  }
 
-  return (key,x,y,z,width,yaw=0,tilt=0,roll=0) => {
+  // The cellar book tracks the serials on the heads. Visiting customers
+  // order the corresponding bottles by lot on a much smaller pad.
+  panel('ledger',0,512,400,240,paper,'#95866a',()=>{
+    c.fillStyle='#867755';
+    c.fillRect(198,0,4,240);
+    c.lineWidth=1;
+    lots.forEach(({code,year,name},side)=>{
+      const x=side*200;
+      c.fillStyle='#4d3827';
+      c.font='bold 14px Georgia, serif';
+      c.fillText(name+'   '+year,x+98,25);
+      for(let i=0;i<11;i++) {
+        c.fillStyle='#a79b83';
+        c.fillRect(x+14,40+17*i,172,1);
+      }
+      for(const u of [60,126])c.fillRect(x+u,40,1,171);
+      c.font='italic 13px Georgia, serif';
+      c.fillStyle='#3f4140';
+      c.fillText('Fût',x+37,49);
+      c.fillText('Contrôle',x+93,49);
+      c.fillText('Temp.',x+151,49);
+      for(let i=0;i<6-side;i++) {
+        const y=66+i*17;
+        c.fillText(code+'–0'+(1+i%3),x+37,y);
+        c.fillText(i<3?'4 oct.':'11 oct.',x+95,y+i%2);
+        c.fillText(['13°','12,5°','13°','12°'][i%4],x+151,y);
+      }
+    });
+  });
+  panel('order',404,512,108,143,'#dfd6bd','#5c5b53',word=>{
+    word('Bon n° 134',22,13);
+    for(let i=0;i<8;i++)c.fillRect(14,34+i*13,80,1);
+    word('08     × 6',41,11,ink,'italic');
+    word('21     × 3',54,11,ink,'italic');
+  });
+
+  const material=signMaterial(canvas,'estate',0,.83);
+  return (key,x,y,z,width,yaw=0,tilt=0,roll=0,radius=0) => {
     const [u,v,w,h]=regions.get(key);
-    const g=new THREE.PlaneGeometry(width,width*h/w);
+    const g=radius ? new THREE.CylinderGeometry(radius,radius,.088,12,1,true,-width/(2*radius),width/radius)
+      : new THREE.PlaneGeometry(width,width*h/w);
     const uv=g.attributes.uv;
     for(let i=0;i<uv.count;i++) {
       uv.setXY(i,(u+3+(w-6)*uv.getX(i))/material.map.image.width,

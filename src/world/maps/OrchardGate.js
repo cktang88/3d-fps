@@ -21,7 +21,7 @@ function slates(d,face) {
       const back=2.74-high;
       const l=Math.max(-back,x1), r=Math.min(back,x2);
       const value=.78+.24*Math.sin(j*8.93+row*4.87+face);
-      const lip=.058+.006*Math.sin(j*7.106+row*6.9);
+      const lip=.016+.002*Math.sin(j*7.106+row*6.9);
       const corner=(x,y,h,c)=>{
         pos.push(...at(x,y,h));
         tint.push(c*value,c*value,c*value);
@@ -33,12 +33,12 @@ function slates(d,face) {
       const point=r<=l;
       if(point) {
         const tip=Math.abs(x1)<Math.abs(x2) ? x1 : x2;
-        corner(tip,2.74-Math.abs(tip),.021,.79);
+        corner(tip,2.74-Math.abs(tip),.006,.79);
       } else {
-        corner(l,high,.018,.79); corner(r,high,.018,.79);
+        corner(l,high,.006,.79); corner(r,high,.006,.79);
       }
       const lipStart=point?3:4;
-      corner(x1,low,lip-.032,.26); corner(x2,low,lip-.032,.26);
+      corner(x1,low,lip-.008,.26); corner(x2,low,lip-.008,.26);
       const tri=(a,b,c)=>index.push(k+a,k+(face>0?b:c),k+(face>0?c:b));
       tri(0,1,2);
       if(!point)tri(2,1,3);
@@ -50,8 +50,8 @@ function slates(d,face) {
   g.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
   g.setIndex(index);
   d.add(g,0x82858a,'stone');
-  d.box(0,eave,9.47+face*1.068,5.5,.078,.066,iron,'metal');
-  for(const s of sides)d.rod(at(s*2.748,-.02,.066),at(s*1.716,depth+.018,.041),.039,0x948674,'metal',6);
+  d.box(0,eave,9.47+face*1.068,5.5,.056,.036,iron,'metal');
+  for(const s of sides)d.rod(at(s*2.748,-.02,.025),at(s*1.716,depth+.018,.015),.022,0x948674,'metal',6);
 }
 
 // Each plank is sawn to the arch. Dry oak silvers most just above the wet
@@ -83,7 +83,7 @@ function oakLeaf(d,z,face) {
         const pivot=THREE.MathUtils.smoothstep(Math.abs(x),1.63,1.82);
         const latch=1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-.308),.021,.13);
         const oxide=pivot*([.56,1.97,3.07].some(h=>y<h && y>h-.73)?.72:0)
-          +latch*THREE.MathUtils.smoothstep(y,.63,1.19)*(y<1.33?.49:0);
+          +latch*THREE.MathUtils.smoothstep(y,.63,1.07)*(y<1.16?.49:0);
         const tint=honey.clone().lerp(silver,pale).lerp(new THREE.Color(0x643219),oxide);
         tint.multiplyScalar(levels[i]*(bevel?.38:1)*(.93+.14*streak));
         color.push(tint.r,tint.g,tint.b);
@@ -106,30 +106,35 @@ function oakLeaf(d,z,face) {
 export function gateDetails(d,z,face,lantern) {
   slates(d,face);
   oakLeaf(d,z,face);
-  // Both leaves swing under a fixed arched transom. The estate sign
-  // spans the upper panel, leaving the joint between the leaves free.
+  // Both leaves swing under a fixed arched transom.
   d.box(0,3.226,z+face*.162,3.59,.025,.056,0x37261a,'wood');
   d.box(0,3.303,z+face*.163,3.56,.128,.099,0x775137,'wood');
   d.box(0,3.345,z+face*.211,3.527,.033,.036,0xaa8358,'wood');
   for(const s of sides) {
     const onWall=(x,y,offset)=>[s*x,y,z+face*offset];
-    d.bolt(...onWall(1.668,3.278,.212),.024,0x907453,0,0,face);
+    d.bolt(...onWall(1.668,3.278,.212),.014,0x907453,0,0,face);
     // The strap folds round a pintle embedded in the arch jamb. Its
     // knuckle and the collar below it share one vertical pivot.
     for(const y of [.56,1.97,3.07]) {
       const pivot=y>3?1.774:1.81;
-      d.box(...onWall(.97,y,.167),2*(pivot-.97),.108,.069,0x625749,'metal');
-      d.box(...onWall(pivot+.073,y-.087,.282),.087,.061,.221,iron,'metal');
-      for(const [bottom,top,r] of [[-.115,-.061,.05],[-.056,.071,.046],[.071,.09,.035]])
-        d.rod(onWall(pivot,y+bottom,.198),onWall(pivot,y+top,.198),r,iron,'metal',8);
-      for(let j=0;j<7;j++)d.bolt(...onWall(.243+j*.237,y,.201),.022,0x977d5b,0,0,face);
+      // The strap narrows towards the latch. Its inner face follows
+      // the plane of the individual oak boards.
+      const reach=pivot-.97;
+      const strap=new THREE.BoxGeometry(2*reach,.065,.012);
+      const p=strap.attributes.position;
+      for(let i=0;i<p.count;i++)p.setY(i,p.getY(i)*(.8+.2*s*p.getX(i)/reach));
+      strap.computeVertexNormals();
+      d.add(strap.translate(...onWall(.97,y,.145)),0x625749,'metal');
+      d.box(...onWall(pivot+.038,y-.047,.268),.078,.032,.243,iron,'metal');
+      for(const [bottom,top,r] of [[-.066,-.031,.026],[-.031,.04,.023],[.04,.053,.018]])
+        d.rod(onWall(pivot,y+bottom,.166),onWall(pivot,y+top,.166),r,iron,'metal',10);
+      for(let j=0;j<7;j++)d.bolt(...onWall(.243+j*.237,y,.151),.011,0x977d5b,0,0,face);
     }
-    for(const y of [1.199,1.419])d.bolt(...onWall(.308,y,.219),.02,0xc29961,0,0,face);
-    for(const y of [3.457,3.903])d.bolt(...onWall(1.087,y,.231),.021,0xbf9d61,0,0,face);
+    for(const y of [1.061,1.191])d.bolt(...onWall(.308,y,.167),.009,0x947957,0,0,face);
     lantern(...onWall(2.13,2.08,.719));
-    d.box(...onWall(2.13,2.07,.423),.132,.718,.058,iron,'metal');
-    d.box(...onWall(2.13,1.83,.577),.046,.051,.331,iron,'metal');
-    d.pipe([onWall(2.13,1.747,.44),onWall(2.13,1.706,.545),
-      onWall(2.13,1.777,.659),onWall(2.13,1.824,.719)],.017,iron,'metal',5,6);
+    d.box(...onWall(2.13,2.032,.423),.059,.494,.033,iron,'metal');
+    d.box(...onWall(2.13,1.833,.577),.023,.024,.331,iron,'metal');
+    d.pipe([onWall(2.13,1.801,.432),onWall(2.13,1.706,.545),
+      onWall(2.13,1.777,.659),onWall(2.13,1.824,.719)],.009,iron,'metal',5,6);
   }
 }
