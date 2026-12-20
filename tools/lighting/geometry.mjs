@@ -23,7 +23,7 @@ function reflectance(m) {
   const scale = {
     snow: .84, glacier: .78, ground: .31, asphalt: .2, paving: .48,
     plaster: .66, plasterGreen: .66, plasterWhite: .66, chalk: .67, limestone: .64,
-    brick: .32, corrugated: .47, concreteFloor: .48, concreteWall: .54, wood: .39, woodDark: .32,
+    brick: .32, depotBond: .32, corrugated: .47, concreteFloor: .48, concreteWall: .54, wood: .39, woodDark: .32,
   }[m.name] ?? (m.map ? .44 : .86);
   return c.multiplyScalar(scale);
 }

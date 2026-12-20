@@ -81,9 +81,9 @@ export function buildSidings(level) {
 
   // South: the low brick garden walls meet blank piers of the office. Keep
   // the covered collection bays out at the perimeter, away from upper windows.
-  wing('brick', -19, -14, 41, 2.6);
-  wing('brick', 10, 20, 38, 2.6);
-  turn('brick', 20, 34, 38, 2.6);
+  wing('depotBond', -19, -14, 41, 2.6);
+  wing('depotBond', 10, 20, 38, 2.6);
+  turn('depotBond', 20, 34, 38, 2.6);
   wing('concreteDirty', -33, -23, 41, 3.15);
   turn('concreteDirty', -23, 37.7, 41, 3.15);
   wing('concreteDirty', 24.5, 30, 41, 3.15);

@@ -29,6 +29,7 @@ import { buildSpawnBays, receivingLight } from './SpawnBays.js';
 import { spawnRooms } from './SpawnZones.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
+import { depotMasonry } from './DepotMasonry.js';
 import { buildSidings } from './Sidings.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
@@ -1224,7 +1225,8 @@ export class Level {
   buildOffice() {
     // Footprint x [-14, 10], z [32, 44]. Two floors of 3.4 m.
     const x0 = -14, x1 = 10, z0 = 32, z1 = 44, F = 3.4, t = 0.3;
-    const ext = 'brick', trim = 'concrete';
+    const ext = 'depotBond', trim = 'concrete';
+    this.mats.mats[ext] ??= depotMasonry(this.mats);
     const winH = (y) => ({ y0: y + 0.92, y1: y + 2.45 });
     // Open frames and broken perimeter panes leave the centre clear for traversal.
     const glassPick = (hl) => (rnd() < 0.3 ? 'full' : 'broken');
@@ -1258,10 +1260,10 @@ export class Level {
     this.box('ceilingTile', -2, F * 2 - 0.005, 38, 23.6, 0.01, 11.6, { map: false, nav: false, collide: false, uv: 10 });
     // Roof slab + parapet + coping.
     this.box('concrete', -2, F * 2 + 0.15, 38, 24.4, 0.3, 12.4, { map: false, nav: false });
-    this.wall('brick', x0, z0, x1, z0, F * 2 + 0.3, 0.9, t);
-    this.wall('brick', x1, z1, x0, z1, F * 2 + 0.3, 0.9, t);
-    this.wall('brick', x0, z1, x0, z0, F * 2 + 0.3, 0.9, t);
-    this.wall('brick', x1, z0, x1, z1, F * 2 + 0.3, 0.9, t);
+    this.wall(ext, x0, z0, x1, z0, F * 2 + 0.3, 0.9, t);
+    this.wall(ext, x1, z1, x0, z1, F * 2 + 0.3, 0.9, t);
+    this.wall(ext, x0, z1, x0, z0, F * 2 + 0.3, 0.9, t);
+    this.wall(ext, x1, z0, x1, z1, F * 2 + 0.3, 0.9, t);
     this.box('concrete', -2, F * 2 + 1.25, z0, 24.5, 0.1, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', -2, F * 2 + 1.25, z1, 24.5, 0.1, 0.42, { map: false, nav: false, collide: false });
     this.box('concrete', x0, F * 2 + 1.25, 38, 0.42, 0.1, 11.58, { map: false, nav: false, collide: false });
