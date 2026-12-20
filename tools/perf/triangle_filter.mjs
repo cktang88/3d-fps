@@ -29,31 +29,42 @@ try {
     const g = window.__game, R = g.renderer, r = R.renderer, gl = r.getContext();
     g.paused = true;
     const pixels = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
-    function render(enabled) {
-      R.fastRender.enabled = enabled;
+    const fast = R.fastRender;
+    function render(batch, triangles) {
+      Object.assign(fast, { enabled: batch || triangles, batch, triangles });
+      const { uploads, batchPacks, batchReuses } = fast;
       r.info.reset();
       R.render(0);
       gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      return r.info.render.triangles;
+      return { calls: r.info.render.calls, triangles: r.info.render.triangles,
+        uploads: fast.uploads - uploads, packs: fast.batchPacks - batchPacks, reused: fast.batchReuses - batchReuses };
     }
-    return [0.3, 2.68].map(yaw => {
+    return [0.3, 2.68].flatMap(yaw => {
       R.camera.position.set(0, 1.6, 20);
       R.camera.rotation.set(0, yaw, 0, 'YXZ');
       R.camera.updateMatrixWorld(true);
-      render(false); render(true);
-      const stock = render(false), reference = pixels.slice();
-      const filtered = render(true);
-      let changed = 0;
-      for (let i = 0; i < pixels.length; i++) if (reference[i] !== pixels[i]) changed++;
-      return { yaw, stock, filtered, changed, glError: gl.getError() };
+      render(false, false);
+      render(true, true);
+      const stock = render(false, false), reference = pixels.slice();
+      return ['stock', 'triangles', 'batch', 'combined'].map(mode => {
+        const metrics = mode === 'stock' ? stock : render(mode !== 'triangles', mode !== 'batch');
+        let changed = 0;
+        for (let i = 0; i < pixels.length; i++) if (reference[i] !== pixels[i]) changed++;
+        return { yaw, mode, ...metrics, changed, glError: gl.getError() };
+      });
     });
   });
   console.table(results);
   assert.deepEqual(errors, []);
   for (const row of results) {
+    const stock = results.find(r => r.yaw === row.yaw && r.mode === 'stock');
     assert.equal(row.glError, 0);
     assert.equal(row.changed, 0, 'canvas bytes changed');
-    assert.ok(row.filtered > 0 && row.filtered < row.stock, 'expected fewer submitted triangles');
+    if (row.mode === 'batch') assert.equal(row.triangles, stock.triangles);
+    if (row.mode === 'triangles' || row.mode === 'combined')
+      assert.ok(row.triangles > 0 && row.triangles < stock.triangles, 'expected fewer submitted triangles');
+    if (row.mode === 'batch' || row.mode === 'combined')
+      assert.ok(row.calls > 0 && row.calls < stock.calls, 'expected fewer draw calls');
   }
 } finally {
   await browser?.close();

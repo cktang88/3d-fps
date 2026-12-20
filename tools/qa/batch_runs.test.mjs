@@ -25,12 +25,33 @@ test('static batches draw every visible tile run and fewer triangles than one sp
   game.level.group.traverse((o) => { if (o.isMesh && o.userData.drawRuns) meshes.push(o); });
   assert(meshes.length > 8, 'Expected tiled detail and level batches');
 
+  const fast = { enabled: true, batch: true, batchPacks: 0, batchReuses: 0, runsMerged: 0 };
+  let original, expected, calls;
+  const packed = drawBatchRuns((eye, world, geometry) => {
+    calls++;
+    const { start, count } = geometry.drawRange;
+    const submitted = geometry.index.array.subarray(start, start + count);
+    let offset = 0;
+    for (let i = 0; i < expected.length; i += 2) {
+      const first = expected[i], n = expected[i + 1];
+      assert.deepEqual(submitted.subarray(offset, offset + n), original.array.subarray(first, first + n));
+      offset += n;
+    }
+    assert.equal(offset, count);
+  }, fast);
   const views = [camera(80, -35.9, 0.8, 270), camera(80, 0, 0, 0), camera(80, -12.6, 17.5, 90), camera(12, -12.6, 17.5, 90)];
   for (const cam of views) {
     let runs = 0, drawn = 0, span = 0, lod = 0;
+    calls = 0;
     for (const mesh of meshes) {
       const g = mesh.geometry, count = g.index.count, main = mesh.userData.mainCount ?? count;
       const list = [...mesh.userData.drawRuns(cam)];
+      original = g.index;
+      expected = list;
+      const before = calls;
+      packed(cam, null, g, mesh.material, mesh, null);
+      assert.equal(g.index, original);
+      assert.equal(calls - before, list.length ? 1 : 0);
       for (let i = 0; i < list.length; i += 2) {
         const [start, n] = [list[i], list[i + 1]];
         assert(start % 3 === 0 && n % 3 === 0 && n > 0 && start + n <= count, 'Invalid run in ' + mesh.name);
@@ -62,7 +83,7 @@ test('static batches draw every visible tile run and fewer triangles than one sp
       mesh.onAfterRender();
     }
     assert(drawn < span, `Runs drew ${drawn} triangles, the span ${span}`);
-    t.diagnostic(`fov ${cam.fov}: ${Math.round(span / 1000)}k → ${Math.round(drawn / 1000)}k triangles (${Math.round(lod / 1000)}k simplified) in ${runs} runs`);
+    t.diagnostic(`fov ${cam.fov}: ${Math.round(span / 1000)}k → ${Math.round(drawn / 1000)}k triangles (${Math.round(lod / 1000)}k simplified) in ${runs} runs, ${calls} packed draws`);
   }
 });
 
