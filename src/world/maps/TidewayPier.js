@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { platformPosts, stopFloor } from './TidewayFinish.js';
+import { laidRope } from './TidewayHarbour.js';
 
 const zinc = 0xb2c3c6, dark = 0x152431, steel = 0x728897, ivory = 0xebecdf;
 const sides = [-1, 1];
@@ -991,36 +992,105 @@ function saddle(d,x,rear) {
 function grabline() {
   const mirror=points=>points.map(([x,y,z])=>[-x,y,z]);
   const bow=points=>[...points,...mirror(points.slice(0,-1)).reverse()];
-  const top=bow([[.264,.264,0],[.256,.266,.029],[.231,.24,.061],[.174,.177,.069],
-    [.106,.108,.072],[.053,.069,.064],[0,.058,.059]]);
-  const side=[[.264,.264,0],[.344,.199,.004],[.408,.093,.008],[.423,-.067,.013],
-    [.419,-.204,.017],[.391,-.29,.022],[.344,-.311,.018],[.264,-.264,0]];
-  const bottom=bow([[.264,-.264,0],[.229,-.349,.013],[.171,-.435,.027],
-    [.081,-.484,.028],[0,-.494,.026]]);
+  // Enter each web loop tangent to the rim. The two ends start a
+  // fraction above the combined thickness of the tape and weld.
+  const end=(a,b,sign)=>[0,.012,.019].map(t=>{
+    const r=Math.SQRT2*.265, angle=Math.atan2(b,a)+sign*t/r;
+    return [(r+.054*t)*Math.cos(angle),(r+.054*t)*Math.sin(angle),0];
+  });
+  const top=bow([...end(1,1,1),[.239,.293,.011],[.226,.287,.035],[.207,.253,.060],
+    [.174,.196,.069],[.106,.1497,.072],[.053,.1163,.064],[0,.1124,.059]]);
+  const side=[...end(1,1,-1),[.3403,.199,.006],[.4009,.093,.008],[.4129,-.067,.013],
+    [.4099,-.204,.017],[.3819,-.29,.022],[.355,-.297,.018],[.33,-.276,.009],
+    [.318,-.253,.004],[.298,-.243,.002],...end(1,-1,1).reverse()];
+  const bottom=bow([...end(1,-1,-1),[.239,-.303,.008],[.229,-.349,.013],[.171,-.433,.027],
+    [.081,-.4807,.028],[0,-.4907,.026]]);
   return [top,side,bottom,mirror(side)];
 }
 
-// A 738 mm throw ring at each end of the walk. The white webbing is a
-// section of the same moulded surface. Its ends meet the orange sections
-// exactly, even between samples at the underside of the ring.
+// A 20 mm return of 1.5 mm webbing, folded over the 10 mm line and
+// anchored on both sides of it. The axis of the opening is tangential.
+function keeper(angle,local,s) {
+  const inner=.0064, outer=.0079, foot=-.0084;
+  const path=new THREE.Shape();
+  path.moveTo(outer,foot);
+  path.lineTo(outer,0);
+  path.absarc(0,0,outer,0,Math.PI,false);
+  path.lineTo(-outer,foot);
+  path.lineTo(-inner,foot);
+  path.lineTo(-inner,0);
+  path.absarc(0,0,inner,Math.PI,0,true);
+  path.lineTo(inner,foot);
+  path.closePath();
+  const g=new THREE.ExtrudeGeometry(path,{depth:.020,curveSegments:6,bevelEnabled:false});
+  const a=Math.cos(angle),b=Math.sin(angle);
+  const frame=new THREE.Matrix4().makeBasis(new THREE.Vector3(0,0,1),
+    new THREE.Vector3(a,b,0),new THREE.Vector3(-b,a,0));
+  const r=Math.SQRT2*.265;
+  return g.translate(0,0,-.010).applyMatrix4(frame).rotateY(s*Math.PI/2)
+    .translate(...local([a*r,b*r,0]));
+}
+
+// Keep a single skin under the tape. Concentrate a few rows on the
+// outside parting line of the two half shells. A full circular wire
+// here would read as a second rope in profile.
+function buoyShell(r, len, band) {
+  const steps=band?6:30, rows=32, tau=Math.PI*2;
+  const g=new THREE.TorusGeometry(r,.063,rows,steps,len);
+  const {position,normal}=g.attributes, colors=[], n=new THREE.Vector3();
+  const lip=[0,.012,.023], slope=[0,.24,.09], bead=[.00032,.00016,0];
+  const hem=.0014/r;
+  for(let j=0;j<=rows;j++){
+    const edge=Math.min(j,rows-j), sign=j<=rows/2?1:-1;
+    const v=edge<3?sign*lip[edge]:.071+(tau-.142)*(j-3)/(rows-6);
+    const a=edge<3?sign*slope[edge]:v;
+    const height=bead[edge]||0;
+    for(let i=0;i<=steps;i++){
+      const k=j*(steps+1)+i;
+      const raised=band && i>0 && i<steps;
+      const u=raised?hem+(len-2*hem)*(i-1)/(steps-2):len*i/steps;
+      const d=raised ? .00036 : 0, h=r+(.063+d)*Math.cos(v)+height;
+      const x=Math.cos(u), y=Math.sin(u);
+      position.setXYZ(k,h*x,h*y,(.056+d)*Math.sin(v));
+      n.set(x*Math.cos(a),y*Math.cos(a),.063/.056*Math.sin(a));
+      if(band && (i===1 || i===steps-1)){
+        const tilt=i===1 ? .16 : -.16;
+        n.x+=tilt*y; n.y-=tilt*x;
+      }
+      n.normalize();
+      normal.setXYZ(k,n.x,n.y,n.z);
+      const seam=edge===2 ? .895 : 1, folded=band && !raised ? .72 : 1;
+      const f=seam*folded;
+      colors.push(f,f,f);
+    }
+  }
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return g;
+}
+
+// A 738 mm throw ring at each end of the walk. Each tape edge meets
+// the adjacent shell even at the fine parting line.
 export function lifebuoys(d) {
   const z=-21.8, y=1.27, r=.306, tape=.051/r, quarter=Math.PI/2;
   const steel=0x929b9f, white=0xdad9cc;
   for (const s of sides) {
     const x=8.9*s, out=u=>x+s*u;
     const local=([a,b,c])=>[out(.337+c),y+b,z-s*a];
-    const arc=(a,len,steps,tint)=>d.add(new THREE.TorusGeometry(r,.063,20,steps,len)
-      .scale(1,1,.056/.063).rotateZ(a).rotateY(s*quarter)
+    const arc=(a,len,tint,band=false)=>d.add(buoyShell(r,len,band)
+      .rotateZ(a).rotateY(s*quarter)
       .translate(...local([0,0,0])),tint,'powder');
     for(let i=0;i<4;i++) {
       const angle=(i+.5)*quarter;
-      arc(angle-tape/2,tape,4,white);
-      arc(angle+tape/2,quarter-tape,27,0xcd491e);
-      // Short folded keeper over both ends of the 10 mm line.
-      const a=Math.sign(Math.cos(angle))*.264,b=Math.sign(Math.sin(angle))*.264;
-      d.box(...local([a,b,-.001]),.022,.017,.035,white,'powder',.004,0,s*(angle-quarter));
+      arc(angle-tape/2,tape,white,true);
+      arc(angle+tape/2,quarter-tape,0xcd491e);
+      d.add(keeper(angle,local,s),white,'powder');
     }
-    for(const points of grabline()) d.pipe(points.map(local),.005,0xc3b597,'rubber',7,32);
+    // Three strands, a groove every 27.5 mm and five samples per groove.
+    // Darken the short length trapped against each folded keeper.
+    const line=new THREE.Color(0xd0c3a9);
+    for(const points of grabline()) laidRope(d,points.map(local),.005,
+      (c,t,u)=>c.copy(line).multiplyScalar(.69+.31*THREE.MathUtils.smoothstep(Math.min(u,1-u),0,.06)),
+      9,182);
     // Open 4 mm bracket. The top of the shelf meets the inner edge at
     // 1.513 m. Leave room for a hand to lift the buoy over the return.
     d.box(out(.254),1.44,z,.008,.215,.097,steel,'metal',.002);

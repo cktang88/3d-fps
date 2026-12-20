@@ -1963,7 +1963,7 @@ function hawser(d, p, [bx, by, bz, bs], r0 = 0.034) {
 // Laid rope along a smooth path: a tube whose normals tilt across three
 // strands, so it catches the light as rope, not hose. tone(c, s, u) sets
 // the colour at arc length s (u = s over the length).
-function laidRope(d, pts, r, tone, radial = 8, perM = 40) {
+export function laidRope(d, pts, r, tone, radial = 8, perM = 40) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V(...p)));
   const L = curve.getLength(), segs = Math.max(4, Math.ceil(L * perM));
   const g = new THREE.TubeGeometry(curve, segs, r, radial, false);

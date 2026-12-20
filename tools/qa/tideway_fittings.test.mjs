@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, DoubleSide, Mesh, Raycaster, Vector3 } from 'three';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { underpassBatten } from '../../src/world/maps/tideway.js';
 import { pierConduit, ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
@@ -249,17 +249,52 @@ test('throw ring tape meets both neighbours and the four grabline lengths hang c
       for(let j=0;j<p.count;j++){
         const dr=Math.hypot(p.getZ(j)+21.8,p.getY(j)-1.27)-.306;
         const depth=p.getX(j)-s*9.237;
-        // The flexible line can seat half a millimetre into the keeper.
-        assert(Math.hypot(dr/.063,depth/.056)>.99);
+        // Clear the weld and the folded tape even at the ends.
+        assert(Math.hypot(dr/.063,depth/.056)>1.011);
       }
     }
     for(const a of ends) {
-      near(Math.abs(a.z+21.8),.264);
-      near(Math.abs(a.y-1.27),.264);
+      near(Math.abs(a.z+21.8),.265);
+      near(Math.abs(a.y-1.27),.265);
       assert.equal(ends.filter(b=>a.distanceTo(b)<.0001).length,2);
     }
     const shelf=parts('metal').find(g=>size(bounds(g)).x>.14);
     near(bounds(shelf).max.y,1.27+.306-.063);
+  }
+});
+
+test('the line passes through eight open web loops with a mould seam underneath',()=>{
+  const d=new DetailLayer();
+  lifebuoys(d);
+  const shells=d.batches.get('powder').map(b=>b.geometry);
+  const loops=shells.filter(g=>g.type==='ExtrudeGeometry').map(g=>new Mesh(g));
+  assert.equal(loops.length,8);
+  for(const m of loops)m.material.side=DoubleSide;
+  const hits=(p,v)=>new Raycaster(p,v,0,.014).intersectObjects(loops);
+  for(const {geometry:g} of d.batches.get('rubber')){
+    const {path,radialSegments:r,tubularSegments:n}=g.parameters;
+    assert(n/path.getLength()>=5/.0275);
+    const {color,normal}=g.attributes;
+    // Three strands around the line. At each end the tangent passes
+    // through the webbing, with the 10 mm line inside its crown.
+    const row=Math.round(n/2)*(r+1);
+    near(color.getX(row),color.getX(row+r/3));
+    assert(color.getX(row)>color.getX(row+1)*1.15);
+    assert(new Vector3().fromBufferAttribute(normal,row).distanceTo(
+      new Vector3().fromBufferAttribute(normal,row+r))<1e-5);
+    for(const u of [0,1]){
+      const p=path.getPointAt(u),axis=path.getTangentAt(u);
+      const radial=new Vector3(0,p.y-1.27,p.z+21.8).normalize();
+      assert(hits(p,axis).length===0 && hits(p,axis.negate()).length===0);
+      const surface=hits(p,radial);
+      near(surface[0].distance,.0064);
+      near(surface.at(-1).distance,.0079);
+      for(const sign of [-1,1])assert(hits(p,new Vector3(sign,0,0))[0].distance>.0063);
+    }
+  }
+  for(const g of shells.filter(g=>g.type==='TorusGeometry')){
+    const p=new Vector3().fromBufferAttribute(g.attributes.position,0);
+    near(Math.hypot(p.y-1.27,p.z+21.8),.36932);
   }
 });
 
