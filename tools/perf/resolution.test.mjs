@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { Shutter } from '../../src/render/Sensor.js';
+import { BlendFunction, MipmapBlurPass } from 'postprocessing';
 import { DepthTexture, DirectionalLight, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderTarget } from 'three';
 
 registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
@@ -51,6 +52,42 @@ function fixture(settings = {}, width = 1000, height = 600) {
   engine.applySettings();
   return { engine, writes, internal };
 }
+
+test('live quality cuts reuse the linked rays pass, warmed draws and surviving bloom targets', () => {
+  const { engine: r } = fixture({ quality: 2, qualityAuto: true, adaptiveLevel: 1 });
+  const blur = (r.bloom.mipmapBlurPass = new MipmapBlurPass());
+  blur.levels = 7;
+  blur.setSize(1201, 663);
+  const before = [...blur.downsamplingMipmaps, ...blur.upsamplingMipmaps];
+  const keep = new Set([...blur.downsamplingMipmaps.slice(0, 3), ...blur.upsamplingMipmaps.slice(0, 2)]);
+  const released = new Set();
+  for (const rt of before) rt.addEventListener('dispose', () => released.add(rt));
+  const materials = [blur.downsamplingMaterial, blur.upsamplingMaterial];
+  for (const m of materials) m.addEventListener('dispose', () => released.add(m));
+  r._batchesReady = true;
+  r.godRays._blendOn = r.godRays.blendMode.blendFunction = BlendFunction.SCREEN;
+  r.godRays.blendMode.opacity.value = 1;
+  r.settings.adaptiveLevel = 2;
+  r.applySettings({ adaptive: true });
+  assert.equal(r.godRays._active, false);
+  assert.equal(r.godRays.blendMode.opacity.value, 0);
+  assert.equal(r.godRays.blendMode.blendFunction, BlendFunction.SCREEN);
+  assert.equal(released.size, 0);
+  r.settings.adaptiveLevel = 5;
+  r.applySettings({ adaptive: true });
+  assert.equal(r._batchesReady, true);
+  assert.equal(blur.levels, 3);
+  assert.equal(blur.upsamplingMipmaps.length, 2);
+  assert.deepEqual([...blur.downsamplingMipmaps, ...blur.upsamplingMipmaps], [...keep]);
+  assert.equal(released.size, before.length - keep.size);
+  for (const rt of before) assert.equal(released.has(rt), !keep.has(rt));
+  r.settings.qualityAuto = false;
+  r.applySettings();
+  assert.equal(r._batchesReady, false);
+  assert.equal(blur.levels, 7);
+  assert.equal(r.godRays._active, true);
+  blur.dispose();
+});
 
 test('changing camera routes local gain and optical spread without resizing targets', () => {
   const { engine: r, internal } = fixture({ cameraProfile: 'phone', sharpness: .8 });

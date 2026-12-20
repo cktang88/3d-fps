@@ -518,6 +518,28 @@ done
 Tideway already used group rejection on selected batches. This table
 isolates the full operation by disabling it for the first column on every map.
 
+### Automatic reductions during play
+
+The quality controller skips sun shafts on a dark map and skips the
+shadow resolution step where the directional light casts no shadows.
+The saved level still applies the cumulative reductions when loading a
+different map. Disabling shafts sets the existing HDR weight to zero
+and stops the extra passes. Reducing bloom keeps its large targets and
+both blur materials. A later manual preset change can grow the pyramid
+again. These reductions preserve the warmed world batches.
+
+In a Chromium WebGL replay at 512 × 288, cutting Tideway bloom from
+seven levels to three used to delete 13 textures, create five and link
+two programs. Now it deletes eight small textures and creates and links
+nothing. Keel Medium released four small textures for the same cut from
+five to three. Both checks forced each step with native rendering and
+read the GL calls through the first completed frame. Changing the actual
+render resolution or replacing a shadow map still costs allocations.
+
+```sh
+node --test tools/perf/{resolution,adaptive,visibility,frame_recovery}.test.mjs
+```
+
 ### Bot matches over time
 
 Keel, fixed Ribs view, 11 bots, FastRender on. Selected the Apple desktop
@@ -648,6 +670,12 @@ can vary. The GPU stage test checks a one-texel hole at every resolution.
 | All casters | 372 | 75,864 | 6,831,794 | 0 |
 | Visible and uncovered | 35 | 5,732 | 981,323 | 0 |
 | Also limit actor distance | 23 | 3,336 | 799,307 | 0 |
+
+On Depot, repeating the same test from **moving** viewpoints gave
+422 → 85 draws, 205,618 → 65,829 triangles and 23,367,488 → 5,409,814
+restored pixels. All 14 world buffers matched. The counts include
+other moving objects, including the environment. Reproduce with
+`--map=depot --apple --moving --shadows --checkpoints=1,12,35,60,90,120,180`.
 
 `ShadowSetup` sends only building positions, transforms and indices to
 a worker while the sky loads. The scene keeps its original objects until

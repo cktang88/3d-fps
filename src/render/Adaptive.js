@@ -50,11 +50,14 @@ export class AdaptiveQuality {
 
   stepDown(fps) {
     const g = this.g, s = g.settings;
-    const next = nextAdaptiveLevel(g.renderer.features, s);
+    const next = nextAdaptiveLevel(g.renderer.features, s, {
+      darkSun: g.renderer.darkSun,
+      noSunShadows: g.level?.sun?.castShadow === false,
+    });
     if (next === null) return;
     const step = ADAPTIVE_STEPS[next - 1];
     s.adaptiveLevel = next;
-    g.renderer.applySettings();
+    g.renderer.applySettings({ adaptive: true });
     saveSettings(s);
     this._stallEnd = undefined;
     this.liveMs = 0; // settle (resize / recompiles) before the next window

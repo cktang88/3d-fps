@@ -250,17 +250,30 @@ export const ADAPTIVE_STEPS = [
 
 // Return the next *effective* reduction. Low already disables the first four features.
 // Waiting through their sampling windows would waste nearly a minute and show false toasts.
-export function nextAdaptiveLevel(features, settings) {
+export function nextAdaptiveLevel(features, settings, { darkSun, noSunShadows } = {}) {
   const start = Math.max(0, settings.adaptiveLevel | 0);
   for (let i = start; i < ADAPTIVE_STEPS.length; i++) {
     const changes = ADAPTIVE_STEPS[i].apply(features, settings);
     for (const key in changes) {
-      if (key === 'godRays' && settings.fxGodRays === false) continue;
+      if (key === 'godRays' && (darkSun || settings.fxGodRays === false)) continue;
+      if (noSunShadows && (key === 'shadow' || key === 'pcfLite')) continue;
       if (key === 'bloomLevels' && settings.fxBloom === false) continue;
       if (changes[key] !== features[key]) return i + 1;
     }
   }
   return null;
+}
+
+// MipmapBlurPass.levels disposes even the large surviving targets and
+// both materials. The first N downsample and N-1 upsample levels have
+// the exact same size after a cut. Keep those targets and their programs.
+function shrinkBloom(pass, levels) {
+  const down = pass.downsamplingMipmaps, up = pass.upsamplingMipmaps;
+  if (!Array.isArray(down) || !Array.isArray(up) || levels < 2 || levels >= down.length ||
+      up.length !== down.length - 1 || up[0] !== pass.renderTarget || pass.levels !== down.length) return false;
+  while (down.length > levels) down.pop().dispose();
+  while (up.length > levels - 1) up.pop().dispose();
+  return true;
 }
 
 /** Upscaling modes → internal scale of the output (FSR 1 presets; 'dynamic' = dynamic resolution, 0.5–1). */
@@ -762,8 +775,9 @@ export class Renderer {
     e.blendMode.blendFunction = on ? e._blendOn : BlendFunction.SKIP; // dispatches "change" → pass recompiles once
   }
 
-  applySettings() {
-    this._batchesReady = false; // A changed light count or fog mode can select new programs.
+  applySettings({ adaptive = false } = {}) {
+    // Manual changes can select new light counts and fog programs.
+    if (!adaptive) this._batchesReady = false;
     const s = this.settings;
     const on = (k) => s[k] !== false;
     const previous = this.features;
@@ -781,8 +795,17 @@ export class Renderer {
     }
     const bloomOn = !!f.bloom && on('fxBloom');
     this._setEffectActive(this.bloom, bloomOn);
-    if (bloomOn && this.bloom.mipmapBlurPass.levels !== f.bloomLevels) this.bloom.mipmapBlurPass.levels = f.bloomLevels;
-    this._setEffectActive(this.godRays, f.godRays > 0 && on('fxGodRays'));
+    const blur = this.bloom.mipmapBlurPass;
+    if (bloomOn && blur.levels !== f.bloomLevels && !(adaptive && shrinkBloom(blur, f.bloomLevels))) {
+      blur.levels = f.bloomLevels;
+    }
+    const raysOn = f.godRays > 0 && on('fxGodRays');
+    if (adaptive && !raysOn) {
+      // The same zero-weight path as an off-screen sun. Skip the ray
+      // passes and leave the combined HDR program linked during play.
+      this.godRays._active = false;
+      this.godRays.blendMode.opacity.value = 0;
+    } else this._setEffectActive(this.godRays, raysOn);
     if (f.godRays > 0 && this.godRays.samples !== f.godRays) this.godRays.samples = f.godRays;
     this.lensOn = on('fxLens') && f.lens !== false;
     const profile = Object.hasOwn(cameraProfiles, s.cameraProfile)
