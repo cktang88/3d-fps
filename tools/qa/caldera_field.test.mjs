@@ -441,7 +441,7 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
     const snippets=new Map([
       ['concreteFloor',['float openHall =','float nearDrain =']],
       ['concreteWall',['float bore =']],['concreteDirty',['float bore =']],
-      ['boiler',['float seep =']],['safetyRail',['float bare =']],
+      ['boiler',['float seep =']],['safetyRail',['diffuseColor.rgb *= .66;','float bare =']],
     ]);
     game.level.group.traverse(({material})=>{
       const expected=snippets.get(material?.name);
@@ -449,6 +449,10 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       const sh={...ShaderLib.standard,uniforms:{}};
       material.onBeforeCompile(sh);
       for(const fragment of expected) assert(sh.fragmentShader.includes(fragment),material.name+' missing '+fragment);
+      if(material.name==='safetyRail') {
+        const wear=sh.fragmentShader.match(/float grip =[\s\S]*?float wash =/);
+        assert(wear && !wear[0].includes('totalEmissiveRadiance'),'Painted grip must not emit light');
+      }
       snippets.delete(material.name);
     });
     assert.equal(snippets.size,0,'Missing materials '+[...snippets.keys()]);

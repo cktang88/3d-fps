@@ -46,10 +46,14 @@ const hallLight = /* glsl */`
 // tube normal and the original chipped paint map around the grip.
 function gripWear(yellow) {
   const compile = yellow.onBeforeCompile;
-  finishKey(yellow,'|grip');
+  finishKey(yellow,'|railPaint');
   yellow.onBeforeCompile = (sh,r) => {
     compile.call(yellow,sh,r);
-    sh.fragmentShader = sh.fragmentShader.replace('float wash =', `
+    // Bring the yellow scan down to a golden enamel in linear light.
+    // The polished crown picks up the actual lights through roughness.
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <map_fragment>', '$&\n diffuseColor.rgb *= .66;')
+      .replace('float wash =', `
       float grip = smoothstep(0.25,0.90,N.y);
       float rub = smoothstep(0.39,0.69,0.55*grain.g+0.45*n2.g);
       float bare = 1.0-smoothstep(0.018,0.18,abs(N.y-0.65+0.17*(grain.r-0.5)));
@@ -57,11 +61,6 @@ function gripWear(yellow) {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12,0.079,0.038), bare);
       metalnessFactor = mix(metalnessFactor,0.8,bare);
       roughnessFactor *= 1.0-0.68*max(grip,bare);
-      vec3 eye = normalize(cameraPosition-P);
-      float glint = max(0.0,dot(N,normalize(eye+vec3(0.0,1.02,0.0))));
-      float crown = smoothstep(0.88,1.0,N.y);
-      totalEmissiveRadiance += (0.46+0.54*rub)*(1.0-bare)*
-        (vec3(0.41,0.23,0.048)*grip + vec3(0.53,0.42,0.22)*(crown+pow(glint,32.0)));
       float wash =`);
   };
 }

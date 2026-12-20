@@ -29,7 +29,7 @@ fixtures removed in the scale pass.
 - [x] Trace the bearing faces of the steam hangers and boiler mains beyond the bounds checks.
 - [x] Inspect the repaired crossbars and shoes from the high deck and the boiler aisle.
 - [x] Inspect intake light positions on the exposed surfaces in mist and rain after removing the signs.
-- [ ] Repeat the doorway comparison with the light source inside the diffuser.
+- [x] Repeat the doorway comparison with the light source inside the diffuser.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
 - [x] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
 - [x] Check impact events for the glass, its hidden wall collider, the frame and exposed concrete.
@@ -60,9 +60,10 @@ fixtures removed in the scale pass.
 - [x] Inspect the A4 sheet, guard tubes, room plate and meters at native 1920 × 1080.
 - [x] Check each gallery support, bolt spacing, deck opening and lamp position against the installed structure.
 - [x] Check whether a visitor at the bottom of the flight can pick out each tread.
-- [ ] Compare the grip and the concrete behind it with installed access stairs, then check the same rail without the artificial highlight.
+- [x] Compare the grip and the concrete behind it with installed access stairs, then check the same rail without the artificial highlight.
 - [ ] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
 - [x] Confirm the 279-frame gallery walk in the running game.
+- [x] Check the visibility table in both directions at every eye position on the walk.
 
 ## Installed scale and purpose
 
@@ -261,6 +262,24 @@ these data, including 10 doorways in both directions, every stair,
 125.1 m for Cold Run, 87.1 m for High gallery, 91.3 m for Turbine hall
 and 121.2 m for Boiler tunnel.
 
+Check the visibility table along the same 279 positions. The route
+crosses 13 visibility cells, including the upper floor transition at
+frame 228. At each eye point, test 192 × 108 rays over a 95° horizontal
+field using the scripted yaw and pitch. Repeat looking back with the
+pitch reversed. An independent [Embree](https://www.embree.org/) ray
+test in the static scene compares each nearest surface to the active
+visibility bit for its batch or prop.
+
+| Ray test | Eligible targets | Forward hits on targets | Reverse hits on targets | Nearest hits culled |
+| --- | ---: | ---: | ---: | ---: |
+| Opaque geometry only | 89 | 4,423,916 | 3,308,552 | 0 |
+| Include the full silhouettes of cutouts, glass and decals | 102 | 4,678,557 | 3,921,468 | 0 |
+
+Each pass sends 5,785,344 rays in each direction. Some rays miss the
+station or hit geometry outside the table. These are samples of the
+static models at full detail. They skip animation, weapon sway,
+subpixel coverage and fractional transparency.
+
 ### Matched views after removing the signs
 
 All 13 views in `1797744288330_maps_calderaSize` matched the earlier
@@ -287,7 +306,8 @@ allowed standing. All 38 expected contact meshes were present.
   opening exposes six conductors next to the closed cover.
 - At `galleryLock` the small TURBINE HALL plate clears the underside
   of the tray. The steel behind the white diffuser is also very
-  bright. Check the light on the back of the housing in isolation.
+  bright. The [isolated comparison](#recessed-door-lamps)
+  led to the recessed source.
 
 The boiler changed from 85 to 97 median luma. Median saturation fell
 from 26.5 to 19.6%, close to the 20% boiler-room reference. The two
@@ -394,6 +414,9 @@ bottom) in pixels.
 | Control room | 1220,1512 · 1316,1391 · 1316,1409 · 1220,1531 | 1295,1843,1495,1896 | 135 / 161 / 211 | 138 | 22.6 |
 | First native | `gallery` | 1062,771,1128,795 | 194 / 210 / 230 | 124 | 85.7 |
 | First native | `operator` | 675,270,810,333 | 185 / 202 / 237 | 114 | 88.4 |
+| Controlled trial · original | `grip0` | 225,90,270,111 | 186 / 203 / 237 | 111 | 92.1 |
+| Controlled trial · remove emission | `grip1` | 225,90,270,111 | 173 / 193 / 202 | 111 | 81.7 |
+| Controlled trial · installed finish | `grip2` | 225,90,270,111 | 138 / 163 / 179 | 111 | 52.5 |
 
 The original finish adds emitted light along the crown and another
 highlight toward the camera. For the controlled trial keep the wear
@@ -403,6 +426,19 @@ linear light places its red and green channels near (210, 164), the
 screen preview for [golden yellow](https://www.ralcolorchart.com/ral-classic/ral-1004-golden-yellow).
 That is a viewing reference. Neither a screen preview nor a
 photograph measures the reflectance of a paint sample.
+
+In `1797747170021_maps_calderaLampSeat`, all three `grip` frames
+use the `operator` eye, 64° field of view, 640 × 360 output, clear
+daylight and 56 draws. The first has a broad near-white edge along
+both bars. Removing the artificial highlight exposes the wear at the
+top but the upright is still pale. Keep the third finish. Median
+color shifts from (228, 203, 125) to (191, 164, 75), close to the
+control-room sample of (198, 159, 71). The difference from the
+floor drops by 39.6 luma levels. The floor still reads darker than
+either photographed floor. The projected rail is rounder and
+the two cast sockets remain a slightly different color. The final
+fragment shader matched the third trial byte for byte in the map
+fixture. Its regression test checks that the grip adds no light.
 
 The camera diaries below record the work in chronological order.
 Earlier dimensions, the lettered directions and their atlas layouts
@@ -997,6 +1033,35 @@ round the corner. In clear daylight facing the relay at
 (−35.75, 1.67, −5.63), both frames had median luma 94. Seat the point
 within the 39 mm opal strip at (±35, 3.736, ±5.65), 3 mm above the
 underside of the lintel. Check that each strip contains one source.
+
+### Recessed door lamps
+
+In `1797747170021_maps_calderaLampSeat` keep the ceiling lights at
+6.596 m. Compare the same door and floor rectangles as in **Intake
+in rain and mist**. Each of the four daytime mist captures uses the
+same 16-unit source, player position and 640 × 360 frame.
+
+| Intake source x, y in m | North at 247 or higher | South at 247 or higher | Floor median |
+| --- | ---: | ---: | ---: |
+| −35.081, 3.548 | 13.4% | 13.4% | 138 |
+| −35, 3.716 | 10.8% | 10.8% | 137 |
+| −35, 3.772 | 6.9% | 6.8% | 137 |
+| −35, 3.736 | 6.9% | 6.8% | 137 |
+
+The first two light up the steel above the luminous strip. The third
+puts the light inside the beam. The last keeps the same clean edge and
+seats it in the diffuser. In rain at dusk the bright fraction in the
+door patch falls from 16.3% to 8.4% while the floor median changes
+from 150 to 148. At `westCold` the relay sample (313, 142, 76, 78)
+stays at 118, both frames at median 86.
+
+At `galleryLock` compare the shared source at heights 2.364 and
+2.693 m. The steel at (261, 229, 117, 26) drops from median 177
+to 80 and from 6.5% bright pixels to zero. The diffuser at
+(245, 214, 150, 9) stays at median 255 in both. The room plate
+clears the tray and the glowing patch directly under it has gone.
+Both captures had 79 draws. These comparisons move the dynamic
+source only. They share one set of baked contact shadows.
 
 ### Daylight at the glass
 
