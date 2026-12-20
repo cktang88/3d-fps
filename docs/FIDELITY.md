@@ -16,16 +16,22 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Check each range lane from both spawns. Inspect a second run with two bullseyes, a reload, a switch to the sidearm and a reset. Move the score above the moving targets.
 - [ ] Check the new sight picture on tall and short displays and record the range again.
 - [x] Measure repeating surface patterns, test the actual pixels that light the station and place a light sample between the posed hands. See [surface and lighting measurements](SURFACES_AND_LIGHT.md).
-- [ ] Compare the current camera response with real linear and processed photos, AgX and PBR Neutral. Test neutral grays, saturated paint, whites, dark metal, skin of fruit, snow and colored lamps. Check held-out native and upscaled views.
+- [x] Compare camera responses on six registered RAW/JPEG pairs, four further pairs after choosing the curve, and twelve HDR locations. Include AgX, PBR Neutral, neutral grays, saturated paint, snow, daylight and mixed street lighting.
+- [ ] Validate the camera on held-out native and upscaled views. Inspect dark metal, fruit, snow, shadow, colored lamps, signs and injury desaturation after postprocessing.
 - [ ] Inspect authored weapon texture values, turn the models through daylight and shade, and check wear and reflections on wood, polymer and metal.
-- [ ] Test the weapon crossing a jamb, aim, reload, melee, passage through a breakable pane and a live encounter. Review the shadow and the reaction at the point of contact.
+- [x] Break a window with a burst. Track daylight at the hands through a doorway while aiming and reloading. Verify vault timing on the low wall. Walk the tram aisle and exit on the far side.
+- [ ] Check the shadow under direct sunlight, the breakable ticket assembly in play, the melee impact, weapon inspection, smoke and a live encounter.
 - [ ] Review native antialiasing and scaled rendering at a common output resolution. Include distant edges and close lettering.
 - [ ] Finish all six site reviews below and recapture the results at walking distance, close up and facing back.
 - [ ] Record and inspect full motion footage of gameplay, including the weapon in the foreground and changing lighting at thresholds.
 - [x] First release through `1f174f6`. The archived game tree passed all 858 tests and the production build. Confirmed the GitHub main branch after push.
+- [x] Second release through `05d646d`. The 24 focused checks and build passed. The full pass found 27 scope tests using an incomplete lighting fixture. Corrected it in `1236099`.
+- [x] Third release through `1ff07d2`. Integrated the new FastRender default. The clean archive passed 895 tests and the production build. Verified GitHub main.
 - [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
 
 ### Site checks
+
+The individual reviews record photographic references, dimensions, sightlines, problems in earlier frames, corrections, test commands and open checks. Continue from the [yard office](maps/DEPOT_FIELD.md), [plant](maps/CALDERA_FIELD.md), [winery](maps/ORCHARD_FIELD.md), [shipway](maps/KEEL_FIELD.md), [market](maps/SAFFRON_FIELD.md), [terminal](maps/TIDEWAY_FIELD.md), [street](maps/TIDEWAY_STREET_FIELD.md) or [harbour](maps/TIDEWAY_HARBOUR_FIELD.md).
 
 | Map | Follow through the location | Verify at arm's length |
 | --- | --- | --- |
@@ -71,6 +77,19 @@ At Tideway, the large board and portrait displays now share [one bulletin](../sr
 
 ## Reproduce
 
+The route driver holds keys and changes the aim at 24 simulation updates per second. It sets the start once and leaves each later step to the player controller. A trace records the camera, feet, stance, action, pane count, hands, sky fraction, health, impacts and any live roster. A trace verifies what happened during a take. Use the actual pictures to decide how it looked.
+
+| Location | Runs in `tools/qa/traverse.mjs` | What to inspect |
+| --- | --- | --- |
+| Depot | `checkin`, `dispatch`, `stairs` | Driver view, staff route, first landing, sightline back |
+| Range and yard | `range`, `breach`, `threshold`, `sunlight`, `vault`, `inspection`, `smoke` | Bullseyes, glass, hands in shade, direct sun, impacts and smoke |
+| Control | `encounter` | Normal AI movement, occlusion, damage feedback and visibility of the team markers |
+| Orchard | `cooperage`, `press`, `cellar` | Working clearances, raking light on wood and the step into shade |
+| Saffron | `court`, `arcade`, `cistern` | Prices, counter depth, arcade ceiling, water and daylight |
+| Keel | `ice` | Metal stair and the transition from frost to wet surfaces |
+| Caldera | `intake` | Enter the plant, turn, climb the stair and look back over the machinery |
+| Tideway | `ticket`, `tram` | Read the notice, enter the car, pass the seats and leave on the other side |
+
 Run the [shared QA runner](../tools/qa/runner.mjs) once. Each capture command prints a job ID. Inspect its images and `result.json` in `tools/qa/results/<id>/`. For reproducible comparisons keep the build, map, weather, resolution, camera, simulation clock and output route fixed. Check the job completed successfully before using its frames.
 
 ```sh
@@ -82,6 +101,8 @@ node tools/qa/workplaces.mjs tideway arrival departures machines eastClockOut --
 node tools/qa/traverse.mjs checkin --stride=12
 node tools/qa/traverse.mjs range --width=960
 node tools/qa/traverse.mjs breach --trace
+node tools/qa/traverse.mjs sunlight --time=day --weather=clear --stride=12
+node tools/qa/traverse.mjs tram --weather=rain --stride=15
 node tools/qa/weapon_finish.mjs m4 ak p226
 ```
 

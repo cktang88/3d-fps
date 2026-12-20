@@ -28,11 +28,11 @@ lanes, climbable barrel groups and the long view into the central square.
   plaster stains against shaded masonry in the photographs.
 - [ ] Repeat the two sheltered office views with their revised limewash.
   Check dry and wet weather and compare an exposed wall at the pier.
-- [ ] Verify the reflection above the terrace, the glass feet and the bloom
+- [x] Verify the reflection above the terrace, the glass feet and the bloom
   on the shaded grapes.
-- [ ] Check the supporting bars, cleanout hatch, relocated tap, tray and
+- [x] Check the supporting bars, cleanout hatch, relocated tap, tray and
   approach to the outdoor tuns against a cooper's drawings.
-- [ ] Replace the dashed joints on the terrace with fitted board edges.
+- [x] Replace the dashed joints on the terrace with fitted board edges.
   Check which beams carry the end joints and where the fixings go.
 - [ ] Check the clear stems and feet against bright stone and shadow.
   Compare the measured draw cost at Low and Medium quality.
@@ -304,7 +304,7 @@ paper and variation from cask to cask warrant separate attention.
 
 - Fit the ends of the casks with shared oak boards. Every internal edge
   has two faces with opposite winding on that edge. Each plank has a
-  separate run of grain. A narrow dark bevel marks the join. The same
+  separate run of grain. A narrow shaded line marks the join. The same
   construction closes the much larger tuns and the follower in the press.
   The first mesh had coincident vertices at each pole. After removing
   them, all five test sizes cover more than 99% of a complete circle with
@@ -410,6 +410,64 @@ There were no disabled hosts, remaining cuts or unlinked colliders.
 These windows remain outside the movement routes. The game classified
 128 surfaces as too deep to traverse and eight as tilted.
 
+### Fruit at arm's length
+
+The first full size view of the vine showed a purple-red stripe on
+the upper side of each berry. In the Red Mountain photograph the
+bloom forms broad blue-grey patches. The darker bare fruit sits
+in small groups among them. The existing atlas has 16 varieties of
+skin. A separate patch mask now travels with the fruit as the player
+walks around it. The shader varies coverage between berries, and
+returns more diffuse blue light from the areas with wax. It uses
+the same two skin lookups.
+
+Compare `grapevine` and `vineReverse` in 1797734011023 and 1797736908793.
+These are matched 1088 × 612 Medium frames in dry daylight. For the
+second build, the brightest bunch in x 630–673, y 343–408 changed
+from median luma 60.71 to 80.97, with R − B shifting from +3 to −6.
+The shaded bunch in x 486–514, y 435–467 changed from 29.14 to
+42.07 and from −1 to −5. Under overcast light the reference crop
+at x 103–154, y 113–363 measured 158.32 and −21. The photograph
+had smoother transitions even after accounting for the different light.
+
+At 3× magnification the new color revealed clusters of almost black
+pixels along the apparent edges. To separate these from genuine gaps,
+the [edge check](../../tools/qa/orchard_berry_edges.mjs) reconstructs
+the centre and radius of each fruit in camera coordinates. Send a
+ray through each pixel centre and find the nearest sphere entry. At
+that sphere, test whether a neighbour in the same 2 × 2 group would
+miss the surface. The method counts only projected fruit in two
+unobstructed crops. It ignores other meshes and postprocessing.
+
+| Build | Bunch | Projected pixels | Luma < 4 | Of those, near an edge |
+| --- | --- | ---: | ---: | ---: |
+| 1797734011023 | Near | 6,350 | 575 | 571 |
+| 1797734011023 | Shade | 2,307 | 439 | 437 |
+| 1797736908793 | Near | 6,350 | 497 | 493 |
+| 1797736908793 | Shade | 2,307 | 427 | 425 |
+
+[Three's roughness adjustment](https://github.com/mrdoob/three.js/blob/r186/src/renderers/shaders/ShaderChunk/lights_physical_fragment.glsl.js#L7-L12)
+uses differences between adjacent normals. The old path discarded
+fragments outside the sphere before the lookup and roughness steps.
+[GLSL derivatives](https://registry.khronos.org/OpenGL-Refpages/es3.0/html/dFdx.xhtml)
+require a continuous expression. A helper sample just outside the
+silhouette could give [sqrt](https://registry.khronos.org/OpenGL-Refpages/es3.0/html/sqrt.xhtml)
+a negative number. In the revised [fruit shader](../../src/world/maps/OrchardFruit.js)
+the projected half chord stays finite even outside the boundary. Only
+after computing derivatives does the shader discard the misses and
+write sphere depth. This retains the spaces between berries. The
+tradeoff is running the lighting calculations over the corners of the
+bounding square before discarding them.
+
+To estimate this cost, project the quadrilaterals of all 9,082 berries
+and clip them to the screen at 41 standing poses. Subtract the projected
+area of an inscribed 16-sided polygon from each, counting overlaps.
+With the 1088 × 612 view this gives 19,864 px at `grapevine`, 16,416 at
+`vineReverse` and 14,120 at `pour`. Their combined corner area per view
+is at most 2.98%, 2.47% and 2.12% of the frame respectively in this
+geometric estimate. This ignores occlusion, fragment grouping and early
+depth rejection. No triangles, textures or passes were added by the fix.
+
 ### Checking what the terrace windows face
 
 The first `tray` photograph showed terrace vineyards in every window.
@@ -453,11 +511,46 @@ absolute UV error against that mesh was 0.00086. This is a geometric
 approximation. It has no second camera or extra texture read and cannot
 show moving players or resolve individual leaf cutouts.
 
+The matched `tray` and `glass` retake 1797736908512 was captured while
+the new terrace was being baked. It loaded 26 of 28 contact receivers.
+The leftmost window now shows the return and a strip of valley, the
+middle panes pick up the gallery, and the last sash has the broadest
+view of the hills. At this angle the grain of the table ran across
+the narrow ends. The revised UVs align it with the 2.036 m boards.
+
+### Reading glass against light stone
+
 The serving counter is carved stone. In the first `glass` shot, the manual
 vertex colors near the clear glass feet were as dark as the bottle
 contacts. Peak attenuation is now 16% under an empty glass and 36%
 under a sample, compared with 92% under the dark bottles. Two shorter
 marks follow the corks. The standing menu has a long, narrow footprint.
+
+In a [white wine glass](https://commons.wikimedia.org/wiki/File:White_Wine_Glas.jpg)
+and a [copita](https://commons.wikimedia.org/wiki/File:Copita-of-amontillado.jpg)
+the foot partly disappears into the pale background. A narrow dark rim
+and a bright curved reflection keep its outline legible. Downsample
+both photographs to 420 px high. In the white glass the third percentile
+of display luma in x 34–46, y 343–396 is 77% of the median background
+at x 11–24 over the same rows. In the copita, x 48–60, y 325–392
+gives 72% of the background at x 15–28. The median through each crop
+is within 1% of the background. The stem also transmits most light.
+
+The [glass material](../../src/world/maps/OrchardTasting.js) uses the
+turning profile's V coordinate to locate the thick foot and stem and the
+rolled lip at the top. These thin bands darken where they would refract
+the pale surface out of view. Direct and environmental highlights remain
+visible after alpha blending. All five glasses share one transparent mesh
+with 1,235 vertices and 2,160 triangles. There is no transmission pass
+or copy of the color buffer. Refraction and caustics are approximations.
+
+At exposure 1 the first retake changes the median luma of the empty
+foot (x 651–689, y 380–394) from 78.28 to 136.27. The adjacent stone
+(x 644–693, y 429–443) changes from 150.55 to 155.55, giving a foot
+to stone ratio of 88% after the adjustment, up from 52%. Under the red
+sample (x 791–823, y 365–375), the corresponding ratio changes from
+54% to 88% compared with the stone in x 784–838, y 414–427. These
+ratios include contact shadows on the slab.
 
 ### Office light and protection from rain
 
@@ -536,35 +629,24 @@ by 0.53 m. For a better look at the work, the following two takes use
 acceleration. The local controller check uses the same frame count, yaw
 and pitch interpolation and starts with 14 settling frames.
 
-- `cooper` goes 13.35 m in 113 frames. At frame 64, before camera bob,
+- `cooperage` goes 13.35 m in 113 frames. At frame 64, before camera bob,
   the centre ray strikes the number plate at (−4.008, 0.704, −15.097).
   The player passes through the cask aisle and stops at (−2.727, −16.655)
   looking down at the 2017 cases, between the shelf and the cask.
-- `pressarc` goes 7.61 m in 105 frames. The first attempt walked onto the
+- `press` goes 7.61 m in 105 frames. The first attempt walked onto the
   press plinth. Slow side steps keep the camera on the paving around the
   ratchet, basket and outlet. At frame 93 the central ray meets the
   channel. At frame 105 it passes under the handle and reaches the base
   of the pail at (3.082, 0.070, 6.115). The player remains grounded and
   has standing clearance on all 218 frames of the two revised routes.
 
-To repeat either take, save its object as `walk.json` and run
-`node tools/qa/traverse.mjs cooper --file=walk.json` or use `pressarc` as
-the route name. Add `--trace` to collect the controller trace alone.
+Both paths are now built into [traverse](../../tools/qa/traverse.mjs).
+Add `--trace` to collect only the controller trace. Use `--stride=12` for
+two inspection frames a second, or omit both flags for all 24 frames.
 
-```json
-{"map":"orchard","start":[-0.55,0.02,-4.1,0,3],"path":[
-  [24,0,4,"KeyW"],[6,0,0,"KeyW"],[25,58,-26,"KeyW"],[9,53,-31],
-  [18,0,-8],[12,0,-4,"KeyW"],[11,-6,-16],[8,-8,-29]
-]}
-```
-
-```json
-{"map":"orchard","start":[4.4,0.02,0.94,174,16],"path":[
-  [9,174,10,"KeyW"],[12,174,4],[11,198,4,"KeyD","AltLeft"],
-  [11,225,-4,"KeyD","AltLeft"],[10,251,-14,"KeyD","AltLeft"],
-  [11,278,-18,"KeyD","AltLeft"],[9,302,-24,"KeyD","AltLeft"],
-  [7,313,-26,"KeyD","AltLeft"],[13,308,-41],[12,303,-56]
-]}
+```sh
+node tools/qa/traverse.mjs cooperage --time=day --weather=clear --stride=12
+node tools/qa/traverse.mjs press --time=day --weather=clear --stride=12
 ```
 
 ### Paving study

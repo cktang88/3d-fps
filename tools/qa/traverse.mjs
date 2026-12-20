@@ -3,6 +3,7 @@
 // node tools/qa/traverse.mjs checkin --stride=12
 // node tools/qa/traverse.mjs range --width=1280 --quality=2
 // node tools/qa/traverse.mjs breach --trace
+// node tools/qa/traverse.mjs sunlight --time=day --weather=clear --trace
 // node tools/qa/traverse.mjs myWalk --file=./walk.json --trace
 // ffmpeg -framerate 24 -i tools/qa/results/<id>/%04d.png -pix_fmt yuv420p take.mp4
 import { execFileSync } from 'node:child_process';
@@ -21,18 +22,41 @@ const routes = {
     [1,-270,3,ads,'Mouse0'], [8,-270,0],[1,-270,0,'KeyR'],
     [31,-270,-2,W],[18,-260,8],
   ] },
+  sunlight: { map:'depot', mode:'range', start:[15.8,.02,42,90,4], path:[
+    [17,90,1,W],[19,90,-1,W],[19,90,-2,W],[6,90,0],
+    [23,4,4],[19,-90,4],[16,-90,2,W],[29,-90,0,W],[9,-92,-5],
+  ] },
   breach: { map:'depot', mode:'range', start:[14.1,.02,36,90,1], path:[
     [16,90,9.2],[14,90,9.2,ads],[9,90,9.2,ads,'Mouse0'],
     [14,90,9.2,ads],[14,90,5],[4,90,3,W],[22,146,0],
     [12,166,-2,W],[10,169,-3,W],[18,114,0],
   ] },
   vault: { map:'depot', mode:'range', start:[-29,.08,0,90,3], path:[
-    [15,90,-9,W,'ShiftLeft'],[4,90,-11,W,'ShiftLeft','Space'],
-    [16,90,-9,W,'ShiftLeft'],[11,90,3,W],[16,142,0],[14,150,-2,ads],
+    [17,90,-9,W,'ShiftLeft'],[4,90,-11,W,'ShiftLeft','Space'],
+    [16,90,-9,W,'ShiftLeft'],[18,90,0,W,'ShiftLeft'],[5,90,-5,W],[1,90,-5,'KeyV'],
+    [12,90,-7],[19,142,0],[14,150,-2,ads],
   ] },
   court: { map:'saffron', start:[-13.08,.02,3.52,-90,1], path:[
-    [22,-82,3,W],[12,-73,-5,W],[21,-146,-15],[12,-170,-18],
-    [12,-178,-16],[22,-85,2],[13,-41,11,W],[17,-28,16],[16,-26,34],[7,-25,38],
+    [22,-82,3,W],[12,-73,-5,W],[21,-149,-22],[12,-165,-26],
+    [12,-180,-25],[22,-85,2],[13,-41,11,W],[17,-28,16],[16,-26,34],[7,-25,38],
+  ] },
+  cistern: { map:'saffron', start:[6.38,.02,-5.7,0,5], path:[
+    [37,0,4,W],[12,-6,14],[9,-5,19],[21,90,3],[32,90,1,W],
+    [20,1,14],[42,2,16,W],[12,2,-3,W],[12,1,-7],
+  ] },
+  smoke: { map:'depot', mode:'range', start:[14.1,.02,36,90,-2], path:[
+    [12,90,-3],[7,90,8,ads],[7,90,8,ads,'Mouse0'],[12,90,6],
+    [8,90,-6],[1,90,-6,'KeyH'],[19,90,-5],[15,90,4,W],
+    [31,90,2],[42,80,-4],[20,110,0],
+  ] },
+  encounter: { map:'depot', mode:'control', start:[43.5,.02,8,-45,1], path:[
+    [14,-45,0],[19,-63,0,'KeyA'],[13,-95,1,ads],[8,-99,0,ads,'Mouse0'],
+    [10,-104,-2,ads],[9,-104,0,ads,'Mouse0'],[19,-99,0,'KeyD'],
+    [19,-105,-3],[14,-81,2],[14,-73,1,ads],
+  ] },
+  inspection: { map:'depot', mode:'range', start:[-17.93,.02,35.5,-90,4], path:[
+    [12,-90,2,W],[1,-90,2,W,'KeyI'],[32,-90,-1,W],[19,-128,0],
+    [19,-174,-3],[13,-180,-1],[19,-112,-1],
   ] },
   checkin: { map:'depot', start:[-2.4,.02,25.4,180,9], path:[
     [22,180,11,W], [21,180,-1,W], [4,180,-1],
@@ -54,11 +78,22 @@ const routes = {
   cellar: { map:'orchard', start:[-.42,.02,-4.1,0,3], path:[
     [37,0,0,W],[14,0,-4,W],[8,0,-4],[22,60,7],[20,87,0,W],[10,89,-2],
   ] },
+  cooperage: { map:'orchard', start:[-.55,.02,-4.1,0,3], path:[
+    [24,0,4,W],[6,0,0,W],[25,58,-26,W],[9,53,-31],
+    [18,0,-8],[12,0,-4,W],[11,-6,-16],[8,-8,-29],
+  ] },
+  press: { map:'orchard', start:[4.4,.02,.94,174,16], path:[
+    [9,174,10,W],[12,174,4],[11,198,4,'KeyD','AltLeft'],[11,225,-4,'KeyD','AltLeft'],
+    [10,251,-14,'KeyD','AltLeft'],[11,278,-18,'KeyD','AltLeft'],
+    [9,302,-24,'KeyD','AltLeft'],[7,313,-26,'KeyD','AltLeft'],[13,308,-41],[12,303,-56],
+  ] },
   arcade: { map:'saffron', start:[-14.2,.02,24,-90,2], path:[
     [23,-90,0,W], [18,-90,2,W], [10,-90,1], [17,-135,-5], [24,-80,3],
   ] },
   intake: { map:'caldera', start:[-41.33,.02,0,-31,5], path:[
-    [20,-31,0,W],[11,-59,0,W],[10,-90,-2],[22,-90,0,W],[14,0,1],[27,0,1,W],
+    [20,-31,0,W],[11,-59,0,W],[10,-90,-2],[30,-90,0,W],[14,0,1],
+    [39,0,1,W],[12,-90,2],[26,-90,2,W],
+    [9,-112,10,W],[32,-112,17,W],[11,-90,19,W],[45,-90,6,W],[20,-172,-11],
   ] },
   ice: { map:'keel', start:[23,.02,-21,90,15], path:[
     [19,90,16,W],[32,90,19,W],[23,90,4,W],[14,63,0,W],[18,10,-7],
@@ -75,10 +110,13 @@ const routes = {
 
 // Executed in the QA page. Ignore refresh callbacks between screenshots so
 // software rasterization, readbacks and encoder speed cannot advance play.
-async function setup({ map, start, mode='explore', path }, fps, time, weather) {
+async function setup({ map, start, mode='explore', path }, fps, time, weather, setRangeSky) {
   const g=window.__game, p=g.player, inp=g.input;
   g.menu.close();
   Object.assign(g.settings,{timeOfDay:time,weather,fov:95});
+  // The gallery preserves the sky from the preceding visit. Leave that
+  // path intact unless the capture requests particular conditions.
+  if (mode==='range' && setRangeSky) g.level.beginConditions();
   await g.startMatch(mode);
   g.paused=false;
   if (g.level.mapId!==map || g.mode.key!==mode) throw Error('Unexpected map or game mode');
@@ -103,7 +141,12 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather) {
   }
   let cursor=0, held=[], remaining=0;
   const update=g.update.bind(g);
-  const trace=[];
+  const trace=[], impacts=[];
+  const impact=g.effects.impact;
+  g.effects.impact=function(point,normal,surface,...rest) {
+    impacts.push({frame:cursor,point:point.toArray(),surface});
+    return impact.call(this,point,normal,surface,...rest);
+  };
   g.update=() => {
     if(!remaining) return;
     const cmd=queue[cursor++];
@@ -116,10 +159,12 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather) {
     held=cmd.keys;
     p.yaw=cmd.yaw; p.pitch=cmd.pitch;
     update(1/fps);
-    if (!p.alive || g.paused || !g.started || g.recovery.blocked) throw Error('Interrupted traversal');
+    if ((!p.alive && !g.bots.length) || g.paused || !g.started || g.recovery.blocked) throw Error('Interrupted traversal');
     trace.push({ frame:cursor, feet:p.position.toArray(), eye:g.renderer.camera.position.toArray(),
-      stance:p.height, grounded:p.grounded, mantle:!!p.mantle, points:g.mode.range?.points,
+      stance:p.height, grounded:p.grounded, mantle:!!p.mantle, climb:p.mantle?.type, points:g.mode.range?.points,
       weapon:g.currentWeapon?.id, state:g.currentWeapon?.state, ammo:g.currentWeapon?.ammo,
+      hp:p.health, smokes:g.smokes, grenades:g.grenades,
+      roster:g.bots.length?g.bots.map(b=>[b.team,b.health,...b.position.toArray()]):undefined,
       ads:g.currentWeapon?.adsT, panes:g.glass?.broken, exposure:g.renderer.hdrExposure,
       hand:g.currentWeapon && g.viewmodel.foregroundDay.point.toArray(),
       sun:g.currentWeapon && g.viewmodel._sunK, fill:g.currentWeapon && g.viewmodel._handSky });
@@ -138,7 +183,8 @@ async function setup({ map, start, mode='explore', path }, fps, time, weather) {
     finish() {
       if (remaining || cursor!==queue.length) throw Error('Incomplete traversal');
       g.update=update;
-      return {fps,trace,conditions:g.level.conditions};
+      g.effects.impact=impact;
+      return {fps,trace,impacts,conditions:g.level.conditions ?? 'preview',sunDir:g.level.sunDir.toArray()};
     },
   };
 }
@@ -160,7 +206,7 @@ const count=route.path.reduce((n,[steps])=>n+steps,0);
 const job={map:route.map,match:false,w:+width,h:Math.round(+width*9/16),tag:name+'Walk',
   bootSettings:{quality:+quality,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
     upscaling:fsr,upscalingAuto:false},
-  setup:'('+setup+')('+[route,fps,time,weather].map(x=>JSON.stringify(x)).join(',')+')',
+  setup:'('+setup+')('+[route,fps,time,weather,'time' in options || 'weather' in options].map(x=>JSON.stringify(x)).join(',')+')',
   views:[],script:trace?'window.take.run()':'window.take.finish()'};
 for(let frame=0;!trace && frame<count;frame+= +stride) {
   const frames=Math.min(+stride,count-frame);

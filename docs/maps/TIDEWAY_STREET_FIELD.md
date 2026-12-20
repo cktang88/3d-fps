@@ -17,8 +17,10 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Check where water runs, which parts carry weight and where customers and staff could stand.
 - [x] Read the exterior timetable, route strip, machine, booth and shop notices together.
 - [x] Compare the energy thrown by lit signs and pendants with the actual luminous areas.
-- [x] Check six candidate standing positions against collision and floor heights.
+- [x] Check twelve standing positions against collision and floor heights.
 - [x] Inspect all six rendered views at 1088 × 612, including the street, checkout and ticket information.
+- [x] Check the revised checkout, office, timetable and street from twelve positions for overlapping faces.
+- [x] Measure where rain reaches the pavement by the counter and where the building keeps the till dry.
 - [ ] Retake the shop checkout and the booth after the close review.
 
 The arriving tram shows 3 Junction and car 2741. Its destination strip is
@@ -26,10 +28,11 @@ distinct against the cab, with median display luma 44.7 and 95th percentile
 232.9 across the strip. The cab glass is much darker at 30.0 and 57.5.
 The roof lamps, tactile kerb, wet rail and the drain each have a distinct
 highlight width. The platform case and booth agree on stops and fares.
-Looking through the glass at the counter still revealed a plain red cylinder
+The first look through the mart window revealed a plain red cylinder
 and repeating coloured blocks where the eye expects a label, slots and
-recognisable packets. In the closed booth the same shelf pattern looked
-like a domestic bookcase. Check these from a customer and clerk position.
+recognisable packets. The closed booth borrowed its bookcase from the
+flats above the shops. Those two views prompted a second pass at the
+checkout and the ticket office.
 
 ## Photographic checks
 
@@ -40,6 +43,9 @@ like a domestic bookcase. Check these from a customer and clerk position.
 | [Dresden Station Night](https://polyhaven.com/a/dresden_station_night) and [Metro Vijzelgracht](https://polyhaven.com/a/metro_vijzelgracht) | Pools below lamps have an identifiable source. A polished floor can carry long highlights across several slabs while the platform centre stays quiet. Check for a bright patch above an opaque shade and for an entire wall glowing from a small display. |
 | [Lyon tram](https://commons.wikimedia.org/wiki/File:Tram_lyon_04.jpg), [Hong Kong stop](https://commons.wikimedia.org/wiki/File:HK_SW_Tram_Station_60421.jpg) and [Etihad Campus arrivals](https://commons.wikimedia.org/wiki/File:Etihad_Campus_Metrolink_station_train_arrival_time_2023.jpg) | Destination and route number occupy a small part of the car. Check the same destination behind the windscreen, on the platform and inside the saloon. |
 | [Nuoro](https://commons.wikimedia.org/wiki/File:Biglietterie_autostazione_ARST_Nuoro.jpg) and [Plymouth](https://commons.wikimedia.org/wiki/File:2016_at_Plymouth_Coach_Station_-_ticket_office.JPG) | At a closed window the grille, opening hours and nearby machine explain where to go next. The passenger should read the notice without looking through the transaction grille. |
+| [Mansion House](https://commons.wikimedia.org/wiki/File:Mansion_House_tube_ticket_hall.jpg) and [West Kensington](https://commons.wikimedia.org/wiki/File:West_Kensington_tube_station_gateline_-_cropped.jpg) | Follow the route from printed information to the machines. Keep operational notices together, with usable space in front of them. |
+| [Nisa stores](https://www.nisalocally.co.uk/retailers/) and [a grocery till in Nigeria](https://commons.wikimedia.org/wiki/File:Cashier_stand_in_a_Nigerian_Grocery_store.jpg) | Packs sit in small groups behind narrow price strips. Repeated designs identify a line of stock. Look for folds, changes in setback and a gap where a packet has sold. |
+| [NSK checkout](https://commons.wikimedia.org/wiki/File:NSK_Trade_City_Kota_Damansara_-_Cashier_Counter.jpg) and [a card terminal in Laos](https://commons.wikimedia.org/wiki/File:Credit_card_terminal_in_Laos.jpg) | Trace which person uses each device. Look for the counter's clear area, the clerk's controls and the customer's keypad. The equipment references come from several countries. The hours, currency and service information here belong to Tideway. |
 
 The panorama comparisons use perspective views projected from the 8192 × 4096
 tonemapped photographs at 1088 × 612. For a detail check, take display luma
@@ -77,10 +83,23 @@ machine with display, note slot and return tray.
 **At no. 45, Harbour Mart.** A 24-hour shop now posts the same hours on
 its door. Extending this interior 240 mm to 2.84 m gives the cashier
 840 mm behind the worktop and roughly 820 mm past the end of the island.
-The worktop is 896 mm above the tile. Keys face the operator, the welcome
-screen faces the queue and the card reader sits within reach. Trays
-support the sweets. Newspapers have their own rack. The chiller pulls
-return to their door stiles at both ends.
+The worktop is 896 mm above the tile. The touchscreen, printer tear bar
+and drawer face the clerk. The scanner glass rises 10 mm above a strip
+left clear for purchases. With no transaction in progress the customer sees a
+welcome and £0.00, with a separate tilted PIN pad ready for a card.
+The rear cabinet has numbered shutters. Newspapers have their own rack.
+The chiller pulls return to their door stiles at both ends.
+
+Three shelves carry eight kinds of bars. The same entry selects each
+wrapper and price ticket. The print extends over the top fold because a
+standing player sees the packets from above. The collection tin by the
+printer supports Coastwatch Rescue, also advertised at the tram stop.
+Check the coin slot, short tether and numbered sleeve against
+[section 3.1.4 of the collection guidance](https://www.fundraisingregulator.org.uk/code/all-fundraising/processing-donations).
+The [Lotto draw reference](https://www.national-lottery.co.uk/games/lotto/about-lotto)
+gives Wednesday and Saturday at 20:00. The shop's sign shows the days.
+At 20:12 the terminal offers tickets and results without promising a
+specific jackpot that night.
 
 **At no. 43, the noodle counter.** Six 750 mm stools face a 1.056 m
 counter. The centre spacing is about 917 mm, with 760 mm from the seat
@@ -109,11 +128,23 @@ fits the inclined strip above the windows in the tram, with the network
 map by the cab. A separate Harbour Junction on the wider map made the
 old destination ambiguous.
 
-A CPU canvas check of the 2048² street atlas found 64 disjoint cells.
-Eighteen cells changed, including checkout and laundry screens, fares
-and both menus. The new pictures reuse space from a shelf image that
-the modelled shop shelves had superseded. The fridge stock and the room
-windows retain their original pixels.
+The ticket window closed at 20:00. Through the glass, look for the chair
+facing a dark screen with a standby light, a ticket printer and paper
+trays on the drawers. A separate layer 1.6 m into the simulated room
+keeps the furniture in front of the notices as the player walks by.
+The rear wall has a printed 20:12 service bulletin in place of a frozen
+clock. Fitting the same sheet to the 1.8 m sales room and the wider
+office required different proportions on the texture.
+
+A CPU canvas check of the 2048² street atlas found 69 disjoint cells.
+Twenty-four are new or changed, including checkout and laundry screens,
+fares and both menus. The pictures reuse space from a shelf image that
+the modelled shop shelves had superseded. The fridge stock and the upper
+windows retain their original pixels. Comparing the loaded fixture
+immediately before and after the checkout and office revision gave
+2,192,840 and 2,192,861 triangles respectively. That increase of 21
+includes helper geometry and excludes instanced meshes. It measures
+scene geometry before visibility selection and says little about frame time.
 
 ## Light and surface checks
 
@@ -147,15 +178,30 @@ comparison of regular, Halton, R₂ and golden-ratio sample patterns led to
 no sampling work for this measurement.
 
 The final CPU canvas test includes the two separate chiller doors in
-the grill, giving 92 lit cards, 184 sampled triangles and 77.24 m². The
-sampled mean is 0.20012 versus a full-crop 0.20001. The amber display
+the grill and treats the cabinet shutters as printed matter. It has 92
+lit cards, 184 sampled triangles and 74.14 m². The sampled mean is
+0.20623 versus a full-crop 0.20604. The amber display
 rounds to 0.0202 with either method. The area-weighted mean of the
-absolute error per card falls from 0.21057 with fixed white to 0.00132.
+absolute error per card falls from 0.20707 with fixed white to 0.00130.
 The largest contributions to the remaining error come from the grill
 menu (+0.0044) and noodle menu (−0.0039). These are artwork measurements
 from one CPU font rasteriser. Browser text rendering can change the
 numbers. The screen appearance and local reflections need a separate
 visual check.
+
+**Rain at the window.** The invisible surfaces used to spread light from
+lamps were also catching rain. To check the [rain cover](../../src/world/ambience/Weather.js),
+run the roof pass with the loaded level, project the visible triangles
+from above and find the highest point at each 125 mm cell centre.
+On the 704 × 656 grid, 679 samples hit pole light volumes and 1,593 hit
+lantern light volumes. Filtering these volumes after turning off visibility
+culling lowered exactly those 2,272 samples. This freed 31.16 m² above a
+1.67 m eye. The result agreed with visibility culling initially on or off.
+Of the 270 samples in a 2.15 × 1.89 m patch centred at x −22.50, z 24.08
+outside the checkout, 67 that hit light volumes now hit pavement. All
+1,554 samples in a 9.20 × 2.67 m rectangle centred at x −19.40, z 27.07
+inside the shop have cover at 3.10 m or higher. This CPU check measures
+geometry and leaves droplet visibility to a separate screen inspection.
 
 A traced 30-eye scan originally found 199 visible triangle pairs directly
 in Street and 10 more from its calls into the finish layer. Repairing
@@ -190,3 +236,9 @@ horizontal field of view. Let each shot settle for eight frames.
 | Gully | −1.20, 0.02, 20.93 | −3.0327 | −0.7277 | 62° |
 | West booth | −29.95, 0.02, 16.48 | 1.1850 | −0.0426 | 80° |
 | Platform case | −0.90, 0.27, 16.30 | 1.0906 | −0.2197 | 94° |
+| Worktop | −22.165, 0.14, 24.81 | 2.9810 | −0.2496 | 62° |
+| Confectionery | −22.37, 0.14, 24.93 | 3.0950 | −0.6279 | 68° |
+| Collection tin | −23.72, 0.14, 24.81 | −2.8807 | −0.3302 | 54° |
+| West desk hours | −30.38, 0.02, 19.55 | 1.5708 | 0.0132 | 75° |
+| Mart door | −18.24, 0.272, 23.72 | −2.4245 | 0.0178 | 94° |
+| Oblique sight line, geometry only | −21.19, 0.14, 23.77 | 2.6339 | −0.1506 | 76° |
