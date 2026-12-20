@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, FrontSide, Mesh, Raycaster, ShaderLib, Vector3 } from 'three';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { underRoof } from '../../src/world/ambience/PlaceAudio.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { Level } from '../../src/world/Level.js';
 import { produce } from '../../src/world/maps/SaffronDetail.js';
 import { citrusFront } from '../../src/world/maps/SaffronFronts.js';
-import { fruitStack, fruitStand } from '../../src/world/maps/SaffronProduce.js';
+import { fruitStack, fruitStand, preserveGlass } from '../../src/world/maps/SaffronProduce.js';
 import { loadMap } from './depot_fixture.mjs';
 
 // Check the rendered, faceted surfaces independently of the placement
@@ -56,16 +56,22 @@ test('Saffron citrus fits its slats and rests on the tray or a lower fruit', () 
 const counters = [[6,-3.6,1,false],[-6.6,4.8,-1,false],[-7.8,20.5,1,true],[7.8,24.5,-1,true]];
 
 test('case floors, lid boards, jars and scale feet bear on solid supports', () => {
+  const glass = preserveGlass();
+  let count = 0;
   for (const [x,z,face] of counters) {
-    const detail = new DetailLayer();
-    fruitStand({mesh(){}},detail,()=>{},null,x,z,face);
+    const detail = new DetailLayer(), shells = [];
+    fruitStand({mesh(material,g) {
+      if (material===glass) shells.push(g);
+    }},detail,()=>{},null,x,z,face,glass);
     // The six cases share one saw cut per component. Identify them by
     // width, which stays constant as the trays tip toward the customer.
-    const parts = (kind,...widths) => detail.batches.get(kind).map(({geometry})=>{
+    const part = geometry=>{
       geometry.computeBoundingBox();
       const box = geometry.boundingBox;
       return {mesh:new Mesh(geometry),box,center:box.getCenter(new Vector3())};
-    }).filter(({box})=>!widths.length || widths.some(w=>Math.abs(box.max.x-box.min.x-w)<.00001));
+    };
+    const parts = (kind,...widths) => detail.batches.get(kind).map(({geometry})=>part(geometry))
+      .filter(({box})=>!widths.length || widths.some(w=>Math.abs(box.max.x-box.min.x-w)<.00001));
     const planks = (...widths)=>parts('wood',...widths).map(p=>p.mesh);
     const floors = planks(.58), sides = planks(.016);
     const risers = planks(.45,.596), battens = parts('wood',.542);
@@ -89,10 +95,19 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
       for (const lid of lids) contact(lid,sides,.281*s,0);
     }
     for (const foot of feet) contact(foot,risers,0,0);
-    for (const jar of parts('glass')) for (const u of [-.027,.027]) {
-      for (const v of [-.027,.027]) contact(jar,risers,u,v);
+    const fillings=parts('leaf',.0792), caps=parts('stainless');
+    for (const jar of shells.map(part)) {
+      count++;
+      for (const u of [-.026,.026]) for (const v of [-.026,.026]) contact(jar,risers,u,v);
+      const sameAxis = ({center})=>Math.hypot(center.x-jar.center.x,center.z-jar.center.z)<.0001;
+      const filling=fillings.find(sameAxis), cap=caps.find(sameAxis);
+      assert(filling && cap);
+      assert(Math.abs(filling.box.min.y-jar.box.min.y-.004)<.0001);
+      assert(Math.abs(cap.box.min.y-filling.box.max.y-.00635)<.0001);
+      assert(Math.abs(jar.box.max.y-cap.box.min.y-.0005)<.0001);
     }
   }
+  assert.equal(count,42);
 });
 
 test('Saffron market access, sightlines and support', async t => {
@@ -129,6 +144,18 @@ test('Saffron market access, sightlines and support', async t => {
   const game = await loadMap('saffron');
   const {level, nav, physics} = game;
   t.after(()=>physics.world.free());
+  await t.test('the preserve glass uses one front surface pass for the four stands', () => {
+    const jars=level.group.children.filter(o=>o.material?.name==='preserveGlass');
+    assert.equal(jars.length,1);
+    const {material:m,castShadow}=jars[0];
+    assert(!castShadow && m.transparent && !m.depthWrite && m.side===FrontSide);
+    assert(!m.transmission && m.userData.glass===false && m.opacity>0 && m.opacity<.15);
+    const shader={...ShaderLib.standard,uniforms:{}};
+    m.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader,/float rim =/);
+    assert.match(shader.fragmentShader,/vec3 glassSpec = totalSpecular/);
+    assert.match(shader.fragmentShader,/outgoingLight \+= glassSpec/);
+  });
   // The static batches can span the whole city. Restrict each short
   // sightline to tiles touching the segment, retaining the full geometry.
   level.group.updateMatrixWorld(true);
@@ -181,11 +208,12 @@ test('Saffron market access, sightlines and support', async t => {
     const signs = [], crops = [[],[],[]];
     // Record the individual fruit centers before static merging. The
     // sightline check below uses the actual merged surfaces in the level.
-    const stand = {mesh(_,g) {
+    const stand = {mesh(material,g) {
+      if (material!==null) return;
       g.computeBoundingSphere();
       crops[Math.floor(3*g.attributes.uv.getY(0))].push(g.boundingSphere.center);
     }};
-    fruitStand(stand,new DetailLayer(level),(...v)=>signs.push(v),null,x,z,face);
+    fruitStand(stand,new DetailLayer(level),(...v)=>signs.push(v),null,x,z,face,preserveGlass());
     const customer = [x,1.67,z+2.32*face];
     const prices = signs.filter(([id])=>id.startsWith('price'));
     assert.equal(prices.length,3);

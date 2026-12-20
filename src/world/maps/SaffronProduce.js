@@ -1,9 +1,32 @@
 import * as THREE from 'three';
+import { markGlass } from '../GlassBreak.js';
+import { applyGlassSpecular } from '../Materials.js';
 import { produce } from './SaffronDetail.js';
 
 const sides = [-1,1], { sin, cos, PI } = Math;
 const iron = 0x4a4237, paper = 0xe6d9b6, chrome = 0xc5c6b9, timber = 0xa6744c;
 const spacing = .088, bottom = .014;
+
+// One convex front surface per jar. The opaque filling, paper and cap
+// resolve depth before the glass. Keep the reflection at the curved
+// edges without rendering another view of the scene for transmission.
+export function preserveGlass() {
+  const glass = new THREE.MeshStandardMaterial({
+    name:'preserveGlass', color:0x77948c, roughness:.091, envMapIntensity:1.54,
+    transparent:true, opacity:.083, depthWrite:false,
+  });
+  markGlass(glass,null);
+  glass.customProgramCacheKey=()=>'saffron-preserves';
+  glass.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+      diffuseColor.a += .37 * rim * rim;
+      #include <opaque_fragment>
+    `);
+  };
+  applyGlassSpecular(glass);
+  return glass;
+}
 
 // A lemon reaches farther along the stem than it does across the peel.
 // Evaluate the same turned profile used by the mesh in the direction of
@@ -54,7 +77,7 @@ export function fruitStack(variety, seed) {
 // The 1 m high bench and its apron share the existing collision body.
 // Positive V points to the customer. U is the customer's right, so the
 // open end of the arcade is always on the left of the scale.
-export function fruitStand(level,d,print,rind,x,z,face) {
+export function fruitStand(level,d,print,rind,x,z,face,glass) {
   const yaw = face<0?PI:0;
   const aisle = Math.abs(z)>8;
   const point = (u,h,v) => [x+face*u,1+h,z+face*v];
@@ -133,7 +156,7 @@ export function fruitStand(level,d,print,rind,x,z,face) {
   d.box(...scale(0,.043,0),.315,.037,.242,0x567364,'paint',.012,yaw+turn);
   d.box(...scale(0,.151,0),.214,.202,.14,0x63816e,'paint',.025,yaw+turn);
   for (const f of sides) {
-    d.rod(scale(0,.158,f*.062),scale(0,.158,f*.086),.103,chrome,'stainless',16,.095);
+    d.rod(scale(0,.158,f*.062),scale(0,.158,f*.086),.103,chrome,'stainless',20,.095);
     print('dial',...scale(0,.158,f*.087),.18,.18,yaw+turn+(f<0?PI:0));
   }
   d.rod(scale(0,.247,0),scale(0,.294,0),.034,chrome,'stainless',9,.052);
@@ -141,7 +164,7 @@ export function fruitStand(level,d,print,rind,x,z,face) {
   // the plunger, and the underside rolls up to meet the rim.
   const section = [[.034,.281],[.1,.286],[.169,.318],[.174,.324],
     [.17,.327],[.161,.322],[.094,.295],[.032,.294]];
-  const pan = new THREE.LatheGeometry(section.map(([r,h])=>new THREE.Vector2(r,h)),20);
+  const pan = new THREE.LatheGeometry(section.map(([r,h])=>new THREE.Vector2(r,h)),32);
   d.add(pan.translate(...scale(0,0,0)),chrome,'stainless');
   // Uncoated kraft paper uses the same matte finish as the citrus leaves.
   const bags = aisle?-.46:-.069;
@@ -157,11 +180,17 @@ export function fruitStand(level,d,print,rind,x,z,face) {
   for (let j=0;j<4;j++) for (let k=0;k<3;k++) {
     if (k===0 && sin(j+seed)<-.35) continue;
     const u=1.156+j*.107+.005*sin(j+k*7.7), v=.405-k*.184+.006*cos(j*8);
-    const base=k===0 ? -.0005 : .142, h=j%2 ? .138 : .159;
+    const base=k===0 ? -.0005 : .142, lid=j%2 ? .13 : .151;
     const end = y => point(u,base+y,v);
-    d.rod(end(0),end(h),.043,[0xd38627,0x993b1a,0xdf9d2a,0xc86c19][j],'glass',9,.042);
-    d.rod(end(.038),end(.086),.044,paper,'paint',9);
+    // Clear heel and shoulder. Leave 1/4 inch of air below the lid.
+    const profile = [[.038,0],[.043,.005],[.043,lid-.012],[.037,lid+.0005]];
+    const jar = new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),14);
+    level.mesh(glass,jar.translate(...end(0)),{cast:false});
+    const filling = [0xe69b21,0xcd5218,0xe6ad28,0xdb651a][j];
+    d.rod(end(.004),end(lid-.00635),.0396,filling,'leaf',12,.0384);
+    const band = new THREE.CylinderGeometry(.044,.044,.048,14,1,true);
+    d.add(band.translate(...end(.062)),paper,'leaf');
     print('jam'+(j%2), ...point(u,base+.062,v+.0448),.051,.039,yaw);
-    d.rod(end(h-.008),end(h+.011),.045,j%2?0x9f4d30:0xc9a357,'metal',9);
+    d.rod(end(lid),end(lid+.012),.04,j%2?0xb75c39:0xd9ad63,'stainless',14,.039);
   }
 }

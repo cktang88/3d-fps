@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { plank, soukZ, citrus, exposedStone, lanePlaques, eaves, runoff, roofBeams,
   belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
 import { marketPrint } from './SaffronPrint.js';
-import { fruitStand } from './SaffronProduce.js';
+import { fruitStand, preserveGlass } from './SaffronProduce.js';
 import { bellVent, cisternTap, citrusFront, entrance, potteryRack, shadeStays, streetPlan } from './SaffronFronts.js';
 import { oldTown } from './SaffronQuarter.js';
 import { ageSign, signPanel } from './Signage.js';
@@ -649,7 +649,7 @@ export function build(level) {
     }
   }
 
-  const print=marketPrint(level), rind=citrus(level);
+  const print=marketPrint(level), rind=citrus(level), jars=preserveGlass();
   function stall(x, z, n, { fruit = false, face = 1, rear = 1.28, width = 3.96 } = {}) {
     const w = 3.45;
     counter(ornaments,x,z,fruit);
@@ -676,7 +676,7 @@ export function build(level) {
     fabric('shade', n, x, 2.87, z - front, width, 0.31, PI);
     fabric('shade', n, x, 2.87, z + rear, width, 0.31);
     if (fruit) {
-      fruitStand(level,ornaments,print,rind,x,z,face);
+      fruitStand(level,ornaments,print,rind,x,z,face,jars);
       ornaments.box(x,.601,z+.817*face,1.364,.372,.052,0x693923,'wood');
       fabric('board', 2, x, .601, z+.845*face, 1.32, .33, face<0?PI:0);
     } else {

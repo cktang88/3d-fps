@@ -16,7 +16,7 @@ This review follows the player and the people who would use the market. For each
 - [x] Verify each turn of the pottery lane, the size and position of address plates, the service side of the silk souk and the bell stair.
 - [x] Rehearse two continuous player routes through Rapier with actual input timing and gun movement speeds.
 - [x] Run the first court path in the game and check the player's ground contact, pause at the market and finishing position.
-- [x] Check the 37 published camera poses against the job inputs, navigation mesh and standing player capsule.
+- [x] Check the published camera poses against the job inputs, navigation mesh and standing player capsule.
 - [x] Review the new workshop fronts, signs and bell tower at native resolution. Inspect the clay frame at the west shop.
 - [x] Check the rebuilt display from the seller's side. Measure how many pieces of each variety remain visible over the case lids.
 - [x] Lower the tickets and stock cases. Inspect the seller's scales, jars, cloth and dish racks in the running game.
@@ -25,13 +25,17 @@ This review follows the player and the people who would use the market. For each
 - [x] Recheck both sides of the new trays in native color and compare the buyer's view in clay. Measure peel color against the photographs.
 - [x] Read the Three.js bump shader and compile a shallow peel relief using the existing mipmapped sample.
 - [ ] Check the peel in clear light, at the two closest inspection angles, and in the sunlit arcade.
-- [ ] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
+- [x] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
+- [x] Study preserve jars and measure the projected headspace and the faceting of the scale at player height.
+- [x] Check the new glass, jam, labels and caps separately. Verify one added draw or less and no transmission pass.
+- [ ] Recheck the scale, preserves and bench at the two stalls after the new jar pass.
 - [x] Check that the cloth roofs keep rain off a customer's order and that the uncovered aisle still receives rain.
 - [ ] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
 - [x] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
 - [x] Recess the flower beds below the stone rims, root the stems in soil and put a board top over each packing bench.
 - [ ] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
-- [ ] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
+- [x] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
+- [ ] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
 
 ## What the route revealed
@@ -151,14 +155,21 @@ node tools/qa/map_overlap.mjs --visible --extended saffron
 | Lower stock cases and planted beds | 378,526 | 21,017,074 | 1,839,104 | 200,047 | 12,882,680 | 1,991,281 |
 | Mounted seal, supported lids and stainless pans | 378,638 | 21,003,154 | 1,839,104 | 200,159 | 12,868,760 | 1,981,577 |
 | Recessed planting beds and boarded worktops | 381,883 | 21,183,420 | 1,839,104 | 202,516 | 12,986,866 | 2,026,971 |
+| Clear jars and smoother balances | 387,251 | 21,301,204 | 1,839,104 | 204,324 | 13,001,626 | 2,027,571 |
 
-Detail geometry is a subset of the level count. The final scene has the original 58 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
+Detail geometry is a subset of the level count. The scene has 59 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. One transparent mesh serves all four preserve displays. Level triangles rose by 0.27% and buffer bytes fell by 2.7%. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
 
 ### Image comparison
+
+The original eight street views and four shorter studies passed the strict camera comparison in the daylight retake before the glass revision. In the two team courts, the left arrow frames the only turn through the gate. From `arcTurn` the fountain, the next arch and the paired shutters are all visible above the low stand. At `terrace` the cloth seller's end panel divides two passages, with the water notice on the right. In `coveredArcade` the bracketed lamp lights the gap between two textile displays. The close `alley` view resolves the rebate, latch and hinges of a single shutter. At `stalls` the near post still hides a little of the fruit. Whole-frame draws went from 111 to 82 there and from 118 to 87 at `arcTurn`. These totals include the changes to the renderer.
 
 The first paired street review passed `check_photos.mjs` at `portal`, `porch`, `arrival`, `spice`, `delivery` and `service`. The busiest of these six approaches, `arrival`, went from 305,495 submitted triangles in 84 draws to 297,993 in 86 draws. At `delivery` the added workshop and entry increased submission from 13,736 triangles in 48 draws to 16,506 in 50 draws. At `spice` the pendant now falls over the shop entrance, with a visible apron and separate lintel.
 
 For a surface check, measure display luma as 0.2126 R + 0.7152 G + 0.0722 B on the 8-bit previews. In the 832 × 468 [Palermo Sidewalk](https://polyhaven.com/a/palermo_sidewalk) projection, the shutter patch at X 389–454, Y 42–242 had median luma 71. The nearby paving at X 482–789, Y 304–446 measured 96. In the native `delivery` frame the shutter at X 665–865, Y 254–486 measured 36. The paving in front at X 71–1040, Y 553–608 measured 54. The shutter to paving ratios were 0.74 and 0.67. The game alley opens to less sky, and the store sits across an enclosed service court. The photograph shows much stronger variation in reflection from the upper slats to the lower ones. A uniform exposure lift would also brighten the plaster and still miss this difference. These values describe the pictures, without estimating absolute illumination or the reflectance of either material.
+
+The final shutter retake measured 49.5 against 53.9, a ratio of 0.92. The top and bottom 56 pixels of this sample went from medians of 37 and 33 to 53 and 42. More of the slats are legible in shade. The overall ratio now exceeds the reference, which has an even stronger falloff from top to bottom. The top and bottom 48 pixels of the Palermo sample measure 108 and 55. The housings at numbers 7 and 9 belong to a service shutter and a private front door respectively.
+
+At `soukSeal` the return marker now clears the ochre corner and the pier. Projecting the rim gives about 119 × 155 pixels in this oblique view and 392 × 380 pixels at `sealFace`. All twenty marks on the rim appear. The marker remains visible through the second arch, 27 pixels wide at `dyeShop`. The ornament is shallow. In the clay control the colors disappear and the face merges with the wall, so check its position with the rim rays and the two color views.
 
 Compare the upper storey beyond the awnings in the 1000 × 750 Ballarò street preview and the 1088 × 612 `stalls` retake. The columns report the 5th percentile, median and 95th percentile of display luma. Coordinates are left, top, right and bottom, in pixels from the top left, with the two high bounds excluded.
 
@@ -206,6 +217,28 @@ The next surface pass varies the normal at the dimples using the same RGBA textu
 
 To check the falloff, sample the actual alpha atlas on an ideal sphere 86 mm across. Use the folded longitude, trilinear mip filtering, 2 × 2 pixel derivatives and 27 combinations of subpixel offset and atlas cell. Discard the grazing edge where view cosine drops below 0.28. The estimated 95th percentile of the normal rotation falls from 4.41° at 144 pixels across to 1.51° at 48 pixels, 0.49° at 24 pixels and 0.25° at 12 pixels. This is a numerical approximation. Occlusion, lighting and the actual triangular surfaces affect what appears on screen.
 
+### Serving end of the arcade
+
+The `seller` retake shows the fold on each paper bag and the returned metal lip of the pan. The pointer remains at zero. The front row of jars in `jam` sits directly on the timber, with lemons and oranges identified in Italian. The jars look quite opaque in shade. Hard facets on the jar lids and the pan rim are still apparent when zoomed in.
+
+Use the same 5th, 50th and 95th percentile luma check on the working end of the covered stand.
+
+| Surface at `seller` | Patch | First version | Retake |
+| --- | --- | --- | --- |
+| Bag | 45, 467, 207, 541 | 59 / 78 / 108 | 97 / 104 / 109 |
+| Planks | 98, 147, 246, 414 | 21 / 26 / 31 | 26 / 39 / 62 |
+| Pan interior | 463, 209, 775, 249 | 88 / 115 / 146 | 96 / 118 / 136 |
+
+The textured grain now belongs to the worktop. The paper and the center of the pan have smoother finishes. The steel picks up cool light from the sky, with a warm edge. In the 1000 × 750 [scale photograph](https://commons.wikimedia.org/wiki/File:Fruit_scales.jpg), the interior at (488, 594)–(562, 618) reads 126 / 155 / 240. A fluorescent strip crosses this patch in reflection. The broader sky reflection in the game lacks that narrow bright highlight. Both readings include different shapes of pan and different light sources.
+
+### Preserves and weighing pan
+
+Look at the narrow clear heel in [the Mason jar array](https://commons.wikimedia.org/wiki/File:Mason_jar_array.jpg), the empty band above [preserved food](https://commons.wikimedia.org/wiki/File:PreservedFood1.jpg) and the orange edge of [homemade marmalade](https://commons.wikimedia.org/wiki/File:Homemade_marmalade,_England.jpg). The [National Center for Home Food Preservation](https://nchfp.uga.edu/how/make-jam-jelly/marmalades/orange-marmalade/) and [Ball](https://www.ballmasonjars.com/blog?cid=orange-marmalade) specify a quarter-inch space above the marmalade. This 6.35 mm gap projects to about 5 pixels at `jam` and 2 pixels at `citrus`. It should show as a short break below the cap.
+
+Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The jar wall draws its front face once, with opacity 0.083 at the center rising to 0.453 at a tangent. The existing glass shader preserves the bright reflection. The filling is opaque, without peel strands or refraction. The fronts share one draw and no new texture. The material test checks this on the merged level. The fragment shader compiled in Mesa for the base, daylight and contact variants.
+
+For a circular edge, estimate the largest pixel error as the projected radius times 1 − cos(π / number of sides). At `jam` the near row is about 79 pixels across. Going from nine sides to fourteen cuts the error from 2.39 to 0.99 pixels. At `weigh` the pan is 445 pixels wide and at `seller` it is 368. Increasing the rim from 20 to 32 sides reduces the respective errors from 2.74 to 1.07 and 2.26 to 0.88 pixels. The dial has 20 sides. The small stem can keep nine.
+
 ### Planter and bench inspection
 
 From `westFruit` and `eastFruit` the awning boards lined up with the shop doors at numbers 10 and 12. At `dryers` the flowers no longer read as large orange bulbs. At the much closer `seedling` view the angular upturned leaves and straight rows of plants stood out against a black plane. The clay view showed a thin panel raised above the stone edge. This was a solid timber slab. It used the same dark wood finish as the packing surface.
@@ -239,6 +272,8 @@ Passing each row through `cameraPose` reproduced the position, yaw, pitch and fi
 | weigh | −5.51, 0, 6.01 | −5.265, 1.137, 5.252 | 53° |
 | seller | −10.08, 0, 20.32 | −9.06, 1.18, 20.49 | 54° |
 | jam | −7.78, 0, 3.28 | −7.94, 1.18, 4.61 | 52° |
+| jamArcade | −6.19, 0, 21.88 | −6.48, 1.18, 20.74 | 56° |
+| jamAngle | −6.98, 0, 3.30 | −7.92, 1.18, 4.62 | 58° |
 | arcadeStaff | −10.32, 0, 20.06 | −7.51, 1.33, 19.84 | 95° |
 | westFruit | −16.87, 0, −2.31 | −18.18, 2.18, −6.32 | 89° |
 | eastFruit | 21.69, 0, −2.34 | 20.47, 2.49, −6.15 | 88° |

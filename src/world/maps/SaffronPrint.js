@@ -126,7 +126,7 @@ export function marketPrint(level) {
   return (id,x,y,z,w,h,yaw=0,roll=0) => {
     const [left,top,width,height] = cells.get(id);
     const jar = id.startsWith('jam');
-    const panel = id==='dial' ? new THREE.CircleGeometry(w/2,16) : new THREE.PlaneGeometry(w,h,jar?5:1);
+    const panel = id==='dial' ? new THREE.CircleGeometry(w/2,20) : new THREE.PlaneGeometry(w,h,jar?5:1);
     if (jar) {
       const p=panel.attributes.position;
       for(let i=0;i<p.count;i++) {

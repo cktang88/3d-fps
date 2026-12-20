@@ -3,7 +3,7 @@ export default {
   depot: '27381ca7c5312712a240b5c1bc2c1f9f',
   orchard: 'ec10cd65f0e9f3cc4280307a52f9d843',
   keel: '3a401bde86d99cf167a81903632baae4',
-  saffron: 'cc7240374c6fb8e32e54fbb411ec84a3',
+  saffron: '22ec112e77c52e809c0eae05897e131b',
   caldera: '7f3e7695075c546fd49db7c124638ca3',
   tideway: '2e1291a7920c5944fd52701702a728ad',
 };
