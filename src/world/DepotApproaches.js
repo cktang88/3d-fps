@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { shutter } from './DepotShutters.js';
-import { depotReturns } from './SpawnBays.js';
+import { depotReturns, receivingLight } from './SpawnBays.js';
 
 const steel=0xa9a998, iron=0x4d4d42, dark=0x282822;
 const sides=[-1,1];
@@ -353,7 +353,7 @@ function serviceLane(level,layer,box) {
   ]) level.decalA(key,new THREE.Vector3(x,0.031,z),new THREE.Vector3(0,1,0),w,h,angle);
 
   // The lamp footing is already solid. Seat the shaft on a bolted plate.
-  for(const [x,z] of [[55.6,2.5],[37.8,-26.5],...[-42,-18,6,30].map(x=>[x,-1.4]),
+  for(const [x,z] of [receivingLight,[37.8,-26.5],...[-42,-18,6,30].map(x=>[x,-1.4]),
     ...[-30,-6,18].map(x=>[x,9.4])]) {
     box(iron,x,0.519,z,0.357,0.042,0.357);
     layer.rod([x,0.54,z],[x,0.76,z],0.128,0x8a918f,'metal',10,0.096);
@@ -392,20 +392,20 @@ function precastFinish(material, dirty) {
   };
 }
 
-// The centre mast carries a sodium lamp high above the lane. A short
+// The jamb mast carries a sodium lamp high above the lane. A short
 // cantilever takes the supply off the south pipe bridge to the cutout.
 // Keep all the lower hardware inside the cast base.
 function lightFeed(level,layer,box) {
-  const x=55.6, z=2.5;
+  const [x,z]=receivingLight;
   const collar=(lo,hi,r,tone)=>layer.rod([x,lo,z],[x,hi,z],r,tone,'metal',10);
   collar(3.303,3.593,0.139,0x68737a);
-  box(frame,x,3.416,3.281,0.138,0.166,1.456);
+  box(frame,x,3.416,(z+4.062)/2,0.138,0.166,3.956-z);
   box(rust,x,3.453,3.956,0.284,0.104,0.247);
   box(iron,x-0.093,3.331,4.027,0.168,0.232,0.178);
   // Clamps and a swept bend under the tray at the mast.
-  for(const u of [2.814,3.723]) box(steel,x-0.034,3.317,u,0.212,0.222,0.062);
-  layer.pipe([[x-0.093,3.26,4],[x-0.093,3.26,2.714],
-    [x-0.093,3.194,2.559],[x-0.093,3.083,z],[x-0.093,1.707,z]],0.034,steel,'metal',7,10);
+  box(steel,x-0.034,3.317,3.723,0.212,0.222,0.062);
+  layer.pipe([[x-0.093,3.26,4],[x-0.093,3.26,z+0.214],
+    [x-0.093,3.194,z+0.059],[x-0.093,3.083,z],[x-0.093,1.707,z]],0.034,steel,'metal',7,10);
   for(const y of [1.758,2.746]) collar(y,y+0.047,0.132,steel);
   layer.box(x,1.461,z,0.294,0.518,0.286,0x646c68,'metal',0.017);
   box(iron,x,1.463,z-0.153,0.276,0.452,0.031);
@@ -417,11 +417,10 @@ function lightFeed(level,layer,box) {
   for(const s of sides) {
     level.decalA('tape',new THREE.Vector3(x,0.321,z+s*0.25),new THREE.Vector3(0,0,s),
       0.47,0.178,0,{lift:0.005,flip:s<0});
-    for(const k of sides) {
-      const stripe=(u,v,len,angle)=>layer.add(new THREE.PlaneGeometry(0.097,len)
-        .rotateX(-Math.PI/2).rotateY(angle).translate(x+u,0.024,z+v),0xe1b34e);
-      stripe(0.546*k,0.252*s,0.472,0);
-      stripe(0.273*k,0.796*s,0.69,-s*k*0.74);
-    }
+    // The wall closes the back of the keep-clear marking.
+    const stripe=(u,v,len,angle)=>layer.add(new THREE.PlaneGeometry(0.097,len)
+      .rotateX(-Math.PI/2).rotateY(angle).translate(x+u,0.024,z+v),0xe1b34e);
+    stripe(-0.546,0.252*s,0.472,0);
+    stripe(-0.273,0.796*s,0.69,s*0.74);
   }
 }

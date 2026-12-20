@@ -16,7 +16,7 @@ import { propBatch } from '../render/PropLod.js';
 import { spinAircon } from './Aircon.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
-import { buildSpawnBays } from './SpawnBays.js';
+import { buildSpawnBays, receivingLight } from './SpawnBays.js';
 import { spawnRooms } from './SpawnZones.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
@@ -658,6 +658,9 @@ export class Level {
   tyres(x, z, n = 3) {
     for (let i = 0; i < n; i++) this.prop('tyre', x + rand(-0.04, 0.04), z + rand(-0.04, 0.04), rand(0, 6), { rx: Math.PI / 2, y: i * 0.16, collide: false, nav: false, blob: i === 0 });
     const h = n * 0.16;
+    // A decorative tyre has no collider of its own. Route around the same
+    // solid stack the player hits, including the pair beside the yard ramp.
+    this.navGeos.push(new THREE.BoxGeometry(0.6, h, 0.6).translate(x, h / 2, z));
     this.game.physics.addStaticBox(V(x, h / 2, z), V(0.3, h / 2, 0.3), null, { surface: 'dirt' });
   }
 
@@ -1465,10 +1468,8 @@ export class Level {
     // Yard dressing: pallets, tyres, barrels, lamp posts.
     this.pallets(29.5, 6.0, 0.2, 3); this.pallets(44.5, -3.5, 1.2, 6); this.pallets(37.5, 21.5, 0.4, 2);
     this.tyres(30.4, -4.5, 4); this.tyres(31.1, -5.1, 2); this.tyres(52.5, 6.5, 5); this.tyres(44.2, 25.2, 3);
-    // The south exit from the east team bay turns around this stack.
-    this.navGeos.push(new THREE.BoxGeometry(0.6, 0.8, 0.6).translate(52.5, 0.4, 6.5));
     this.prop('wheelRim', 31.0, -3.6, 0.3, { rx: Math.PI / 2, nav: false, collide: false });
-    this.lampPost(37.8, -26.5, Math.PI); this.lampPost(55.6, 2.5, -Math.PI / 2);
+    this.lampPost(37.8, -26.5, Math.PI); this.lampPost(...receivingLight, -Math.PI / 2);
     this.radioMast(52.5, -52.5, 30);
     this.patrolPoints.push(V(30, 0, 0), V(37, 0, -8), V(37, 0, 10), V(45, 0, -2), V(52, 0, 8), V(44, 0, -18), V(30, 0, 24));
   }
@@ -1684,9 +1685,6 @@ export class Level {
     this.prop('car', 17.6, 31.0, 1.4);
     this.pallets(-1.5, -24.4, 0.3, 2); this.pallets(12.6, -22.0, 1.3, 3);
     this.tyres(-17.6, 2.0, 3);
-    // The west court now feeds the road from the south. Steer arriving
-    // crowds around the three-tyre stack on this diagonal.
-    this.navGeos.push(new THREE.BoxGeometry(0.6, 0.48, 0.6).translate(-17.6, 0.24, 2));
     this.prop('trashbag', 11.1, 29.6, 0.2, { nav: false }); this.prop('trashbag', 10.6, 30.2, 2.1, { nav: false });
     // Chain-link fence separating the courtyard from the container yard (gaps at the road + north).
     this.fence(V(22.5, 0, 11.5), V(22.5, 0, 30));

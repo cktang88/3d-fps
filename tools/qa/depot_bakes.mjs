@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { Vector3 } from 'three';
+import { MOVE, Player } from '../../src/game/Player.js';
 import { Navigation } from '../../src/game/bots/Navigation.js';
 import { spawnJitter } from '../../src/game/SpawnView.js';
 import { consolidateStaticShadows } from '../../src/render/Lod.js';
@@ -166,4 +168,43 @@ test('visibility updates skip shared rows but reapply after disabling', t => {
   pvs.update();
   assert.deepEqual(part.setVisibleAt.mock.calls.map(c => c.arguments),
     [[2, false], [2, true], [2, false], [2, true]]);
+});
+
+test('standing player clears the receiving strip but stops at the B2 lamp base', t => {
+  const { physics } = game;
+  const player = new Player(game), p = player.position;
+  t.after(() => {
+    physics.world.removeCharacterController(player.kcc);
+    physics.colliderData.delete(player.collider.handle);
+    physics.world.removeCollider(player.collider, false);
+    delete physics.playerCollider;
+  });
+  function tick(moveY) {
+    player.update(1 / 60, { moveX: 0, moveY });
+    physics.step(1 / 60);
+    assert.equal(player.height, MOVE.standHeight);
+    assert(Math.abs(p.y) < 0.1, 'Left the receiving floor at ' + p.toArray());
+  }
+  function start(x, z, yaw) {
+    player.spawn(new Vector3(x, 0.05, z), yaw);
+    for (let i = 0; i < 12; i++) tick(0);
+    assert(player.grounded);
+  }
+
+  // Walk between the two returns through the former mast centre (55.6, 2.5).
+  for (const dir of [-1, 1]) {
+    start(55.6, -15 * dir, dir > 0 ? Math.PI : 0);
+    for (let i = 0; i < 8 * 60 && p.z * dir < 15; i++) {
+      tick(1);
+      assert(Math.abs(p.x - 55.6) < 0.05, 'Deflected from the strip at ' + p.toArray());
+    }
+    assert(p.z * dir >= 15, 'Blocked in the receiving strip at ' + p.toArray());
+  }
+
+  // Walk east from the cleared strip into the west face of the 0.5 m square base.
+  start(55.6, 3.36, -Math.PI / 2);
+  for (let i = 0; i < 60; i++) tick(1);
+  const stopX = 56.96 - 0.25 - MOVE.radius;
+  assert(Math.abs(p.x - stopX) < 0.05 && Math.abs(p.z - 3.36) < 0.05,
+    'Expected contact with the B2 lamp base, stopped at ' + p.toArray());
 });

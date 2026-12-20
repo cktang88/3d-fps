@@ -1,6 +1,10 @@
 import { ageSign } from './maps/Signage.js';
 import * as THREE from 'three';
 
+// Put the light beside the B2 jamb, clear of the middle of the approach.
+// The collision body, electrical cutout and concrete pad share this centre.
+export const receivingLight = [56.96, 3.36];
+
 // [left edge, right edge, z, which end is open, route]. Stagger the returns so the
 // back aisle remains continuous without exposing a straight shot down the strip.
 export const depotReturns = [
