@@ -6,7 +6,7 @@ import { ageSign, signPanel } from './Signage.js';
 import { Materials } from '../Materials.js';
 import { DetailLayer } from '../DetailLayer.js';
 import { windMaterial } from './GardenWind.js';
-import { bellTower, carvedArch, counter, fanlight, fountain, fronds, piazzaPiers, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
+import { bellTower, carvedArch, counter, fanlight, fountain, fronds, piazzaPiers, preserveShelf, produce, shrub, town, vine, lanternCage, water } from './SaffronDetail.js';
 
 // A hillside market town. North is the raised cistern walk, south the covered silk souk.
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -419,12 +419,32 @@ export function build(level) {
       const edge=(u,t,a,b,h,depth,material,kind='metal',tilt=0)=>
         ornaments.box(x+cos*u+sin*a,y+t,z+cos*a-sin*u,b,h,depth,material,kind,0,yaw,tilt);
       if (street) {
-        // A pair of framed shutters. The pitched blades shed water onto
-        // the next one down. Each blade has a thin exposed lower lip.
+        // The pottery lane workshops close with solid timber leaves.
+        // Use louvres for the ventilated market and the flats above.
+        const boarded = Math.abs(x)>30 && Math.abs(z)<9;
         const painted = n%3===1 ? 0x8d5b3b : n%2 ? 0x688583 : 0x538273;
         for (const u of [-.545,0,.545]) edge(u,0,.228,u ? .102 : .073,1.858,.115,painted,'wood');
         for (const t of [-.872,0,.872]) edge(0,t,.227,1.057,.095,.102,painted,'wood');
-        for (let j=0; j<12; j++) {
+        if (boarded) {
+          for (const f of sides) {
+            for(let j=0; j<4; j++) {
+              const u = f*(.091+j*.117);
+              const board = new THREE.BoxGeometry(.111,1.72,.067);
+              const uv = board.attributes.uv;
+              // The long axis of the chestnut scan follows the boards.
+              for(let i=0; i<uv.count; i++) {
+                uv.setXY(i,uv.getY(i)*1.21+.19*j,uv.getX(i)*.15+u+.47*f);
+              }
+              board.userData.detailUV = true;
+              const shade = new THREE.Color(painted).multiplyScalar(.74+.093*Math.sin(x+5*u+2*j));
+              ornaments.add(board.translate(u,0,.211).rotateY(yaw).translate(x,y,z),shade,'wood');
+            }
+            for (const t of [-.725,.725]) {
+              edge(f*.372,t,.262,.312,.049,.041,0x453128);
+              ornaments.bolt(x+cos*f*.242+sin*.282,y+t,z+cos*.282-sin*f*.242,.014,0xb38753,sin,0,cos);
+            }
+          }
+        } else for (let j=0; j<12; j++) {
           const v = -.751+j*.128+(j>=6 ? .094 : 0);
           const blade = new THREE.PlaneGeometry(1.032,.13,1,2);
           const p = blade.attributes.position;
@@ -608,6 +628,7 @@ export function build(level) {
     fabric('shade', n, x, 2.87, z - front, width, 0.31, PI);
     fabric('shade', n, x, 2.87, z + rear, width, 0.31);
     if (fruit) {
+      if (Math.abs(z)<8) preserveShelf(ornaments,fabric,x,z);
       for (let j = -1; j <= 1; j++) {
         const fx = x + j * 1.06;
         deco('wood', fx, 1.072, z, 1.02, 0.166, 1.32);

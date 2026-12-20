@@ -13,4 +13,6 @@ Residents live above the twin arches of this hillside market. Rug merchants hang
 
 ## What to inspect
 
-The generated photo showed continuous boarded ends on the textile stalls, exposed brick around the near corner and damp paving beyond the mosaic. Look along the booth for the overlap between boards and the metal straps on the end posts. Walk round the pier to see the mortar joints continue across the corner. At the fountain, the wet patches change the gloss of the stone as the viewing angle changes. The side lanes give a closer view of the pitched shutter blades and the rails meeting their frames.
+The generated photo showed continuous boarded ends on the textile stalls, exposed brick around the near corner and damp paving beyond the mosaic. Look along the booth for the overlap between boards and the metal straps on the end posts. Walk round the pier to see the mortar joints continue across the corner. At the fountain, the wet patches change the gloss of the stone as the viewing angle changes.
+
+From the west arch, the short end of the fruit counter looked like an isolated crate. The canopy posts now carry a shelf of preserves above the fresh citrus. On the west bend, the angled blades of the nearest shutter made a row of pale triangles. The workshops along that lane now have solid timber leaves with strap hinges. The covered arcade keeps its louvres.

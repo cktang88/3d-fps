@@ -184,6 +184,30 @@ export function waterShelf(d,x,y,z) {
     jug(d,x+(i-1)*.627,y,z+.204,.65+.17*i,[lapis,0xa2482d,0xc08855][i]);
 }
 
+// The citrus sellers display jars of preserves on the end facing the
+// square. Carry the shelf on the two canopy posts, well above the crates.
+export function preserveShelf(d,fabric,x,z) {
+  const facing = -Math.sign(x), post = x+facing*1.64;
+  const centre = post-facing*.025;
+  const front = centre+facing*.173;
+  d.box(centre,2.35,z,.343,.079,1.49,0xac7645,'wood');
+  d.box(front,2.343,z,.045,.285,1.413,0x79452a,'wood');
+  fabric('board',2,front+facing*.026,2.343,z,1.025,.255,facing*half);
+  for (const f of sides) {
+    const edge = z+f*.68;
+    d.rod([post,2.115,edge],[front,2.325,edge],.021,iron,'metal',5);
+    d.bolt(front+.018*facing,2.341,z+f*.62,.025,brass,facing,0,0);
+  }
+  const colors = [0xeeb63b,0xc4541e,0xd17c24,0xeeb23e,0x983c21];
+  for (let i=0; i<colors.length; i++) {
+    const u = centre+.021*sin(i*7.24+x), v = z+(i-2)*.222;
+    const h = i%2 ? .252 : .307;
+    turn(d,u,2.389,v,[[.074,0],[.086,.015],[.086,h-.048],[.061,h-.019],[.061,h]],colors[i],'paint',9);
+    turn(d,u,2.389,v,[[.087,.055],[.087,.123]],ivory,'stone',9);
+    turn(d,u,2.389+h,v,[[.073,-.01],[.073,.023],[.064,.03],[0,.03]],brass,'metal',9);
+  }
+}
+
 export function counter(d,x,z,fruit) {
   for(const k of sides) {
     const face=z+k*0.786;
