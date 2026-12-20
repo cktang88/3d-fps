@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { CatmullRomCurve3, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
+import { CatmullRomCurve3, Matrix4, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { G } from '../../src/core/Physics.js';
 import { Player } from '../../src/game/Player.js';
 import { DECAL_ATLAS } from '../../src/world/Materials.js';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { contacts, decodeContacts, receiverKey } from '../../src/render/ContactAtlas.js';
-import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
+import { berthGates, deckHousing, freightDecks, millDrums, powerUnits, screenZ, trackRuns, yardBox } from '../../src/world/maps/KeelLanes.js';
 import { gearStores } from '../../src/world/maps/KeelOperations.js';
 import { intakeOffset } from '../../src/world/maps/KeelBerths.js';
 import { crewFinish, shipwayFinish, treadFinish } from '../../src/world/maps/KeelWeather.js';
@@ -144,6 +144,50 @@ test('Keel working routes', async t => {
       for (const t of sides) service(39.57*s,0,12.2*t,0,-t,'locker');
     }
     service(4.68,0,12.56,-1,0,'roller shutter controls');
+  });
+
+  await t.test('the cases stay over solid cover and their feet settle in the snow', () => {
+    const snow=game.level.group.children.filter(m=>m.name.startsWith('lvl_snow@'));
+    const down=new Vector3(0,-1,0), matrix=new Matrix4();
+    let cases=0;
+    for(const batch of game.level.propBatches) if(batch.name==='prop_crate') {
+      const {attributes:{position},index}=batch.geometry;
+      for(let i=0;i<batch.instanceCount;i++) {
+        batch.getMatrixAt(i,matrix);
+        const {start,count}=batch.getGeometryRangeAt(batch.getGeometryIdAt(i));
+        const ids=new Set(index.array.subarray(start,start+count));
+        const points=Array.from(ids,k=>new Vector3().fromBufferAttribute(position,k).applyMatrix4(matrix));
+        const low=Math.min(...points.map(p=>p.y));
+        let feet=0;
+        for(const p of points) {
+          // Include the lid edges in the footprint, even though only the feet touch the snow.
+          const hit=game.physics.raycast(new Vector3(p.x,2,p.z),down,2);
+          assert(hit && Math.abs(hit.point.y-1.14)<.001,'Unsupported case at '+p.toArray());
+          if(p.y>low+.005) continue;
+          const [cap]=new Raycaster(new Vector3(p.x,1.22,p.z),down,0,.1).intersectObjects(snow,false);
+          assert(cap && cap.point.y>=p.y && cap.point.y-p.y<.01,'Loose case foot at '+p.toArray());
+          feet++;
+        }
+        assert(feet>=4);
+        cases++;
+      }
+    }
+    assert.equal(cases,2);
+  });
+
+  await t.test('the reel and distribution box land on two ribs above solid walls', () => {
+    const metal=game.level.group.getObjectByName('detail-metal');
+    const paint=game.level.group.getObjectByName('detail-paint');
+    for(const s of sides) for(const y of [1.125,1.53,1.935]) for(const z of [-s*.927,-s*1.366]) {
+      const inward=new Vector3(-s,0,0);
+      const wall=game.physics.raycast(new Vector3(38.5*s,y,z),inward,2);
+      assert(wall && Math.abs(wall.point.x*s-36.885)<.001);
+      const [rib]=new Raycaster(new Vector3(37.085*s,y,z),inward,0,.25).intersectObject(paint,false);
+      const [rear]=new Raycaster(new Vector3(36.90*s,y,z),new Vector3(s,0,0),0,.28).intersectObject(metal,false);
+      assert(rib && rear,'Missing mounting surface at '+[s,y,z]);
+      const seat=(rib.point.x-rear.point.x)*s;
+      assert(seat>=0 && seat<.005,'Backplate misses rib at '+[s,y,z]);
+    }
   });
 
   await t.test('the ice bend has one guarded lamp visible from both approaches', () => {
@@ -483,6 +527,36 @@ test('Keel working routes', async t => {
         finish.userData.hasContacts = covered;
         assert.equal(receives(finish), covered, key+' local finish');
         assert.equal(receives(original), !covered, key+' shared scan');
+      }
+    }
+  });
+
+  await t.test('snow at each lift and windbreak tapers into darker slush below grade', () => {
+    const {position:p,color}=game.level.group.getObjectByName('detail-stone').geometry.attributes;
+    // Cut both centre lines through the installed mesh. A flat floating
+    // sheet can have upward normals and still show the metal shoe below it.
+    function section(x,y,z,spanX,spanZ) {
+      const row=[];
+      for(let i=0;i<p.count;i++) {
+        const u=p.getX(i)-x, v=p.getZ(i)-z, h=p.getY(i)-y;
+        if(Math.abs(u)>(spanX || .0001) || Math.abs(v)>(spanZ || .0001) || Math.abs(h)>.33) continue;
+        row.push({at:spanX ? u : v,h,shade:color.getZ(i)});
+      }
+      row.sort((a,b)=>a.at-b.at);
+      const centre=row.find(q=>Math.abs(q.at)<.0001);
+      assert(centre?.h>.06, 'Missing snow at '+[x,z]);
+      for(const end of [row[0],row.at(-1)]) {
+        assert(end.h<0, 'Floating snow edge at '+[x,z]);
+        assert(centre.shade>end.shade*1.6, 'Lost snow to slush gradient at '+[x,z]);
+      }
+    }
+    for(const s of sides) {
+      section(3.6*s,3.409,deckHousing(s).z,1.85,0);
+      section(3.6*s,3.409,deckHousing(s).z,0,2.2);
+      for(const t of sides) for(const gate of berthGates) {
+        const z=screenZ(gate)+1.64*t;
+        section(33.84*s,0,z,.59,0);
+        section(33.84*s,0,z,0,1.65);
       }
     }
   });

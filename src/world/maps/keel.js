@@ -340,8 +340,10 @@ export function build(level) {
     prop('generator',13.5*s,-4.93*s);
     prop('barrel1',12*s,-5.9*s);
     prop('barrel2',11.5*s,-4.6*s);
-    cover(tread,4.51*s,4.54*s,4.9,1.14,1.74);
-    prop('crate',5.31*s,4.44*s,0.15,{y:1.19,mount:true,scale:0.75});
+    // The case feet settle 6 mm into the 40 mm of snow above the steel.
+    const railHeight=1.14;
+    cover(tread,4.51*s,4.54*s,4.9,railHeight,1.74);
+    prop('crate',5.31*s,4.44*s,0.15,{y:railHeight+.034,mount:true,scale:0.75});
     tower(24.9*s,-7*s,s>0?16:14,-s);
     level.container(...yardBox(s),false,{fluted:true});
     winch(27.5*s,9.8*s);

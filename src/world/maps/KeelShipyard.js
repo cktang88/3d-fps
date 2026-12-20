@@ -51,10 +51,11 @@ function skirt(d,x,y,z,length,width,height,alongZ=false) {
     const u=a*length*.5*(1-.125*b*b+.085*variation(x+b*3,z));
     const v=b*width*.5*(1-.136*a*a+.16*variation(z+a*3,x));
     const ripple=variation(x+2.5*u,z+2.6*v);
-    const edge=Math.max(Math.abs(a),Math.abs(b));
-    const apron=1-THREE.MathUtils.smoothstep(alongZ?.06:.55,1,edge);
+    // Round the four corners and keep the whole boundary below grade.
+    const edge=Math.pow(a**4+b**4,.25);
+    const apron=1-THREE.MathUtils.smoothstep(edge,alongZ ? .06 : .55,1);
     const h=height*apron*(.97+.41*ripple+.45*variation(x+u,z+v));
-    const shade=(.22+.59*THREE.MathUtils.smoothstep(.006,.094,h))*(1+.23*ripple);
+    const shade=(.22+.59*THREE.MathUtils.smoothstep(h,.006,.094))*(1+.23*ripple);
     p.setXYZ(i,x+(alongZ?v:u),y+h-.008,z+(alongZ?-u:v));
     colors.push(.86*shade,.95*shade,shade);
   }
@@ -210,7 +211,7 @@ export function winterYard(d,plate) {
     stair(d,plate,s);
     for(const i of [3.6,18]) gantry(d,i*s);
     const x=3.6*s,{z,depth}=deckHousing(s);
-    skirt(d,x,3.409,z,3.23,depth+1.12,.19);
+    skirt(d,x,3.409,z,3.23,depth+1.12,.16);
     drift(d,x,6.04,z,2.49,depth+0.03,0.13);
     drift(d,10.24*s,3.04,-1.28*s,7.45,1.101,0.14);
     drift(d,6*s,4.04,-4.27*s,8.56,1.26,0.137,true);
@@ -245,7 +246,7 @@ export function winterYard(d,plate) {
       }
       for(const z of berthGates) {
         const v=s*33.84,q=screenZ(z);
-        skirt(d,v,0,q+1.64*t,2.9,.92,.215,true);
+        skirt(d,v,0,q+1.64*t,2.9,.92,.17,true);
         fringe(d,v,4.685,q+5.84*t,0.17,true);
         // Bring the service conduit into the top of the vent box.
         d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],.016,iron,'metal',4,7);
@@ -549,7 +550,8 @@ function berth(d,plate,s) {
     d.box(x+s*.094,3.68,b,.144,.234,.083,iron);
     d.bolt(x+s*.164,3.611,b,.014,0x99846b,s,0,0);
   }
-  d.box(x+s*.135,1.53,reel,.135,.826,.822,iron,'metal');
+  // Seat the back against both ribs while keeping the working face fixed.
+  d.box(x+s*.1335,1.53,reel,.138,.826,.822,iron,'metal');
   for(const t of sides) for(const u of sides)
     d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
   if(s<0) {

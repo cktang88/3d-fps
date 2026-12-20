@@ -28,7 +28,9 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [ ] Repeat the lit gate view and the door scan measurements at 1920 × 1080.
 - [x] Check the shipping light and visibility data after replacing the buried marker stakes.
 - [x] Verify standing clearance for the field cameras. Save their coordinates for repeatable native captures.
-- [ ] Inspect the next lit capture of the wet deck after the renderer update.
+- [x] Inspect the next lit capture of the wet deck after the renderer update.
+- [x] Inspect the base of the west drive again and measure all ten snow aprons at their edges.
+- [ ] Recheck the snow in the `walk` and `northTurn` captures and verify the updated shipping data.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
 - [x] Study the first set of relocated signs from three incoming aisles before deciding what to remove.
@@ -186,7 +188,19 @@ I inspected the 11 views in `1797744119987_maps_keelField` at 1088 × 612. In ei
 
 The two backlit lintels and the underpass showed bare supports and no leftover frames. On the blue intake the small coolant label names the refrigerant. At the door the electrical warning and the isolator label remain on the leaf with the red handle. The `bend` and `millEntry` angles showed an unmarked corner and a shut, slatted roller door. A person facing that door has open aisles on either side.
 
-At `hose` the vertical ribs and rust marks continued from the wall across the circular reel. Both had sampled the same wall finish at the same coordinates. The drum, valve wheel and switchgear now use the satin finish. The backing is steel. In `northTurn`, near (220,566), and `walk`, near (734,578), rays hit straight snow skirts around the screens and drive. The replacement snow tapers into dirty slush at the ground. The 3,600 new triangles all face up, with a minimum vertical normal component of 0.676.
+At `hose` the vertical ribs and rust marks continued from the wall across the circular reel. Both had sampled the same wall finish at the same coordinates. The drum, valve wheel and switchgear now use the satin finish. The backing is steel.
+
+Retook `hose` and `underpass` in `1797750049369_maps_keelField`. The camera, exposure, daylight and weather matched the two earlier frames. Both had standing clearance and the level installed all 81 contact charts. Inside the passage the long beam is bare. Light falls across the ends of the corrugated roof and catches the upper folds of the three intake grilles opposite the entrance.
+
+On the reel the rust now stops at the backing plate. Project a 2 mm grid onto the pressed disc at x = −37.244 m around y = 1.534, z = 1.006. Sample the band from 140 to 280 mm radius, leaving 35 mm either side of each spoke centreline. Across 26,562 points, the median display luma held steady at 104/255. Subtracting an 8 mm Gaussian blur gave a 95th percentile absolute residual of 15.43 before and 1.41 after. The broad highlight remains. At 1088 × 612 the steam dial shows the needle and a few marks, but the numerals are too small to read.
+
+### Snow at the foot of the machinery
+
+In the first `northTurn`, near (220,566), and `walk`, near (734,578), rays hit straight snow skirts around the screens and drive. My first replacement had 3,600 triangles with positive upward normals. That test missed a gap under the snow. In a 2.2× crop from `1797750049887_maps_keelField/walk.png`, a triangle of light near (610,568) came from the zinc shoe under the drive. At (617,565) a ray hit snow at y = 3.553 m. At (610,568) it saw metal at 3.433 m.
+
+In two calls to [Three.js smoothstep](https://github.com/mrdoob/three.js/blob/r186/src/math/MathUtils.js#L162-L175) I put the sample value last, as in GLSL. The function expects the value first. That left the height multiplier at one and the colour gradient at zero across the whole patch. All 560 boundary vertices were above grade, by as much as 296 mm. The other 16 calls to this function in Keel use the correct order.
+
+The [new profile](../../src/world/maps/KeelShipyard.js) rounds the corners and reduces the nominal heights to 160 mm at the lift drives and 170 mm around the windbreaks. All 560 boundary vertices now sit 8 mm below the supporting surface. The minimum vertical normal component is 0.738. At (734,578) the visible snow lies 26 mm above the deck, down from 160 mm. At (220,566) the height fell from 219 to 93 mm. The field test checks both centre lines on each of the ten installed patches. All forty ends must cross grade and be darker than the crown. Restoring the original mesh failed the height check. Reversing only the colour arguments failed the shade check. All 25 field tests passed with the corrected profile and contact atlas.
 
 ### Reflection at the west gangway
 
@@ -225,6 +239,8 @@ As a cross-check, replace the varying material roughness with a uniform 0.146 fi
 | 12 | 0.1547 | 0.1011 | 5,716 | 198 | 255 | 106 |
 
 The 12-step result retains jumps under the uniform film. This broader sample lets other maps be compared without depending on Keel's snow and meltwater shader.
+
+In the lit `walk` retake in `1797750049887_maps_keelField`, the eye, projection, exposure and clear daylight matched the original 1088 × 612 frame. I inspected the old rectangle at 3× magnification. The broad reflection and the welds remain. The rectangle is gone. In each row from 431 to 463, follow the old reflection mask from left to right and take the adjacent pair where its value jumped by at least 248. At those 33 pairs the median absolute change in display luma fell from 68.35 to 1.79 out of 255. Taking the largest change in a six-pixel band around each pair gave medians of 68.42 and 3.00. At (443,449) and (444,449) luma changed from 156.44 and 83.88 to 169.44 and 168.16. Over the entire crop the median fell by less than one level.
 
 Run the [reflection probe](../../tools/qa/reflection_field.mjs) with the same shared QA runner as the cameras below. It takes a named view from the map, inspection or join sets, or a custom pose expressed as foot coordinates, target coordinates and optional horizontal field of view in degrees. The Keel `walk` view uses the camera above. Append `--print` to inspect a job locally without queuing it.
 
@@ -414,11 +430,11 @@ node tools/qa/map_photo.mjs keel icegate --joins --native=1080
 | --- | ---: | ---: | ---: | ---: |
 | Static meshes | 119 | 119 | 119 | 118 |
 | Primary triangles | 255,862 | 272,402 | 269,262 | 291,106 |
-| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,454,690 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,451,210 |
 | Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 724,992 |
 | Detail triangles | 138,012 | 149,450 | 147,038 | 146,444 |
 
-The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 180,180 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total. The folded vents and floor changes added 902 primary triangles and 16,108 bytes. The new lamp and its supports added another 692 triangles and 17,428 bytes. Both changes kept the same mesh count.
+The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 180,177 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total. The folded vents and floor changes added 902 primary triangles and 16,108 bytes. The new lamp and its supports added another 692 triangles and 17,428 bytes. Rounding the snow apron corners removed 3,480 bytes. All three changes kept the same mesh count.
 
 At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
 
