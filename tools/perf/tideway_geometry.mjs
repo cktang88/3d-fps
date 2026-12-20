@@ -7,6 +7,9 @@ import { gunzipSync } from 'node:zlib';
 import { decodeContacts, installContacts } from '../../src/render/ContactAtlas.js';
 import { loadMap } from '../qa/depot_fixture.mjs';
 import { detailWorker } from './detail_worker.mjs';
+import { consolidateStaticShadows } from '../../src/render/Lod.js';
+import { pageSources, joinSources } from '../../src/render/PageSources.js';
+import { clusterBoxes } from '../../src/render/ClusterBoxes.js';
 import { packPages } from '../../src/render/StaticPages.js';
 import { checkPages } from './check_pages.mjs';
 
@@ -68,27 +71,68 @@ try {
     .map(({bytes, ...rest}) => ({...rest, MiB:mib(bytes)})));
   console.log('Streams in MiB', Object.fromEntries([...lit.attributes]
     .sort((a,b) => b[1]-a[1]).filter(([,n]) => n > 65536).map(([k,n]) => [k, mib(n)])));
+  consolidateStaticShadows(level.group);
+  level.prepareDrawRanges();
+  const prepared = countGeometry(level.group);
+  report('After shadow and tile setup in MiB', prepared);
+
   const results = [];
-  let rawBytes = 0, packedBytes = 0;
-  for (const mesh of level.group.children) {
-    const ends = mesh.userData.detailEnds;
-    if (!ends || mesh.geometry.index.count < 12000) continue;
-    const g = mesh.geometry, index = g.index.array;
-    const attrs = Object.fromEntries(Object.entries(g.attributes).map(([k,a]) => [k,a.array]));
-    const packed = packPages(attrs, index, ends);
-    checkPages(attrs, index, ends, packed);
-    const raw = Object.values(attrs).reduce((s,a) => s+a.byteLength, index.byteLength);
-    const tables = packed.headers.byteLength + packed.values.byteLength;
+  let rawBytes = 0, packedBytes = 0, tables = 0, culled = 0, meshes = 0;
+  const replaced = new Set();
+  for (const {parts, source} of pageSources(level)) {
+    const sources = parts.map(({original:g,base,count,ends},i) => ({
+      attributes:i === base ? Object.fromEntries(Object.entries(g.attributes).map(([k,a]) => [k,a.array])) : null,
+      index:g.index?.array, count, base, ends,
+    }));
+    const {attributes,index,ends} = joinSources(sources);
+    const packed = packPages(attributes,index,ends);
+    const gpu = packed.headers.byteLength + packed.values.byteLength;
     const topology = packed.local.byteLength + packed.spans.byteLength;
-    rawBytes += raw;
-    packedBytes += tables + topology;
-    results.push({ name:mesh.name, raw:mib(raw), tables:mib(tables), topology:mib(topology),
-      ratio:+(raw/(tables + topology)).toFixed(2) });
+    if (!parts[0].ends && gpu + topology >= source) {
+      console.log('Kept original',parts[0].mesh.name,mib(source),'vs',mib(gpu+topology),'MiB');
+      continue;
+    }
+    // Independently compare the per-draw slices with each original index
+    // sequence. In particular, shadows and main meshes share vertices.
+    const starts = [];
+    let vertex = 0;
+    for (let i=0; i<parts.length; i++) {
+      const {original:g,base,offset,count,step,mesh} = parts[i];
+      if (base === i) {
+        starts.push(vertex);
+        vertex += g.attributes.position.count;
+      } else starts.push(starts[base]);
+      for (let j=0; j<count; j++) {
+        const v = g.index ? g.index.array[j] : j;
+        if (index[offset+j] !== starts[base]+v) assert.fail(mesh.name+' index '+j);
+      }
+      if (step) culled += clusterBoxes(g.index.array,g.attributes.position.array,step).byteLength;
+      replaced.add(g);
+    }
+    checkPages(attributes,index,ends,packed);
+    meshes += parts.length;
+    tables += gpu;
+    rawBytes += source;
+    packedBytes += gpu + topology;
+    results.push({ name:parts[0].mesh.name, meshes:parts.length, raw:mib(source), tables:mib(gpu),
+      topology:mib(topology), ratio:+(source/(gpu + topology)).toFixed(2) });
   }
-  assert(results.length, 'No static detail meshes');
-  console.table(results);
-  console.log('Verified static pages in MiB', { source:mib(rawBytes), pages:mib(packedBytes),
-    remaining:mib(lit.total - rawBytes), combined:mib(lit.total - rawBytes + packedBytes) });
+  assert(results.length, 'No static meshes');
+  // Count surviving attributes independently to detect accidental double
+  // counting between a converted mesh and an untouched shadow or material.
+  const kept = new Set();
+  level.group.traverse(o => {
+    const g = o.geometry;
+    if (!o.isMesh || replaced.has(g)) return;
+    for (const a of [...Object.values(g.attributes),g.index]) if (a) kept.add(a.data ?? a);
+  });
+  const remaining = [...kept].reduce((n,a)=>n+a.array.byteLength,0);
+  assert.equal(remaining+rawBytes,prepared.total);
+  console.table(results.sort((a,b)=>b.raw-a.raw));
+  const total = remaining+packedBytes;
+  console.log('Verified static pages in MiB', { meshes, source:mib(rawBytes), tables:mib(tables),
+    topology:mib(packedBytes-tables), pages:mib(packedBytes), remaining:mib(remaining),
+    combined:mib(total), ratio:+(prepared.total/total).toFixed(2), separateClusterBounds:mib(culled) });
 } finally {
   physics.world.free();
 }

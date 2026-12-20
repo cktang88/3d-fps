@@ -254,12 +254,43 @@ collision, characters and the rest of the scene. Reducing image
 resolution would save zero bytes in this measurement.
 
 The same command verifies a compact representation against every vertex
-and every near and far element in twelve large immutable detail batches.
+and every near and far element. The first pass at `00530f5` covered
+twelve large immutable detail batches.
 The test counts the padded integer textures as geometry. The 85.164 MiB
 of source arrays fit in 11.836 MiB of page tables and local index data.
 Together with 17.251 MiB outside that set this gives 29.087 MiB, before
 draw scratch and culling data. This is a storage check. A browser also
 adds font-dependent outlines and splits breakable glass.
+
+For the wider test, first let the game consolidate shadow casters and
+reorder the static tile indices. This adds two geometries and 0.193 MiB.
+Compare the same set of meshes at the same point in setup.
+
+| Tideway after tile preparation | MiB |
+| --- | ---: |
+| Original distinct arrays | 102.608 |
+| Original arrays in 69 eligible meshes | 97.579 |
+| Vertex tables including row padding | 13.461 |
+| Shared index patterns and ranges | 2.336 |
+| Other geometry left in its original format | 5.029 |
+| Combined after packing | 20.827 |
+| Additional CPU cluster bounds | 0.523 |
+
+This second pass reduces active geometry storage by **4.93×**. The
+comparison includes both drawable levels of detail. A renderer keeps
+the vertex lookup textures on the GPU and the index patterns on the
+CPU. It uploads selected indices into a shared buffer each draw. These
+figures describe the level representation and exclude staging and
+driver copies. The table alone cannot predict a frame rate.
+
+A material uses one pair of tables across all its meshes. The trams
+and their simplified shadow casters address the same vertices but
+each has its own range of elements. The audit checks each range
+against its original draw and counts the shared columns once.
+The rib masks on the freight containers and the full float normals
+on painted shells retain every bit. Keep the original smooth ferry
+hull, which occupied 0.500 MiB as ordinary arrays and 0.630 MiB in
+the trial conversion.
 
 Keep surface data separate from topology. A corner can reuse a coordinate
 without sharing its normal, tint or lighting. Group up to 128 vertices
