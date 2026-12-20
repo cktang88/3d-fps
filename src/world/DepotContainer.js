@@ -42,7 +42,7 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   const at=(u,v,w)=>[x+u*c+w*s,y+v,z-u*s+w*c];
   const skin=level.mats.get(color);
   const units=level.freightUnits ??= [];
-  units.push({world,color,open,enamel:skin.userData?.unify?.paint});
+  units.push({world,color,open,enamel:skin?.userData?.unify?.paint});
   const nc={rot,collide:false,nav:false,map:false,uv:2.44};
   const collider={rot,map:false,render:false,surface:'metal'};
   const beam=(u,v,w,l,h,d)=>level.box(skin,...at(u,v,w),l,h,d,nc);
