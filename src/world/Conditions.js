@@ -3,9 +3,10 @@
 import { Color, Vector3 } from 'three';
 import { fitMapSun } from './MapSun.js';
 import { setDaylight } from '../render/Daylight.js';
+import { selectSky } from '../render/SkyLibrary.js';
 import { Materials } from './Materials.js';
 import { probeUniforms } from '../render/SceneProbes.js';
-import { skySpecGain } from './LevelEnv.js';
+import { fogUniforms, skySpecGain } from './LevelEnv.js';
 
 const times = {
   dawn: { elevation: 14, turn: 0.14, sun: 0xffbc86, sky: 0xffd2be, energy: 3.95, fill: 0.48 },
@@ -83,9 +84,8 @@ const up = new Vector3(0, 1, 0);
 export function gradeSkyReflection(level, sunLocal, cloud) {
   const out = Materials.unify.uSkySpec.value, hi = Materials.unify.uSkySpecHi.value;
   if (!level.skyHdr || level.mapId === 'tideway') { out.set(1, 1, 1); hi.set(1, 1, 1); return out; }
-  const daylight = level.mapId === 'saffron' || level.mapId === 'orchard';
   const gain = skySpecGain(level.skyHdr, {
-    sunDir: sunLocal, cloud, storm: daylight ? 0.12 : 0.6, stormMul: daylight ? 1.25 : 0.5,
+    sunDir: sunLocal, cloud, haze: level.game.renderer.scene.fog.color,
     tint: level.sky.material.color, env: level.game.renderer.scene.environmentIntensity,
   });
   hi.fromArray(gain[1]);
@@ -105,8 +105,8 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
       return;
     }
     const current = chooseConditions(g.settings, level.conditions);
+    selectSky(level,current.time,current.weather);
     const time = times[current.time], sky = skies[current.weather];
-    const nightPort = level.mapId === 'tideway';
     const cold = level.mapId === 'keel';
     const elevation = (time.elevation - (cold ? 4 : 0)) * Math.PI / 180;
     const local = new Vector3(Math.cos(info.phi) * Math.cos(elevation), Math.sin(elevation), Math.sin(info.phi) * Math.cos(elevation));
@@ -115,13 +115,19 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     sun.position.copy(dir).multiplyScalar(160);
     fitMapSun(sun.shadow,dir,level.mapId);
     sun.color.setHex(time.sun).lerp(new Color(0xc6d9ff), cold ? 0.45 : 0.53 * sky.cloud);
-    sun.intensity = time.energy * (1 - sky.cloud * 0.76) * (nightPort ? 0.68 : 1);
-    hemi.intensity = 0.42 + 0.48 * sky.cloud;
-    scene.environmentIntensity = time.fill * (nightPort ? 0.78 : 1);
+    // Under the continuous rain deck the direct solar disc vanishes.
+    // Redistribute most of its projected irradiance across the sky so
+    // the covered side of a container no longer has a hard sun shadow.
+    const beam = time.energy * (1 - sky.cloud * 0.76);
+    const scattered = current.weather === 'rain' ? 0.95 * beam : 0;
+    const diffuse = scattered * Math.max(0.25, dir.y) * 0.78;
+    sun.intensity = beam - scattered;
+    hemi.intensity = 0.42 + 0.48 * sky.cloud + diffuse;
+    scene.environmentIntensity = time.fill;
     scene.environmentRotation.y = level.sky.rotation.y = time.turn;
     const vm = g.renderer.viewScene;
     if (vm) vm.environmentRotation.y = time.turn;
-    level.sky.material.color.setHex(time.sky).multiplyScalar((nightPort ? 0.52 : 1.16) * (1 - sky.cloud * 0.46));
+    level.sky.material.color.setHex(time.sky).multiplyScalar(1.16 * (1 - sky.cloud * 0.46));
     skyParams.value.set(local.x, local.y, local.z, sky.cloud);
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);
@@ -154,7 +160,13 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     if (shafts) shafts.visible = shaftDirection.dot(dir) > 0.9 && sky.cloud < 0.7;
     if (dust) dust.material.uniforms.uLightDir.value.copy(dir).negate();
     g.renderer.setSun(dir, sun.color.clone().multiplyScalar(sun.intensity * 0.1 * (1 - sky.cloud)));
-    setDaylight(sun, level.mapId, current.time, sky.cloud);
+    // Haze on unlit cutouts and lit scenery shares one direction. Overcast
+    // light scatters broadly, leaving much less glow in the solar direction.
+    const atmosphere = fogUniforms.fogAtmos.value;
+    dir.toArray(atmosphere);
+    const scatter = (.34 - .15 * dir.y) * (1 - .93 * sky.cloud);
+    sun.color.clone().multiplyScalar(scatter).toArray(atmosphere, 4);
+    setDaylight(sun, level.mapId, current.time, sky.cloud, diffuse);
     Materials.unify.uWet.value = sky.wet;
     gradeSkyReflection(level, local, sky.cloud);
     g.ambience?.weather?.setPrecipitation(current.weather === 'rain');

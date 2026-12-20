@@ -679,7 +679,9 @@ export class Materials {
               reflectedLight.indirectSpecular *= mix(mix(uSkySpec, uSkySpecHi, smoothstep(0.12, 0.45, rY)), vec3(1.0), probeK);
             }
             ${DAYLIGHT_LIGHT}
-            reflectedLight.indirectDiffuse += material.diffuseColor * uIndoorFillC * fillK;
+            // Three r186 keeps raw albedo in diffuseColor for its Fresnel
+            // calculation. Only the dielectric share scatters diffuse fill.
+            reflectedLight.indirectDiffuse += material.diffuseContribution * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
             reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
@@ -688,7 +690,7 @@ export class Materials {
               #ifdef IRON_CONTACT
                 bakeE *= 1. - .59 * localBlock.g;
               #endif
-              reflectedLight.indirectDiffuse += bakeE * BRDF_Lambert(material.diffuseColor);
+              reflectedLight.indirectDiffuse += bakeE * BRDF_Lambert(material.diffuseContribution);
             #else
               vec3 bakeE = vec3(0.0);
             #endif

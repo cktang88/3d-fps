@@ -69,6 +69,14 @@ const THROW_PATH = [
 const THROW_TURN = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.65, 0.35, 0.35));
 const THROW_RELEASE = new THREE.CatmullRomCurve3(THROW_PATH.slice(THROW_WIND), false, 'catmullrom');
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _skyRotation = new THREE.Quaternion();
+
+// Align the camera-space reflection with the same world-space cloud as a
+// barrel, rail or pane in the main draw. The probe below still needs camQi.
+export function orientViewSky(viewScene, scene, camQi) {
+  _skyRotation.setFromEuler(scene.environmentRotation).premultiply(camQi);
+  viewScene.environmentRotation.setFromQuaternion(_skyRotation);
+}
 const _k = new Array(6), _e = new THREE.Euler(), _pv = new THREE.Vector3(), _pole = new THREE.Vector3();
 // Camera-space offsets for the relaxed pose. A shared world camera must
 // not shift just because a different model fills more of the foreground.
@@ -2744,7 +2752,7 @@ export class ViewModel {
     this.vmSun.castShadow = this.vmShadowOn !== false && this._sunK > 0.15;
 
     // ---- IBL: the sky env map is world-oriented; the view scene lives in camera space.
-    this.viewScene.environmentRotation.setFromQuaternion(camQi);
+    orientViewSky(this.viewScene, g.renderer.scene, camQi);
 
     // ---- Local light probe (round-robin cube faces + async SH readback).
     // Limit offscreen probe work to one face per presented frame. Skipped renders (QA fast-sim steps

@@ -47,3 +47,33 @@ The first channel stores a distance-weighted 1.65 m cosine visibility estimate w
 Use the [capture checklist](../../docs/FIDELITY.md) and inspect the `script` result for installed versus expected receivers. Isolate the layers with `--only=contacts` or `--only=daylight` on the daylight capture tool. In both cases the other layer remains enabled. A comparison includes the meter response when daylight changes. The first-person weapon uses its own lighting. Inspect moving characters and close props in addition to empty architecture.
 
 Workloads include decompression, a CPU copy of the grid, texture upload, one 3D sampler, one 2D sampler on charted materials, and one extra vertex attribute. The browser loads one map at a time. To budget the uncompressed layers, count 12 bytes per probe, two bytes per atlas pixel and four bytes per charted vertex. Report CPU and GPU allocations separately. The atlas does not create additional draws. Shape changes still require the usual navigation, visibility or precomputed reflection checks for the level.
+
+## Photographic skies
+
+The daylight maps share four [Poly Haven](https://polyhaven.com/license) CC0 pure skies. The fifth panorama used for night reflections on Tideway stays on its own path.
+
+| File in `public/assets/skies` | Source | Credit | Where to check it |
+| --- | --- | --- | --- |
+| cumulus.bin | [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal and Jarod Guest | Orchard gate, Saffron arcade |
+| cirrus.bin | [Aristea Wreck](https://polyhaven.com/a/aristea_wreck_puresky) | Greg Zaal and Jarod Guest | Keel stairs, Depot yard, Caldera ravine |
+| morning.bin | [Table Mountain 1](https://polyhaven.com/a/table_mountain_1_puresky) | Greg Zaal and Jarod Guest | Dawn and dusk with clear air or mist |
+| overcast.bin | [Kloofendal Overcast](https://polyhaven.com/a/kloofendal_overcast_puresky) | Greg Zaal | Rain at all three times |
+
+Rebuild with the installed project dependencies. The [manifest](../../src/render/skies.versions.js) records SHA-256 of each raw input and the first 16 hex digits of the digest of each compressed result. Review the source hashes if an upstream file changes.
+
+```sh
+mkdir -p /tmp/ironline-skies
+for id in kloofendal_48d_partly_cloudy aristea_wreck table_mountain_1 kloofendal_overcast
+do
+  name="${id}_puresky_2k.hdr"
+  curl -fL "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/$name" -o "/tmp/ironline-skies/$name"
+done
+node tools/lighting/skies.mjs /tmp/ironline-skies
+node --test tools/qa/skies.test.mjs tools/qa/map_conditions.test.mjs
+```
+
+The packer estimates the azimuth of the strongest solar illumination, rotates all four images to the same bearing and softens the original solar core. It saves the upper hemisphere as 2048 × 512 logarithmic luminance (80 codes per stop) and two 1024 × 256 colour ratios. The three planes use delta coding followed by gzip. Serve these as ordinary binary assets. Decoding expects the gzip stream in the response body.
+
+A daylight map requests three records at load. The CPU keeps about 7.5 MiB of decoded planes and reuses one 2048 × 1024 half float texture for display and reflection filtering. Ground colour below the horizon varies from snow to limestone to asphalt. A change of panorama replaces the filtered environment in both scenes and disposes the old target before play. Time and camera changes rotate the world and weapon reflections. The visible solar limb follows the match shadow direction to avoid baking in a second highlight.
+
+With the shared capture runner active, use `node tools/qa/sky_walk.mjs orchard --track` to inspect the gates, then the sun from the opposing approach. Check noon, dawn, dusk, rain, mist and the return to noon. Each view reports the camera, sky record, shared environment, exposure and texture count. Compare texture counts after both views have warmed their materials. A small pixel difference is expected as foliage and particles continue moving.

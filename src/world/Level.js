@@ -28,7 +28,9 @@ import { buildSidings } from './Sidings.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
 import { Materials, DECAL_ATLAS, applyGlassSpecular } from './Materials.js';
-import { orientHDR, clampedHDR, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
+import { orientHDR, maskSolarCore, installAtmosphere, buildLightShafts, buildDust } from './LevelEnv.js';
+import { filterEnvironment } from '../render/SkyLibrary.js';
+import { DAY_SKY } from '../render/DaySky.js';
 import { applyProbes, probeUniforms, setupLevelProbes } from '../render/SceneProbes.js';
 import { rainGlass } from '../render/RainGlass.js';
 import { bakeIrradianceAt, bakeLamps, bakeUniforms, clearBake } from './LampBake.js';
@@ -84,13 +86,11 @@ const NIGHT_SKY = `
 // Exposure the night sky is set for; the meter keeps the sky there (uSkyExp).
 const NIGHT_SKY_EXPOSURE = 1.1;
 
-/** HDRI used for sky + IBL (Poly Haven, CC0). Game.js loads it and passes it to setupEnvironment. */
-// Keep industrial pylons out of the market and vineyard skyline. Only the
-// selected panorama is fetched, and it also supplies the specular probe.
+/** Original HDRI fallback for older browsers, plus Tideway's night IBL. */
 export function levelHDRI(mapId) {
-  return mapId === 'saffron' || mapId === 'orchard'
-    ? 'hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr'
-    : 'hdr/bambanani_sunset_2k.hdr';
+  return mapId === 'tideway'
+    ? 'hdr/bambanani_sunset_2k.hdr'
+    : 'hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr';
 }
 
 /**
@@ -2021,8 +2021,8 @@ export class Level {
   }
 
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */
-  setupEnvironment(hdr) {
-    const g = this.game, scene = g.renderer.scene, r = g.renderer.renderer;
+  setupEnvironment(hdr, skyLibrary = null) {
+    const g = this.game, scene = g.renderer.scene;
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
     if (this.lampBake) this.lampBakeInfo = bakeLamps(this, this.lampBake); else clearBake();
@@ -2044,19 +2044,15 @@ export class Level {
     // Re-orient the HDRI so the low sun sits in the south-south-west (rakes across the courtyard and
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
-    const info = orientHDR(hdr, targetPhi);
+    this.skyLibrary = skyLibrary;
+    const info = orientHDR(hdr, targetPhi, skyLibrary?.records[skyLibrary.kind]);
+    if (!skyLibrary && this.mapId !== 'tideway') maskSolarCore(hdr, info);
     this.skyHdr = hdr; // the sky reflection grade reads it (Conditions.js)
     const arctic = this.mapId === 'keel';
     const daylight = this.mapId === 'saffron' || this.mapId === 'orchard', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
     this.hdrInfo = info;
     // IBL from a sun-clamped copy (the sun is a real shadowed light; leaving it in the IBL leaks light indoors).
-    const pmrem = new THREE.PMREMGenerator(r);
-    // Software rasterizers pay the entire GGX convolution on the CPU.
-    // Keep the full sky and use a 256-pixel cube face for reflections there.
-    const iblSrc = clampedHDR(hdr, 6, g.renderer.gpuInfo?.software);
-    const env = pmrem.fromEquirectangular(iblSrc).texture;
-    iblSrc.dispose(); pmrem.dispose();
-    scene.environment = env;
+    filterEnvironment(this,hdr);
     scene.environmentIntensity = daylight ? 0.60 : dusk ? 0.32 : mountain ? 0.52 : 0.42;
     // Grounded skybox: HDR projected onto a dome so its field horizon reads as real ground.
     const sky = new GroundedSkybox(hdr, 14, 600, 48);
@@ -2070,47 +2066,24 @@ export class Level {
     const skyParams = { value: new THREE.Vector4(info.dir.x, info.dir.y, info.dir.z, -1) };
     // The night sky's own exposure: the meter (below) holds it steady.
     const skyExp = this.skyExposure = { value: 1 };
-    // Storm grade on the sky: brooding, cooler upper sky; the warm band at the horizon and the glow around the
-    // sun stay bright, so the eye goes to the light breaking through.
-    {
-      sky.material.onBeforeCompile = (sh) => {
-        sh.uniforms.uSkyParams = skyParams;
-        if (dusk) Object.assign(sh.uniforms, { uTime: Materials.unify.uTime, uNoise: Materials.unify.uNoise, uSkyExp: skyExp });
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = normalize(position);');
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir; uniform vec4 uSkyParams;' + (dusk ? NIGHT_SKY_PARS : ''))
-          .replace('#include <map_fragment>', `
-            {
-              // Keep the photographed horizon intact. Compress the original
-              // solar highlight before adding a broad glow at the new sun.
-              vec3 d = normalize(vSkyDir);
-              vec3 hdr = min(texture2D(map, vMapUv).rgb, vec3(48.0));
-              float facing = clamp(dot(d, uSkyParams.xyz), 0.0, 1.0);
-              float sunK = pow(facing, 6.0);
-              if (uSkyParams.w >= 0.0) {
-                float lum = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
-                vec3 cloud = vec3(0.74, 0.84, 1.0) * (0.23 + lum / (lum + 0.85));
-                hdr /= 1.0 + 0.19 * lum;
-                vec3 glow = vec3(1.0, 0.89, 0.7) * (0.84 * pow(facing, 54.0) + 3.2 * pow(facing, 1100.0));
-                hdr = mix(hdr + glow, cloud, uSkyParams.w);
-              }
-              diffuseColor.rgb *= hdr;
-              float el = d.y;
-              float storm = smoothstep(0.02, 0.5, el) * (1.0 - sunK);
-              float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-              vec3 grey = l * vec3(0.78, 0.84, 0.95);
-              diffuseColor.rgb = mix(diffuseColor.rgb, grey, storm * ${daylight ? '0.12' : '0.6'}) * mix(1.0, ${daylight ? '1.25' : '0.5'}, storm);
-              diffuseColor.rgb *= 1.0 + sunK * 0.35;
-              // The projected ground of the HDRI: darker, damp.
-              diffuseColor.rgb *= mix(1.0, 0.62, (1.0 - smoothstep(-0.05, 0.0, el)));
-            }` + (dusk ? NIGHT_SKY : ''));
-      };
-      sky.material.needsUpdate = true;
-    }
+    // Keep the sky at optical infinity. A 50 m traverse used to move the
+    // projected sun by nearly five degrees relative to the shadow caster.
+    sky.material.onBeforeCompile = sh => {
+      sh.uniforms.uSkyParams = skyParams;
+      if (dusk) Object.assign(sh.uniforms, { uTime: Materials.unify.uTime, uNoise: Materials.unify.uNoise, uSkyExp: skyExp });
+      else sh.uniforms.uSkyHaze = { value: scene.fog.color };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkyDir = normalize(position);');
+      if (!dusk) sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>',
+        'vec4 mvPosition = vec4(mat3(modelViewMatrix)*transformed,1.); gl_Position = projectionMatrix * mvPosition;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSkyDir; uniform vec4 uSkyParams;' +
+          (dusk ? NIGHT_SKY_PARS : 'uniform vec3 uSkyHaze;'))
+        .replace('#include <map_fragment>', dusk ? NIGHT_SKY : DAY_SKY);
+    };
+    sky.material.needsUpdate = true;
     this.sky = sky;
-    if (!dusk) gradeSkyReflection(this, info.dir, -1); // preview sky: no cloud deck until a match sets the weather
     scene.add(sky);
     scene.background = new THREE.Color(0x40444a);
     // Sun light: same azimuth as the HDRI sun, raised a little so shadows are long but the yard isn't black.
@@ -2139,7 +2112,7 @@ export class Level {
     sun.shadow.blurSamples = 12;
     scene.add(sun, sun.target);
     this.sun = sun;
-    setDaylight(sun, this.mapId, daylight || mountain ? 'day' : 'dawn', .2);
+    setDaylight(sun, this.mapId, 'day', .2);
     // Cool sky fill from above (IBL does most of it), warm bounce from the ground.
     const hemi = new THREE.HemisphereLight(0x8fa2bd, 0x4a3a2c, 0.18);
     if (!this.isDepot) hemi.intensity = dusk ? 0.5 : 0.62;
@@ -2155,6 +2128,7 @@ export class Level {
     if (dusk) scatterCol.setRGB(0.004, 0.0035, 0.003); // no moon glow in the rain haze
     installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: dusk ? 0.03 : 0.06, heightShare: 0.7, scatter: 1.0, indoor: this.indoorVolumes });
     scene.fog = new THREE.FogExp2(fogCol, arctic ? 0.009 : this.isDepot ? 0.0031 : 0.006);
+    if (!dusk) gradeSkyReflection(this, info.dir, -1);
     g.renderer.setSun?.(info.dir, this.isDepot ? new THREE.Color(1.0, 0.7, 0.42) : sun.color.clone().multiplyScalar(dusk ? 0.08 : 0.32));
     // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
     if (this.isDepot) this.shaftOpenings.push({ center: V(-9, 2.4, -27), w: 5.6, h: 4.6, normal: V(0, 0, 1), length: 14 });

@@ -683,7 +683,7 @@ export function hallFloor(level, key, route) {
       return best;
     }
   `, uniforms, /* glsl */`
-    reflectedLight.indirectDiffuse += material.diffuseColor * hallPool * (1. - .8 * hallContact);
+    reflectedLight.indirectDiffuse += material.diffuseContribution * hallPool * (1. - .8 * hallContact);
     #ifdef IRON_PROBE
     // The polish reads the room's probe again, its own way. The box's roof
     // is brought down to the lamps' plane (5.48 m), so each fitting's image

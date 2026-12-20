@@ -352,9 +352,11 @@ on each page before committing, and log user/ID in credits (qubodup asks for an 
 
 ---
 
-## 6. HDRIs (stormy / golden-hour skies)
-All Poly Haven, CC0. All have a sun near the horizon, real cloud structure and an unclipped sun (EVs 9–27). 2k `.hdr`
-≈ 6 MB each. The current sky is `bambanani_sunset`; these give a more storm-laden option or alternate times.
+## 6. HDRIs and skies
+
+Tideway uses `bambanani_sunset` for night reflections. The other maps use [four packed Poly Haven pure skies](../tools/lighting/README.md#photographic-skies), all CC0. Orchard and Saffron start under Kloofendal 48d Partly Cloudy, the other daylight maps under Aristea Wreck. A lower sun selects Table Mountain 1. Rain selects Kloofendal Overcast. The full Kloofendal 48d file remains the fallback.
+
+The following alternative sunset references are also Poly Haven, CC0. Each has a low sun, cloud structure and an unclipped source (EVs 9–27). A 2k `.hdr` costs around 6 MB.
 
 | ★ | HDRI | EVs | Look | Fit | Download (2k) |
 |---|---|---|---|---|---|

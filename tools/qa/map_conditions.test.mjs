@@ -4,6 +4,7 @@ import { DirectionalLight, FogExp2, HemisphereLight, Mesh, Scene, Vector3, Vecto
 import { chooseConditions, matchConditions } from '../../src/world/Conditions.js';
 import { Materials } from '../../src/world/Materials.js';
 import { Weather } from '../../src/world/ambience/Weather.js';
+import { fogUniforms } from '../../src/world/LevelEnv.js';
 
 test('random matches vary both conditions and recover from unrecognized saved settings', () => {
   const seen = new Set();
@@ -35,11 +36,15 @@ test('fixed conditions restore sky, reflected sky, directional shadows and preci
     assert.equal(scene.environmentRotation.y, level.sky.rotation.y);
     assert.equal(scene.environmentRotation.y, viewScene.environmentRotation.y);
     assert(renderer.dir.distanceTo(level.sun.position.clone().normalize()) < 1e-6);
+    assert(renderer.dir.distanceTo(new Vector3().fromArray(fogUniforms.fogAtmos.value)) < 1e-6);
     return level.sun.position.clone();
   };
   const dawn = apply('dawn', 'rain');
+  const scatter = () => new Vector3().fromArray(fogUniforms.fogAtmos.value, 4);
+  const morning = scatter();
   assert(weather.rain.visible && weather.rainAmount > 0);
   const day = apply('day', 'clear');
+  assert(scatter().length() > morning.length());
   assert(day.y > dawn.y && !weather.rain.visible && !weather.splashes.visible);
   assert.equal(weather.rainAmount, 0);
   const dry = Materials.unify.uWet.value;
@@ -52,6 +57,7 @@ test('fixed conditions restore sky, reflected sky, directional shadows and preci
   const dusk = apply('dusk', 'clear');
   assert(dusk.dot(dawn) < 0);
   assert.deepEqual(apply('dawn', 'rain'), dawn);
+  assert.deepEqual(scatter(), morning);
   assert(weather.splashes.visible);
   assert.equal(Materials.unify.uWet.value, 1);
 });
@@ -74,9 +80,29 @@ for (const mapId of ['orchard', 'saffron']) test(mapId + ' uses warm stone bounc
   const dusk = sample('dusk', 'clear');
   const day = sample('day', 'clear');
   const mist = sample('day', 'mist');
+  const rain = sample('day', 'rain');
   assert.notEqual(day[1], dusk[1]);
   assert.equal(mist[1], dusk[1]);
   assert(day[3] > mist[3]);
+  assert(rain[3] < 0.05 * mist[3] && rain[2] > mist[2], 'overcast energy reaches diffuse fill');
   assert.deepEqual(sample('day', 'clear'), day);
   assert.deepEqual(sample('dusk', 'clear'), dusk);
+});
+
+test('a reflection on the gun follows the same sky as the map through yaw, pitch and roll', async () => {
+  const { Euler, Quaternion } = await import('three');
+  const { orientViewSky } = await import('../../src/game/weapons/ViewModel.js');
+  const world = new Scene(), view = new Scene();
+  for (const angle of [.14, 1.39, 3.02]) for (const yaw of [-2.4, 0, 1.25]) {
+    world.environmentRotation.y = angle;
+    const pose = new Quaternion().setFromEuler(new Euler(-.45, yaw, .06, 'YXZ'));
+    const inverse = pose.clone().invert(), saved = inverse.clone();
+    orientViewSky(view, world, inverse);
+    for (const ray of [new Vector3(1,0,0), new Vector3(0,1,0), new Vector3(0,0,-1)]) {
+      const a = ray.clone().applyEuler(world.environmentRotation);
+      const b = ray.clone().applyEuler(view.environmentRotation).applyQuaternion(pose);
+      assert(a.distanceTo(b) < 1e-6);
+    }
+    assert(inverse.equals(saved));
+  }
 });

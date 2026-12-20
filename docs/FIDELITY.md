@@ -10,7 +10,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Implement and test world-space daylight, local lamp occlusion, surface contacts and directional shadow filtering. Verify the input fingerprints, map geometry and shader loading on a first round of maps.
 - [x] Capture first-person input sequences including a trip up the office stairs, a crossing to check-in and aiming, scoring hits, reloading, changing weapons and resetting the range.
 - [ ] Complete a second source review across the collection and independent public work, check attribution and record specific decisions.
-- [ ] Retest fine texture contrast, edge behaviour in motion, daylight and cloud consistency, and the view from a dark room towards daylight.
+- [x] Measure still-frame texture contrast, check the foreground and world share a sky, and verify the daylight, mist, rain and sunset transitions at three locations.
+- [ ] Retest fine edges in motion, the view from a dark room towards daylight and the revised rain shadows.
 - [ ] Finish all six site reviews below and recapture the results at walking distance, close up and facing back.
 - [ ] Record and inspect full motion footage of gameplay, including the weapon in the foreground and changing lighting at thresholds.
 - [ ] Refresh changed offline data, verify team routes and spawn clearance, run the complete test suite and production build, and check the final branch.

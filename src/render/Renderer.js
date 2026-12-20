@@ -34,10 +34,12 @@ class SharpenEffect extends Effect {
         vec3 h = texture2D(inputBuffer, uv + vec2(0.0, texelSize.y)).rgb;
         vec3 mn = min(e, min(min(b, d), min(f, h)));
         vec3 mx = max(e, max(max(b, d), max(f, h)));
-        vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
-        vec3 w = -amp / mix(8.0, 5.0, sharpness);
+        // This footprint has five samples. Its ceiling is one. Choose
+        // one weight for all channels to preserve the hue of painted text.
+        vec3 headroom = clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0);
+        float w = -sqrt(min(headroom.x,min(headroom.y,headroom.z))) / mix(8.0, 5.0, sharpness);
         vec3 c = (e + (b + d + f + h) * w) / (1.0 + 4.0 * w);
-        outputColor = vec4(clamp(c, 0.0, 1.0), inputColor.a);
+        outputColor = vec4(mix(e, clamp(c, 0.0, 1.0), .80 * sharpness), inputColor.a);
       }`, {
       attributes: EffectAttribute.CONVOLUTION,
       uniforms: new Map([['sharpness', new THREE.Uniform(amount)]]),
@@ -828,7 +830,7 @@ export class Renderer {
     this._setEffectActive(this.noise, s.fxGrain !== false && !fsr.enabled);
     // CAS only with upscaling Off (RCAS replaces it); sharper while dynamic resolution has dropped.
     this.sharpenPass.enabled = !fsrOn && (s.sharpness ?? 0.8) > 0 && s.sharpen !== false;
-    this.sharpen.uniforms.get('sharpness').value = Math.min(1, (this._casBase ?? 0.55) + (1 - eff) * 0.9);
+    this.sharpen.uniforms.get('sharpness').value = Math.min(1, (this._casBase ?? 0.55) * (1 + (1 - eff) * 1.6));
     // Viewmodel at output resolution (composited in the RCAS pass) or through the internal chain (default).
     const vmOut = fsr.enabled && upscale && s.fsrViewmodel === 'output';
     this.viewPass.enabled = !vmOut;

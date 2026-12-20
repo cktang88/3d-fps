@@ -30,7 +30,7 @@ export async function loadDaylight(id, budget = 6000) {
   daylight.uDayGrid.value = grid;
 }
 
-export function setDaylight(sun, id, time, cloud) {
+export function setDaylight(sun, id, time, cloud, scattered = 0) {
   const day = time === 'day', dawn = time === 'dawn';
   const cold = id === 'keel';
   daylight.uDayPhase.value.set(+dawn,+day,+(time === 'dusk'));
@@ -43,6 +43,7 @@ export function setDaylight(sun, id, time, cloud) {
   else sky.set(.27,.34,.51);
   if (cold) sky.multiplyScalar(1.15);
   sky.lerp(new Vector3(.56,.635,.74).multiplyScalar(day ? 1 : .8),cloud);
+  sky.addScaledVector(new Vector3(r,g,b),scattered / Math.PI);
 }
 
 export const DAYLIGHT_PARS = /* glsl */`
@@ -89,7 +90,7 @@ export const DAYLIGHT_LIGHT = /* glsl */`
     // Preserve the low surrounding fill and all practical lights. The
     // transport coefficients account for daylight only.
     vec3 incident = exterior + vec3(.046,.05,.058);
-    vec3 lit = material.diffuseColor * incident + .13 * reflectedLight.indirectDiffuse;
+    vec3 lit = material.diffuseContribution * incident + .13 * reflectedLight.indirectDiffuse;
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, lit, blend);
     reflectedLight.indirectSpecular *= mix(1., skySpec, blend);
   }

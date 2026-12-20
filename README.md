@@ -411,6 +411,11 @@ rig, the legacy arms still load at boot):
   kiara_8_sunset, simons_town_harbour, sunflowers, comfy_cafe, blue_lagoon_night, railway_bridges and white_cliff_top
   (https://polyhaven.com/a/<asset>). The slot list is in `docs/ASSET_SOURCES.md` §10.
 - [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, CC0 (`hdr/kloofendal_48d_partly_cloudy_puresky_2k.hdr`).
+- The [packed skies](tools/lighting/README.md#photographic-skies) include the above and
+  [Aristea Wreck](https://polyhaven.com/a/aristea_wreck_puresky),
+  [Table Mountain 1](https://polyhaven.com/a/table_mountain_1_puresky) by Greg Zaal and Jarod Guest,
+  and [Kloofendal Overcast](https://polyhaven.com/a/kloofendal_overcast_puresky) by Greg Zaal.
+  All four pure skies are from Poly Haven, CC0.
 - HDRI: Poly Haven "Bambanani Sunset" (Dimitrios Savva, Jarod Guest) — CC0 (`hdr/bambanani_sunset_2k.hdr`).
 - Props (`models/props/`): Poly Haven — CC0: old_military_crate, concrete_road_barrier(_02), Barrel_01/02, barrel_03,
   ammo_box, cardboard_box_01, old_tyre, exterior_aircon_unit, street_lamp_01, security_light, utility_box_01/02,

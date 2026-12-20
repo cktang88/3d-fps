@@ -24,18 +24,24 @@ function reader(tex) {
  * (three.js convention: dir = (cos phi cos el, sin el, sin phi cos el)). Done on the data so the visible sky,
  * the IBL and the sun light stay consistent by construction. Returns sun info.
  */
-export function orientHDR(tex, targetPhi) {
+export function orientHDR(tex, targetPhi, anchor) {
   const { data, w, h, ch, f } = reader(tex);
-  // Locate the sun: brightest pixel in the upper hemisphere (blurred 3x3 to avoid hot pixels).
+  // The packed photographs already have a measured bearing and a masked
+  // solar disc. Only a source panorama needs a brightest-pixel search.
   let best = -1, bx = 0, by = 0;
-  for (let y = 1; y < h / 2; y += 2) for (let x = 1; x < w - 1; x += 2) {
+  if (anchor) {
+    bx=Math.floor((.5+anchor.phi/(2*Math.PI))*w);
+    by=Math.floor((.5-anchor.el/Math.PI)*h);
+    const i=(by*w+bx)*ch;
+    best=LUMA(f(i),f(i+1),f(i+2));
+  } else for (let y = 1; y < h / 2; y += 2) for (let x = 1; x < w - 1; x += 2) {
     const i = (y * w + x) * ch;
     const l = LUMA(f(i), f(i + 1), f(i + 2));
     if (l > best) { best = l; bx = x; by = y; }
   }
   const u0 = (bx + 0.5) / w;
   const uT = targetPhi / (Math.PI * 2) + 0.5;
-  const shift = Math.round((u0 - uT) * w);
+  const shift = anchor ? 0 : Math.round((u0 - uT) * w);
   if (shift !== 0) {
     const row = new data.constructor(w * ch);
     const s = ((shift % w) + w) % w;
@@ -78,6 +84,41 @@ export function orientHDR(tex, targetPhi) {
   const m = Math.max(sunColor.r, sunColor.g, sunColor.b) || 1;
   sunColor.multiplyScalar(1 / m);
   return { dir, el, phi, horizon, sunHorizon, zenith, sunColor, peak: best };
+}
+
+// Remove the photographed solar disc before adding the one that casts
+// shadows. Restrict work to a few degrees around the measured centre.
+// The packer and the uncompressed daylight fallback use the same mask.
+export function maskSolarCore(tex, { phi, el }) {
+  const { data, w, h, half, ch, f } = reader(tex);
+  const bx = Math.floor((.5+phi/(2*Math.PI))*w) % w, by = Math.floor((.5-el/Math.PI)*h);
+  const cos = Math.max(.01, Math.cos(el));
+  const scale = h/1024, dy = Math.ceil(42*scale), dx = Math.min(w/2-1, Math.ceil(dy/cos));
+  const ring = [], patch = [];
+  for (let y = -dy; y <= dy; y++) {
+    if (by+y < 0 || by+y >= h/2) continue;
+    for (let x = -dx; x <= dx; x++) {
+      const d2 = ((x*cos)**2 + y*y)/(scale*scale);
+      if (d2 > 42*42) continue;
+      const i = ((by+y)*w + (bx+x+w)%w)*ch;
+      const l = LUMA(f(i), f(i+1), f(i+2));
+      if (d2 >= 28*28 && d2 <= 40*40) ring.push(l);
+      patch.push(i, l, d2);
+    }
+  }
+  ring.sort((a,b)=>a-b);
+  const surround = Math.min(2.9, ring[ring.length>>1] ?? 2.9);
+  for (let j = 0; j < patch.length; j += 3) {
+    const i = patch[j], lum = patch[j+1];
+    if (lum <= surround || lum === 0) continue;
+    const gain = THREE.MathUtils.lerp(surround/lum, 1,
+      THREE.MathUtils.smoothstep(patch[j+2], 10*10, 42*42));
+    for (let c = 0; c < 3; c++) {
+      const v = f(i+c)*gain;
+      data[i+c] = half ? THREE.DataUtils.toHalfFloat(v) : v;
+    }
+  }
+  tex.needsUpdate = true;
 }
 
 /** Copy of an HDR equirect with values clamped (removes the sun spike for IBL: the sun is a real light). */
@@ -396,12 +437,13 @@ export function buildDust(boxes, count, color, sunDir) {
  * mirrors the sky it is under, so the reflections take the ratio of the two,
  * in two bands of elevation (low sky, upper sky). Mirrors the dome shader's
  * grade; returns [low, upper] per-channel gains, each at most 1.
- *   opts: { sunDir, cloud (-1 when the dome has no cloud deck), storm (the
- *   dome's grey mix), stormMul, tint (Color), env (environmentIntensity), clampV }
+ * The direct sun is already present in the lighting model.
  */
 export function skySpecGain(tex, opts) {
   const { w, h, ch, f } = reader(tex);
-  const { sunDir, cloud = -1, storm: greyMix = 0.6, stormMul = 0.5, tint, env = 1, clampV = 6 } = opts;
+  const { sunDir, tint, haze, env = 1, clampV = 6 } = opts;
+  const cloud = Math.max(0, opts.cloud ?? 0);
+  const tintChannels = tint.toArray(), hazeChannels = haze.toArray();
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // Two bands: the low sky (what a floor mirrors at the grazing angles that
   // fill most of the screen) and the upper sky (steep views, puddles at the feet).
@@ -419,20 +461,17 @@ export function skySpecGain(tex, opts) {
       const px = [f(i), f(i + 1), f(i + 2)];
       const d = [Math.cos(phi) * Math.cos(el), Math.sin(el), Math.sin(phi) * Math.cos(el)];
       const facing = Math.max(0, d[0] * sunDir.x + d[1] * sunDir.y + d[2] * sunDir.z);
-      const sunK = facing ** 6;
-      let c = px.map((v) => Math.min(v, 48));
-      if (cloud >= 0) {
-        const lum = LUMA(...c);
-        const deck = [0.74, 0.84, 1].map((v) => v * (0.23 + lum / (lum + 0.85)));
-        const glow = [1, 0.89, 0.7].map((v) => v * (0.84 * facing ** 54 + 3.2 * facing ** 1100));
-        c = c.map((v, n) => (v / (1 + 0.19 * lum) + glow[n]) * (1 - cloud) + deck[n] * cloud);
-      }
-      c = [c[0] * tint.r, c[1] * tint.g, c[2] * tint.b];
-      const st = sm(0.02, 0.5, d[1]) * (1 - sunK);
-      const l = LUMA(...c), grey = [0.78, 0.84, 0.95].map((v) => v * l);
-      const mul = (1 + (stormMul - 1) * st) * (1 + sunK * 0.35);
+      // Match DaySky.js except for the direct disc and halo.
+      const side = sm(.01,.56,d[1]) * (1 - facing**6) * (1-sm(.22,.65,sunDir.y));
+      const horizon = (1-sm(0,.15+.17*cloud,d[1])) * (.34+.50*cloud);
+      const source = px.map(v => Math.min(v,12)), l = LUMA(...source);
+      const grey = l / (1 + .19*l);
       for (let n = 0; n < 3; n++) {
-        band.graded[n] += wgt * (c[n] + (grey[n] - c[n]) * st * greyMix) * mul;
+        const base = source[n] / (1+.15*l), overcast = [.83,.91,1][n] * grey;
+        const colour = (base + (overcast-base) * (.64*cloud))
+          * (1 - side * [.34,.25,.06][n]) * tintChannels[n];
+        const graded = colour + (hazeChannels[n]-colour) * horizon;
+        band.graded[n] += wgt * graded;
         band.raw[n] += wgt * Math.min(px[n], clampV) * env;
       }
     }
