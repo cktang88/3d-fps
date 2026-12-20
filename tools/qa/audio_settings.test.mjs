@@ -86,8 +86,9 @@ test('one partial sound can finish after boot and context activation without rep
   const response = Promise.withResolvers(), decoded = Promise.withResolvers();
   let requests = 0, decoders = 0;
   t.mock.method(globalThis, 'fetch', async url => {
-    // Map lighting bakes also preload during Game.init.
-    if (url.includes('.bin?')) return { ok: false };
+    // Lighting and model data preload alongside the audio bank, with
+    // or without a cache key. Neither counts as a sample request.
+    if (/\.bin(?:[?#]|$)/.test(url)) return { ok: false };
     requests++;
     return { ok: true, arrayBuffer: async () => url.endsWith('/click_001.ogg') ? response.promise : url };
   });
