@@ -543,7 +543,17 @@ adaptive quality can reduce resolution. On Keel, forcing a native start
 and then lowering resolution linked three programs in the first live
 draw before this change and zero afterward. With the Apple Auto Medium
 features and Balanced upscaling all the steps already linked zero
-programs. The final reduction created 12 textures in that replay.
+programs. The final reduction created 12 textures in that replay before
+staggering the bloom resize.
+
+During a live scale change, depth, color and edge detection still resize
+together. Bloom uses normalized coordinates and the dimensions of each
+actual input, so it can filter the current frame through its previous
+targets. After the draw, resize the luminance target, then one pair of
+blur targets per frame. A new request replaces the pending dimensions.
+This uses one pyramid throughout. Manual changes and window resizes
+still take effect immediately. At intermediate sizes the width of a
+bright halo can vary slightly.
 
 ```sh
 node --test tools/perf/{resolution,adaptive,visibility,frame_recovery}.test.mjs

@@ -10,7 +10,7 @@ registerHooks({ load: (url, ctx, next) => url.endsWith('.css')
   ? { source: '', format: 'module', shortCircuit: true } : next(url, ctx) });
 globalThis.window = {};
 globalThis.document = { hidden: false };
-const { Renderer, GradeEffect, SharpenEffect, WorldAOPass } = await import('../../src/render/Renderer.js');
+const { Renderer, GradeEffect, SharpenEffect, WorldAOPass, LiveBloom } = await import('../../src/render/Renderer.js');
 const { FsrPass } = await import('../../src/render/Fsr.js');
 const { runBenchmark } = await import('../../src/render/Benchmark.js');
 const { GpuTimer } = await import('../../src/render/GpuTimer.js');
@@ -52,6 +52,51 @@ function fixture(settings = {}, width = 1000, height = 600) {
   engine.applySettings();
   return { engine, writes, internal };
 }
+
+test('automatic size changes replace at most one bloom level per frame and keep sampling current inputs', () => {
+  const bloom = new LiveBloom({ mipmapBlur: true, levels: 5 });
+  const blur = bloom.mipmapBlurPass;
+  const targets = () => [bloom.luminancePass.renderTarget, ...blur.downsamplingMipmaps, ...blur.upsamplingMipmaps];
+  const sizes = () => targets().map((t) => [t.width, t.height]);
+  const start = (w, h) => {
+    bloom.stagger = true;
+    bloom.setSize(w, h);
+    bloom.stagger = false;
+  };
+  bloom.setSize(1601, 901);
+  const original = sizes(),
+    texture = bloom.texture;
+  const ref = new LiveBloom({ mipmapBlur: true, levels: 5 });
+  ref.setSize(841, 477);
+  start(1177, 661);
+  assert.deepEqual(sizes(), original);
+  bloom.afterFrame();
+  bloom.afterFrame();
+  start(841, 477);
+  for (let i = 0; i < 6; i++) {
+    const before = sizes();
+    bloom.afterFrame();
+    const count = sizes().filter(([w, h], j) => w !== before[j][0] || h !== before[j][1]).length;
+    assert(count <= 2 && count > 0);
+    assert.equal(bloom.texture, texture);
+  }
+  assert.equal(bloom.pendingSize, null);
+  const b = ref.mipmapBlurPass;
+  assert.deepEqual(
+    sizes(),
+    [ref.luminancePass.renderTarget, ...b.downsamplingMipmaps, ...b.upsamplingMipmaps].map((t) => [
+      t.width,
+      t.height,
+    ])
+  );
+  start(753, 409);
+  bloom.afterFrame();
+  bloom.setSize(1601, 901);
+  bloom.afterFrame();
+  assert.deepEqual(sizes(), original);
+  ref.dispose();
+  bloom.dispose();
+});
 
 test('live quality cuts reuse the linked rays pass, warmed draws and surviving bloom targets', () => {
   const { engine: r } = fixture({ quality: 2, qualityAuto: true, adaptiveLevel: 1 });

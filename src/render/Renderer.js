@@ -276,6 +276,42 @@ function shrinkBloom(pass, levels) {
   return true;
 }
 
+// The bloom filter samples normalized coordinates and derives its texel
+// size from each actual input. During a live scale change the old pyramid
+// can still filter the new frame. Replace just one level after each draw,
+// without keeping two pyramids in memory. The depth and AA passes must
+// continue to match the main buffer on every frame.
+export class LiveBloom extends BloomEffect {
+  setSize(width, height) {
+    if (this.stagger && this._active !== false && this.mipmapBlurPass?.enabled) {
+      this.pendingSize = { width, height, w: width, h: height, level: -1 };
+      return;
+    }
+    this.pendingSize = null;
+    super.setSize(width, height);
+  }
+
+  afterFrame() {
+    const next = this.pendingSize;
+    if (!next) return;
+    const { width, height } = next;
+    const blur = this.mipmapBlurPass, i = next.level++;
+    if (i < 0) {
+      this.luminancePass.setSize(width, height);
+      return;
+    }
+    if (i < blur.levels) {
+      next.w = Math.round(next.w / 2);
+      next.h = Math.round(next.h / 2);
+      blur.downsamplingMipmaps[i].setSize(next.w, next.h);
+      blur.upsamplingMipmaps[i]?.setSize(next.w, next.h);
+      if (next.level < blur.levels) return;
+    }
+    // Synchronize the effect's own resolution and any inactive targets.
+    this.setSize(width, height);
+  }
+}
+
 /** Upscaling modes → internal scale of the output (FSR 1 presets; 'dynamic' = dynamic resolution, 0.5–1). */
 export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0.5, dynamic: 1 };
 
@@ -610,7 +646,7 @@ export class Renderer {
     this.viewPass = new ViewModelPass(this.viewScene, this.viewCamera);
 
     // ---- HDR stage
-    this.bloom = new BloomEffect({
+    this.bloom = new LiveBloom({
       // Tight bloom (level art A/B, job *_level_veil): the wide 0.82 radius laid a milky veil over distant silhouettes.
       intensity: 0.33, luminanceThreshold: 1.25, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.62, levels: 7,
     });
@@ -832,7 +868,7 @@ export class Renderer {
     if (s.dynamicRes === false && mode !== 'dynamic') this.dynScale = 1;
     if (mode === 'dynamic' && this._lastMode !== 'dynamic' && !(window.__qaFixedDt || navigator.webdriver)) this.dynScale = 0.77;
     this._lastMode = mode;
-    this.resize();
+    this.resize(adaptive);
     this.onFeatures?.(f);
   }
 
@@ -846,7 +882,7 @@ export class Renderer {
     return Math.min(1, t);
   }
 
-  resize() {
+  resize(liveScale = false) {
     const r = this.renderer, size = r.getSize(this._viewportSize ??= new THREE.Vector2());
     // A collapsed viewport can report 0×0 during a preset change. Keep the
     // previous aspect so an invalid projection cannot poison camera smoothing.
@@ -884,7 +920,12 @@ export class Renderer {
       c.inputBuffer.setSize(iw, ih);
       c.outputBuffer.setSize(iw, ih);
       c.depthRenderTarget?.setSize(iw, ih);
-      for (const p of c.passes) p.setSize(iw, ih);
+      this.bloom.stagger = liveScale;
+      try {
+        for (const p of c.passes) p.setSize(iw, ih);
+      } finally {
+        this.bloom.stagger = false;
+      }
     }
     const upscale = iw !== out.x || ih !== out.y;
     const fsr = this.fsrPass;
@@ -1149,7 +1190,7 @@ export class Renderer {
     } else this._drOkSince = now;
     if (sc !== this.dynScale) {
       this.dynScale = sc;
-      this.resize();
+      this.resize(true);
     }
   }
 
@@ -1217,6 +1258,7 @@ export class Renderer {
       this.fsrPass.viewmodel = overlay;
     }
     if (world.enabled) this._batchesReady = true;
+    this.bloom?.afterFrame?.();
     this.lastFrameCalls = this.renderer.info.render.calls; // HUD updates before the next frame finishes.
     this.gpuTimer.endFrame();
   }

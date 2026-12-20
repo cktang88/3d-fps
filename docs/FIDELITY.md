@@ -43,6 +43,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Recheck shadow rejection on the move on Depot. Compare both directions at seven moments over three minutes, including pixels in the rendered frame.
 - [x] Count live shader links and texture replacements during [automatic reductions](PERF.md#automatic-reductions-during-play) on Keel and Tideway. Reuse existing bloom buffers and skip inactive sunlight steps.
 - [x] Check final scale changes with Balanced on Auto Medium and with upscaling switched off. Prelink both drawing routes when either controller can reduce resolution.
+- [x] Split automatic bloom resizing across frames. Test odd dimensions, a second request before completion and recovering from a manual change.
 - [x] [Reduce visible bot and weapon geometry](PERF.md#visible-characters-in-the-distance). Check the original inputs, dropped weapons, close views, movement, zoom and a three-minute Keel match with 11 bots.
 - [ ] Measure actual frame pacing on an M2 Air at Auto Medium. Isolate remaining allocations on resolution changes from skin uploads and late combat effects.
 - [x] [Stop repeated uploads for settled bodies](PERF.md#settled-bodies). Check moving parents, sinking, shadows, loose weapons and respawns.
