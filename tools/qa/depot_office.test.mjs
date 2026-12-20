@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ShaderLib, Texture, Vector3 } from 'three';
+import { Mesh, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { airDrop } from '../../src/world/DepotControls.js';
 import { printGeometry } from '../../src/world/DepotDetail.js';
+import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { inputDevices, keys, mouseShell, pitch } from '../../src/world/DepotInput.js';
 import { terminalCell, terminals } from '../../src/world/DepotTerminal.js';
 import { Materials } from '../../src/world/Materials.js';
@@ -211,23 +212,109 @@ test('Seated desks have a supported top and knee room under the actual operator 
   }
 });
 
-test('all regulator triangles sample only the scale, including the closing seam', () => {
+// Use the actual west-facing installation, including its mounting pads.
+function airStation() {
+  const layer=new DetailLayer();
+  const place=(u,y,out)=>[-39.765-out,y,-32.245+u];
+  const panel=(u,y,out,w,h,d,c)=>layer.box(...place(u,y,out),d,h,w,c);
   const sheet={width:2048,height:2048};
-  let dial;
-  airDrop({ rod:noop, pipe:noop },
-    (x,y,z,w,h,u,v,du,dv,yaw,pitch,print,round) => {
-      assert.ok(print && round);
-      assert.deepEqual([w,h,u,v,du,dv],[.063,.063,80,492,144,144]);
-      dial=printGeometry(sheet,w,h,u,v,du,dv,round);
-    },(...a)=>a,noop);
+  let dial,face;
+  airDrop(layer,(x,y,z,w,h,u,v,du,dv,yaw,pitch,print,round)=>{
+    assert.ok(print && round);
+    assert.deepEqual([w,h,u,v,du,dv],[.047,.047,32,352,256,256]);
+    dial=printGeometry(sheet,w,h,u,v,du,dv,round);
+    face=dial.clone().rotateX(pitch).rotateY(yaw).translate(x,y,z);
+  },place,panel);
+  const parts=[...layer.batches.values()].flat().map(p=>p.geometry);
+  return {dial,face,sheet,parts};
+}
+
+test('all regulator triangles sample only the scale, including the closing seam', () => {
+  const {sheet,dial}=airStation();
   const {uv,position:p}=dial.attributes;
   assert.equal(uv.count,p.count);
-  assert.equal(uv.count,26);
+  assert.equal(uv.count,38);
   for (let j=0;j<uv.count;j++) {
-    const x=uv.getX(j)*sheet.width-152;
-    const y=(1-uv.getY(j))*sheet.height-564;
-    assert.ok(Math.abs(x-70*p.getX(j)/.0315)<.001);
-    assert.ok(Math.abs(y+70*p.getY(j)/.0315)<.001);
-    assert.ok(Math.hypot(x,y)<=70.001);
+    const x=uv.getX(j)*sheet.width-160;
+    const y=(1-uv.getY(j))*sheet.height-480;
+    assert.ok(Math.abs(x-126*p.getX(j)/.0235)<.001);
+    assert.ok(Math.abs(y+126*p.getY(j)/.0235)<.001);
+    assert.ok(Math.hypot(x,y)<=126.001);
   }
+});
+
+test('the 6.3 bar needle and spindle sit between the printed scale and the rolled rim', () => {
+  const {face,parts}=airStation();
+  const meshes=[face,...parts].map(g=>new Mesh(g));
+  const ray=new Raycaster();
+  function probe(right,up) {
+    ray.set(new Vector3(-40.63,1.747+up/1000,-31.175+right/1000),new Vector3(1,0,0));
+    const hit=ray.intersectObjects(meshes,false)[0];
+    return {surface:hit.object.geometry,depth:1000*(-hit.point.x-39.765)};
+  }
+  const paper=probe(14,0);
+  assert.equal(paper.surface,face);
+  const read=(bar,r)=>{
+    const angle=(135+bar*27)*Math.PI/180;
+    return probe(r*Math.cos(angle),-r*Math.sin(angle));
+  };
+  const hand=read(6.3,16);
+  assert.ok(hand.depth>paper.depth+1);
+  for(const pressure of [6.1,6.5]) assert.equal(read(pressure,16).surface,face);
+  const pivot=probe(0,0);
+  assert.ok(pivot.depth>hand.depth);
+  for(const s of [-1,1]) {
+    const rim=probe(s*25.5,0);
+    assert.ok(rim.depth>pivot.depth && Math.abs(rim.depth-paper.depth-4.25)<.1);
+    assert.ok(probe(s*28,0).depth<paper.depth-20);
+  }
+});
+
+test('air hose enters both fittings, clears the rub rail and keeps the bends open', () => {
+  const {parts}=airStation();
+  const tubes=parts.filter(g=>g.type==='TubeGeometry');
+  assert.equal(tubes.length,3);
+  for(const {parameters:{path,radius}} of tubes) {
+    const points=path.getSpacedPoints(600);
+    for(let i=1;i<points.length-1;i++) {
+      const a=points[i-1].clone().sub(points[i]), b=points[i+1].clone().sub(points[i]);
+      // Circumradius of three neighbouring samples on the centreline.
+      assert.ok(a.length()*b.length()*a.distanceTo(b)>2*radius*a.cross(b).length());
+    }
+  }
+  const hose=tubes.find(g=>g.parameters.radius===.005);
+  const {position}=hose.attributes;
+  let crossing=0;
+  for(let i=0;i<position.count;i++) {
+    if(position.getY(i)<1.0845 || position.getY(i)>1.1965) continue;
+    assert.ok(-position.getX(i)-39.765>.138+.02);
+    crossing++;
+  }
+  assert.ok(crossing>0);
+  const {path}=hose.parameters;
+  const inlet=new Vector3(-39.887,1.747,-31.1175);
+  const end=new Vector3(-39.887,1.432,-30.785);
+  assert.ok(path.getPoint(0).add(new Vector3(0,0,.021)).distanceTo(inlet)<.0001);
+  assert.ok(path.getPoint(1).sub(new Vector3(0,.021,0)).distanceTo(end)<.0001);
+  assert.ok(path.getTangent(0).z>.999 && path.getTangent(1).y>.999);
+});
+
+test('the air branch reaches both fittings and the filter drain stays accessible', () => {
+  const {parts}=airStation();
+  const meshes=parts.map(g=>new Mesh(g));
+  const ray=new Raycaster();
+  function reaches(x,y) {
+    ray.set(new Vector3(-40.63,1.747+y/1000,-31.175+x/1000),new Vector3(1,0,0));
+    const hit=ray.intersectObjects(meshes,false)[0];
+    return hit && -hit.point.x-39.765>.122;
+  }
+  // Check the full silhouette from the wall inlet to the push fitting
+  // and across the second collet to the mouth of the parked socket.
+  for(let y=0;y<=983;y+=3) assert.ok(reaches(-134,y));
+  for(let x=-134;x<58;x++) assert.ok(reaches(x,.15));
+  for(let y=-325;y<=-250;y++) assert.ok(reaches(390,y));
+  // The 239 mm unit leaves a clear drop of 403 mm above the steel rail.
+  assert.ok(reaches(0,91) && !reaches(0,93));
+  assert.ok(reaches(0,-146) && !reaches(0,-148));
+  for(let y=-150;y>-550;y-=5) assert.ok(!reaches(0,y));
 });

@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 // The plate plane is the datum, normal points towards the operator.
 // The contact block and the switching travel sit inside the enclosure.
 // See the dimensioned drawings linked in PHOTOGRAPHIC_REALISM.md.
@@ -71,66 +73,178 @@ export function controlLabels(c) {
   for (const [i,text] of captions.entries()) c.fillText(text,574+i*86,237,69);
   c.font='14px sans-serif'; c.fillText('ISOLATE BEFORE SERVICING',659,266,220);
   c.restore();
-  // Scale on the regulator. Its 63 mm dial faces the repair aisle.
+  // The room-lit face uses two spare rows in the workshop atlas. Leave
+  // the pointer and the two screw heads to the actual dial assembly.
   c.save();
-  c.translate(152,564);
-  c.fillStyle='#eae7d9'; c.fillRect(-72,-72,144,144);
-  c.fillStyle='#252827'; c.font='bold 14px sans-serif';
-  c.textAlign='center'; c.textBaseline='middle';
-  c.fillText('bar',0,27);
+  c.translate(160,480);
+  const shade=c.createRadialGradient(0,7,74,0,1,126);
+  shade.addColorStop(0,'#f6f5ee');
+  shade.addColorStop(.82,'#e7e8e4');
+  shade.addColorStop(1,'#c4c6c4');
+  c.fillStyle=shade;
+  c.fillRect(-128,-128,256,256);
+  c.fillStyle='#15171a';
+  c.textAlign='center';
+  c.textBaseline='middle';
+  c.font='bold 23px sans-serif';
   for(let i=0;i<=50;i++) {
-    const a=(.75+i*.03)*Math.PI, x=Math.cos(a), y=Math.sin(a);
-    if(i%10===0) c.fillText(String(i/5),x*43,y*43);
-    c.save(); c.rotate(a);
-    c.fillRect(i%5===0 ? 54:59,-1,i%5===0 ? 11:6,2);
+    const a=(.75+i*.03)*Math.PI, major=i%5===0;
+    if(i%10===0) c.fillText(String(i/5),74*Math.cos(a),74*Math.sin(a),i===50?22:14);
+    c.save();
+    c.rotate(a);
+    c.fillRect(major?90:98,major?-1.65:-1,major?19:11,major?3.3:2);
     c.restore();
   }
-  c.rotate(1.695*Math.PI);
-  c.fillStyle='#a53526'; c.fillRect(-9,-2,66,4);
-  c.fillStyle='#252827'; c.beginPath(); c.arc(0,0,5,0,2*Math.PI); c.fill();
+  c.font='bold 17px sans-serif';
+  c.fillText('bar',0,80);
   c.restore();
 }
 
-// The compressor is on the service side of the tool store partition.
-// On the workshop side a stop valve feeds a filter, regulator and air
-// line. The free end returns to a clip above the steel rub rail.
+// Repair faces west. Use millimetres relative to the port centre for the
+// hardware and convert once, where it meets the workshop coordinates.
 export function airDrop(layer, inset, place, panel) {
-  const u=1.07, d=.134;
-  const iron=0x3e4346, zinc=0x909391, brass=0x967543;
-  const at=(y,x=0,out=d)=>place(u+x,y,out);
-  const shaft=(lo,hi,r,color)=>layer.rod(at(lo),at(hi),r,color,'metal',12);
-  // Penetration, pressed collar and two split pipe clips.
-  layer.rod(at(2.73,0,-.06),at(2.73,0,.051),.016,zinc);
-  layer.rod(at(2.73,0,0),at(2.73,0,.012),.036,iron);
-  layer.pipe([at(2.73,0,.051),at(2.72,0,.103),at(2.69,0,.131),at(2.63)],.016,zinc,'metal',10,8);
-  shaft(1.845,2.63,.016,zinc);
-  for(const y of [1.96,2.54]) {
-    panel(u,y,.057,.038,.016,.116,iron);
-    shaft(y-.009,y+.009,.0205,iron);
+  const axis=122;
+  const at=(x,y,out=axis)=>place(1.07+x/1000,1.747+y/1000,out/1000);
+  const pin=(a,b,r,color,kind='metal',n=12,end=r)=>
+    layer.rod(at(...a),at(...b),r/1000,color,kind,n,end/1000);
+  const nut=(a,b,flats,color)=>{
+    const g=pin(a,b,flats/Math.sqrt(3),color,'metal',6);
+    // A hex union needs six flats instead of interpolated round normals.
+    g.copy(g.toNonIndexed());
+    g.computeVertexNormals();
+  };
+  const block=(x,y,out,w,h,d,tone,kind='powder',bevel=0)=>
+    layer.box(...at(x,y,out),d/1000,h/1000,w/1000,tone,kind,bevel/1000);
+  const iron=0x495153, zinc=0xa9ada9, brass=0xb49256, casting=0xa2a9a9;
+  const black=0x212629, red=0xa13a2c;
+
+  // A 3/8-inch branch crosses the closed tool-store wall. Two split
+  // clips hold the drop at the same offset as the regulator.
+  const feed=-134;
+  pin([feed,983,-536],[feed,983,axis-14],8.6,zinc);
+  pin([feed,983,-2],[feed,983,6],27,iron,'metal',16,24);
+  pin([feed,983,5],[feed,983,12],13,zinc);
+  pin([feed,14],[feed,969],8.6,zinc);
+  for(const y of [240,797]) {
+    panel(1.07+feed/1000,1.747+y/1000,.002,.042,.021,.006,iron);
+    pin([feed,y,3],[feed,y,axis],4,zinc,'metal',8);
+    pin([feed,y-8],[feed,y+8],11,iron);
+    block(feed,y,axis,36,14,3,zinc,'metal');
+    for(const s of [-1,1]) layer.bolt(...at(feed+s*14,y,axis+1),.003,zinc,-1,0,0);
   }
-  shaft(1.825,1.884,.022,brass);
-  // Quarter-turn valve, handle aligned with flow.
-  layer.rod(at(1.850),at(1.850,0,.175),.0085,brass);
-  panel(u,1.901,.177,.018,.12,.006,0x963824);
-  panel(u,1.745,.05,.211,.145,.104,iron);
-  panel(u,1.745,d,.109,.167,.088,zinc);
-  shaft(1.55,1.676,.027,iron);
-  shaft(1.56,1.652,.0276,0x807563);
-  shaft(1.533,1.555,.009,brass);
-  layer.rod(at(1.747,0,.175),at(1.747,0,.201),.035,iron,'paint',24);
-  inset(...at(1.747,0,.202),.063,.063,80,492,144,144,-Math.PI/2,0,true,true);
-  layer.rod(at(1.73,.046),at(1.73,.1),.012,brass);
-  // Thin spiral-return hose, 10 mm outside diameter. Keep the loops
-  // clear of the bumper underneath even where the hose turns back up.
-  const hose=[at(1.73,.099),at(1.728,.144,.144),at(1.684,.183,.169)];
-  for (let i=0;i<=120;i++) {
-    const a=i*Math.PI/4;
-    hose.push(at(1.60-i*.005,.18+.036*Math.cos(a),.191+.036*Math.sin(a)));
+  // A cubic quarter circle keeps the inner radius positive on each
+  // socket elbow, even at the shoulders of the threaded joints.
+  for(const top of [true,false]) {
+    const turn=(a,b)=>top?at(feed,983-b,axis-a):at(feed+a,b);
+    const bend=new THREE.CubicBezierCurve3(...[turn(17.5,0),turn(7.84,0),
+      turn(0,7.84),turn(0,17.5)].map(p=>new THREE.Vector3(...p)));
+    layer.add(new THREE.TubeGeometry(bend,7,.0116,10),zinc,'metal');
+    for(const flip of [true,false]) {
+      const end=t=>flip?turn(t,0):turn(0,t);
+      layer.rod(end(16),end(23),.013,iron);
+    }
   }
-  hose.push(at(.926,.257,.201),at(.948,.338,.186),at(1.206,.364,.169),at(1.384,.352,.122));
-  layer.pipe(hose,.005,0xa55a29,'paint',6,240);
-  panel(u+.352,1.445,.062,.033,.031,.126,iron);
-  layer.rod(at(1.38,.352,.122),at(1.427,.352,.122),.008,gasket);
-  layer.rod(at(1.421,.352,.122),at(1.486,.352,.122),.012,brass);
-  layer.rod(at(1.47,.352,.122),at(1.494,.352,.122),.014,zinc);
+
+  // Open two-port finger valve. The thumb tab lies along the supply.
+  pin([-115,0],[-31,0],8.3,brass);
+  for(const x of [-98,-48]) nut([x-8,0],[x+8,0],19,zinc);
+  block(-73,0,axis,35,22,28,0x808783,'powder',2);
+  pin([-73,0,axis],[-73,0,axis+20],9,black,'powder');
+  pin([-73,0,axis+19],[-73,0,axis+26],9,red,'powder',16,8);
+  block(-73,0,axis+30,16,4,10,red,'powder',.7);
+
+  // Folded steel neck bracket with a pair of wall anchors. The bell,
+  // lock collar, fluted adjustment knob and bowl share a vertical axis.
+  block(0,21,1,70,56,4,iron,'metal');
+  for(const s of [-1,1]) layer.bolt(...at(25*s,18,2),.006,zinc,-1,0,0);
+  block(0,46,77,66,2.3,152,zinc,'metal');
+  block(0,0,axis,70,41,61,casting,'powder',3);
+  block(0,0,axis,31,33,75,casting,'powder',1.3);
+  block(0,-26,axis,70,17,66,0x767d7d,'powder',2);
+  pin([0,18],[0,32],31,black,'powder',16,26);
+  pin([0,31],[0,55],21,black,'powder',16);
+  pin([0,47],[0,54],25,iron,'metal',12);
+  pin([0,55],[0,90],21,black,'powder',20);
+  pin([0,57],[0,60],21.6,0x383e3f,'powder',20);
+  pin([0,89],[0,92],21,black,'powder',20,19);
+  for(let j=0;j<12;j++) {
+    const a=j*Math.PI/6;
+    layer.box(...at(21*Math.sin(a),76,axis-21*Math.cos(a)),.0022,.026,.003,black,'powder',0,-a);
+  }
+  // Open slots in the guard reveal the smoke-coloured sediment bowl.
+  pin([0,-119],[0,-32],25,0x4c4c42,'laminate',16);
+  pin([0,-49],[0,-34],29,casting,'powder',20);
+  for(let j=0;j<6;j++) {
+    const start=j*Math.PI/3+.084;
+    layer.add(new THREE.CylinderGeometry(.029,.029,.066,4,1,true,start,Math.PI/3-.168)
+      .translate(...at(0,-81)),casting,'powder');
+    for(const a of [start,start+Math.PI/3-.168]) {
+      layer.box(...at(27*Math.cos(a),-81,axis-27*Math.sin(a)),.004,.066,.0009,casting,'powder',0,a-Math.PI/2);
+    }
+  }
+  pin([0,-120],[0,-113],29,casting,'powder',20);
+  pin([0,-133],[0,-119],12,casting,'powder',20,29);
+  pin([0,-144],[0,-132],7,black,'powder',8);
+  pin([0,-147],[0,-142],8.5,brass,'metal',8);
+
+  // Centre-back gauge. The external 55 mm lip rolls back inside the
+  // case, in front of both the warm-white paper and the moving hand.
+  nut([0,0,158],[0,0,176],14,brass);
+  pin([0,0,172.5],[0,0,197],25.4,0x999f9d,'stainless',36);
+  pin([0,0,196.8],[0,0,198],24.5,black,'powder',36);
+  const rim=new THREE.LatheGeometry([
+    [25.2,195.5],[27,196.7],[27.5,198],[27.5,201],[26.3,202.5],
+    [24.5,202.5],[23.2,201.5],[22.9,200],[22.9,197.7],
+  ].map(([r,d])=>new THREE.Vector2(r/1000,d/1000)),36);
+  layer.add(rim.rotateZ(Math.PI/2).translate(...at(0,0,0)),0xe1e2df,'stainless');
+  inset(...at(0,0,198.25),.047,.047,32,352,256,256,-Math.PI/2,0,true,true);
+  for(const x of [-2.7,2.7]) pin([x,-9.5,197.9],[x,-9.5,198.7],.96,zinc,'metal',8);
+  const angle=Math.PI*(.75+1.5*6.3/10);
+  const hand=r=>[r*Math.cos(angle),-r*Math.sin(angle),200.1];
+  pin(hand(0),hand(19.3),.74,0x111518,'powder',6,.22);
+  const [face]=at(...hand(0));
+  pin(hand(0),hand(-7.2),.84,0x111518,'powder',6,2.3)
+    .translate(-face,0,0).scale(.2,1,1).translate(face,0,0);
+  pin([0,0,197.9],[0,0,200.9],1.98,black,'powder');
+  pin([0,0,200.8],[0,0,201.2],.84,zinc,'stainless',8);
+
+  // A push fitting grips 21 mm of tube inside the outlet. Keep the
+  // tails straight at both collets and leave slack over the bumper.
+  nut([34,0],[46,0],21,zinc);
+  pin([45,0],[55,0],9.5,black,'powder');
+  pin([54,0],[57.5,0],8.3,0x9dacab,'powder');
+  const hose=[at(36.5,0),at(80,0),at(117,-7,128),at(140,-39,141),
+    at(142,-119,159),at(153,-154,164),at(170,-167,164)];
+  // 52 mm coil OD, 10 mm tube, 16 turns. Wind from the wall side so
+  // both ends leave along the horizontal tangent, clear of the drain.
+  for(let i=0;i<=192;i++) {
+    const a=i*Math.PI/6;
+    hose.push(at(188+21*Math.sin(a),-170-15*i/12,185-21*Math.cos(a)));
+  }
+  hose.push(at(205,-413,164),at(228,-430,167),at(253,-538,177),
+    at(291,-626,185),at(358,-620,183),at(386,-529,171),
+    at(390,-401,axis),at(390,-340),at(390,-294));
+  const line=new THREE.CatmullRomCurve3(hose.map(p=>new THREE.Vector3(...p)));
+  line.arcLengthDivisions=720;
+  layer.add(new THREE.TubeGeometry(line,252,.005,6),0xb65a28,'laminate');
+
+  // A spring clip catches the neck of the parked check socket. Its
+  // release sleeve and recessed bore remain accessible above the clip.
+  panel(1.46,1.455,.003,.037,.052,.007,iron);
+  layer.bolt(...at(390,-308,6),.004,zinc,-1,0,0);
+  block(390,-292,59,18,15,108,iron,'metal');
+  for(const s of [-1,1]) block(390+s*10,-292,axis,2,13,24,zinc,'metal');
+  const socket=(a,b,r,color,kind='metal',n=14)=>
+    pin([390,a],[390,b],r,color,kind,n);
+  socket(-315,-311,8.5,black,'powder');
+  socket(-312,-284,9.6,brass);
+  nut([390,-303],[390,-299],19,zinc);
+  socket(-285,-278,12.4,black,'powder');
+  socket(-279,-260,14,zinc,'stainless');
+  socket(-276,-263,14.2,0x828786);
+  socket(-261,-253,11.4,brass);
+  socket(-254,-252,9,black,'powder');
+  const lip=[[9,-253.5],[9.2,-250.2],[8.4,-249.8],[6.1,-249.8],[6.1,-252.4]];
+  layer.add(new THREE.LatheGeometry(lip.map(([r,h])=>new THREE.Vector2(r/1000,h/1000)),16)
+    .translate(...at(390,0)),nickel,'stainless');
 }

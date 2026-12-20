@@ -21,7 +21,8 @@ const sides = [-1, 1], pi = Math.PI;
 // Every generated vertex needs sheet coordinates, including the repeated
 // closing vertex of a dial. Leave two texels at each edge for filtering.
 export function printGeometry(sheet,w,h,u,v,du,dv,round=false) {
-  const g = round ? new THREE.CircleGeometry(w/2,24) : new THREE.PlaneGeometry(w,h);
+  // Match the spun bezel on the repair-bay pressure gauge at close range.
+  const g = round ? new THREE.CircleGeometry(w/2,36) : new THREE.PlaneGeometry(w,h);
   const uv = g.attributes.uv;
   for (let j=0;j<uv.count;j++) {
     uv.setXY(j, (u+2+(du-4)*uv.getX(j))/sheet.width,
