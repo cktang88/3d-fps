@@ -173,6 +173,12 @@ test('full-size AO needs only red when renderable and keeps the same target betw
       assert.deepEqual(disposed.splice(0), [format]);
       const m = ao.effectCompositerQuad.material;
       assert.equal(m.fragmentShader.includes('#define HALFRES'), half);
+      const edge = m.fragmentShader.indexOf('p = clamp(p, ivec2(0), textureSize(downsampledDepth, 0) - 1)');
+      assert.equal(edge >= 0, half);
+      if (half) {
+        for (const use of ['vec2 pUv =', 'texelFetch(downsampledDepth', 'texelFetch(tDiffuse'])
+          assert(m.fragmentShader.indexOf(use) > edge, use);
+      }
       assert.match(m.fragmentShader, /normalSample = sampleInfo\.gba/);
       assert.match(m.fragmentShader, /finalAo = pow\(texel\.r,/);
       assert.equal(rt.texture.type, T.HalfFloatType);

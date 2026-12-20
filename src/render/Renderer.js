@@ -320,6 +320,17 @@ export class WorldAOPass extends N8AOPostPass {
   _count = 0;
   _clearColor = new THREE.Color();
 
+  configureEffectCompositer(depthType, ortho) {
+    super.configureEffectCompositer(depthType, ortho);
+    if (!this.configuration.halfRes || !this.configuration.depthAwareUpsampling) return;
+    // N8AO 2.0.1 reads a 3x3 half-resolution window. texelFetch ignores
+    // wrap modes. Keep its depth, normal and position at the same valid
+    // texel, including when the half-size target rounded an odd size down.
+    const m = this.effectCompositerQuad.material;
+    m.fragmentShader = m.fragmentShader.replace('vec2 pUv =',
+      'p = clamp(p, ivec2(0), textureSize(downsampledDepth, 0) - 1);\n                vec2 pUv =');
+  }
+
   configureHalfResTargets() {
     super.configureHalfResTargets();
     // N8AO 2.0.1 writes sampled depth and normals to two color textures.
