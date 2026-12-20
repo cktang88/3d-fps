@@ -34,7 +34,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Extend packing to 69 Tideway meshes, then eliminate four unused solar casters for a final 65. Check retained contact charts and all reflection cells, including the canopy.
 - [x] [Reject hidden groups on all six maps](PERF.md#visibility-inside-a-batch). Check 106 camera positions and compare the entire rendered buffer in eight Keel views.
 - [x] Match eight native 1080p images, eight zooms and eight cold reflection records after the wider conversion. Both contexts installed 353 window depth stops.
-- [ ] Recheck contact lighting, glass interactions and moving playback after removing the night-only shadow copies.
+- [x] Recheck 73 contact charts and all [927 breakable panes](PERF.md#glass-and-room-depth) after removing the night-only shadow copies. Compare eight native views, eight zooms and eight cold reflection records with packing off and on.
 - [ ] Measure how much shading is hidden behind large surfaces. Check GPU work, additional CPU time and pixel equality across all six maps.
 - [x] [Trace Keel over three minutes of combat](PERF.md#bot-matches-over-time) at the Apple desktop Auto Medium feature settings. Separate the late increase in submitted work from retained textures and programs.
 - [x] Fit the animated tactical body and seven weapons to 200 shadow triangles **each** on Low and Medium. Compare ten poses and 157 weapon projections, verify live preset changes, skinning, clone ownership and retained visible geometry.

@@ -969,6 +969,15 @@ in one run, with 24 ms of main-thread CPU spread over the handoff. The
 twice with synchronous measurement disabled. It also checks transformed
 walls, line of sight and movement.
 
+The 353 Tideway room checks are a subset of all breakable panes.
+With the night shadow pass removed, a separate production browser run
+of `tools/qa/suites/glass_coverage.script.js` hit, shattered and reset
+all 927 panes. All 39 affected colliders opened. Follow-up shots and
+lines of sight cleared 891 openings. The other 36 had solid backing.
+Eight of the ten passable openings allowed walking. Both directions
+through the other two passed the vault test. No cuts or disabled hosts
+remained after reset.
+
 ## Glass instance updates
 
 All modes draw cracks through the last occupied slot, retaining zero-scale

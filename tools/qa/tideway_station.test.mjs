@@ -181,7 +181,8 @@ test('Tideway booking office, service risers and seven tactile routes', async t 
 
 function checkPier(game, group) {
   const player = new Player(game);
-  const cast = group.children.filter(m => m.castShadow && m.material?.name === 'navy');
+  const cores = group.children.filter(m => m.material?.name === 'navy');
+  const covers = group.children.filter(m => m.material?.name === 'detail-paint');
   const stripe = group.children.filter(m => m.material?.name === 'safetyOrange');
   const down = new Vector3(0,-1,0);
   const paint = x => new Raycaster(new Vector3(x,.04,-25.1), down, 0, .05).intersectObjects(stripe, false)[0];
@@ -191,8 +192,12 @@ function checkPier(game, group) {
     const along = (u,y,off) => new Vector3(x-s*(.7+off), y, z+s*u);
     const normal = new Vector3(-s,0,0);
     const inwards = normal.clone().negate();
-    const top = new Raycaster(new Vector3(x,1.4,z), down, 0, .22).intersectObjects(cast, false)[0];
-    assert.ok(top && Math.abs(top.point.y-1.224)<.001, 'missing or exposed shadow caster');
+    const ray = new Raycaster(new Vector3(x,1.4,z), down, 0, .22);
+    const top = ray.intersectObjects(cores, false)[0];
+    const lid = ray.intersectObjects(covers, false)[0];
+    assert.ok(top && Math.abs(top.point.y-1.224)<.001, 'missing cabinet core');
+    assert.ok(lid && Math.abs(lid.point.y-1.24)<.001, 'cabinet core exposed above its cover');
+    assert.equal(top.object.castShadow, game.level.sunShadows);
     for (const hand of [-1,1]) {
       const u = hand*.7;
       const hit = game.physics.raycast(along(u,.66,1.14), inwards, 1.25);

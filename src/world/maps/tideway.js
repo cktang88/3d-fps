@@ -868,7 +868,7 @@ export function* buildSteps(level) {
       if (s > 0 && z > -20) continue;
       const x = s * (z > -20 ? 22.15 : 21);
       // Preserve the metal solid for movement, shots and navigation.
-      // The shadow caster fits inside TidewayPier's folded skins.
+      // The inner box fits below TidewayPier's folded steel lid.
       box(navy, x, 0.62, z, 1.4, 1.24, 2.8, { render: false });
       box(navy, x, 0.612, z, 1.344, 1.224, 2.78, { collide: false, nav: false, map: false });
     }
