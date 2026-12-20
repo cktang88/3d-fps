@@ -42,10 +42,11 @@ class StationDetail extends DetailLayer {
   }
 }
 
-export function dressGenerators(level, mark, sign) {
+export function* dressGenerators(level, mark, sign) {
   const d = new StationDetail(level);
   const coolers = [];
   for (const side of sides) {
+    yield;
     const x = side * 5, z = side * 2;
     const enamel = side < 0 ? 0x387780 : 0x356683;
     // Local coordinates are tangential distance, height above floor and
@@ -81,6 +82,7 @@ export function dressGenerators(level, mark, sign) {
       }
     }
 
+    yield;
     {
       const control=station(-side*pi/2);
       // Enclose the old indicator plate with a gasket, door hinges,
@@ -120,6 +122,7 @@ export function dressGenerators(level, mark, sign) {
           .014, j === 2 ? oxide : joint, 'paint');
       }
     }
+    yield;
     for (const sign of sides) {
       const control = station(sign*pi/2);
       const face = station(sign > 0 ? 0 : pi);
@@ -146,10 +149,12 @@ export function dressGenerators(level, mark, sign) {
       bearingPad(d,control,side>0 && sign<0,side===sign);
     }
   }
+  yield;
   fanBank(level, 'caldera-cooling', coolers, 7, 0.453, 73);
   // Cable ladders beneath the gallery and on the two switching walls.
   // Keep the centre clear beneath the deck for the long work lights.
   for (const s of sides) {
+    yield;
     // The short tray clears the lock. Both ends enter the inclined walls.
     const z=s>0 ? -9.41 : -11.08, half=s>0 ? 6.48 : 11.87;
     const y=s>0 ? 3.057 : 3.021;
@@ -186,13 +191,21 @@ export function dressGenerators(level, mark, sign) {
       }
     }
   }
+  yield;
   hallShell(d);
+  yield;
   relayBays(d,mark);
+  yield;
   relayFittings(d,sign);
+  yield;
   serviceAisles(d,mark);
+  yield;
   returnLine(d);
+  yield;
   stationFittings(d,mark,sign);
+  yield;
   stationJunctions(d);
+  yield;
   d.finish();
 }
 

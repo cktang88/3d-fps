@@ -15,13 +15,13 @@ import { drySide } from './ContainerSkin.js';
 import { depotContainer, dryHeight } from './DepotContainer.js';
 import * as THREE from 'three';
 import { MAPS } from './Maps.js';
-import { build as caldera } from './maps/caldera.js';
-import { build as saffron } from './maps/saffron.js';
-import { build as keel } from './maps/keel.js';
-import { build as orchard } from './maps/orchard.js';
+import { buildSteps as caldera } from './maps/caldera.js';
+import { buildSteps as saffron } from './maps/saffron.js';
+import { buildSteps as keel } from './maps/keel.js';
+import { buildSteps as orchard } from './maps/orchard.js';
 import { runNow, runSliced, yieldTask } from '../core/TaskBudget.js';
 import { finishDetails } from './DetailQueue.js';
-import { build as tideway, buildSteps as tidewaySteps } from './maps/tideway.js';
+import { buildSteps as tideway } from './maps/tideway.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
 import { propBatch } from '../render/PropLod.js';
@@ -877,8 +877,7 @@ export class Level {
 
     if (!this.isDepot) {
       this.bounds = this.mapId === 'keel' ? 46 : 44;
-      if (this.mapId === 'tideway') yield* tidewaySteps(this);
-      else builders[this.mapId](this);
+      yield* builders[this.mapId](this);
       yield* this.finalizeSteps();
       return;
     }
@@ -932,7 +931,7 @@ export class Level {
     yield;
     buildSidings(this);
     yield;
-    dressDepot(this);
+    yield* dressDepot(this);
     yield;
     this.defineSpawns();
     yield* this.finalizeSteps();

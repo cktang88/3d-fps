@@ -76,7 +76,7 @@ function tint(g, color) {
 
 // The freight skid and workshop buildings affect navigation. Keep trim,
 // floor inlays and services out of the collision, nav and PVS inputs.
-export function dressDepot(level) {
+export function* dressDepot(level) {
   const solid = new DetailLayer(level), illuminated = [], printed = [], displays = [];
   function finish(g, color, lit = false) {
     if (!lit) return solid.add(g, color);
@@ -170,6 +170,7 @@ export function dressDepot(level) {
     }
     for (let i=0;i<w-1.4;i++) box(yellow,x-w/2+0.74+i,0.009,z,0.094,0.006,d*1.12,0.53);
   }
+  yield;
   officeCanopies(level,solid,box);
   // Gate motors and roof services facing the office yard.
   for (const x of [-17,-5,7,19]) {
@@ -223,6 +224,7 @@ export function dressDepot(level) {
       if(h>2 && s<0) inset(x,1.36,z-d/2-0.003,0.21,0.297,...forms[7],154,212,pi);
     }
   }
+  yield;
   for (const s of sides) {
     box(chalk,0,0.011,49.72+s*1.78,6.79,0.012,0.125);
     box(chalk,s*3.39,0.011,49.72,0.125,0.012,3.408);
@@ -238,6 +240,7 @@ export function dressDepot(level) {
     box(orange,x,5.54,50.98,0.18,0.19,13.78);
     box(0xffc88a,x,5.42,50.98,0.14,0.08,1.43,0,true);
   }
+  yield;
   // Loading bays. Make each side identifiable from the long approach.
   for (const s of sides) {
     const z=s<0?-34:-36, accent=s<0?orange:teal;
@@ -287,6 +290,7 @@ export function dressDepot(level) {
   }
   // Exposed masonry, temporary lighting and bent shoring at the west ruins.
   const brick=[0x984734,0x9a5e49,0x69372c,0x83675c];
+  yield;
   for (const [x,z,d] of [[-37.9,-16,7],[-38,18,7],[-34.5,34,6]]) {
     const a=z+d*0.3;
     for (let i=0;i<6;i++) {
@@ -325,6 +329,7 @@ export function dressDepot(level) {
     c.font='bold '+sz+'px sans-serif';
     c.fillText(word,u,v+h*0.8,w);
   }
+  yield;
   // The yard bays are numbered 11–13. A and B belong to rack rows.
   for (let j=0;j<3;j++) {
     const u=562+j*108;
@@ -343,6 +348,7 @@ export function dressDepot(level) {
     g.rotateX(pitch).rotateY(yaw).translate(x,y,z);
     (print ? printed : displays).push(g);
   }
+  yield;
   dressOffice(solid, box, inset, c);
   // Conduit and reading light over the route sheet.
   for(const dz of [0.16,0.32]) member(steel,v(-3.92,3,38-dz),v(6.9,3,38-dz),0.035);
@@ -350,6 +356,7 @@ export function dressDepot(level) {
   box(dark,1.25,2.57,37.783,2.31,0.094,0.3);
   box(0xffdaa5,1.25,2.51,37.69,2.18,0.041,0.061,0,true);
 
+  yield;
   // A bridge crane travels along the two overhead rails between the racks.
   // Its hoist is parked over the eastern aisle, above the highest cargo.
   for (const z of [-35.2,-41.5]) {
@@ -366,6 +373,7 @@ export function dressDepot(level) {
   }
   box(ink,11.14,5.47,-37.28,1.68,0.32,1.47);
   member(steel,v(10.44,5.28,-37.28),v(11.83,5.28,-37.28),0.214);
+  yield;
   warehouseMotion(level, solid);
   // Small shelf-end location codes match the bay references on the stock forms.
   for(let i=0;i<6;i++) {
@@ -565,6 +573,7 @@ export function dressDepot(level) {
     chip(x,-36.28,0.027,16.71,0,0x51463b,0.043);
     chip(x-0.023,-36.28,0.016,16.71,0,0xab9882,0.044);
   }
+  yield;
   flushMarks();
   for(const z of [-35.25,-41.2,-28.9]) {
     for(const k of sides) {
@@ -596,9 +605,13 @@ export function dressDepot(level) {
       for(let i=-2;i<=2;i++) box(i%2?ink:yellow,u+0.106*k,1.26,z+i*0.207,0.032,0.134,0.185);
     }
   }
+  yield;
   buildDepotWorks(level, solid, box, plate, inset);
-  dressFreight(level,solid);
+  yield;
+  yield* dressFreight(level,solid);
+  yield;
   dressApproaches(level,solid,box,inset);
+  yield;
   solid.finish();
   const map=new THREE.CanvasTexture(sheet);
   map.colorSpace=THREE.SRGBColorSpace;

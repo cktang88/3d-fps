@@ -78,7 +78,7 @@ function iceFoot(level,ice,x,z,w,h,d,rot=0) {
   installBank(level,ice,g,x,z,w,h,d,rot);
 }
 
-export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
+export function* fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
   const box=level.box.bind(level);
   const art=(m,x,y,z,w,h,d)=>box(m,x,y,z,w,h,d,trim);
   // Refrigeration skid. The centre cut meets a blind face, with the
@@ -87,6 +87,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
   art(steel,-1.44,3.86,-11.87,12.48,0.14,1.28);
   art(snow,-1.44,3.97,-11.87,12.51,0.11,1.34);
   for (const s of sides) {
+    yield;
     const front=-11.87+0.566*s;
     for (const x of [-6.36,-2.59,-0.1,3.7]) {
       art(dark,x,1.78,front,1.46,2.75,0.059);
@@ -113,6 +114,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
         art(oxide,x,y-.025,z-.280*s,width,.048,.011);
       }
     }
+    yield;
     for (const t of sides) {
       // A continuous rub rail marks the top edge above both openings.
       art(dark,0,4.301,z+t*.228,35.92,.058,.062);
@@ -158,6 +160,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     level.wall('corrugated',inner,20,outer,20,0,4.94,0.36,
       [{at:Math.abs(23.6*s-inner),w:3.7,y0:0,y1:3.75}],
       {doorFrame:steel,name:'Mill siding'});
+    yield;
     if (s<0) {
       box('corrugated',-26.2,2.71,28.69,12,5.42,9.74);
     } else {
@@ -187,6 +190,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       art(safety,19.74,3.45,25.64,3.14,.106,.078);
       for (let k=0;k<9;k++) art(white,16.39+k*0.95,0.015,26.18,0.56,0.006,0.11);
     }
+    yield;
     level.rainShelter(box('metalDark',mid,5.01,22,span+0.34,0.18,5.1,high));
     art(oxide,mid,4.94,19.47,span,0.39,0.18);
     art(white,mid,4.94,19.36,span-0.14,0.09,0.082);
@@ -224,6 +228,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     for (const x of [5.84,11.46]) art(steel,x,1.72,11.25+s*0.54,0.11,3.41,0.12);
   }
 
+  yield;
   // Power enclosures opposite the two winches offset the mill crossing.
   for (const [x,z] of powerUnits) {
     box(teal,x,1.58,z,1.7,3.16,5.1);
@@ -237,6 +242,7 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
       }
     }
   }
+  yield;
   // Roller shutters seal the old rear yard and the front centre bay.
   for (const [x,z] of [[0,14],[-15,30],[0,30],[8.6,30]]) {
     for (const q of z===14?sides:[-1]) {
@@ -262,5 +268,6 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     }
   }
   box('corrugated',-3,3.92,31.88,34.4,7.84,3.36);
+  yield;
   iceFoot(level,ice,...iceSpur);
 }

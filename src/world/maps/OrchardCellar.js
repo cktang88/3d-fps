@@ -310,14 +310,16 @@ function workLight(l,d,x) {
   l.interiorLight(x,2.277,z,0xffe2bd,7.1,6).userData.down=true;
 }
 
-export function cellarStore(l,d,parts) {
+export function* cellarStore(l,d,parts) {
   for(const cask of puncheons)puncheon(l,d,parts.print,cask);
+  yield;
   serviceDoor(l,d,parts.print,'private',0,-18,0,1.17);
   // Close the strip between the parapet and the north store. Neither
   // the cabinets nor their wine should sit in the rain.
   const lip=l.box('planks',0,2.807,-17.25,11,.189,1.52,{nav:false,map:false});
   l.rainShelter(lip);
   for(const s of sides) {
+    yield;
     rack(l,d,parts,s);
     workLight(l,d,s*2.841);
   }

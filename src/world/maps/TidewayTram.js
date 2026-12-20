@@ -625,7 +625,7 @@ const sideMap = (c, t, a = 0) => (u, y) => {
   return [c.X(u), y + n.y * a, c.Z + t * sideAt(y) + n.z * a];
 };
 
-export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
+export function* streetcar(level, d, put, lit, { cx, open, number, lead }) {
   const { z: Z, half, width, floor: F, sill: S, head: H, ceiling: C, roof: R } = TRAM;
   const W = width / 2, wall = 0.06, inner = W - wall;
   const X = u => cx + u;
@@ -709,6 +709,7 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
     }
   });
 
+  yield;
   // ---- Visual body, all sculpted and merged through the detail layer ----
   // The bellows take the middle pier of each bay, so the windows beside
   // them end 5 cm short of their frames. The firing ports keep their size.
@@ -723,19 +724,24 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   const coat = [];
   const c = { level, d: coated(d, coat), put, lit, Z, X, open, number, lead, destination: tramService(lead).cell, windows: shown, seats, roof: [] };
   bodyShell(c);
+  yield;
   for (const t of sides) {
     for (const o of openings(c, t)) if (o.door === undefined) glazing(c, t, o.poly, o.cab);
     for (const dc of TRAM.doors) doorway(c, t, dc, open.includes(t));
     for (const ub of BOGIES) fairing(c, t, ub);
     bodyMarks(c, t);
   }
+  yield;
   for (const ub of BOGIES) bogie(c, ub);
   for (const j of JOINTS) bellows(c, j);
+  yield;
   roofEquipment(c);
   const wipers = [];
   for (const k of sides) wipers.push(...cabEnd(c, k));
+  yield;
   saloon(c);
   seating(c);
+  yield;
   // Level.mesh drops vertex colours, so the streaked roof goes in directly.
   const roof = new THREE.Mesh(mergeGeometries(c.roof), roofCoat(level));
   roof.name = 'tramRoof';
@@ -749,6 +755,7 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   paint.castShadow = paint.receiveShadow = true;
   paint.matrixAutoUpdate = false;
   level.group.add(paint);
+  yield;
   // Neither shell joins the static shadow cache, so they are drawn into the
   // shadow map every frame: a simplified caster costs a tenth of the full shell.
   addShadowProxy(roof, 1500, 0.02);

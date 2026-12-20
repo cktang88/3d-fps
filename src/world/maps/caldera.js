@@ -1,5 +1,6 @@
 // Caldera • twin flash-steam generators cut into a basalt mountainside.
 import * as THREE from 'three';
+import { runNow } from '../../core/TaskBudget.js';
 import { signMaterial, signPanel } from './Signage.js';
 import { calderaPrint, drumPanel } from './CalderaPrint.js';
 import { service, servicePanel, localControl, disconnect, voltageLabel } from './CalderaService.js';
@@ -38,6 +39,10 @@ function labels(l) {
 }
 
 export function build(l) {
+  runNow(buildSteps(l));
+}
+
+export function* buildSteps(l) {
   const box = l.box.bind(l), cyl = l.cyl.bind(l), beam = l.beam.bind(l), prop = l.prop.bind(l);
   const trim = (mat, x, y, z, w, h, d, rot = 0) => box(mat, x,y,z,w,h,d,{ ...detail, rot });
   const sign = labels(l), mark = plantMarks(l);
@@ -107,6 +112,7 @@ export function build(l) {
   l.doors = [];
   l.bounds = 43;
   const doorway = 5.65;
+  yield;
   // Warm-white task lights over the boiler aisle. Keep the amber
   // inspection lights at the fans and the red paint on the steam mains.
   const boilerWhite=0xffe6cf;
@@ -157,6 +163,7 @@ export function build(l) {
     for (const side of SIDES) stripe('paint',x+side*1.127,31.273,.052,1.25);
   }
   for (const s of SIDES) {
+    yield;
     zone(s*36,0,12,52,7.2,[0.148,0.161,0.172]);
     box(wall,42.4*s,5,0,0.8,10,53);
     box('concrete',36*s,7.25,0,12,0.5,52,high);
@@ -204,6 +211,7 @@ export function build(l) {
     valve(35.43*s,1.31,2.73,s);
     sign(s<0?service.cooler:service.return,35.574*s,1.496,-2.73,s*P/2,...localControl);
     l.decalA('leak2',v(35.39*s,3.5,2.87),v(s,0,0),1.82,6.86);
+    yield;
     for(const a of SIDES) {
       const z = a*doorway;
       box(wall,37.44*s,3.5,a*(26+room)/2,9.12,7,26-room);
@@ -234,6 +242,7 @@ export function build(l) {
       trim(steel,37.74*s,3.38,a*8.092,0.207,6.76,0.156);
       trim(intake,36.572*s,1.421,a*8.106,2.016,0.782,0.095);
     }
+    yield;
     for (const zz of [-19,-7,7,19]) {
       for(const offset of [-2.51,2.51]) {
         trim(steel,30.45*s,1.391,zz+offset,.18,2.613,1.016);
@@ -277,6 +286,7 @@ export function build(l) {
 
       for (const a of SIDES) trim(steel,30*s,2.9,zz+a*4,.933,5.8,.091);
     }
+    yield;
     for (const zz of [-24,-13,0,13,24]) {
       trim(dark,s*30,6.8,zz,0.9,0.4,zz===0?5.3:3.7);
       trim('lightCool',s*30,6.596,zz,.105,.043,1.212);
@@ -309,6 +319,7 @@ export function build(l) {
     prop('barrel3',25*s,-3.48,0);
     l.interiorLight(s*21,5,-1,0xffd7a3,80,15);
   }
+  yield;
   // North gallery is a loop over the cold-run connections.
   box('metalPainted',0,3.39,-10,24,0.42,3.4);
   for (const s of SIDES) {
@@ -340,6 +351,7 @@ export function build(l) {
   // Pair of independent steam drums. A narrow crossing between their
   // bases and a wider bypass beneath the bridge allow mid-round rotations.
   for (const s of SIDES) {
+    yield;
     const x=5*s, z=2*s;
     const ring=(r,y,h,m) => cyl(m,v(x,y,z),v(x,y+h,z),r,32,{uv:2.5});
     // An inset ladder occupies the middle 580 mm of the outboard edge.
@@ -385,6 +397,7 @@ export function build(l) {
       }
     }
     for (const x of [-14,0,14]) l.decalA('oil0',v(x,0.002,s*4.4),v(0,1,0),3.8,2.55,s);
+    yield;
     // Southern conduit. Full-height alternating baffles and open riser
     // links to the hall divide the corridor into three short encounters.
     for (const X of s < 0 ? [6.5] : [6.5,17.6]) {
@@ -432,6 +445,7 @@ export function build(l) {
         for (const y of [.034,.797]) cyl(dark,feed(y),feed(y+.089),.11,8,detail);
       }
     }
+    yield;
     for (const x of [3,12,23]) {
       l.interiorLight(x*s,4.32,20,boilerWhite,28,12);
       trim(dark,x*s,5.12,20,0.4,0.38,11.6);
@@ -481,6 +495,7 @@ export function build(l) {
     prop('barrel1',s*12.4,16.13,0);
     prop('propane',s*11.72,16.16,0);
     l.decalA('oil1',v(s*13.2,0.007,16.8),v(0,1,0),3,2.7);
+    yield;
     // Cold run. Full-height heat exchangers hide the entry to each bend.
     for (const {x,z,front,number,flanks} of coldUnits(s)) {
       box('concreteDirty',x,0.42,z,3.05,0.84,3.54);
@@ -520,6 +535,7 @@ export function build(l) {
       trim(teal,x,1,-25.7,0.54,0.29,0.15);
       l.blob(x,-25.88,3.7,3);
     }
+    yield;
     for(const j of SIDES) {
       // Separate the two cable runs in depth and terminate each span
       // on its own side of the bracket, in front of the feed boxes.
@@ -567,6 +583,7 @@ export function build(l) {
       }
       cyl(steel, v(rack + a * 0.48, 7, -25.76), v(rack + a * 0.48, 7, -14.64), 0.39, 12, {...detail,open:true});
     }
+    yield;
     // Recessed pump housings with louvers, cable inlet and a sealed
     // power cabinet below the main. Avoid adding protruding collision.
     for (const [xx,dz] of coldPumps(s)) {
@@ -596,6 +613,7 @@ export function build(l) {
         }
       }
     }
+    yield;
     // Service trench lids run between the hot and cold pipe banks.
     for (const z of [-22.11, 19.48]) {
       const mat = z < 0 ? teal : gold;
@@ -628,6 +646,7 @@ export function build(l) {
     }
     for(const [x,z] of [[37,5.65],[37,-5.65],[31.6,-19],[31.6,19],[32,0],[25,13],[23,-21],[s<0?25:23,20],[18,0],[11,6],[s<0?14:21,20],[4,19],[9,-12.8],[1,6],[7,-6],[10,9.7],[5,11.2],[3,-10]]) l.patrolPoints.push(v(s*x,0,z));
   }
+  yield;
   trim(dark,11.034,0.22,25.96,37.932,0.44,0.11);
   trim(dark,-18.5,0.22,32.96,21,0.44,0.11);
   // Keep the full overhead collider. The visible roof starts at the
@@ -639,7 +658,9 @@ export function build(l) {
     formation(x,-41,h,4.3,3.2,0.72*Math.sin(i));
   }
   l.patrolPoints.push(v(0,0,0),v(0,0,-21),v(0,0,20));
+  yield;
   buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold });
   fanBank(l, 'caldera-extractors', extractors, 8, 0.867, 35);
-  dressGenerators(l,mark,sign);
+  yield;
+  yield* dressGenerators(l,mark,sign);
 }

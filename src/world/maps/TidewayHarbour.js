@@ -1366,7 +1366,7 @@ function rescueBoat(d, a, y0, b) {
   d.rod([a + 0.2, DECK.casing + 3.75, cz], [a + 0.2, y0 + 1.25, cz], 0.012, 0x8e8f88, 'wire', 4);
 }
 
-function superstructure(d, put) {
+function* superstructure(d, put) {
   for (const [a0, a1, w, y0, y1, front] of HOUSES) {
     house(d, a0, a1, w, y0, y1, front);
     deckEdge(d, a0, a1, w, y1, front);
@@ -1381,6 +1381,7 @@ function superstructure(d, put) {
   // seams every 2.5 m up and butts every 7.2 m along. The shell plating
   // covers it forward, where the sheer sweeps up.
   const side = ZC + HOUSES[0][2] + BEVEL;
+  yield;
   plating(d, -31.4, 21.4, 3.62, 9.12, side);
   for (const y of [6.1, 8.6]) d.rod([-31.4, y, side + 0.007], [21.4, y, side + 0.007], 0.004, seam, 'wire', 4);
   for (let a = -28.8; a < 21.4; a += 7.2) d.rod([a, 3.7, side + 0.007], [a, 9.08, side + 0.007], 0.004, seam, 'wire', 4);
@@ -1409,6 +1410,7 @@ function superstructure(d, put) {
   const ring = new THREE.Shape();
   roundRect(1.14, 0.86, 0.16, ring);
   ring.holes.push(roundRect(1.0, 0.72, 0.11, new THREE.Path()));
+  yield;
   for (const band of BANDS) {
     for (const p of bandPanes(band)) {
       paneGeometry(p);
@@ -1427,6 +1429,7 @@ function superstructure(d, put) {
       }
     }
   }
+  yield;
   // The white sides weather like any ship's: a shadow band and rain weeps
   // under each deck edge down to the window heads, and longer weeps from
   // the sills down to the deck. Berth side only.
@@ -1438,6 +1441,7 @@ function superstructure(d, put) {
     grimeBand(d, a0, a1, z, band.y - hh - 0.005, band.y - hh - 0.01 - y0, 451 + n);
   }
   grimeBand(d, -27.6, -24.4, ZC + HOUSES[2][2] + BEVEL + 0.006, DECK.d7 - 0.19, DECK.d7 - 0.2 - DECK.casing, 471);
+  yield;
   // The boat deck: three lifeboats and the rescue boat at the deck edge,
   // the rail broken at each, warm bulkhead lamps on the house behind.
   // Odd numbers on the starboard bank, starting at the bow.
@@ -1446,6 +1450,7 @@ function superstructure(d, put) {
     davit(d, a - 3.2, hooks[0]);
     davit(d, a + 3.2, hooks[1]);
   }
+  yield;
   rescueBoat(d, 4.6, DECK.casing + 0.38, 6.1);
   for (const [a0, a1] of [[-16.6, -15.2], [-8.0, -6.6], [0.75, 1.75], [7.5, 8.35]]) {
     railing(d, [[a0, DECK.casing, ZC + 6.95], [a1, DECK.casing, ZC + 6.95]], 1.05, shipWhite, 0.7);
@@ -1454,6 +1459,7 @@ function superstructure(d, put) {
     d.box(a, DECK.d7 - 0.45, ZC + HOUSES[1][2] + BEVEL + 0.05, 0.2, 0.12, 0.1, 0x2a2e31, 'metal', 0.02);
     d.box(a, DECK.d7 - 0.47, ZC + HOUSES[1][2] + BEVEL + 0.108, 0.16, 0.08, 0.004, glow(warmLamp, 1.3), 'light');
   }
+  yield;
   // Enclosed bridge wings over the side on knees, with their windows, and
   // the sidelights in screened boxes: green to starboard (the berth side),
   // red to port.
@@ -1479,6 +1485,7 @@ function superstructure(d, put) {
     g.deleteAttribute('uv');
     d.add(g.rotateX(halfPi).translate(0, y1 - 0.2, ZC), shipWhite, 'powder');
   }
+  yield;
   // Rails round the open decks.
   railing(d, [[-31.9, DECK.casing, ZC - 6.95], [-31.9, DECK.casing, ZC + 6.95], [-28.3, DECK.casing, ZC + 6.95]]);
   railing(d, [[-28.0, DECK.d7, ZC - 6.85], [-28.0, DECK.d7, ZC + 6.88], [-24.3, DECK.d7, ZC + 6.88]]);
@@ -1491,6 +1498,7 @@ function superstructure(d, put) {
   for (const k of sides) mesBox(d, -26.1, DECK.d7, ZC + k * 5.4, k);
   // Deck floods.
   for (const [p, aim] of SHIP_FLOODS) shipFlood(d, ...p, aim);
+  yield;
   funnel(d);
   mast(d);
   aftMast(d);
@@ -1580,9 +1588,10 @@ function grimeBand(d, a0, a1, z, y1, drop, seed) {
   }), 0xffffff, 'powder');
 }
 
-export function ferry(d, put) {
+function* ferry(d, put) {
   hull(d);
-  superstructure(d, put);
+  yield;
+  yield* superstructure(d, put);
 }
 
 // ---------------------------------------------------------------- the berth
@@ -2300,7 +2309,7 @@ function copeMaterial(level) {
   return m;
 }
 
-function berth(d, put) {
+function* berth(d, put) {
   // Granite cope in 1.25 m blocks from the railing line to the sea edge,
   // its top 20 mm proud of the deck, with a steel angle nosing on the
   // edge and dark sealant in the joints.
@@ -2335,27 +2344,43 @@ function berth(d, put) {
     g.deleteAttribute('uv');
     d.add(rubberize(g.rotateY(halfPi).translate(x0, -0.34, ledge.z1), -0.46, -0.22), 0xffffff, 'rubber');
   }
-  for (const x of ladders) quayLadder(d, x, copeTop, ledge.z1);
-  for (const x of coneFenders) coneFender(d, x);
-  for (const x of [-36, 0, 36]) pneumaticFender(d, x);
-  for (const x of [-8, 8]) yokohamaFender(d, x);
+  yield;
+  for (const x of ladders) {
+    quayLadder(d, x, copeTop, ledge.z1);
+    yield;
+  }
+  for (const x of coneFenders) {
+    coneFender(d, x);
+    yield;
+  }
+  for (const x of [-36, 0, 36]) {
+    pneumaticFender(d, x);
+    yield;
+  }
+  for (const x of [-8, 8]) {
+    yokohamaFender(d, x);
+    yield;
+  }
   quayRailing(d);
+  yield;
   // Safety chain on posts along the edge in front of the promenade.
   const posts = [];
   for (let x = -9.6; x <= 9.61; x += 2.4) posts.push(x);
   const clear = x => !dolphins.some(f => Math.abs(f.x - x) < 2.2);
-  posts.forEach((x, k) => {
-    if (!clear(x)) return;
+  for (const [k, x] of posts.entries()) {
+    if (!clear(x)) continue;
     chainPost(d, x, copeTop, ledge.z1 + 0.22);
     const next = posts[k + 1];
     if (next !== undefined && clear(next) && !ladders.some(l => l > x && l < next)) {
       chain(d, [x + 0.06, 0.82, ledge.z1 + 0.22], [next - 0.06, 0.82, ledge.z1 + 0.22], 0.25);
       for (const e of [x + 0.03, next - 0.03]) shackle(d, e, 0.83, ledge.z1 + 0.22, halfPi);
     }
-  });
+    yield;
+  }
   // Lifebuoys, floodlight masts and mooring bollards on the cope.
   // Bollards stand 0.5 m in from the edge on their own base plates.
   for (const x of [-30, -6, 18]) lifebuoyCabinet(d, x, copeTop, -26.62, 0);
+  yield;
   // Berth floods: a galvanised bracket under the cope, a cast housing tipped
   // up at the hull and a toughened-glass lens with its rim.
   for (const x of hullFloods) {
@@ -2368,6 +2393,7 @@ function berth(d, put) {
     d.box(x, -0.237, z - 0.233, 0.36, 0.2, 0.008, 0x3a3f42, 'metal', 0, 0, 0.35);
   }
   for (const x of ledMasts) ledMast(d, x);
+  yield;
   // Each shore bollard records where the eye of its line sits on the stem.
   const shore = { bow: [39.2, copeTop, bollardZ], stern: [-39.4, copeTop, bollardZ], fwd: [30.5, copeTop, bollardZ], aft: [-31.5, copeTop, bollardZ] };
   for (const [x, , z] of Object.values(shore)) teeBollard(d, x, copeTop, z, 1.25, 0, 'black');
@@ -2380,6 +2406,7 @@ function berth(d, put) {
   // Breasting dolphins: concrete caps on steel piles with a cone fender
   // and a steel frontal panel bearing on the ship's side.
   for (const f of dolphins) {
+    yield;
     d.box(f.x, f.top - 0.55, f.z, 3.2, 1.1, 2.6, 0x8a8f8e, 'stone', 0.05);
     for (const [u, w] of [[-1.15, -0.85], [1.15, -0.85], [-1.15, 0.85], [1.15, 0.85]]) {
       d.rod([f.x + u, f.top - 1.1, f.z + w], [f.x + u, -4, f.z + w], 0.4, 0x2b2622, 'paint', 14);
@@ -2428,6 +2455,7 @@ function berth(d, put) {
     [fair(-19.5), onQuay(-17)],
   ];
   for (const [p, bollard] of lines) {
+    yield;
     // 80 mm polyester lines.
     const at = hawser(d, p, bollard, 0.04);
     // Rat guard 2 m down the line from the chock.
@@ -2440,9 +2468,12 @@ function berth(d, put) {
   const door = shipThreshold, block = TERRACE_SPEC[transferBlock.kind];
   const end = V(-45 + block.P, storeys(block, transferBlock.top)[transferFloor][0], transferBlock.zc);
   const elbow = V(door.x, door.y, end.z), tower = V(-36.6, (door.y + end.y) / 2, end.z);
+  yield;
   landing(d, elbow, 1.25, true);
   landing(d, tower, 1.35, false);
+  yield;
   gangway(d, put, elbow.x - 1.25, tower.x + 1.35, elbow.y, tower.y, end.z);
+  yield;
   gangway(d, put, tower.x - 1.35, end.x, tower.y, end.y, end.z);
   // Trestle under the fixed landing and a telescoping pedestal under
   // the ship end so the ramp can follow the tide.
@@ -5229,12 +5260,12 @@ function forecourtFacades(level, d) {
 
 export function* harbourDetail(level, d, put) {
   const lights = [];
-  ferry(d, put);
+  yield* ferry(d, put);
   yield;
   glazingMesh(level);
   hullMesh(level);
   yield;
-  berth(d, put);
+  yield* berth(d, put);
   // The mast floods' throw onto the ship's side and the quay deck, as
   // logical lights a few metres down their beams: baked, with live
   // highlights on the hull. The berth floods under the cope light the

@@ -98,7 +98,7 @@ function gateTrim(d, s, roof) {
 
 // The streets follow the outside faces of these adjoining plots. The lower
 // storey is divided separately wherever a lane runs under an occupied loft.
-export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window }) {
+export function* oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window }) {
   function block(wall, left, right, north, south, top, base = 0) {
     return box(wall, (left + right) / 2, (base + top) / 2, (north + south) / 2,
       Math.abs(right - left), top - base, south - north, base ? above : { uv: 3.2 });
@@ -150,6 +150,7 @@ export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric
   const west = row('plasterGreen', -17, -6.1, -31, -24.5, 9.8, 1);
   row('plasterWhite', -6.1, 4.5, -31, -24.5, 10.7, 1);
   const east = row('rose', 4.5, 17, -31, -24.5, 9.2, 1, 0, 7.52);
+  yield;
   for (const side of sides) {
     // Seat the lower sills above the parapet. Skip bay 1 on both lots
     // to keep the upper landing and its inclined braces off the lintels.
@@ -249,6 +250,7 @@ export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric
   row('ochre', -16.64, -11.58, 28.43, 31, 8.53, -1);
   row('plaster', -23, -16.64, 24.86, 31, 7.51, -1);
   shop(-19.82, 24.86, 5.92, -1, 1, 9, 'goods');
+  yield;
   row('rose', 8.14, 13.85, 26, 31, 7.24, -1);
   row('plaster', 13.85, 21.91, 23.13, 31, 8.81, -1);
   shop(17.88, 23.13, 7.8, -1, 3, 11, 'shop');
@@ -259,6 +261,7 @@ export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric
   entrance(ornaments,print,-1.91,31,-1,5,'goods');
   entrance(ornaments,print,1.76,31,-1,7);
   for (const s of sides) {
+    yield;
     // The old pottery alleys meet the end of a full-depth house. The
     // household on the other side faces the outer stair or the silk souk.
     for (const f of sides) {

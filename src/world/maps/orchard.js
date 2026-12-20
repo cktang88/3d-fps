@@ -1,6 +1,7 @@
 import { PAVING_WIDTH } from '../Paving.js';
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
+import { runNow } from '../../core/TaskBudget.js';
 import { archBlock } from './OrchardAshlar.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
@@ -31,6 +32,10 @@ const trim = { nav:false, map:false, collide:false, cast:false };
 const towers = [[13,-5.4,8.4],[8,-20.4,13.6]];
 
 export function build(l) {
+  runNow(buildSteps(l));
+}
+
+export function* buildSteps(l) {
   const detail=new DetailLayer(l);
   const glass=glazing(l,true);
   glass.name='shutter';
@@ -143,6 +148,7 @@ export function build(l) {
   }
   const counter=[];
   const bottle=wineBottles(l,detail,glass,print,counter);
+  yield;
   // A little of the powdery blue bloom rubs off the ripe skins. Project
   // each berry onto a 32 px swatch, darkening the side against the stalk.
   const pigment=[
@@ -263,6 +269,7 @@ export function build(l) {
   }
   l.bounds=34;
   l.indoorVolumes=[]; l.doors=[];
+  yield;
   // One continuous collider under two adjoining surfaces. The soil
   // and the opening in the paving use the exact same boundary.
   b('paving',0,-0.25,0,67,0.5,47,{map:false,baseGround:true,render:false});
@@ -275,6 +282,7 @@ export function build(l) {
   l.mesh('paving',new THREE.ShapeGeometry(paving).rotateX(-P/2),{worldUV:PAVING_WIDTH});
   l.mesh('ground',new THREE.ShapeGeometry(vineyard).rotateX(-P/2),{worldUV:2,cast:false});
   for(const s of S){
+    yield;
     low(s*33.35,0,0.7,46,5.8,'concreteDirty',.30);
     if(s<0)low(0,-23.35,66,.7,7.8,'concreteDirty',.28);
     else low(-14.42,23.35,37.16,.7,5.6,'concreteDirty',.28);
@@ -316,6 +324,7 @@ export function build(l) {
     const roof=b('planks',30.79*s,4.36,0,4.51,.18,17.78,{nav:false,map:false});
     l.rainShelter(roof);
     edge(slate,30.79*s,4.53,0,4.73,.17,17.82);
+    yield;
     for(const x of [28.81,32.83])edge(wood,s*x,3.947,0,.216,.312,17.74);
     for(let k=-4;k<=4;k++){
       edge(wood,s*30.726,4.16,k*2.01,4.64,.244,.203);
@@ -334,6 +343,7 @@ export function build(l) {
       l.beam(wood,v(s*27.04,3.29,k*2.01),v(s*27.81,3.941,k*2.01),.11,.128);
     }
     low(26.66*s,0,.67,7.4,4.19,'plaster');
+    yield;
     for(const t of S) {
       // The return projects toward the lane to screen even a diagonal
       // from the opposite outermost start. The second turn opens onto
@@ -350,12 +360,14 @@ export function build(l) {
         for(const h of [.183,3.23])edge('concreteWall',s*26.66,h,t*z,.859,.229,.357);
       }
       for(const x of [28.81,32.83]) {
+        yield;
         l.beam(wood,v(s*x,3.022,t*8.85),v(s*x,3.933,t*7.853),.202,.222);
       }
       for(const z of [1.78,8.76])edge(wood,s*26.66,3.81,t*z,1.083,.32,.27);
       cypress(s*26.66,8.82*t,3.18+.14*t,4.27);
       for(let k=0;k<3;k++)leaf(s*26.95,4.15,t*(3.65+k*.75),1.96,1.17,0,1.47);
     }
+    yield;
     for(const z of [-6.6,6.6]) {
       // A shallow vine awning hangs from the lantern piers. Stagger the
       // sprays so gaps in the leaves break the shadow across the stone.
@@ -391,6 +403,7 @@ export function build(l) {
 
     olive(s<0?-16.96:17.835,s<0?4.34:4.085);
     barrel(s*9.37,s<0?-.16:-1.38);
+    yield;
     if(s<0) {
       vine(-16.78,19,4,2.24,true);
       vine(-9,13.23,6,2.43);
@@ -404,10 +417,13 @@ export function build(l) {
       barrel(16.942,18.14);
       barrel(16.942,19.29);
     }
+    yield;
     vine(3*s,20,5,2.24,s>0);
     olive(s<0?-4.32:3.991,s<0?2.38:-2.044);
+    yield;
     // Two flights and a bridge above a ground-level route to the cellars.
     orchardStairs(l,detail,s);
+    yield;
     for(const z of [-16.48,-9.52]){
       low(s*7.8,z,1.13,1,2.75);
       b(stone,s*5.5,3.43,z,11,0.86,0.32);
@@ -418,6 +434,7 @@ export function build(l) {
     for(const x of [1.37,4.11]) window(s*x,5.46,-17.97);
     l.patrolPoints.push(v(17*s,0,-1),v(21*s,0,-13),v(21*s,0,12),v(6*s,3,-13),v(11*s,0,s<0?16:11.656));
   }
+  yield;
   // Keep the central approach to the press clear on both sides.
   low(4,5,2.8,1.9,.45,'brick',.32,{solidTrim:true});
   c('planks',v(4,0.45,5),v(4,1.45,5),0.81,24);
@@ -434,6 +451,7 @@ export function build(l) {
   b('wood',-4,.533,18,3.87,1.066,1.23,{uv:2.2});
   edge('concreteWall',-4,.16,18,3.94,.32,1.30);
   l.blob(-4,18,5.22,2.58);
+  yield;
   setTastingBench(l,detail,print,bottle,counter);
   // Extend vines on tensioned wires from the existing wall posts. The
   // sprays cast into the cached shadow map, so gaps follow the actual sun.
@@ -452,13 +470,16 @@ export function build(l) {
       detail.rod([u-.522,3.929,z],[u+.55,3.96,z+.035],.014,0x836339,'wood',4,.009);
     }
   }
+  yield;
   tasting(l,detail,counter,fruit);
   press(detail);
+  yield;
   pressDrive(l,detail);
   drainage(detail);
   barrel(-1.39,18);
   const railHeights=[1.82,3.51,5.16];
   for(const s of S) {
+    yield;
     for(const h of railHeights) {
       if(s<0)edge(wood,-10.24,h,22.91,20.48,.126,.114);
       else {
@@ -495,6 +516,7 @@ export function build(l) {
     detail.box(7.13*s,5.87,-9.53,.44,.49,.39,0x7b5640,'wood',.021);
     for(const h of [5.74,6.02])detail.box(7.13*s,h,-9.53,.47,.062,.415,0x624735,'metal');
   }
+  yield;
   edge(wood,0,8.31,-9.53,18.38,0.34,0.41);
   for(const z of [-16.48,-9.52]){
     edge('concreteWall',0,3.91,z,22.08,0.16,0.46);
@@ -505,15 +527,22 @@ export function build(l) {
   edge(slate,0,8.9,-20.5,11.78,0.58,5.7);
   for(const x of [-5,0,5])arch(x,-9.53,3);
   const masonryParts={edge,window,lantern,print,arch,low,leaf,cypress};
+  yield;
   estate(l,detail,masonryParts);
-  cooperage(l,detail,masonryParts);
+  yield;
+  yield* cooperage(l,detail,masonryParts);
   estateJoinery(detail,leaf);
   cellar(detail);
-  cellarStore(l,detail,{print,bottle,glass});
+  yield;
+  yield* cellarStore(l,detail,{print,bottle,glass});
+  yield;
   terrace(l,detail,{bottle});
   galleryFloor(detail);
+  yield;
   valley(l);
+  yield;
   patina(l,detail,leaf);
+  yield;
   detail.finish();
   cooperedOak(l.group.getObjectByName('detail-wood').material);
   l.patrolPoints.push(v(0,0,0),v(0,0,15),v(0,3,-13));

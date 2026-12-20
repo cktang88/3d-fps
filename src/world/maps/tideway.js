@@ -6,7 +6,7 @@ import { tidewayDetail } from './TidewayDetail.js';
 import { streetcar } from './TidewayTram.js';
 import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { BOARD, booth, doorLeafClips, hallClips, hallDetail, infoDesk, islandAt, quayGlass } from './TidewayHall.js';
-import { forecourtCars } from './TidewayCars.js';
+import { forecourtSteps } from './TidewayCars.js';
 import { harbourDetail, skyline } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, stopFloor, ticketIslands } from './TidewayFinish.js';
 import { platformPrint } from './TidewayPrint.js';
@@ -995,12 +995,12 @@ export function* buildSteps(level) {
     for (const s of sides) box(towers[i % 3 ? 0 : 1], s * 52, h * 0.26, x, 14, h * 0.56, 10, { ...trim, uv: 7 });
   }
   sign.finish();
+  yield;
   // The west car opens on both sides to the platform and the footway behind
   // it. The east car backs onto the substation fence and opens to the north.
   // Two reversing shuttles share this platform road. Each returns through
   // its own portal, east to Junction and west to Old Port. Tail lamps face
   // the gap between the parked cars.
-  yield;
   yield* tidewayDetail(level, benches, wipers, function* (d, put) {
     for (const [p, q, w] of trusses) lattice(d, p, q, w);
     yield;
@@ -1010,8 +1010,8 @@ export function* buildSteps(level) {
     const street = streetLayers(level);
     for (const s of sides) {
       yield;
-      wipers.push(...streetcar(level, d, put, street.lit,
-        { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
+      wipers.push(...(yield* streetcar(level, d, put, street.lit,
+        { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s })));
     }
     yield;
     tramStop(level, d, { paving: platform(level, 'asphalt'), forecourt: platform(level, 'forecourt'), line: gold, edgeUnits: edgeStone(level) });
@@ -1021,11 +1021,11 @@ export function* buildSteps(level) {
     litterBins(level, d, stopBins);
     yield;
     stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays, screens });
+    yield;
     // Parked cars on both forecourts, with the old cars' colliders.
+    yield* forecourtSteps(level, d);
     yield;
-    forecourtCars(level, d);
-    yield;
-    tramStreet(level, d, { ...street, footway: platform(level, 'paving') });
+    yield* tramStreet(level, d, { ...street, footway: platform(level, 'paving') });
     yield;
     street.finish();
   });

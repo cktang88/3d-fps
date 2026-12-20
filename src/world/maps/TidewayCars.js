@@ -1,5 +1,6 @@
 import { prepareRigid } from '../RigidBatch.js';
 import * as THREE from 'three';
+import { runNow } from '../../core/TaskBudget.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rainGlass } from '../../render/RainGlass.js';
 
@@ -1206,7 +1207,11 @@ function parkedBody(physics, st, shape, M, q) {
   }
 }
 
-export function forecourtCars(level, d, cars = FORECOURT_CARS) {
+export function forecourtCars(level, d, cars) {
+  runNow(forecourtSteps(level, d, cars));
+}
+
+export function* forecourtSteps(level, d, cars = FORECOURT_CARS) {
   const styles = {};
   const batch = { paint: new Batch(), screen: new Batch(), clear: new Batch(), privacy: new Batch(), lens: new Batch(), tail: new Batch(),
     tailLit: new Batch(), glow: new Batch(), plate: new Batch(), line: new Batch() };
@@ -1214,7 +1219,8 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   const physics = level.game?.physics;
   parkingBays(d, cars, batch.line);
   forecourtClutter(level, d);
-  cars.forEach((car, ci) => {
+  for (const [ci, car] of cars.entries()) {
+    yield;
     const style = (styles[car.style] ??= buildStyle(STYLES[car.style]));
     const { st, shape, geoms, parts } = style;
     const q = new THREE.Quaternion().setFromAxisAngle(UP, car.yaw);
@@ -1272,8 +1278,8 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
     proxy.applyMatrix4(new THREE.Matrix4().compose(centre, q, V(1, 1, 1)));
     level.navGeos?.push(proxy);
     level.minimapShapes?.push({ x: car.x, z: car.z, w: BOX[0], d: BOX[1], rot: car.yaw, fill: 'rgba(210,215,220,0.3)' });
-  });
-
+  }
+  yield;
   const map = plateTexture(cars);
   const mats = {
     paint: paintMaterial(level),

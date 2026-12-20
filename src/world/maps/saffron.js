@@ -1,6 +1,7 @@
 import { PAVING_WIDTH } from '../Paving.js';
 import { cisternFlight, bellFlight } from './SaffronStairs.js';
 import * as THREE from 'three';
+import { runNow } from '../../core/TaskBudget.js';
 import { plank, soukZ, citrus, exposedStone, eaves, runoff, roofBeams,
   belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
 import { flowers, gardenMaterials, palmTrunk, rootCrown } from './SaffronGarden.js';
@@ -280,6 +281,10 @@ function cuticle() {
 }
 
 export function build(level) {
+  runNow(buildSteps(level));
+}
+
+export function* buildSteps(level) {
   const glazing=streetGlass(), distant=upperShutters();
   const { box, window, finish, entrance, cut } = streetPlan(level,glazing);
   const cyl = level.cyl.bind(level);
@@ -306,6 +311,7 @@ export function build(level) {
       m.roughness=0.71;
     }
   }
+  yield;
   // These exterior batches span unrelated streets. Sampling the combined
   // bounds missed entire walls at the pottery and rug market turns.
   for (const name of main) level.mats.get(name).userData.pvsGlobal = true;
@@ -362,6 +368,7 @@ export function build(level) {
     level.blob(x, z, w + 1, d + 1);
   };
 
+  yield;
   // Water from the jets wets the mosaic and the porous flagstones beyond.
   // Reuse the weather noise, keeping the dry joints broken up across tiles.
   function splashZone(mat) {
@@ -560,6 +567,7 @@ export function build(level) {
   }
 
   const atlas=marketPrint(level), {print}=atlas, rind=citrus(level), jars=preserveGlass();
+  yield;
   // Both the storefront glazing and the clear jar walls reveal opaque
   // surfaces behind them. Keep their contact through the glass.
   level.group.addEventListener('added',function keepJarContact() {
@@ -609,6 +617,7 @@ export function build(level) {
     }
   }
 
+  yield;
   // Lay the court and its borders edge to edge on the same ground plane.
   // The original uninterrupted slab still provides collision and navigation.
   box('paving', 0, -0.25, 0, 120, 0.5, 120, { baseGround: true, map: false, render: false });
@@ -628,6 +637,7 @@ export function build(level) {
   border('celadon', 22.18, 14.18, 21.82, 13.82);
   paving('tiles', 0, 0, 21.82, 13.82);
   for (const s of sides) {
+    yield;
     // Row houses form a solid boundary, with setback skyline beyond them.
     skirting(0, 34 * s, 83.76, 6);
     skirting(45 * s, 0, 6, 63);
@@ -672,6 +682,7 @@ export function build(level) {
     box('ochre', 35 * s, 5.89, 0, 1.6, 2.18, 4, above);
     deco('terracotta', 35 * s, 7.02, 0, 2.1, .18, 4);
     level.rainShelter(box('wood', 38.9 * s, 5.12, 0, 6.2, .23, 10, above));
+    yield;
     for (let i = -2; i <= 2; i++) plank(level, 38.9 * s, 4.91, 2.37 * i, 6.22, .26, .195);
     for (const f of sides) {
       const z = 4.74 * f;
@@ -708,6 +719,7 @@ export function build(level) {
     // Twin merchant houses face the fruit market. Each doorway leads to a recessed shop.
     house(s * 19, -12, 11, 11, s > 0 ? 9 : 11.3, s + 1, 1, -s);
     house(s * 19, 12, 11, 10, 5.4, s + 3, -1, -s, 4.8);
+    yield;
     for (const j of sides) {
       box(s > 0 ? 'plasterGreen' : 'rose', s * 19 + j * 3.93, 2.4, 12, 3.14, 4.8, 10);
     }
@@ -748,6 +760,7 @@ export function build(level) {
     planter(s * 18.72, -3.56, true);
     stall(s * 18.55, s * .35, s < 0 ? 0 : 1);
     planter(s * 21.18, 4.83);
+    yield;
     for (const z of rugLines) {
       level.wire(v(lineSpan*s, 7.05, z), v(0, 7.05, z), 1.25,.003);
       ornaments.rod([13.54*s,7.05,z],[lineSpan*s,7.05,z],.012,0x514236,'metal',8);
@@ -765,6 +778,7 @@ export function build(level) {
     }
   }
 
+  yield;
   // A tiled octagonal fountain, flanked by fruit and silk traders. The center remains walkable.
   for (const [y, radius, r2, h, mat] of [
     [0, 1.62, 1.62, 0.18, 'limestone'], [0.18, 1.42, 1.52, 0.65, 'celadon'],
@@ -796,14 +810,17 @@ export function build(level) {
   deco('woodDark', 0, 14.38, -9.7, 4.55, 0.46, 4.55);
   deco('limestone', 0, 14.75, -9.7, 5.1, 0.31, 5.1);
   deco('woodDark',0,1.29,-7.16,1.7,2.56,.13);
+  yield;
   runoff(level);
   belfry(ornaments);
+  yield;
   campanileDoor(level,ornaments);
   level.mesh('celadon', new THREE.SphereGeometry(2.24, 22, 10, 0, 2 * PI, 0, PI / 2)
     .scale(1, 1.32, 1).translate(0, 14.86, -9.7), { worldUV: 3 });
   cyl('orange', v(0, 17.8, -9.7), v(0, 19.14, -9.7), 0.11, 8, { r2: 0.03 });
   ball('orange', 0, 18.29, -9.7, 0.28, 0.28, 0.28);
 
+  yield;
   // Cistern walk. A stair at either end and a third descending to the tower.
   box('brick', 0, 1.4, -22, 20, 2.8, 5);
   // A continuous rear parapet cap and tile band wrap over both end faces.
@@ -838,6 +855,7 @@ export function build(level) {
 
     level.prop('car', s < 0 ? -26.75 : 25.5, s < 0 ? -27.72 : -25, 0.25 * s, { scale: 0.84 });
   }
+  yield;
   for (const s of sides) {
     deco('woodDark', 0, 6.82, -22 + s * 0.53, 5.18, 0.17, 0.2);
     // Carry the outer edges of the shade on the two crossbeams.
@@ -851,6 +869,7 @@ export function build(level) {
   lantern(0,5.87,-22,.967,false);
   bellFlight(ornaments);
   cisternTap(ornaments,print);
+  yield;
   // Two weaving halls meet across an offset palm court.
   for (const s of sides) {
     const lane = soukZ(s);
@@ -885,6 +904,7 @@ export function build(level) {
   ornaments.box(2.06,4.86,26.8,12.16,.12,.634,0xd7bd98,'stone',.009);
   box('plasterWhite', 5.4, 2.4, 26.8, 5.48, 4.8, .54);
   box('plasterWhite', -3.34, 2.4, 26.8, 1.36, 4.8, .54);
+  yield;
   for (const s of sides) for (const f of sides) {
     for (const [x, z, y = 0] of [[28.15, 5.4], [18, 5.4], [10.1, 5], [4.85, 1.4]]) {
       level.patrolPoints.push(v(s * x, y, f * z));
@@ -915,7 +935,9 @@ export function build(level) {
     brush.fillStyle=c;
     brush.beginPath(); brush.arc(x,y,r,0,2*PI); brush.fill();
   };
+  yield;
   for(let j=0;j<4;j++) for(let i=0;i<2;i++) {
+    yield;
     brush.save();
     brush.scale(0.75,0.75);
     brush.translate(i*256,j*256);
@@ -991,6 +1013,7 @@ export function build(level) {
     brush.restore();
   }
   paintPottery(brush);
+  yield;
   // Relief and roughness use one repeat per painted tile.
   const texels=new Uint8Array(128*128*4);
   const gloss=new Uint8Array(128*128*4);
@@ -1040,6 +1063,7 @@ export function build(level) {
   }
 
   for (const s of sides) {
+    yield;
     // Back lanes double as a pottery quarter. Recessed shutters sit
     // above the tiled skirt. Lamps on timber brackets mark each bend.
     const yaw = -s * PI / 2;
@@ -1096,6 +1120,7 @@ export function build(level) {
     mosaic(s * 6, 3.39, -19.968, 7.93, .198, PI);
     mosaic(s * 5, 3.39, -24.03, 9.98, .198, 0);
     mosaic(0, 0.021, s * 6.41, 21.76, .2, null);
+    yield;
     for (const j of sides) {
       const x = s * 4.3, z = soukZ(s) + j * 3.78;
       mosaic(x - s * 0.298, 1.142, z, 2.33, .196, -s * PI / 2);
@@ -1139,9 +1164,11 @@ export function build(level) {
       }
     }
   }
-  oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window });
+  yield;
+  yield* oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric, lantern, mosaic, print, window });
   cut({x:0,y:4.87,z:-7.2,yaw:0,w:1.15,h:1.15,round:true});
   finish(fitWindow);
+  yield;
   // The gilded lip catches highlights above the overflow.
   water(level,Materials.unify.uTime);
   level.mesh('ochre', new THREE.TorusGeometry(0.82, 0.025, 5, 24).rotateX(PI / 2).translate(-2.6, 2.155, -1), trim);
@@ -1149,6 +1176,7 @@ export function build(level) {
   towerStair(ornaments,glazing);
   bellTower(ornaments);
   town(ornaments,rugLines[1]);
+  yield;
   ornaments.finish();
   splashZone(level.mats.get('tiles'));
   splashZone(level.group.getObjectByName('detail-stone').material);

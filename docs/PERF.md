@@ -27,10 +27,24 @@ otherwise continue with a fallback dimension.
 
 ### Building the scene
 
-The loading screen uses `Level.buildForPlay`. Depot and Tideway can yield
-between sections. All maps can yield between merged materials and chunks.
-The builder checks a 5 ms budget at those boundaries and returns control
-to the browser when it expires. A single operation can take longer.
+The loading screen uses `Level.buildForPlay` on all six maps. The builder
+checks a 5 ms budget between sections, merged materials and chunks. When
+the budget expires it returns control to the browser. A single operation
+can still take longer. The offline path drains the same generators without
+pausing, preserving the order of random draws and collision registration.
+
+Breaks within a section include individual Tideway berth runs, ferry decks,
+tram sections, parked cars and street fronts, Depot offices and freight
+loads, and the two sides of Keel's ice cut. The first construction step on
+Keel, Orchard, Saffron and Caldera used to build almost the whole map.
+
+Compared with `8b05e65`, all 667 meshes and 3,040 colliders matched across
+the six fixtures. We checked attribute and index bytes, instance matrices,
+transforms, draw ranges, visibility, collision shapes and surface assignments.
+We sorted the asynchronous prop groups by identity before comparing them.
+In a Node run with the detail worker enabled, the largest single step on
+Depot used 79 ms of main thread CPU, down from 360 ms. On Keel it took
+56 ms, down from 428 ms. These are samples of build work, not frame times.
 
 Each detail layer reserves its position in the scene, including the
 transparent wire draw. A module worker merges a material, assigns texture

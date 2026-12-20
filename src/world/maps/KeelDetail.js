@@ -334,21 +334,24 @@ function frostShelf(d,side) {
   d.add(g,0xffffff,'stone');
 }
 
-function glacier(d) {
+function* glacier(d) {
   // Folded strata run across vertical runoff near the foot of the ice cliff.
   // Keep the base within the plinth. Let the ice overhang only above the walk
   // and fade the overhang beside the two higher, accessible shelves.
   const low = new THREE.Color(0x145675), high = new THREE.Color(0xf2f9fc);
   const col = new THREE.Color();
   iceCrust(d,...iceSpur);
+  yield;
   snowBank(d,-3.32,3.32,0.82,0.63,0,-28.2,0,0);
   // Only the west shelf has a bare end, where the iceway turns
   // by the guarded lamp. The other sides all meet solid ice.
   iceCrust(d,-16,-28.56,10,4.56,3.58,0,'L');
   snowBank(d,-1.87,1.82,0.8,0.51,-21,-28.56,0,-half);
   for(const s of sides) {
+    yield;
     iceCrust(d,...reeferShelf(s));
     frostShelf(d,s);
+    yield;
     // Each fracture runs along a column of the grid. Pack three narrow
     // columns along each side of a split and spread the remaining samples
     // over the broad planes between them. Blocks share the valley floor.
@@ -451,6 +454,7 @@ function glacier(d) {
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     shadeCut(g,nx,ny+2);
     cliffStrips(d,g,nx,ny+2);
+    yield;
     // Carry the windrows forward to the new stepped ice edge. Keep the
     // shallow foot of each drift against its collision face.
     const outer=s<0 ? [[31.04,-23.26,2.32],[25.44,-30.34,8.88]]
@@ -973,17 +977,26 @@ function distantCranes(d) {
   });
 }
 
-export function dressKeel(level,hoists,plate) {
+export function* dressKeel(level,hoists,plate) {
   const d=new DetailLayer(level);
-  glacier(d);
-  winterYard(d,plate);
+  yield* glacier(d);
+  yield;
+  yield* winterYard(d,plate);
+  yield;
   footpaths(d);
+  yield;
   drums(d);
+  yield;
   ribs(d);
+  yield;
   suspendedHooks(level,hoists);
+  yield;
   serviceDoors(d);
+  yield;
   dockServices(d);
+  yield;
   freight(d,plate);
+  yield;
   distantCranes(d);
   d.finish();
 }

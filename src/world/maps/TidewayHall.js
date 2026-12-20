@@ -3198,7 +3198,7 @@ const alphaCode = {
   grille: /* glsl */`diffuseColor.a = mix(diffuseColor.a, 1., smoothstep(.035, .08, fwidth(vMapUv.y)));`,
 };
 
-function hallPatterns(level) {
+function* hallPatterns(level) {
   const indoor = (m, rmin = 0.25, wear = null) => {
     m.side = THREE.DoubleSide;
     level.mats.applyUnify(m, { grime: 0.03, wet: 0.15, rmin, sat: 0.97, contact: 0.3, streaks: 0 });
@@ -3238,6 +3238,7 @@ function hallPatterns(level) {
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, 32, 32);
     c.fillStyle = '#0b0c0d'; c.beginPath(); c.arc(16, 16, 7, 0, Math.PI * 2); c.fill();
   });
+  yield;
   // Large-format porcelain, 1200 x 600 stack bond with 3 mm joints, for
   // the west lobby's lift and stair core: a pale limestone look. Eight
   // faces, two to an atlas row. The body is even: a fine grain of fossil
@@ -3289,6 +3290,7 @@ function hallPatterns(level) {
       c.restore();
     }
   });
+  yield;
   // Glazed finger tiles, 75 x 300 mm in stack bond with 2 mm pale joints,
   // for the north half of the east lobby's back wall: a deep bottle-green
   // glaze, each tile its own shade within 8%, the glaze pooled darker at
@@ -3310,6 +3312,7 @@ function hallPatterns(level) {
       }
     }
   });
+  yield;
   // Board-marked concrete, one 1.2 x 2.4 m form panel to the texture:
   // twenty straight 120 mm sawn boards, each with its own growth-ring
   // figure (arches round a pith off the face), a tone within 3%, a butt
@@ -3417,6 +3420,7 @@ function hallPatterns(level) {
     c.fillStyle = '#151515'; c.fillRect(0, 0, 128, 2); c.fillRect(0, 0, 2, 128);
   });
   const goods = canvasSheet(1024, 2048, true, c => newsPrint(c,level.adPhotos));
+  yield;
   // Oak-grain laminate, one metre to a tile: long, slightly wavy grain
   // lines over a warm mid oak, with a few darker rays.
   const oak = pattern(512, (c) => {
@@ -3432,6 +3436,7 @@ function hallPatterns(level) {
     for (let i = 0; i < 14; i++) { c.fillStyle = 'rgba(60,34,14,0.12)'; c.fillRect((i * 151) % 512, (i * 89) % 512, 40 + (i * 13) % 50, 2); }
   });
   const drinks = canvasSheet(512, 512, true, drinkPrint);
+  yield;
   const P = {
     mat: indoor(new THREE.MeshStandardMaterial({ map: ribs, roughness: 0.7 }), 0.5, 'mat'),
     perf: indoor(new THREE.MeshStandardMaterial({ map: perf, color: 0xc4c9cd, metalness: 0.9, roughness: 0.42, alphaTest: 0.5 }), 0.25, 'steel'),
@@ -4867,7 +4872,11 @@ function floorContacts(level) {
 }
 
 export function* hallDetail(level, d, put) {
-  const quad = hallAtlas(), svc = serviceAtlas(), P = hallPatterns(level);
+  const quad = hallAtlas();
+  yield;
+  const svc = serviceAtlas();
+  yield;
+  const P = yield* hallPatterns(level);
   seamList.length = 0;
   yield;
   deck(d);

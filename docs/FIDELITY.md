@@ -21,7 +21,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Stage static and FastRender buffers](PERF.md#reflection-capture-and-weapons). Check all 6,291,456 bytes of the Tideway reflection atlas after two full captures.
 - [x] Check the browser cache write, restore and a second match. Record opening and later stalls separately with [a repeatable route](PERF.md#repeat-the-movement-test).
 - [x] Slice window registration and repeat the 841-pane room-depth check, including both directions. Verify that synchronous and sliced setup agree on the openings and glass links.
-- [ ] Break up the other map builders. Compare geometry, movement and interaction checks.
+- [x] [Split all six map builders](PERF.md#building-the-scene). Compare 667 meshes and 3,040 colliders. Repeat movement and interaction checks.
+- [ ] Move the Tideway formwork to a worker. Compare both textures byte for byte and exercise the sliced fallback.
 - [ ] Recheck complete cold and cached loads and rendered play after staging the display shaders.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

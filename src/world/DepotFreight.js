@@ -71,7 +71,7 @@ function printedWrap(wrap,style) {
   return g;
 }
 
-function freightSkins(level, layer) {
+function* freightSkins(level, layer) {
   const map = level.freightAtlas;
   const panels = [], panes = [];
   for (const unit of level.freightUnits) {
@@ -79,6 +79,7 @@ function freightSkins(level, layer) {
     for (const x of sides) for (const y of sides) for (const z of sides) {
       layer.add(freightCorner(x,y,z).applyMatrix4(unit.world),unit.enamel,'metal');
     }
+    yield;
   }
   // Baked tint approximates the dull exterior and a brighter interior
   // view of the same pane. Mullions are part of the existing dark frame.
@@ -100,6 +101,7 @@ function freightSkins(level, layer) {
       }
     }
   }
+  yield;
   // Attach wrappings in the source mesh's local space. The cartons and
   // transversely loaded timber crates use different authoring axes.
   for (const key of ['cardboard','rackCrate']) {
@@ -441,11 +443,15 @@ function rackTimber(mat) {
   };
 }
 
-export function dressFreight(level,layer) {
-  freightSkins(level,layer);
+export function* dressFreight(level,layer) {
+  yield* freightSkins(level,layer);
+  yield;
   services(level,layer);
+  yield;
   crossings(level);
+  yield;
   rackChannels(layer);
+  yield;
   for (const surface of ['ground','concreteDirty','asphalt']) apronFinish(level.mats.get(surface));
   for (const surface of ['planks','woodDark']) rackTimber(level.mats.get(surface));
   hallFloor(level);

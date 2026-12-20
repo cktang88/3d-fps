@@ -178,7 +178,7 @@ function tun(l,d,x,lot,{print}) {
   l.box('wood',x,axis,centre,1.12,1.12,1.79,{render:false,map:false,nav:false});
 }
 
-export function cooperage(l,d,parts) {
+export function* cooperage(l,d,parts) {
   const {low,window,edge,lantern,leaf}=parts;
   yard(l,parts);
   // A solid elbow joins the east carriage arch to the drying shed.
@@ -205,6 +205,7 @@ export function cooperage(l,d,parts) {
   // A pair of outward-facing loading doors opens onto the cart road.
   // The canopy posts leave room for both leaves to swing.
   window(16.26,2.18,11.89,pi/2);
+  yield;
   window(16.31,2.18,20.8,pi/2);
   serviceDoor(l,d,parts.print,'workshop',16.3,16.2,pi/2,2.65,2.86);
 
@@ -215,6 +216,7 @@ export function cooperage(l,d,parts) {
   const gable=new THREE.ExtrudeGeometry(section,{depth:11.976,bevelEnabled:false}).translate(12.52,0,13.712);
   l.mesh('brick',gable,{worldUV:2.5});
   l.game.physics.addTrimesh(new THREE.Mesh(gable),{surface:'concrete'});
+  yield;
   for(const [material,w,eave,peak,thick,z,depth] of [
     ['slate',4.51,5.269,7.785,.168,13.451,12.478],
     [dark,4.27,5.349,7.719,.232,25.604,.234],
@@ -231,6 +233,7 @@ export function cooperage(l,d,parts) {
   edge(dark,12.52,5.203,25.719,8.6,.261,.227);
   edge(stone,12.52,6.151,25.73,2.584,.162,.169);
   edge('shutter',12.52,5.811,25.707,2.27,.553,.082);
+  yield;
   for(let k=-1;k<=1;k++) {
     const x=12.52+k*3.422;
     l.box(dark,x,2.821,25.21,.224,4.816,.246);

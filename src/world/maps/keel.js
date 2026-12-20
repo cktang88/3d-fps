@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { runNow } from '../../core/TaskBudget.js';
 import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
 import { flightPlan } from './KeelBoarding.js';
 import { equipmentMarkings } from './KeelMarkings.js';
@@ -16,6 +17,10 @@ const face = s => s > 0 ? 0 : Math.PI;
 const steel = 'steel', dark = 'metalDark', warm = 'light', cool = 'lightCool';
 
 export function build(level) {
+  runNow(buildSteps(level));
+}
+
+export function* buildSteps(level) {
   const plate = equipmentMarkings(level), box = level.box.bind(level), beam = level.beam.bind(level);
   const prop = level.prop.bind(level), pipe = level.cyl.bind(level), light = level.interiorLight.bind(level);
   const art = (m,x,y,z,w,h,d) => box(m,x,y,z,w,h,d,trim);
@@ -165,12 +170,15 @@ export function build(level) {
   }
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
+  yield;
   fjord(level,snow);
   const berthSlab = crewFinish(level);
   const tread = treadFinish(level);
+  yield;
   // Crushed frost, rails and a dark shipway beneath the rib arches.
   art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
+    yield;
     // Seat the outer six metres beyond the last sleeper in the snow.
     art(steel,0,.017,s*4.5,48,.033,.067);
     for (let i=-18;i<=18;i+=2) art('woodDark',i,0.01,s*4.5,0.16,0.014,1.3);
@@ -253,6 +261,7 @@ export function build(level) {
   // A grounded hull opens in two offset cuts. One side of the missing
   // plating remains attached to each rib pair. The open ends cross at zero.
   for (const s of sides) {
+    yield;
     for (const i of [3.6,8.4,13.2,18]) {
       const x = i*s;
       for (const t of sides) {
@@ -280,6 +289,7 @@ export function build(level) {
     formed(10.8*s,s,19.2,.015,.353,4.36,10.787,false);
     const toe=reach(4.36,.354);
     art(oxide,9.79*s,4.36,(8.68+toe)*.5*s,17.18,.024,toe-8.68);
+    yield;
     for(const y of [4.39,5.885,7.39,8.92]) {
       // Leave the edge of the shell exposed at each end.
       art(oxide,10.8*s,y,(reach(y,.346)-.064)*s,19.14,.015,.141);
@@ -319,6 +329,7 @@ export function build(level) {
       prop('barrel3',(x+t)*s,z+0.65);
     }
   }
+  yield;
   // The ridge is the remains of the upper deck. A third staircase reaches
   // it from behind the rib, shortening the return to the yard.
   function flight(x,z,yaw,{width,run,steps:count,rise},name,base) {
@@ -368,6 +379,7 @@ export function build(level) {
   art(snow,0,3.4,-21,21.94,0.018,7.74);
   for (const t of sides) art(steel,0,2.99,-21+t*3.67,21.66,0.22,0.38);
   for (const s of sides) {
+    yield;
     stair(s);
     for (const t of sides) {
       const z=-21+t*3.67;
@@ -402,6 +414,7 @@ export function build(level) {
   cover(teal,11.92,-12,8,2.6,1.62);
   prop('woodCrate',8.7,-13.57);
   prop('woodCrate',8.7,-14.93);
+  yield;
   // A dry machine hall provides a sheltered route through salvage equipment.
   const hall = new THREE.Box3(V(-20,-1,14),V(14,8,30));
   hall.userData = {chunk:'I0',fill:[0.135,0.11,0.086]};
@@ -436,6 +449,7 @@ export function build(level) {
     light(x,5.705,z,cold?0x9adfff:0xffae63,52,11);
   }
   for (const x of [-10.4,4.8]) {
+    yield;
     // A monorail bridges the mill. Its lower flange carries the trolley
     // wheels on either side of the web. Leave the runway clear of ribs.
     art(safety,x,6.94,22,.026,.847,15.86);
@@ -475,6 +489,7 @@ export function build(level) {
     hook.rotateZ(Math.PI/2).translate(x,3.812,22);
     level.mesh(steel,hook,trim);
   }
+  yield;
   // Tyres pick up grit at the ends of the shipway and carry slush
   // through the west door. The power units block a straight crossing.
   const up=V(0,1,0);
@@ -509,11 +524,15 @@ export function build(level) {
     prop('jerrycan',x+1.79,z-0.86);
   }
   for (const [x,z,yaw,mat,y] of freightDecks) level.container(x,z,yaw,mat,y);
-  fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
+  yield;
+  yield* fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white});
+  yield;
   berthExterior(level,{snow,white,teal});
   for (const [x,z,y=0] of [[-27.6,-23],[24,-21],[0,-21,3.4],[0,-21],[0,-14],[0,0],[-9,-6],[9,6],[21,5.9],
     [-21,-5.9],[0,11],[-15,22],[11,22],[0,22],[-26,4],[23,18]]) level.patrolPoints.push(V(x,y,z));
-  dressKeel(level,hoists,plate);
+  yield;
+  yield* dressKeel(level,hoists,plate);
+  yield;
   const cliff = level.group.children.find(m=>m.name==='detail-stone');
   if (cliff) {
     // Axis changes in the detail UVs can isolate one triangle on a

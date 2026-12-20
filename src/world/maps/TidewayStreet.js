@@ -1905,7 +1905,7 @@ function consoleScrolls(W, x, y, z, H, D, Wd, color, kind) {
   }
 }
 
-export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = 'paving' }) {
+export function* tramStreet(level, d, { lit, print, rooms = () => {}, footway = 'paving' }) {
   const trim = { nav: false, collide: false, map: false, cast: false };
   const glassMat = level.mats.get('glass');
   const hdr = (c, k) => new THREE.Color(c).multiplyScalar(k);
@@ -4862,8 +4862,15 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   };
   shelter(raiseDetail(d, STOP.top), STOP.top);
 
-  for (const b of BUILDINGS) facade(b);
-  for (const s of sides) endTerrace(s);
+  for (const b of BUILDINGS) {
+    yield;
+    facade(b);
+  }
+  for (const s of sides) {
+    yield;
+    endTerrace(s);
+  }
+  yield;
   finishFloors();
 }
 

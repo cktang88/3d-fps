@@ -224,16 +224,22 @@ function iceway(d) {
   d.pipe(lead,.007,amber,'powder',6,12);
 }
 
-export function winterYard(d,plate) {
+export function* winterYard(d,plate) {
   iceway(d);
+  yield;
   boardingRails(d,0,drift,variation);
   transferHeat(d);
+  yield;
   dockTracks(d);
+  yield;
   shiftGear(d,plate,powerUnits);
+  yield;
   for(const s of sides) {
     berth(d,plate,s);
+    yield;
     stair(d,plate,s);
     for(const i of [3.6,18]) gantry(d,i*s);
+    yield;
     const x=3.6*s,{z,depth}=deckHousing(s);
     skirt(d,x,3.409,z,3.23,depth+1.12,.16);
     drift(d,x,6.04,z,2.49,depth+0.03,0.13);
