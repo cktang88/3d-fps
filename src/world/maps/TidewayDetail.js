@@ -393,10 +393,10 @@ function wallPlant(d, x, y, z, f) {
   const alu = 0xa9afb2, cabinet = 0xd2d4d0, trunk = 0xe2e3df, grille = 0x2a2d30;
   // Louvre: mesh panel, a 50 mm frame and ten blades raked down outward.
   const gz = z - 0.8, gw = 1.5, gh = 0.9;
-  d.box(out(0.01), y, gz, 0.02, gh, gw, 0x0e1011, 'paint');
+  d.box(out(0.01), y, gz, 0.02, gh - 0.1, gw - 0.1, 0x0e1011, 'paint');
   for (const e of sides) {
     d.box(out(0.03), y, gz + e * (gw / 2 - 0.025), 0.06, gh, 0.05, alu, 'metal', 0.006);
-    d.box(out(0.03), y + e * (gh / 2 - 0.025), gz, 0.06, 0.05, gw, alu, 'metal', 0.006);
+    d.box(out(0.03), y + e * (gh / 2 - 0.025), gz, 0.06, 0.05, gw - 0.1, alu, 'metal', 0.006);
   }
   for (let i = 0; i < 10; i++) {
     d.box(out(0.035), y - gh / 2 + 0.08 + i * 0.081, gz, 0.07, 0.006, gw - 0.1, alu, 'metal', 0, 0, 0, -f * 0.75);
@@ -427,7 +427,43 @@ function wallPlant(d, x, y, z, f) {
   d.box(out(0.04), y + 0.33, cz + 0.68, 0.075, 1.0, 0.1, trunk, 'powder', 0.008);
 }
 
-function ticketOffice(d, put) {
+// The wall behind the booth is only 94 cm back from the glazing. Fit
+// shallow cupboards and the backs of two booking terminals in the reveal.
+function bookingWindow(d, c, s) {
+  const lamp = c-0.34*s;
+  // A pool of warm light on the inner liner falls off at the corners
+  // of the recess. Paint this into the liner vertices, behind the files.
+  const g = new THREE.PlaneGeometry(1.932,1.48,10,6).rotateY(Math.PI).translate(c,1.93,-3.504);
+  const p = g.attributes.position, color = new THREE.Float32BufferAttribute(new Float32Array(p.count*3),3);
+  for (let i=0;i<p.count;i++) {
+    const r = (p.getX(i)-lamp)**2 + (p.getY(i)-2.48)**2;
+    const light = 0.024+0.25*Math.exp(-3*r);
+    color.setXYZ(i,light,light*0.63,light*0.31);
+  }
+  g.setAttribute('color',color);
+  d.add(g,0xffffff,'light');
+  for (let k=-1;k<=1;k++) d.box(c+k*0.61,1.93,-3.514,0.011,1.47,0.018,0x573927);
+  d.box(lamp,2.587,-3.78,0.56,0.18,0.353,steel,'metal');
+  d.box(lamp,2.493,-3.78,0.513,0.022,0.306,new THREE.Color(0xffdaaf).multiplyScalar(1.7),'light');
+  const shelf = c+s*0.456;
+  for (const y of [1.665,2.074,2.48]) d.box(shelf,y,-3.676,0.766,0.035,0.35,0x8f6044,'wood');
+  for (const t of sides) d.box(shelf+t*0.397,2.068,-3.676,0.028,0.856,0.35,0x654636,'wood');
+  for (let i=0;i<(s<0?6:4);i++) {
+    const u = shelf+s*(0.319-i*0.085);
+    d.box(u,1.839,-3.67,0.077,0.31,0.284,i%3?0x435462:0x8c5b3f);
+    d.box(u,1.89,-3.815,0.054,0.134,0.009,0xd6bf93,'laminate');
+    d.box(u,1.745,-3.815,0.021,0.021,0.01,ink);
+  }
+  // Brackets on the header carry the boarding lightboxes over the glass.
+  for (const k of sides) {
+    d.box(c+k*0.46,2.526,-4.302,0.035,0.312,0.038,silver,'metal');
+    d.box(c+k*0.46,2.658,-4.302,0.096,0.047,0.078,steel,'metal');
+  }
+  d.box(c,2.86,-4.785,0.195,0.174,0.04,ink,'metal');
+  d.box(c,2.86,-4.809,0.123,0.111,0.019,0xff4659,'light');
+}
+
+function ticketOffice(d) {
   d = indoors(d);
   // Continue the counter hood up to a flush enamel sign carrier.
   const x = -16.7;
@@ -441,10 +477,8 @@ function ticketOffice(d, put) {
     d.box(end,2.24,-3.514,0.951,4.44,0.092,ink);
     flutes(d,end,2.251,-3.57,0.86,4.01,Math.PI);
     d.box(end,0.15,-3.563,0.953,0.264,0.119,steel,'metal');
-    // Card readers beside the deal trays of the two windows.
-    const c = x+s*0.966;
-    d.box(c+0.674*s,1.203,-4.61,0.206,0.065,0.215,ink);
-    put.flat('tap',c+0.674*s,1.239,-4.61,0.189,0.189,Math.PI);
+    d.box(x+s*1.977,1.928,-3.954,0.084,1.492,0.94,0x815835,'wood');
+    bookingWindow(d,x+s*0.966,s);
   }
   // A short soffit frames the roof trusses without sealing the room.
   // Its lights sit in an aluminium channel with end caps.
@@ -459,6 +493,8 @@ function ticketOffice(d, put) {
   d.box(-13.566,0.21,-7.161,0.138,0.377,5.214,steel,'metal');
   d.box(-13.574,0.419,-7.151,0.159,0.044,5.235,brass,'metal');
   for (const s of sides) {
+    for(let k=-3;k<=3;k++) d.bolt(-13.637,2.073+s*1.05,-6.82+k*0.603,0.013,silver,-1,0,0);
+    d.box(-13.627,2.073+s*1.05,-6.82,0.022,0.057,3.919,0xb0afac,'metal');
     d.box(-13.563,2.073,-6.82+s*2.011,0.129,2.127,0.089,steel,'metal');
     d.box(-13.56,2.073+s*1.05,-6.82,0.135,0.061,3.919,steel,'metal');
   }
@@ -954,7 +990,7 @@ export function tidewayDetail(level, benches, wipers, streetcars) {
   pier(d);
   pierFittings(d,put);
   platformFittings(d,put);
-  ticketOffice(d,put);
+  ticketOffice(d);
   entranceCases(d,put);
   departureLobbies(d,put);
   clockHalls(d,put);

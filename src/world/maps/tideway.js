@@ -129,15 +129,23 @@ function makeSigns(level) {
     rect(24,76,976,3,mint);
     for(const [title,x] of [['TIME',39],['DESTINATION',192],['VESSEL',455],['PIER',616],['STATUS',703]])
       type(title,x,101,17,'#b0c7c8');
-    // Every flap pivots about the same horizontal spindle. The recess
-    // under the hinge casts a fine shadow across the type.
-    const flap = (s,x,y,w,col) => {
-      rect(x,y,w,55,'#0a1318');
-      rect(x+1,y+1,w-2,28,'#374951'); rect(x+1,y+29,w-2,25,'#21323c');
-      rect(x+1,y+1,w-2,1,'#8a908c');
-      type(s,x+10,y+41,w<200?38:34,col,w-20);
-      rect(x,y+27,w,2,'#10141799');
-      for(const dx of [0,w-4]) rect(x+dx,y+25,4,6,'#828581');
+    // Small drums for times and names, one wide leaf for each complete
+    // service message. Keep the blank flaps after the shorter place names.
+    const flap = (label, x, y, w, col, count = 1) => {
+      const step = w / count;
+      rect(x - 1, y - 1, w + 2, 57, '#060b10');
+      ctx.textAlign = 'center';
+      for (let i = 0; i < count; i++) {
+        const u = x + i * step;
+        rect(u + 1, y + 1, step - 2, 53, '#1e2932');
+        rect(u + 1, y + 2, step - 2, 26, (i + Math.floor(y / 60)) % 3 ? '#2a3741' : '#303c45');
+        rect(u + 1, y + 1, step - 2, 1, '#808389');
+        const glyph = count === 1 ? label : label[i];
+        if (glyph) type(glyph, u + step / 2, y + 41, count === 1 ? 34 : 37, col, step - (count === 1 ? 14 : 3));
+        rect(u, y + 27, step, 1.7, '#000007aa');
+        for (const dx of [1, step - 2]) rect(u + dx, y + 25, 1, 6, '#90918c');
+      }
+      ctx.textAlign = 'left';
     };
     // At 20:12: the 19:50 has sailed, the 20:25's gate has shut, and the
     // wind has delayed one sailing and cancelled another; the reason runs
@@ -149,9 +157,9 @@ function makeSigns(level) {
      ['21:30', 'Bay Central', 'SKERRY', '05', 'CANCELLED', rose],
      ['22:20', 'North Light', 'GANNET', '06', 'ON TIME', '#e2f3ee']].forEach(([time, place, ship, pier, status, col], i) => {
       const y = 109 + i * 60;
-      flap(time,29,y,148,sand);
-      flap(place.toUpperCase(),182,y,262,'#f3f1e5');
-      flap(ship,449,y,152,'#c9d3cf');
+      flap(time,29,y,148,sand,5);
+      flap(place.toUpperCase(),182,y,262,'#f3f1e5',12);
+      flap(ship,449,y,152,'#c9d3cf',7);
       flap(pier,606,y,80,mint);
       flap(status,691,y,306,col);
     });
@@ -334,8 +342,8 @@ export function build(level) {
     // keeps the old solid block so cover and navigation are unchanged.
     box(silver, x, y + 0.26, z, 3.2, 0.52, 0.84, { render: false });
     for (const u of [-1.45, 0, 1.45]) {
-      edge(silver, x + u, y + 0.26, z - 0.3, 0.07, 0.52, 0.07);
-      edge(silver, x + u, y + 0.26, z + 0.3, 0.07, 0.52, 0.07);
+      edge(silver, x + u, y + 0.23, z - 0.3, 0.07, 0.46, 0.07);
+      edge(silver, x + u, y + 0.23, z + 0.3, 0.07, 0.46, 0.07);
       edge(silver, x + u, y + 0.49, z, 0.07, 0.06, 0.78);
     }
     edge(silver, x, y + 0.12, z, 3.0, 0.05, 0.05);
@@ -708,7 +716,11 @@ export function build(level) {
       lightbox(t === s ? 'A' : y, transfer+t*0.201, 3.86, 3.05*s, 3.59, 0.91, t*halfPi);
     }
     // Navy post casings carry the sign band; stainless angles in TidewayHall.
-    for (const x of platformPosts) edge(hallNavy, x, 2.5, s * 10, 0.54, 5.1, 0.55);
+    for (const x of platformPosts) {
+      // Lap the post sleeve over the cut edges of the two quay walls.
+      const jamb = s < 0 && (x === -5.55 || x === 0.6);
+      edge(hallNavy, x, 2.5, s * 10, jamb ? 0.548 : 0.54, 5.1, 0.55);
+    }
     // The fascia's wall-washers are housed fittings (TidewayHall).
     edge(hallNavy, 0, 5.06, s * 10, 40.96, 0.44, 1.04);
     // The east hall has a closed baggage shutter. On the west the
@@ -854,7 +866,7 @@ export function build(level) {
   box(dark, 0, boardY, 0, 0.54, boardH, boardL, high);
   for (const s of sides) {
     sign('board', 0.285 * s, boardY, 0, boardL - 0.26, boardH - 0.2, halfPi * s);
-    edge(dark, 0, boardY, boardL / 2 * s, 0.6, boardH + 0.04, 0.06);
+    edge(dark, 0, boardY, boardL / 2 * s, 0.6, boardH - 0.01, 0.06);
     edge(dark, 0, boardY + (boardH / 2 + 0.025) * s, 0, 0.6, 0.06, boardL + 0.06);
   }
   // The board now fills the old light's place: half its output either side,
@@ -885,7 +897,7 @@ export function build(level) {
   edge(graphite,-16.7,2.86,-4.12,4.18,0.35,1.3);
   // Mount the lightbox on the leading edge of the hood. At the back
   // wall its lettering would be hidden from anyone at the counter.
-  lightbox('i',-16.7,3.55,-4.765,1.1,0.275,Math.PI);
+  lightbox('i',-16.7,3.55,-4.765,3.68,0.92,Math.PI);
   for (const t of sides) lightbox('06',-16.7+0.966*t,2.37,-4.327,1.44,0.36,Math.PI);
   edge(dark,-13.535,2.07,-6.82,0.072,2.02,3.91);
   sign('board',-13.582,2.07,-6.82,3.74,1.87,-halfPi);
@@ -977,11 +989,11 @@ export function build(level) {
       pylons(s * 3.48, z, 2.76, 0.5, 0.5);
       if (s === 1) edge(gold, 0, 2.99, z, 19.7, 0.06, 0.16);
     }
-    // The terminal-side fascia stops flush with the deck soffit, so the
-    // arcade's soffit lights and lit bay doors show through the curtain
-    // wall from the concourse; the sea side keeps its deep downstand.
-    const z = -20 + 2.68 * s, fy = s > 0 ? 2.86 : 2.74, fh = s > 0 ? 0.28 : 0.5;
-    edge(navy, 0, fy, z, 20.04, fh, 0.17);
+    // The folded fascia sits on the end of the slab, clear of its top
+    // and soffit. Only the sea side continues down below the deck.
+    const z = -20 + 2.68 * s;
+    const bottom = s > 0 ? 2.724 : 2.49, top = s > 0 ? 2.996 : 2.99;
+    edge(navy, 0, (top + bottom) / 2, z, 20.04, top - bottom, 0.17);
     edge(aqua, 0, s > 0 ? 2.75 : 2.68, z + 0.097 * s, 20.05, 0.057, 0.035);
     for (const x of [-6, 6]) {
       box(navy, x, 3.52, z, 6.9, 1.06, 0.18);

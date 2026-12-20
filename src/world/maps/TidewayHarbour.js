@@ -1116,7 +1116,7 @@ function canisterRack(d, a0, count, y, b) {
 // side door and the chute's handle in a glazed case.
 function mesBox(d, a, y, z, k) {
   d.box(a, y + 1.15, z, 2.2, 2.3, 1.7, 0xeeefe9, 'enamel', 0.06);
-  d.box(a, y + 1.6, z + k * 0.856, 2.0, 0.28, 0.01, 0xc8261c, 'enamel');
+  d.box(a, y + 1.75, z + k * 0.856, 2.0, 0.28, 0.01, 0xc8261c, 'enamel');
   d.box(a, y + 0.95, z + k * 0.856, 1.5, 1.3, 0.01, 0xd8dbd6, 'enamel', 0.03);
   d.box(a + 0.62, y + 0.95, z + k * 0.866, 0.18, 0.06, 0.03, 0x3a3f44, 'metal');
   d.box(a - 0.75, y + 1.95, z + k * 0.858, 0.34, 0.26, 0.012, 0x0e2a1c, 'glass');
@@ -2680,7 +2680,7 @@ function portalCrane(d, x, z, slew, luff, seed) {
   for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]]) {
     const [ua, wa] = feet[a], [ub, wb] = feet[b];
     const girder = [[x + ua * 0.55, 9.2, z + wa * 0.5], [x + ub * 0.55, 9.2, z + wb * 0.5]];
-    bar(d, ...girder, 0.9, 1.0, red, 'powder');
+    bar(d, ...girder, 0.9, ua === ub ? 0.98 : 1.0, red, 'powder');
     stiffeners(d, barFrame(...girder), 0.9, 1.0, red);
     bar(d, [x + ua * 0.8, 5.4, z + wa * 0.78], [x + ub * 0.8, 5.4, z + wb * 0.78], 0.25, 0.3, red, 'powder');
   }
@@ -2756,7 +2756,7 @@ function portalCrane(d, x, z, slew, luff, seed) {
   lattice(d, foot, head, 1.5, 0.8, red, 0.075, 0.035);
   const nose = head.clone().addScaledVector(V(Math.cos(slew), 0, Math.sin(slew)), 3.2).setY(head.y - 0.6);
   bar(d, head, nose, 0.7, 0.9, red, 'powder');
-  for (const s of sides) d.rod(nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.25 - 0.1), nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.25 + 0.1), 0.42, 0x2d3133, 'metal', 12);
+  for (const s of sides) d.rod(nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.28 - 0.1), nose.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.28 + 0.1), 0.42, 0x2d3133, 'metal', 12);
   // Luffing ropes from the apex to the jib, and the hoist falls.
   const tie = foot.clone().addScaledVector(jibDir, 17);
   for (const s of sides) d.rod(apex.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.35), tie.clone().addScaledVector(V(-Math.sin(slew), 0, Math.cos(slew)), s * 0.35), 0.03, 0x2a2a2a, 'metal', 4);
@@ -2853,13 +2853,15 @@ function farQuay(d, lights) {
   // Cargo piers either side of the basin; their faces look back at the terminal.
   for (const s of sides) {
     const x0 = s * 28, x1 = s * 112, xc = (x0 + x1) / 2, w = Math.abs(x1 - x0);
-    d.box(xc, 0.25, -65, w, 0.7, 33, 0x6f7473, 'stone');
+    // The tidal lining owns the front face. Recess the deck and its
+    // end return behind it, with the coping bridging the joint.
+    d.box(xc, 0.25, -65.05, w, 0.7, 32.9, 0x6f7473, 'stone');
     // Coping with a chamfer, the quay face and its tidal band.
     d.box(xc, 0.55, -48.75, w, 0.3, 0.5, 0x9a9f9e, 'stone', 0.06);
     d.add(sheet(40, 3, (u, v, out) => {
       out[0] = lerp(x0, x1, s > 0 ? u : 1 - u); out[1] = [-3, -1.25, -0.6, 0.4][Math.round(v * 3)]; out[2] = -48.5;
     }, ([, y], c, i) => c.setRGB(0.3, 0.31, 0.3).multiplyScalar((y > -0.65 ? 1 : 0.45) * (0.85 + 0.3 * hash(i, 5)))), 0xffffff, 'stone');
-    d.box(s * 28.25, -1.2, -65, 0.5, 3.6, 33, 0x4c5150, 'stone');
+    d.box(s * 28.25, -1.55, -65.05, 0.5, 2.9, 32.9, 0x4c5150, 'stone');
     // Cell fenders with steel panels, and ladders between them.
     for (let k = 0; k < 7; k++) {
       const fx = s * (32 + k * 12);
@@ -2996,9 +2998,14 @@ function roofs(d, lights) {
   for (const b of skyline) {
     const [x, , z, w, , dp] = b.tiers.at(-1), y = b.top, s = b.seed;
     // Parapet upstand under a pale metal coping that catches the light.
-    for (const [px, pz, pw, pd] of [[x, z - dp / 2 + 0.12, w, 0.25], [x, z + dp / 2 - 0.12, w, 0.25], [x - w / 2 + 0.12, z, 0.25, dp], [x + w / 2 - 0.12, z, 0.25, dp]]) {
-      d.box(px, y + 0.45, pz, pw, 0.9, pd, dark, 'stone');
-      d.box(px, y + 0.92, pz, pw + 0.06, 0.06, pd + 0.06, 0x7a8084, 'metal');
+    // The long runs cover both corners. Fit each return between them,
+    // including the 30 mm overhang on either side of the coping.
+    for (const k of sides) {
+      const px = x + k * (w / 2 - 0.125), pz = z + k * (dp / 2 - 0.125);
+      d.box(x, y + 0.45, pz, w, 0.9, 0.25, dark, 'stone');
+      d.box(x, y + 0.92, pz, w + 0.06, 0.06, 0.31, 0x7a8084, 'metal');
+      d.box(px, y + 0.45, z, 0.25, 0.9, dp - 0.5, dark, 'stone');
+      d.box(px, y + 0.92, z, 0.31, 0.06, dp - 0.56, 0x7a8084, 'metal');
     }
     // A plant room set back on the roof: louvred bands on the faces seen
     // from the harbour and the street, under a flat lid.
@@ -4663,7 +4670,7 @@ function curtainWall(d, runs) {
     const cx = (r.x0 + r.x1) / 2, w = r.x1 - r.x0;
     d.box(cx, TW.head + 0.02, z - 0.04, w, 0.06, 0.08, anodised, 'powder');
     d.box(cx, r.y0 - 0.02, TW.face - 0.06, w + 0.02, 0.04, 0.12, 0x8c9396, 'metal');
-    d.box(cx, r.y0 - 0.05, TW.face - 0.115, w + 0.02, 0.04, 0.01, 0x8c9396, 'metal');
+    d.box(cx, r.y0 - 0.055, TW.face - 0.115, w + 0.02, 0.03, 0.01, 0x8c9396, 'metal');
   }
 }
 
@@ -4690,8 +4697,8 @@ function coping(d) {
   for (let k = 0; k < n; k++) {
     const x = -TW.x + (k + 0.5) * L;
     d.box(x, y + 0.018, zc, L - 0.006, 0.036, 0.32, galvanised, 'metal');
-    d.box(x, y - 0.04, TW.para - 0.06, L - 0.006, 0.116, 0.01, galvanised, 'metal');
-    d.box(x, y - 0.02, zc + 0.155, L - 0.006, 0.076, 0.01, galvanised, 'metal');
+    d.box(x, y - 0.049, TW.para - 0.06, L - 0.006, 0.098, 0.01, galvanised, 'metal');
+    d.box(x, y - 0.029, zc + 0.155, L - 0.006, 0.058, 0.01, galvanised, 'metal');
     if (k) {
       d.box(x - L / 2, y + 0.02, zc, 0.12, 0.044, 0.34, 0x7d8588, 'metal');
       d.box(x - L / 2, y - 0.04, TW.para - 0.067, 0.12, 0.124, 0.014, 0x7d8588, 'metal');
@@ -4718,7 +4725,7 @@ function soffitLight(d) {
 // with the sliding doors' operator housing and sensor, and four in-ground
 // uplighters flush with the paving in front of it.
 function entrance(d) {
-  const x = gateOffset, z0 = -13.02, z1 = TW.face, alu = 0xa9b0b3, side0 = z0 - 0.045, side1 = TW.face - 0.13;
+  const x = gateOffset, z0 = -13.02, z1 = TW.face, alu = 0xa9b0b3, side0 = z0, side1 = TW.face - 0.13;
   d.box(x, 3.86, z0 - 0.025, 4.3, 0.38, 0.05, alu, 'glass');
   for (const s of sides) d.box(x + s * 2.125, 3.86, (side0 + side1) / 2, 0.05, 0.38, side1 - side0, alu, 'glass');
   d.box(x, 3.99, z0 + 0.1, 4.16, 0.08, 0.14, 0x5d6468, 'metal');
@@ -4727,8 +4734,8 @@ function entrance(d) {
     d.rod([x + dx, 3.705, zz], [x + dx, 3.718, zz], 0.08, 0xd5d9da, 'stainless', 16);
     d.rod([x + dx, 3.7, zz], [x + dx, 3.705, zz], 0.058, glow(0xfff0d8, 3.4), 'light', 16);
   }
-  for (const s of sides) d.box(x + s * 1.46, 1.725, TW.face - 0.03, 0.12, 3.45, 0.06, 0x8e969a, 'glass');
-  d.box(x, 3.4, TW.face - 0.03, 3.04, 0.1, 0.06, 0x8e969a, 'glass');
+  for (const s of sides) d.box(x + s * 1.455, 1.67, TW.face - 0.03, 0.13, 3.34, 0.06, 0x8e969a, 'glass');
+  d.box(x, 3.395, TW.face - 0.03, 3.04, 0.11, 0.06, 0x8e969a, 'glass');
   d.box(x, 3.515, TW.face - 0.06, 3.04, 0.13, 0.12, 0x33383b, 'powder');
   d.box(x, 3.44, TW.face - 0.09, 0.16, 0.03, 0.05, 0x111314, 'laminate');
   d.box(x + 0.05, 3.4235, TW.face - 0.1, 0.012, 0.003, 0.012, glow(0x3cff6a, 2), 'light');
@@ -4812,14 +4819,14 @@ function ahu(d, x, z0, L, W, H, seed) {
   d.rod([fx, top + 0.405, zc], [fx, top + 0.44, zc], 0.385, 0x6d7472, 'metal', 20);
   // Supply duct: out of the east end, insulated and clad, down to a curb.
   const ex = x + L / 2, dy = yb + 0.75, yr = roofY(zc - 0.36);
-  d.box(ex + 0.65, dy, zc, 1.3, 0.5, 0.7, 0xa3aaab, 'metal');
+  d.box(ex + 0.35, dy, zc, 0.7, 0.5, 0.7, 0xa3aaab, 'metal');
   d.box(ex + 1.0, (yr + dy + 0.26) / 2, zc, 0.6, dy + 0.26 - yr, 0.72, 0xa3aaab, 'metal');
   d.box(ex + 1.0, yr + 0.15, zc, 0.82, 0.3, 0.92, 0x7e8687, 'metal');
   for (const u of [0.25, 0.65]) d.box(ex + u, dy, zc, 0.03, 0.52, 0.72, 0xc2c8c9, 'metal');
   // Walkway and guardrail.
   const wz0 = z0 - 1, wz1 = z0 - 0.08, wy = yb - 0.02, wx0 = x - L / 2 - 0.3, wx1 = x + L / 2 + 0.3;
   d.box(x, wy - 0.02, (wz0 + wz1) / 2, wx1 - wx0, 0.04, wz1 - wz0, 0x737b7e, 'metal');
-  d.box(x, wy - 0.09, wz0 + 0.03, wx1 - wx0, 0.12, 0.06, galvanised, 'metal');
+  d.box(x, wy - 0.095, wz0 + 0.03, wx1 - wx0, 0.11, 0.06, galvanised, 'metal');
   for (let px = wx0 + 0.1; px <= wx1; px += 1.5) for (const zz of [wz0 + 0.05, wz1 - 0.05]) {
     const yr2 = roofY(zz);
     d.box(px, (yr2 + wy - 0.15) / 2, zz, 0.07, wy - 0.15 - yr2, 0.07, galvanised, 'metal');
@@ -4827,7 +4834,7 @@ function ahu(d, x, z0, L, W, H, seed) {
   const path = [[wx0, wz1], [wx0, wz0], [wx1, wz0], [wx1, wz1]];
   for (let i = 0; i < 3; i++) {
     const [ax, az] = path[i], [bx, bz] = path[i + 1], len = Math.hypot(bx - ax, bz - az), m = Math.ceil(len / 1.2);
-    for (let k = 0; k <= m; k++) d.box(lerp(ax, bx, k / m), wy + 0.55, lerp(az, bz, k / m), 0.045, 1.1, 0.045, galvanised, 'metal');
+    for (let k = i ? 1 : 0; k <= m; k++) d.box(lerp(ax, bx, k / m), wy + 0.55, lerp(az, bz, k / m), 0.045, 1.1, 0.045, galvanised, 'metal');
     bar(d, [ax, wy + 1.1, az], [bx, wy + 1.1, bz], 0.048, 0.048, galvanised, 'metal');
     bar(d, [ax, wy + 0.55, az], [bx, wy + 0.55, bz], 0.034, 0.034, galvanised, 'metal');
     bar(d, [ax, wy + 0.075, az], [bx, wy + 0.075, bz], 0.012, 0.15, galvanised, 'metal');
@@ -5411,7 +5418,7 @@ function forecourtFacades(level, d) {
     {
       const z = door, w = 1.0, h = 2.15;
       d.box(out(0.002), 1.15, z, 0.004, 2.3, w + 0.2, 0x1e2124, 'powder');
-      for (const k of sides) d.box(out(0.07), (h + 0.05) / 2, z + k * (w / 2 + 0.035), 0.13, h + 0.05, 0.07, 0x50565a, 'powder');
+      for (const k of sides) d.box(out(0.07), h / 2, z + k * (w / 2 + 0.035), 0.13, h, 0.07, 0x50565a, 'powder');
       d.box(out(0.07), h + 0.035, z, 0.13, 0.07, w + 0.14, 0x50565a, 'powder');
       d.box(out(0.085), h / 2 - 0.005, z, 0.016, h - 0.02, w - 0.01, 0x4b5a52, 'powder');
       d.box(out(0.0945), 0.15, z, 0.003, 0.22, w - 0.06, 0x8e9599, 'metal');

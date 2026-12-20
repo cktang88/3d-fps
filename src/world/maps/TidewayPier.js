@@ -279,7 +279,9 @@ function columnWear(d, c, hw, h, collar, seed) {
     // Base plate 25 mm thick, 90 mm proud of the kick, with an anchor bolt,
     // washer and nut near each end, and rust bleeding from round them.
     const pc = at(off + 0.065, 0, 0.0155 + 0.0125);
-    d.box(pc[0], pc[1], pc[2], Math.abs(t[0]) * (2 * half + 0.18) + Math.abs(n[0]) * 0.09, 0.025, Math.abs(t[2]) * (2 * half + 0.18) + Math.abs(n[2]) * 0.09, 0x5d6567, 'metal');
+    // Butt the short returns against the two through plates at each corner.
+    const run = 2 * half + (n[0] ? 0.22 : 0.04);
+    d.box(pc[0], pc[1], pc[2], Math.abs(t[0]) * run + Math.abs(n[0]) * 0.09, 0.025, Math.abs(t[2]) * run + Math.abs(n[2]) * 0.09, 0x5d6567, 'metal');
     for (const e of sides) {
       const [bx, , bz] = at(off + 0.07, e * (half - 0.07), 0);
       floorPatch(d, chip(bx, bz, 0.03 + 0.03 * rnd(k, e + 90), 0.8, k + e + 91), 0.0412, rust);
@@ -476,7 +478,7 @@ function deckEdge(d) {
       const x = a + (i + 0.5) * L, wear = trodden(x);
       const c = dull.clone().lerp(rusty, 0.55 * smooth(0.55, 1, rnd(k, 3)) * (1 - wear)).lerp(galv, 0.25 + 0.65 * wear);
       d.box(x, 0.0093, z - 0.0305, L - 0.004, 0.0028, 0.069, c, 'metal');
-      d.box(x, 0.0056, z + 0.0025, L - 0.004, 0.0102, 0.003, c, 'metal');
+      d.box(x, 0.0042, z + 0.0025, L - 0.004, 0.0074, 0.003, c, 'metal');
       for (let u = -L / 2 + 0.22; u < L / 2; u += 0.45) {
         const sx = x + u;
         d.add(new THREE.CircleGeometry(0.0065, 6).rotateX(-Math.PI / 2).translate(sx, 0.0109, z - 0.035), 0x9aa1a4, 'metal');
@@ -762,9 +764,9 @@ function baggageAnnex(d) {
     // fascia with its gutter, a soffit with three downlights. The forecourt
     // end projects 1.5 m, the quay end 1.1 m.
     const D = fi === 2 ? 1.5 : 1.1, w = 4.84;
-    f.box(d, 0, 3.69, D / 2, w, 0.12, D, 0xc9ccce, 'powder');
+    f.box(d, 0, 3.69, (D - 0.06) / 2, w, 0.12, D - 0.06, 0xc9ccce, 'powder');
     f.box(d, 0, 3.72, D - 0.03, w + 0.06, 0.24, 0.06, 0x8f979b, 'metal');
-    for (const e of [-1, 1]) f.box(d, e * (w / 2 + 0.01), 3.72, D / 2, 0.04, 0.24, D, 0x8f979b, 'metal');
+    for (const e of [-1, 1]) f.box(d, e * (w / 2 + 0.01), 3.72, (D - 0.06) / 2, 0.04, 0.24, D - 0.06, 0x8f979b, 'metal');
     f.box(d, 0, 3.6, D - 0.03, w + 0.06, 0.012, 0.07, 0x5b6166, 'metal');
     f.box(d, 0, 3.86, 0.02, w, 0.06, 0.04, 0x8c9396, 'metal');
     for (const e of [-1, 1]) {

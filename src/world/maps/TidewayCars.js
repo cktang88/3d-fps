@@ -817,6 +817,7 @@ function worn(b, x0, z0, x1, z1, w, color, seed) {
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   while (t < len - 0.02) {
     const run = Math.min(len - t, 0.4 + 0.4 * rand()), gap = rand() < 0.35 ? 0.02 + 0.05 * rand() : 0;
+    if (run <= gap) break;
     const m = (t + (run - gap) / 2) / len;
     const g = new THREE.BoxGeometry(run - gap, 0.003, w).toNonIndexed(), p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) uv.setXY(i, w, p.getZ(i) * 2 / w);
@@ -833,7 +834,7 @@ function parkingBays(d, cars, line) {
     // Neighbouring bays share a line.
     const lines = [...new Set(list.flat())];
     for (const z of lines) {
-      worn(line, X(0.2), z, X(depth), z, 0.1, white, seed += 7);
+      worn(line, X(0.2), z, X(depth - 0.1), z, 0.1, white, seed += 7);
       worn(line, X(depth - 0.05), z - 0.3, X(depth - 0.05), z + 0.3, 0.1, white, seed += 5);
     }
     // Precast rubber wheel stops, black with two yellow reflective bands,
@@ -848,8 +849,8 @@ function parkingBays(d, cars, line) {
     // sides are the bay lines).
     const hatch = (zc, h, u0, u1, edges) => {
       if (edges) {
-        worn(line, X(u0), zc - h, X(u1), zc - h, 0.08, yellow, seed += 3);
-        worn(line, X(u0), zc + h, X(u1), zc + h, 0.08, yellow, seed += 3);
+        worn(line, X(u0), zc - h, X(u1 - 0.04), zc - h, 0.08, yellow, seed += 3);
+        worn(line, X(u0), zc + h, X(u1 - 0.04), zc + h, 0.08, yellow, seed += 3);
       }
       worn(line, X(u1), zc - h, X(u1), zc + h, 0.08, yellow, seed += 3);
       // Diagonals at 45 degrees every 0.5 m, clipped to the box.
@@ -858,15 +859,15 @@ function parkingBays(d, cars, line) {
         for (const u of [u0, u1]) { const v = u - u0 + c - h; if (v >= -h && v <= h) pts.push([u, v]); }
         for (const v of [-h, h]) { const u = u0 + v + h - c; if (u > u0 && u < u1) pts.push([u, v]); }
         if (pts.length < 2) continue;
-        const [[ua, va], [ub, vb]] = pts, l = Math.hypot(ub - ua, vb - va), k = 0.05 / l;
-        if (l < 0.15) continue;
+        const [[ua, va], [ub, vb]] = pts, l = Math.hypot(ub - ua, vb - va), k = 0.093 / l;
+        if (l < 0.21) continue;
         worn(line, X(lerp(ua, ub, k)), zc + lerp(va, vb, k), X(lerp(ub, ua, k)), zc + lerp(vb, va, k), 0.07, yellow, seed += 3);
       }
     };
     for (const [zc, h] of exits[s]) hatch(zc, h, 0.25, 0.25 + keep, true);
     list.forEach(([, z1], i) => {
       const z2 = list[i + 1]?.[0];
-      if (z2 > z1 + 0.5) hatch((z1 + z2) / 2, (z2 - z1) / 2 - 0.05, 0.2, depth - 0.05, false);
+      if (z2 > z1 + 0.5) hatch((z1 + z2) / 2, (z2 - z1) / 2 - 0.05, 0.2, depth - 0.14, false);
     });
   }
 }

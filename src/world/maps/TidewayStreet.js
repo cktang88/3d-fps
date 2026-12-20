@@ -27,6 +27,7 @@ const boardEdge = x => KERB + (BOARD.edge - KERB) * boardAlong(x);
 const boardY = (x, z) => FOOT + (BOARD.top - FOOT) * boardAlong(x) * clamp01((BOARD.back + FALL - z) / FALL);
 // The upper floors oversail the shopfront line by 14 cm.
 const FRONT = FACE - 0.14;
+const END_WALL = 32.61, END_START = 12.9;
 const sides = [-1, 1];
 const north = Math.PI;
 const ground = 4.1;
@@ -271,7 +272,9 @@ function quads(list) {
   for (const { p, c, n } of list) {
     const u = p[1].map((v, i) => v - p[0][i]), v = p[2].map((q, i) => q - p[0][i]);
     const cr = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const order = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    const forward = cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0;
+    const order = p.length === 3 ? (forward ? [0, 1, 2] : [0, 2, 1])
+      : (forward ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
     for (const i of order) { pos.push(...p[i]); col.push(...(c[i] ?? c)); }
   }
   return geometry(pos, null, col);
@@ -355,7 +358,9 @@ function sweep(profile, path, closed = false, caps = true) {
       const ux = pos[B] - pos[A], uy = pos[B + 1] - pos[A + 1], uz = pos[B + 2] - pos[A + 2];
       const vx = pos[C] - pos[A], vy = pos[C + 1] - pos[A + 1], vz = pos[C + 2] - pos[A + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz;
-      idx.push(...(nx * tx + ny * ty > 0 ? [ring[a], ring[b], ring[c]] : [ring[a], ring[c], ring[b]]));
+      // A collinear fillet point can leave a zero-area cap triangle.
+      const facing = nx * tx + ny * ty;
+      if (abs(facing) > 1e-12) idx.push(...(facing > 0 ? [ring[a], ring[b], ring[c]] : [ring[a], ring[c], ring[b]]));
     }
   }
   return geometry(pos, idx);
@@ -2113,7 +2118,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const a = BUILDINGS[i], b = BUILDINGS[i + 1];
     const tall = a.top > b.top ? a : b, low = Math.min(a.top, b.top);
     const x = a.x1 + (tall === a ? -0.15 : 0.15);
-    level.box(tall.wall, x, (low + tall.top) / 2, FACE + 3.3, 0.3, tall.top - low, 6.6, { ...trim, uv: 2 });
+    // Start the gable at the rear face of the upper-storey pier. Its
+    // exposed end already covers the first 400 mm of the return.
+    const front = FRONT + 0.4, back = FACE + 6.6;
+    level.box(tall.wall, x, (low + tall.top) / 2, (front + back) / 2, 0.3, tall.top - low, back - front, { ...trim, uv: 2 });
     d.box(x, tall.top + 0.04, FACE + 3.3, 0.42, 0.08, 6.7, tall.trim, 'stone', 0.01);
   }
 
@@ -2182,8 +2190,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // capital and a scroll console flanking the fascia.
     for (const px of [L0 + 0.25, L1 - 0.25]) {
       const face = 0.14, path = [[px - 0.24, zg], [px - 0.24, face], [px + 0.24, face], [px + 0.24, zg]];
-      W.box(px, FOOT + 0.2, (zg + face + 0.03) / 2, 0.54, 0.4, face + 0.03 - zg, 0x2a2c2e, 'stone', 0.008);
-      W.run(SHOPP.plinthCap, [[px - 0.27, zg], [px - 0.27, face + 0.03], [px + 0.27, face + 0.03], [px + 0.27, zg]], FOOT + 0.4, 0x2a2c2e, 'stone');
+      W.box(px, FOOT + 0.2, (zg + face + 0.03) / 2, 0.496, 0.4, face + 0.03 - zg, 0x2a2c2e, 'stone', 0.008);
+      W.run(SHOPP.plinthCap, [[px - 0.248, zg], [px - 0.248, face + 0.03], [px + 0.248, face + 0.03], [px + 0.248, zg]], FOOT + 0.4, 0x2a2c2e, 'stone');
       W.run(SHOPP.base, path, FOOT + 0.47, rustic ? stone : paint, rustic ? 'stone' : 'enamel');
       const y0 = FOOT + 0.58, y1 = 2.96;
       if (rustic) {
@@ -2209,7 +2217,12 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.card(lit, b.shop, cx, fy, 0.101, cardW, 0.62, undefined, { wash: 0.62, pharmacy: 0.6 }[b.shop] ?? 1);
     for (const f of [FASCIA[b.shop]].flat()) letters(W, f, cx - cardW / 2 + f.u * cardW, fy + (f.v ?? 0.02), 0.102, f.dep);
     if (b.shop === 'pharmacy') chemistSign(W, cx, fy, cardW);
-    W.run(SHOPP.cornice, [[L0, 0], [L1, 0]], 3.85, stone, 'stone');
+    // Turn the profile in one sweep. Two straight cornices would put
+    // overlapping horizontal ledges at both inside corners.
+    const cornicePath = [[max(L0, -END_WALL), 0], [min(L1, END_WALL), 0]];
+    if (L0 < -END_WALL) cornicePath.unshift([-END_WALL, FRONT - END_START]);
+    if (L1 > END_WALL) cornicePath.push([END_WALL, FRONT - END_START]);
+    W.run(SHOPP.cornice, cornicePath, 3.85, stone, 'stone');
     W.run(prof([0, 0], [0.38, 0], [0.38, 0.012], [0, 0.04]), [[L0, 0], [L1, 0]], 4.13, 0x4a4f52, 'metal');
     drip(level, W.at(L0, 0, 0.38), W.at(L1, 0, 0.38), 4.13);
     // Gooseneck lamps light the painted laundry board.
@@ -2321,8 +2334,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       glass(W, door, dy + 0.3, dz - 0.03, dw - 0.2, dh - 1.05, dryGlass);
       W.box(door, dy + 0.3, dz - 0.025, 0.02, dh - 1.05, 0.025, paint, 'enamel');
       // Brass letter plate with its hinged flap, knob and escutcheon.
-      W.box(door, FOOT + 0.88, dz + 0.006, 0.3, 0.075, 0.008, 0xc7a55a, 'metal', 0.002);
-      W.box(door, FOOT + 0.88, dz + 0.012, 0.25, 0.035, 0.006, 0xb89547, 'metal', 0.002);
+      W.box(door, FOOT + 0.88, dz + 0.014, 0.3, 0.075, 0.008, 0xc7a55a, 'metal', 0.002);
+      W.box(door, FOOT + 0.88, dz + 0.021, 0.25, 0.035, 0.006, 0xb89547, 'metal', 0.002);
       W.rod([door - 0.33, 1.05, dz], [door - 0.33, 1.05, dz + 0.06], 0.008, 0xc7a55a, 'metal', 8);
       W.rod([door - 0.33, 1.05, dz + 0.06], [door - 0.33, 1.05, dz + 0.075], 0.03, 0xc7a55a, 'metal', 12, 0.022);
       W.box(door - 0.33, 0.95, dz + 0.004, 0.03, 0.06, 0.006, 0xc7a55a, 'metal');
@@ -2468,7 +2481,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     print.shape(id, g.translate((a + c) / 2, (y0 + y1) / 2, z).applyMatrix4(W.m), [0, 0, min(1, (c - a) / 5), 1]);
     W.run(prof([0, 0], [0.13, 0], P.ovolo(0.13, 0, 0.2, 0.1, 4), [0.2, 0.26], [0, 0.26]), [[a - 0.05, z - 0.02], [c + 0.05, z - 0.02]], y1, 0x80868a, 'paint');
     for (const e of [a, c]) {
-      W.box(e, (y0 + y1) / 2, z - 0.005, 0.07, h, 0.012, 0x5d6367, 'metal');
+      W.box(e, (y0 + y1) / 2, z - 0.005, 0.05, h, 0.012, 0x5d6367, 'metal');
       for (const k of sides) W.box(e + k * 0.03, (y0 + y1) / 2, z + 0.012, 0.01, h, 0.035, 0x5d6367, 'metal');
     }
     W.box((a + c) / 2, y0 + 0.04, z + 0.012, c - a - 0.04, 0.07, 0.03, 0x9aa0a3, 'metal', 0.006);
@@ -2917,7 +2930,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // the counter with its till and lottery terminal, the tobacco gantry.
   function mart(W, x0, x1, door, zf, zb) {
     const green = 0x1f6b46;
-    W.box((x0 + x1) / 2, 2.38, zb + 0.045, x1 - x0, 0.16, 0.01, green, 'laminate');
+    W.box((x0 + x1) / 2, 2.38, zb + 0.032, x1 - x0, 0.16, 0.01, green, 'laminate');
     for (const e of [x0, x1]) W.box(e + (e === x0 ? 0.025 : -0.025), 2.38, (zf + zb) / 2, 0.01, 0.16, zb - zf, green, 'laminate');
     // Chillers on the back wall by the door.
     const c0 = x0 + 0.15, c1 = x0 + 2.85;
@@ -3133,8 +3146,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
   // The contact and messenger wires end on the terrace piers here.
   const ANCHOR_Z = 21.7;
   function endTerrace(s) {
-    const b = TERRACE, z0 = 12.9, len = FACE - z0;
-    const W = wallSpace(d, s * 32.61, z0 + len / 2, -s * PI / 2);
+    const b = TERRACE, z0 = END_START, len = FACE - z0;
+    const W = wallSpace(d, s * END_WALL, z0 + len / 2, -s * PI / 2);
     const lx = u => s * (u - len / 2), top = b.top, cornice = top - 0.75;
     const span = (a, c) => [min(lx(a), lx(c)), max(lx(a), lx(c))];
     const wallBox = (u0, u1, y0, y1) => level.box(b.wall, s * 32.81, (y0 + y1) / 2, z0 + (u0 + u1) / 2, 0.4, y1 - y0, u1 - u0, { ...trim, uv: 2 });
@@ -3179,7 +3192,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.frame(SHOPP.bolection, lx(mid), 3.5, t1 - g0, 0.68, 0.1, paint, 'enamel');
     W.card(lit, 'terminus', lx(mid), 3.5, 0.101, t1 - g0 - 0.06, 0.62);
     letters(W, { text: 'TIDEWAY TERMINAL', font: 'bold PX sans-serif', cap: 0.24, face: hdr(0xffffff, 2.2), kind: 'light', side: 0x1d2b3a }, fa + 0.37 * (fc - fa), 3.52, 0.102);
-    W.run(SHOPP.cornice, [[-len / 2, 0], [len / 2, 0]], 3.85, b.trim, 'stone');
     // Office window: mullions, transom and a panelled stallriser; behind,
     // the counter, the clerk's wall and the posters in the window.
     const og = -0.03, wk = (g1 - g0) / 4;
@@ -3488,7 +3500,11 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     for (let k = -2; k * w < b1 - b0; k++) {
       const c = (k & 1 ? [0.02, 0.02, 0.02] : [0.85, 0.62, 0.05]), zc = z => Math.min(b1, Math.max(b0, z));
       const za = b0 + k * w, lean = y1 - y0;
-      chevrons.push({ p: [[fx, y0, zc(za)], [fx, y0, zc(za + w)], [fx, y1, zc(za + w + lean)], [fx, y1, zc(za + lean)]], c: [c, c, c, c], n: [-s, 0, 0] });
+      // The stripes narrow to triangles at the two clipped ends.
+      const p = [[fx, y0, zc(za)], [fx, y1, zc(za + w + lean)]];
+      if (zc(za + w) - zc(za) > 1e-6) p.splice(1, 0, [fx, y0, zc(za + w)]);
+      if (zc(za + w + lean) - zc(za + lean) > 1e-6) p.push([fx, y1, zc(za + lean)]);
+      if (p.length >= 3) chevrons.push({ p, c: [c, c, c, c], n: [-s, 0, 0] });
     }
     d.add(quads(chevrons), 0xffffff, 'enamel');
     d.box(X(0.03), y1 + 0.06, 21.5, 0.1, 0.08, 0.12, 0x1a1c1d, 'powder', 0.008);
@@ -3798,7 +3814,7 @@ export function stopBays(level, d, put, lit, bays) {
       // panes lit from inside; a blind is half down in some of them.
       for (const y of [sill, head]) side(t, zc, y, 0.03, len - 0.1, 0.06, 0.06, frame, 'metal');
       const panes = max(2, round((len - 0.1) / 1.25)), w = (len - 0.1) / panes;
-      for (let i = 0; i <= panes; i++) side(t, z0 + 0.05 + i * w, (sill + head) / 2, 0.03, 0.05, head - sill, 0.06, frame, 'metal');
+      for (let i = 0; i <= panes; i++) side(t, z0 + 0.05 + i * w, (sill + head) / 2, 0.03, 0.05, head - sill - 0.06, 0.06, frame, 'metal');
       for (let i = 0; i < panes; i++) {
         const z = z0 + 0.05 + (i + 0.5) * w, h = abs((sin((i + b * 7 + t * 3) * 78.233) * 43758.5453) % 1);
         const g = pane(w - 0.05, sill + 0.03, head - 0.03, h).rotateY((t * PI) / 2);
@@ -3987,7 +4003,7 @@ export function hallFrontage(level, d, { lit, print, rooms }, bays) {
   const canopies = low.filter(([a, b]) => b - a > 3.2);
   for (const [a, b] of canopies) {
     const cx = (a + b) / 2, L = b - a - 0.1, y = 3.14, dep = 1.05;
-    d.box(cx, y, F + dep / 2, L, 0.02, dep, 0x1d2226, 'glass');
+    d.box(cx, y, F + dep / 2, L, 0.02, dep - 0.11, 0x1d2226, 'glass');
     drip(level, [cx - L / 2, 0, F + dep], [cx + L / 2, 0, F + dep], y - 0.08);
     for (const e of sides) drip(level, [cx + e * L / 2, 0, F + 0.1], [cx + e * L / 2, 0, F + dep], y - 0.01);
     d.box(cx, y - 0.03, F + dep - 0.03, L + 0.02, 0.1, 0.06, frame, 'metal', 0.006);

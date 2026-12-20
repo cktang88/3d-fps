@@ -364,12 +364,19 @@ function inflate(g, dist) {
 }
 
 // A quad grid through rows x cols points.
-function grid(rows, cols, at) {
+function grid(rows, cols, at, tip) {
   const pos = [], idx = [];
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) pos.push(...at(i, j));
   for (let i = 0; i + 1 < rows; i++) for (let j = 0; j + 1 < cols; j++) {
     const a = i * cols + j, b = a + 1, c = a + cols, e = c + 1;
     idx.push(a, b, e, a, e, c);
+  }
+  // At the crown the entire last row converges to one point. Close
+  // the strip with a fan instead of a row of zero-width quads.
+  if (tip) {
+    const end = rows * cols;
+    pos.push(...tip);
+    for (let i = end - cols; i < end - 1; i++) idx.push(i, i + 1, end);
   }
   return surface(pos, idx);
 }
@@ -528,7 +535,13 @@ function slice(outline, holes = [], xs = [], ys = []) {
         if (GX[i + 1] < x1) poly = clip(poly, 0, GX[i + 1], false);
         if (GY[j] > y0) poly = clip(poly, 1, GY[j], true);
         if (GY[j + 1] < y1) poly = clip(poly, 1, GY[j + 1], false);
-        for (let k = 1; k + 1 < poly.length; k++) tris.push([poly[0], poly[k], poly[k + 1]]);
+        // A cut through a vertex can emit that vertex twice. Cull the
+        // resulting lines before projecting them onto the curved cab.
+        for (let k = 1; k + 1 < poly.length; k++) {
+          const a = poly[0], b = poly[k], c = poly[k + 1];
+          const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+          if (Math.abs(area) > 1e-11) tris.push([a, b, c]);
+        }
       }
     }
   }
@@ -1462,7 +1475,9 @@ function cabEnd(c, k) {
   d.add(inflate(zone([2.86, 2.875, GLASS_TOP]), 0.002), black, 'enamel');
   d.add(inflate(warped([foot, j => foot(j) + 0.03, j => foot(j) + 0.06]), 0.002), black, 'enamel');
   d.add(zone([GLASS_TOP, ...ys(GLASS_TOP, ROOF.crown), ROOF.crown]), ivory, 'enamel');
-  d.add(zone([ROOF.crown, ...ys(ROOF.crown, TRAM.roof), TRAM.roof]), 0x8a9193, 'powder');
+  const brow = [ROOF.crown, ...ys(ROOF.crown, TRAM.roof)], plans = brow.map(planRow);
+  d.add(face(grid(brow.length, n, (i, j) => onNose(brow[i], plans[i][j]),
+    at(pillarAt(TRAM.roof), TRAM.roof, 0)), outward), 0x8a9193, 'powder');
 
   const badge = (outline, lift, color, kind = 'enamel', step = 0.05, holes = []) => {
     const vs = outline.map(p => p[0]), hs = outline.map(p => p[1]), xs = [], yy = [];
