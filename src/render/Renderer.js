@@ -474,25 +474,25 @@ export class Renderer {
     r.shadowMap.type = THREE.PCFShadowMap; // PCFSoft was removed in r18x; PCF + shadow.radius gives soft edges
     r.info.autoReset = false;
     // Install inside drawBatchRuns so each camera filters only its final tile ranges.
-    // Leave the normal draw path untouched on CPU-bound devices.
+    // URL overrides are for comparisons. Never overwrite the saved preference at boot.
     const query = new URLSearchParams(globalThis.location?.search);
     const mode = query.get('fastrender');
-    if (mode === '1' || mode === 'batch') {
-      const depot = (query.get('map') || 'depot') === 'depot';
-      this.fastRender = installTriangleFilter(r, {
-        pixelCenters: true,
-        // Only opt in patched shaders whose vertices keep their authored positions.
-        rigid: (object, material) => {
-          if (!depot || material.transparent || material.userData.windMargin || material.userData.wireAA) return false;
-          if (object.userData.drawRuns) return true;
-          for (let p = object.parent; p; p = p.parent) if (p === this.viewScene) return true;
-          return false;
-        },
-      });
-      Object.assign(this.fastRender, {
-        triangles: mode === '1', batch: true, batchPacks: 0, batchReuses: 0, runsMerged: 0,
-      });
-    }
+    const depot = (query.get('map') || 'depot') === 'depot';
+    this.fastRender = installTriangleFilter(r, {
+      pixelCenters: true,
+      // Only opt in patched shaders whose vertices keep their authored positions.
+      rigid: (object, material) => {
+        if (!depot || material.transparent || material.userData.windMargin || material.userData.wireAA) return false;
+        if (object.userData.drawRuns) return true;
+        for (let p = object.parent; p; p = p.parent) if (p === this.viewScene) return true;
+        return false;
+      },
+    });
+    Object.assign(this.fastRender, {
+      enabled: mode === '0' ? false : mode === 'batch' || mode === '1' || settings.fastRender !== false,
+      triangles: mode === '1' || (mode !== 'batch' && settings.fastRenderTriangles === true),
+      batch: true, batchPacks: 0, batchReuses: 0, runsMerged: 0,
+    });
     // Every pass (world, AO, probes, scope, shadows) draws only the visible
     // tile runs of merged static batches.
     r.renderBufferDirect = drawBatchRuns(r.renderBufferDirect, this.fastRender);

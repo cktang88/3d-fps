@@ -15,9 +15,38 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript(() => { window.__qaFixedDt = 1 / 60; window.__qaSkipRender = true; });
-  await page.goto(server.resolvedUrls.local[0] + '?fastrender=1');
+  const quality = process.argv.includes('--ultra') ? 3 : 2;
+  await page.addInitScript(quality => {
+    window.__qaFixedDt = 1 / 60;
+    window.__qaSkipRender = true;
+    // An existing profile without FastRender preferences should inherit the defaults.
+    if (!localStorage.getItem('ironline.settings'))
+      localStorage.setItem('ironline.settings', JSON.stringify({ quality, qualityAuto: false }));
+  }, quality);
+  await page.goto(server.resolvedUrls.local[0]);
   await page.waitForFunction(() => window.__game?.menu, null, { timeout: 240000 });
+  const initial = await page.evaluate(() => {
+    const g = window.__game, fast = g.renderer.fastRender;
+    g.menu.open(false, 'settings');
+    const batching = g.menu.main.querySelector('[data-set="fastRender"]');
+    const filter = g.menu.main.querySelector('[data-set="fastRenderTriangles"]');
+    const snapshot = () => [batching.checked, filter.checked, filter.disabled, fast.enabled, fast.triangles];
+    const before = snapshot();
+    filter.click();
+    const both = snapshot();
+    batching.click();
+    const off = snapshot();
+    const saved = JSON.parse(localStorage.getItem('ironline.settings'));
+    batching.click();
+    const restored = snapshot();
+    filter.click();
+    return { quality: g.settings.quality, before, both, off, restored, saved: [saved.fastRender, saved.fastRenderTriangles] };
+  });
+  assert.deepEqual(initial, {
+    quality, before: [true, false, false, true, false], both: [true, true, false, true, true],
+    off: [false, false, true, false, true], restored: [true, true, false, true, true], saved: [false, true],
+  });
+  console.log('Video switches passed on', quality === 3 ? 'Ultra' : 'High');
   await page.evaluate(async () => {
     const g = window.__game;
     g.menu.close();

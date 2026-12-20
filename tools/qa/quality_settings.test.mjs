@@ -16,6 +16,7 @@ function panel(tier, preferences = {}) {
   let saved;
   globalThis.localStorage = { getItem: () => saved, setItem: (_, data) => { saved = data; } };
   const renderer = {
+    fastRender: { enabled: s.fastRender, triangles: s.fastRenderTriangles },
     gpuInfo: { tier }, capabilities: { getMaxAnisotropy: () => 1 },
     applySettings() {
       this.upscaling = s.upscaling;
@@ -27,6 +28,8 @@ function panel(tier, preferences = {}) {
   const menu = Object.assign(Object.create(Menu.prototype), { s, game: { renderer, assets, audio: { ui() {} } } });
   const adaptive = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'adaptiveQuality' } });
   const dynamic = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'dynamicRes' } });
+  const batching = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'fastRender' } });
+  const filter = Object.assign(new EventTarget(), { type: 'checkbox', dataset: { set: 'fastRenderTriangles' } });
   const scale = {}, resolution = {}, note = {}, groups = { quality: [], upscaling: [] };
   const buttons = menu.settingsHtml().matchAll(/<button class="(on|)" data-seg="(quality|upscaling)" data-v="([^"]+)">([^<]+)<\/button>/g);
   for (const [, selected, seg, v, textContent] of buttons) {
@@ -40,14 +43,15 @@ function panel(tier, preferences = {}) {
   const controls = {
     '[data-texture-notice]': note, '[data-set="adaptiveQuality"]': adaptive, '[data-resinfo]': resolution,
     '[data-set="dynamicRes"]': dynamic, '[data-set="renderScale"]': scale,
-    'input[data-set]': [adaptive, dynamic], '[data-seg]': [...groups.quality, ...groups.upscaling],
+    '[data-set="fastRender"]': batching, '[data-set="fastRenderTriangles"]': filter,
+    'input[data-set]': [adaptive, dynamic, batching, filter], '[data-seg]': [...groups.quality, ...groups.upscaling],
     '[data-seg="quality"]': groups.quality, '[data-seg="upscaling"]': groups.upscaling,
   };
   menu.main = { querySelector: key => controls[key], querySelectorAll: key => controls[key] ?? [] };
   menu.bindPage();
   const select = (value, key = 'quality') => groups[key].find(b => b.dataset.v === value).dispatchEvent(new Event('click'));
   const active = key => groups[key].filter(b => b.classList.contains('on')).map(b => b.textContent);
-  return { s, adaptive, dynamic, scale, menu, resolution, note, select, active };
+  return { s, adaptive, dynamic, batching, filter, scale, menu, resolution, note, select, active };
 }
 
 test('returning to Auto uses the detected tier, updates resolution and preserves explicit scaling', () => {
@@ -107,5 +111,27 @@ test('Dynamic locks the switch on without replacing the saved fixed-mode prefere
     select('dynamic', 'upscaling');
     assert.deepEqual([dynamic.disabled, dynamic.checked], [true, true]);
     assert.equal(loadSettings().dynamicRes, dynamicRes);
+  }
+});
+
+test('FastRender is on by default and stays off across preset changes until re-enabled', () => {
+  for (const tier of [0, 1, 2, 3]) {
+    const { menu, batching, filter, select } = panel(tier);
+    const toggle = el => { el.checked = !el.checked; el.dispatchEvent(new Event('input')); };
+    const fast = menu.game.renderer.fastRender;
+    assert.deepEqual([batching.checked, filter.checked, filter.disabled], [true, false, false]);
+    toggle(filter);
+    assert.equal(fast.triangles, true);
+    toggle(batching);
+    assert.deepEqual([fast.enabled, filter.checked, filter.disabled], [false, false, true]);
+    for (const preset of ['2', '3', 'auto']) {
+      select(preset);
+      const saved = loadSettings();
+      assert.deepEqual([saved.fastRender, saved.fastRenderTriangles], [false, true]);
+      assert.deepEqual([batching.checked, filter.disabled], [false, true]);
+    }
+    toggle(batching);
+    assert.deepEqual([fast.enabled, filter.checked, filter.disabled], [true, true, false]);
+    assert.equal(loadSettings().fastRender, true);
   }
 });
