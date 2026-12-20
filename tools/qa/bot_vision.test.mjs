@@ -183,17 +183,22 @@ async function duels() {
     nav.removeAgent(bot.agent);
     return hits / 8;
   };
-  // Mean hits per second over three open lines, twice each.
-  const rate = (diff, d, strafe) => {
-    const lines = [pair(d), pair(d), pair(d)];
+  // Reuse the same sightlines at each range. A new nav edge can change
+  // which lines are drawn, and comparing different lanes confounds aim
+  // with sightline, viewing angle and cover during a strafe.
+  const sample = d => Array.from({ length: 12 }, () => pair(d));
+  const rate = (diff, lines, strafe) => {
     let sum = 0;
     for (const line of lines) for (let r = 0; r < 2; r++) sum += duel(diff, strafe, line);
-    return sum / 6;
+    return sum / (2 * lines.length);
   };
   try {
+    const near = rate('veteran', sample(10), false);
+    const midLines = sample(20), mid = rate('veteran', midLines, false);
+    const farLines = sample(45);
     return {
-      near: rate('veteran', 10, false), mid: rate('veteran', 20, false), far: rate('veteran', 45, false),
-      strafe: rate('veteran', 20, true), regularFar: rate('regular', 45, false),
+      near, mid, far: rate('veteran', farLines, false),
+      strafe: rate('veteran', midLines, true), regularFar: rate('regular', farLines, false),
     };
   } finally {
     Math.random = random;
