@@ -110,6 +110,28 @@ and 71 ms after. A later task for physics still took 240 ms.
 node --test tools/perf/effect_bake.test.mjs tools/qa/{impact_fx.test,explosion_motion,flash_motion}.mjs
 ```
 
+### Panoramas
+
+Tideway uses a 2K sunset photograph. The other sites use packed skies
+unless the library is unavailable. For the original HDR files, a worker
+runs Three's decoder, locates the sun, shifts the panorama by a whole
+number of columns and builds the clamped lighting copy. The displayed
+sky remains full resolution. Only software rendering uses a smaller
+lighting copy. Two contiguous row copies replace a remainder and a channel
+loop at every pixel of the rotation.
+
+The original file stays available during decoding, so a failed worker
+can use it locally. The worker transfers the two half-float arrays.
+GPU filtering still runs on the WebGL thread with a task boundary before
+and after it. The test checks the two photographs, the four lighting
+buffers, color spaces, orientation and recovered lighting values. A
+profiled 371 ms HDR parse on the main thread disappeared from the next
+Tideway load. Image uploads and GPU filtering have separate costs.
+
+```sh
+node --test tools/perf/panorama.test.mjs tools/qa/{skies,sky_meter}.test.mjs
+```
+
 ### Lamps and 2D canvases
 
 Lamp emission depends on each browser’s lettering and canvas pixels. Keep

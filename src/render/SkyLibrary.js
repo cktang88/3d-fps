@@ -120,9 +120,9 @@ export async function loadSkyLibrary(mapId, budget=6000) {
 // Convolve only at boot and on a change of cloud photograph, never in play.
 // Release the previous render target, including its framebuffer. Both scenes
 // point at the same result. No material needs a different sampler variant.
-export function filterEnvironment(level, hdr) {
+export function filterEnvironment(level, hdr, prepared) {
   const renderer=level.game.renderer;
-  const source=clampedHDR(hdr,6,renderer.gpuInfo?.software);
+  const source=prepared ?? clampedHDR(hdr,6,renderer.gpuInfo?.software);
   const pmrem=new THREE.PMREMGenerator(renderer.renderer);
   const previous=level.filteredSky;
   try {

@@ -48,10 +48,8 @@ export function orientHDR(tex, targetPhi, anchor) {
     for (let y = 0; y < h; y++) {
       const o = y * w * ch;
       row.set(data.subarray(o, o + w * ch));
-      for (let x = 0; x < w; x++) {
-        const src = ((x + s) % w) * ch;
-        for (let c = 0; c < ch; c++) data[o + x * ch + c] = row[src + c];
-      }
+      data.set(row.subarray(s * ch), o);
+      data.set(row.subarray(0, s * ch), o + (w - s) * ch);
     }
     tex.needsUpdate = true;
   }

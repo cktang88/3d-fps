@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const BASE = './assets/';
 
@@ -127,7 +126,7 @@ export class Assets {
     this._files = new Map(); // texture source -> [texture, file] until releaseDecoded
     this._decoding = new Set(); // decodes not yet uploaded (decodeAhead)
     this.decodeStats = { started: 0, fromBitmap: 0, fromImage: 0, released: 0 };
-    this.hdr = new HDRLoader(this.manager);
+    this.files = new THREE.FileLoader(this.manager).setResponseType('arraybuffer');
     this.models = {};
     this.textures = {};
     this.loadingTextures = new Map();
@@ -280,12 +279,10 @@ export class Assets {
     return set;
   }
 
-  async hdri(path) {
+  async data(path, decode) {
     this.total++;
     try {
-      const t = await this.hdr.loadAsync(BASE + path);
-      t.mapping = THREE.EquirectangularReflectionMapping;
-      return t;
+      return await decode(await this.files.loadAsync(BASE + path));
     } finally { this._tick(path); }
   }
 }

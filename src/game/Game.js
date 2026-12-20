@@ -15,6 +15,7 @@ import { lodReady, lodCacheLoad, lodCacheSave, installShadowProxyLayer, consolid
 import { bakeCacheSave } from '../render/BakeCache.js';
 import { lampBakeLoad } from '../world/LampBake.js';
 import { lightingData } from '../render/LightingData.js';
+import { loadPanorama } from '../render/LoadPanorama.js';
 import { loadSkyLibrary } from '../render/SkyLibrary.js';
 import { decodeContacts, installContacts } from '../render/ContactAtlas.js';
 import { loadDaylight } from '../render/Daylight.js';
@@ -170,8 +171,9 @@ export class Game {
     this.gunModels = new GunModels(this.assets);
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
-      loadSkyLibrary(this.level.mapId).then(async library =>
-        library ?? { hdr: await this.assets.hdri(levelHDRI(this.level.mapId)) }),
+      loadSkyLibrary(this.level.mapId).then(library =>
+        library ?? this.assets.data(levelHDRI(this.level.mapId),
+          bytes => loadPanorama(bytes, this.level.mapId, this.renderer.gpuInfo?.software))),
       lightingData('contacts',this.level.mapId,decodeContacts),
       this.materials.load(),
       this.level.loadProps(this.assets),
@@ -203,7 +205,7 @@ export class Game {
     }
     this.assets.decodeAheadFor(this.level.group); // the level's textures decode off the main thread (core/Assets.js)
     await yieldTask();
-    await this.level.setupEnvironment(sky.hdr, sky.records ? sky : null);
+    await this.level.setupEnvironment(sky.hdr, sky);
     // Rainy night port: fog halos round the lamps and a wider bloom (render/LampHalos.js).
     this.lampHalos = installLampHalos(this);
     if (this.lampHalos && this.mapId === 'tideway') this.renderer.nightBloom();

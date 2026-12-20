@@ -1996,7 +1996,8 @@ export class Level {
   }
 
   /** Environment: HDRI sky (grounded skybox), IBL, low golden sun with shadows, height fog, shafts. */
-  async setupEnvironment(hdr, skyLibrary = null) {
+  async setupEnvironment(hdr, prepared = null) {
+    const skyLibrary = prepared?.records ? prepared : null;
     const g = this.game, scene = g.renderer.scene;
     // Baked lamp light and scene probes (LampBake.js, render/SceneProbes.js):
     // both before any program compiles, which then carries their code.
@@ -2023,14 +2024,17 @@ export class Level {
     // pours through the warehouse's south windows).
     const targetPhi = Math.atan2(0.89, -0.45);
     this.skyLibrary = skyLibrary;
-    const info = orientHDR(hdr, targetPhi, skyLibrary?.records[skyLibrary.kind]);
-    if (!skyLibrary && this.mapId !== 'tideway') maskSolarCore(hdr, info);
+    const info = prepared?.info ?? orientHDR(hdr, targetPhi, skyLibrary?.records[skyLibrary.kind]);
+    if (!prepared?.info && !skyLibrary && this.mapId !== 'tideway') maskSolarCore(hdr, info);
     this.skyHdr = hdr; // the sky reflection grade reads it (Conditions.js)
     const arctic = this.mapId === 'keel';
     const daylight = this.mapId === 'saffron' || this.mapId === 'orchard', dusk = this.mapId === 'tideway', mountain = this.mapId === 'caldera';
     this.hdrInfo = info;
     // IBL from a sun-clamped copy (the sun is a real shadowed light; leaving it in the IBL leaks light indoors).
-    filterEnvironment(this,hdr);
+    await yieldTask();
+    filterEnvironment(this, hdr, prepared?.lighting);
+    if (prepared?.lighting) delete prepared.lighting;
+    await yieldTask();
     scene.environmentIntensity = daylight ? 0.60 : dusk ? 0.32 : mountain ? 0.52 : 0.42;
     // Grounded skybox: HDR projected onto a dome so its field horizon reads as real ground.
     const sky = new GroundedSkybox(hdr, 14, 600, 48);
