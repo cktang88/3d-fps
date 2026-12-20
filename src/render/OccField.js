@@ -13,8 +13,8 @@ import * as THREE from 'three';
  * RGBA half-float texture over the map, one texel per cell (about 25 cm):
  *   r  top of the solid run that rises from the column's lowest point
  *      (ground, and whatever stands on it: kerb, container, wall, plinth)
- *   g  bottom of the next solid above (a ceiling, canopy or overhang)
- *   b  its top
+ *   g  coverage times the bottom of the next solid above (a ceiling, canopy or overhang)
+ *   b  coverage times its top
  *   a  1 where there is such an overhead (its mips: the covered share)
  * Colliders model what bullets and players meet, so they match what is
  * seen; clip barriers and glass are left out. The unify pass (Materials.js)
@@ -28,7 +28,7 @@ export const OCC_EMPTY_LOW = -64;
 export const OCC_EMPTY_HIGH = 256;
 
 const blank = new THREE.DataTexture(new Uint16Array([
-  THREE.DataUtils.toHalfFloat(OCC_EMPTY_LOW), THREE.DataUtils.toHalfFloat(OCC_EMPTY_HIGH), THREE.DataUtils.toHalfFloat(OCC_EMPTY_HIGH), THREE.DataUtils.toHalfFloat(0),
+  THREE.DataUtils.toHalfFloat(OCC_EMPTY_LOW), 0, 0, THREE.DataUtils.toHalfFloat(0),
 ]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
 blank.needsUpdate = true;
 
@@ -241,30 +241,27 @@ export function buildOccField(physics, { cell = 0.25, maxCells = 1.1e6, margin =
     const n = cols.n[c], base = c * CAP * 2, o = c * 4;
     if (n) filled++;
     lvl0[o] = n ? cols.v[base + 1] : OCC_EMPTY_LOW;
-    lvl0[o + 1] = n > 1 ? cols.v[base + 2] : OCC_EMPTY_HIGH;
-    lvl0[o + 2] = n > 1 ? cols.v[base + 3] : OCC_EMPTY_HIGH;
+    lvl0[o + 1] = n > 1 ? cols.v[base + 2] : 0;
+    lvl0[o + 2] = n > 1 ? cols.v[base + 3] : 0;
     lvl0[o + 3] = n > 1 ? 1 : 0;
   }
-  // Mips. r: mean height, so a long step or a wide lobe reads the average
-  // over its footprint and thin solids fade with range instead of being
-  // stepped over (a saw-tooth along their reflections). g/b: the span of
-  // the overheads present (lowest bottom, highest top), a: the share of the
-  // footprint that has one, so a slim beam or a leaning pole overhead
-  // reflects as a faint continuous line, not broken dashes.
+  // Store zero heights for empty columns. Averaging all channels then
+  // gives the ground height, the two coverage-weighted heights overhead
+  // and the covered fraction of the footprint at every mip.
   const toHalf = (f) => { const u = new Uint16Array(f.length); for (let i = 0; i < f.length; i++) u[i] = H(f[i]); return u; };
   const mips = [{ data: toHalf(lvl0), width: nx, height: nz }];
   for (let src = lvl0, w = nx, h = nz; w > 1 || h > 1;) {
     const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1), dst = new Float32Array(w2 * h2 * 4);
     for (let k = 0; k < h2; k++) for (let i = 0; i < w2; i++) {
-      let r = 0, a = 0, lo = OCC_EMPTY_HIGH, hi = -Infinity;
+      let r = 0, a = 0, lo = 0, hi = 0;
       for (let dk = 0; dk < 2; dk++) for (let di = 0; di < 2; di++) {
         const o = (Math.min(w - 1, 2 * i + di) + w * Math.min(h - 1, 2 * k + dk)) * 4;
         r += src[o]; a += src[o + 3];
-        if (src[o + 3] > 0) { lo = Math.min(lo, src[o + 1]); hi = Math.max(hi, src[o + 2]); }
+        lo += src[o + 1]; hi += src[o + 2];
       }
       const o = (i + w2 * k) * 4;
       dst[o] = r / 4; dst[o + 3] = a / 4;
-      dst[o + 1] = lo; dst[o + 2] = hi > -Infinity ? hi : OCC_EMPTY_HIGH;
+      dst[o + 1] = lo / 4; dst[o + 2] = hi / 4;
     }
     mips.push({ data: toHalf(dst), width: w2, height: h2 });
     src = dst; w = w2; h = h2;
@@ -296,6 +293,7 @@ export function occFieldAt(x, z) {
   const i = Math.floor((x - b.x) * b.z * nx), k = Math.floor((z - b.y) * b.w * nz);
   if (i < 0 || k < 0 || i >= nx || k >= nz) return null;
   const F = THREE.DataUtils.fromHalfFloat, o = (i + nx * k) * 4;
+  if (!d[o + 3]) return [F(d[o]), OCC_EMPTY_HIGH, OCC_EMPTY_HIGH];
   return [F(d[o]), F(d[o + 1]), F(d[o + 2])];
 }
 
@@ -328,9 +326,10 @@ float occReflect(vec3 P, vec3 R, float rough, float steps) {
     vec3 Q = P + R * (d - 0.5 * seg);
     vec2 uv = (Q.xz - uOccBox.xy) * uOccBox.zw;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-    // The step's length, or the lobe's width at this range if wider, sets
-    // the footprint the solid's height is averaged over.
-    float foot = max(0.8 * seg, d * (0.03 + 0.6 * rough * rough));
+    // Use a narrow footprint across the ray. Blurring the full length
+    // of a long step would pull in walls metres to either side. Keep
+    // the roughness term so wide lobes still spread with distance.
+    float foot = max(0.23 * seg, d * (0.03 + 0.6 * rough * rough));
     float lod = clamp(log2(foot / uOccCell), 0.0, 6.0);
     vec4 m = textureLod(uOccTex, uv, lod);
     // Soft over the height the ray climbs in the step, and the lobe's
@@ -339,17 +338,18 @@ float occReflect(vec3 P, vec3 R, float rough, float steps) {
     // Solid below: ignore the start's own floor (and a collider a few cm
     // proud of the drawn surface); a kerb or a step still counts.
     float below = smoothstep(-wB, wB, m.r - Q.y) * smoothstep(P.y + 0.05, P.y + 0.1, m.r);
-    // Solid overhead (a ceiling, canopy, or the upper part of a wall on a
-    // raised floor), only once the ray is high enough to pass under one
-    // and the footprint holds one. Its span is read from the nearest texel
-    // of that level (spans do not interpolate), weighted by the share of
-    // the footprint covered.
+    // Filter the overhead with the same footprint as the ground. Heights
+    // are premultiplied by coverage, so empty space cannot lift a roof or
+    // drag it down to the floor. A step never selects a single texel.
     float above = 0.0;
-    if (m.a > 0.004 && Q.y > P.y + 0.9) {
-      int L = int(lod);
-      ivec2 sz = textureSize(uOccTex, L);
-      vec2 over = texelFetch(uOccTex, clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1), L).gb;
-      above = smoothstep(-wB, wB, Q.y - over.x) * smoothstep(-wB, wB, over.y - Q.y) * min(1.0, 1.6 * m.a);
+    if (m.a > 0.004 && m.b > (P.y + 0.05) * m.a) {
+      vec2 over = m.gb / m.a;
+      // Test the height swept between ray samples, with a small overlap
+      // so thin ceilings contribute even between steps. Reject the top
+      // of the raised floor the ray starts from, just as for the ground.
+      float sweep = 0.58 * R.y * seg;
+      float meet = smoothstep(-wB, wB, Q.y - over.x + sweep) * smoothstep(-wB, wB, over.y - Q.y + sweep);
+      above = meet * min(1.0, 1.6 * m.a) * smoothstep(P.y + 0.05, P.y + 0.15, over.y);
     }
     // Far solids blur into the rough lobe: their share fades past 8 m.
     occ = max(occ, max(below, above) * (1.0 - 0.45 * smoothstep(8.0, 18.0, d)));

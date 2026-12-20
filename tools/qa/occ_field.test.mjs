@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Mesh, BufferGeometry, Float32BufferAttribute, Quaternion, Vector3 } from 'three';
+import { DataUtils, Mesh, BufferGeometry, Float32BufferAttribute, Quaternion, Vector3 } from 'three';
 import { Physics } from '../../src/core/Physics.js';
 import { buildOccField, clearOccField, occFieldAt, occUniforms, OCC_EMPTY_HIGH } from '../../src/render/OccField.js';
 
@@ -57,4 +57,32 @@ test('occlusion field: ground, container, roof, thin wall, clip and glass', asyn
   near(ramp[0], 0, 0.02, 'ground under ramp');
   near(ramp[2], 0.75, 0.08, 'ramp middle');
   near(occFieldAt(25.5, 0)[2], 1.375, 0.08, 'ramp high end');
+});
+
+test('a partly covered reflection mip retains the height of a thin slab', async t => {
+  const physics = await Physics.create();
+  t.after(() => { physics.world.free(); clearOccField(); });
+  physics.addStaticBox(new Vector3(0, -0.5, 0), new Vector3(8, 0.5, 8));
+  physics.addStaticBox(new Vector3(0, 3.2, 0), new Vector3(1.35, 0.2, 1.75));
+  physics.step(1 / 60);
+  buildOccField(physics, { cell: 0.25 });
+
+  // If empty samples contributed a sentinel to the filtered heights,
+  // the underside would shoot up at the edge of every overhang.
+  let partial = 0;
+  const half = DataUtils.fromHalfFloat;
+  for (const { data } of occUniforms.uOccTex.value.mipmaps) {
+    for (let i = 0; i < data.length; i += 4) {
+      const coverage = half(data[i + 3]);
+      if (coverage === 0) {
+        assert.equal(half(data[i + 1]), 0);
+        assert.equal(half(data[i + 2]), 0);
+      } else {
+        if (coverage < 1) partial++;
+        near(half(data[i + 1]) / coverage, 3, 0.01, 'underside');
+        near(half(data[i + 2]) / coverage, 3.4, 0.01, 'top');
+      }
+    }
+  }
+  assert(partial > 0, 'No partially covered texels in test slab');
 });
