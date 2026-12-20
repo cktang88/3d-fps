@@ -1,12 +1,24 @@
 // Inspect each room from the approach, the working side and the way out.
-// node tools/qa/workplaces.mjs depot [counter clerk ...] [--rain] [--clay]
+// node tools/qa/workplaces.mjs depot [counter clerk ...] [--rain] [--clay] [--native=1080|2160]
 // node tools/qa/workplaces.mjs tideway --overlap  (offline)
 import { execFileSync } from 'node:child_process';
 import { cameraPose } from '../../src/world/MapViews.js';
+import { nativeFrame } from './native_frame.mjs';
 import { clayView } from './map_inspection.mjs';
 
 const cameras = {
   tideway: [
+    ['rackRight',13.16,0,-11.07,11.42,.68,-11.12,65],
+    ['rackLock',10.30,0,-10.61,11.37,.79,-11.04,42],
+    ['rackChain',12.67,0,-11.80,11.469,.312,-10.82,44],
+    ['fare',30.56,0,3.47,32.427,1.1,3.47,49],
+    ['serviceSlip',31.18,0,-3.51,32.427,1.08,-3.54,42],
+    ['lobbyTicket',35.24,0,-10.38,35.25,1.1,-12.46,55],
+    ['caseTicket',-2.56,0,3.57,-1.81,1.1,5.26,57],
+    ['payReader',34.47,0,11.81,33.30,1.09,11.799,42],
+    ['lifeRing',10.64,0,-22.53,9.25,1.27,-21.80,52],
+    ['quayDoor',4.63,0,-15.12,6.15,1.28,-18,66],
+    ['capRail',5.50,3,-19.11,7.48,3.95,-17.48,56],
     ['gully',-1.2,0,20.93, -1,.01,22.76],
     ['trench',-1.5,0,20.48, -1.92,.02,22.66],
     ['case',-.9,.25,16.3, -2.052,1.61,15.7],
@@ -15,6 +27,8 @@ const cameras = {
     ['checkout', -22.42,.12,24.07, -22.66,1.25,25.6],
     // Aim through the grill window at the mirrored east tram doors.
     ['grillGlass', 28,.12,24.84, 17.9,1.38,28.55,54],
+    ['grillChiller',24.30,.12,24.12,23.15,1.22,27.73,52],
+    ['grillCounter',26,.12,24.16,26,1.14,27.10,66],
     ['frontages', -7.62,.25,23.52, -5.15,2.37,25.39],
     ['booth', -29.95,0,16.48, -32.56,1.53,15.42],
     ['newsDoor', 5.93,0,5.22, 7.38,1.38,7.6],
@@ -152,4 +166,5 @@ const job = { map, tag: map+'Work', w: 1088, h: 612, match: false,
   bootSettings: { quality:1, qualityAuto:false, adaptiveQuality:false, fpsCounter:false, dynamicRes:false, upscaling:'off', upscalingAuto:false },
   setup: `{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions()}`,
   script:'__game.level.contactInfo',views };
+nativeFrame(job, args);
 console.log(execFileSync(process.execPath, ['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());

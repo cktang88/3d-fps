@@ -1,3 +1,4 @@
+import {nativeFrame} from './native_frame.mjs';
 // node tools/qa/map_photo.mjs keel [westSpawn winch ...] [--clay] [--default] [--joins | --study] [--native=1080|2160]
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
@@ -14,8 +15,6 @@ const routes={
 };
 if(!routes[map]) throw Error('Expected a map id');
 const names=args.filter(k=>!k.startsWith('--'));
-const native=Number(args.find(k=>k.startsWith('--native='))?.split('=')[1] ?? 0);
-if(![0,1080,2160].includes(native))throw Error('Expected a native height of 1080 or 2160');
 // Match the four frames in docs/maps/studies. Keep the reference camera
 // first, followed by the approaches that reveal gaps and false openings.
 const studies={
@@ -53,17 +52,5 @@ const job={map,tag:map+(walls?'Joins':'Photo'),w:walls?832:1088,h:walls?468:612,
   bootSettings:{quality:1,qualityAuto:false,adaptiveQuality:false,fpsCounter:false,dynamicRes:false,upscaling:'off',upscalingAuto:false},
   setup:args.includes("--default")?"__game.menu.close()":"{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='clear';g.level.beginConditions();}",
   views:sequence};
-if(native){
-  job.tag+=native;
-  job.w=native*16/9;
-  job.h=native;
-  Object.assign(job.bootSettings,{quality:2,renderScale:1,dynamicRes:false,upscaling:'off'});
-  // Never mistake a larger output canvas or an upscaled capture for native detail.
-  for (const v of job.views) if(v.read) v.read=`(()=>{
-    const r=__game.renderer;
-    if(r.upscaling!=='off'||[r.outputSize,r.internalSize].some(s=>s.w!==${job.w}||s.h!==${job.h}))
-      throw Error('Native-resolution check failed');
-    return ${v.read};
-  })()`;
-}
+nativeFrame(job,args);
 console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
