@@ -238,6 +238,9 @@ if (ends.length && ends.some((n,i)=>!Number.isInteger(n)||n<1||n>count||(i>0&&n<
   throw Error('Use increasing frame numbers between 1 and '+count);
 if (!ends.length) for(let end=+stride;end<count;end+=+stride) ends.push(end);
 if (ends.at(-1)!==count) ends.push(count);
+// Software rendering can take seconds per submitted frame. Keep the
+// existing deadline for trace-only jobs and sparse validation poses.
+if (!trace && ends.length>50) job.timeoutS=Math.max(900,180+ends.length*20);
 let cursor=0;
 if (!trace) for (const end of ends) {
   const frames=end-cursor;

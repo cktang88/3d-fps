@@ -77,6 +77,24 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Separate the visual response of blued steel, grips, black polymer and wood in first-person materials. Look for discontinuities across animation, field of view and reload.
 - [ ] Inspect breakable glass before and after impact from both sides. Review complete recorded passages and contact sheets for each map and repeat the release checks.
 
+### From measured size to perceived size
+
+- [x] Inspect the keyboard, desk, mouse and cables at 3840 × 2160. The bevels and wheel survive, but the desk shadow reached only one sample per two keys. Trace cables and feet into the supplied geometry.
+- [x] Budget finer samples where fittings lie just above a small plane. Compare the cable, mat and key layout in the raw atlas, test duplicate geometry and empty plates and check local shadow changes around eight valve nuts. Measure the [six map costs](../tools/lighting/README.md#how-it-works).
+- [ ] Recheck the desk in the final 4K frame and inspect the boundary of the mat and each cable. Check the underside of the handwheel and the raised floor in shaded areas.
+- [x] Confirm the corrected 63 mm gauge. It again reads in bar, but the flat face still looks wrong at this distance. Measure what stands proud of a real regulator body.
+- [ ] Inspect the rebuilt air treatment unit, including the pipe from the wall, the brackets and the coiled return. Keep the hose clear of the steel bumper.
+- [x] Separate smooth paint from the scan of folded steel. Measure normal strength, tone, roughness and the width of the flat parts of the scan. Preserve direction and independent axes when applying normal scales.
+- [ ] Compare the full steel retake and the inner lining with the real containers. Check rust at the fork openings and at both posts of a painted end panel.
+- [x] Follow the Tideway fan connections, wire guard and brackets in rain. Check the thin return angles. At 1088 × 612 the mesh still shows diagonal dots.
+- [x] Fit the two seaward rings against maritime dimensions and a mounted sample. Test the four independent lengths of line, bearing shelf and every band joint. Move two blocked cameras. Repeat all 276 pier and workplace eye samples.
+- [ ] Review the unobstructed front and bracket cameras on the rings, and the longer exposure in the underpass.
+- [x] Review the first paired jar and root checks in Saffron. Inspect the valve gauge and hose in Keel. Match the pump panel slots, gallery wear rows and upper pipe seats in Caldera to their references. See the field reports below.
+- [ ] Recheck the controller artwork and step pattern at 4K. Check point-source clipping at the grove and icy work light in shade and outside.
+- [x] Quantify the [first-person materials](GUN_SURFACES.md) over the triangle area actually used. Test the revised shader and the treatment of small components independently of exposure.
+- [ ] Inspect both rolls of the animated models and check the sight, hands and metal grain in the 24 Hz sequences. Review smooth and rapid changes in brightness.
+- [ ] Compare the gallery by filtering for genuinely matched camera, resolution, weather, light and materials. Keep a separate comparison of the cumulative changes at the same locations.
+
 ### Site checks
 
 The individual reviews record photographic references, dimensions, sightlines, problems in earlier frames, corrections, test commands and open checks. Continue from the [yard office](maps/DEPOT_FIELD.md), [plant](maps/CALDERA_FIELD.md), [winery](maps/ORCHARD_FIELD.md), [shipway](maps/KEEL_FIELD.md), [market](maps/SAFFRON_FIELD.md), [terminal](maps/TIDEWAY_FIELD.md), [street](maps/TIDEWAY_STREET_FIELD.md) or [harbour](maps/TIDEWAY_HARBOUR_FIELD.md).
