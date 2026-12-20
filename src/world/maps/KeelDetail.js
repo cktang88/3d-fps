@@ -509,12 +509,6 @@ function ribs(d) {
       }
       d.box(x,.084,z,1.256,.152,1.384,0x414d52,'metal');
       d.box(x,3.81,z,.979,.039,1.165,cold);
-      // Small brackets tie the loose plating to the curved frame.
-      if(s===t) for (let k=0;k<4;k++) {
-        const y=k*1.42+4.55;
-        const reach=y<7.52?8.5+1.88*(y-3.71)/3.81:10.38+.5*(y-7.52)/3.34;
-        d.box(x,y,(reach+9.87)*.5*t,.073,.052,Math.abs(reach-9.87)+.046,rust);
-      }
     }
   }
   for(const s of sides) {
@@ -528,7 +522,7 @@ function ribs(d) {
         d.box(u,10.18,t*4,.149,.099,.68,ink);
         for(const h of [8.37,9.45]) {
           const q=t*(10.38+0.5*(h-7.52)/3.34);
-          d.box(u,h,q,.607,.036,.722,cold,'metal');
+          d.box(u,h,q,.455,.023,.722,cold,'metal');
         }
       }
       for(let j=-3;j<=3;j++)d.box(u,10.323,j*2.83,.437,.214,.037,rust);

@@ -99,6 +99,17 @@ export function fitDryDock(level,plate,{teal,oxide,safety,snow,ice,white}) {
     level.wall(oxide,-18,z,18,z,0,4.42,0.42,
       cuts.map(({x,w})=>({at:18+x,w,y0:0,y1:3.08})),
       {doorFrame:steel,name:'Hull cut'});
+    // The yard face is flush plate with a modest welded seam. The
+    // opposite face shows the two angles bracing each lower strake.
+    const [a,b]=[...cuts].sort((a,b)=>a.x-b.x);
+    for(const [left,right] of [[-18,a.x-a.w/2-.1],[a.x+a.w/2+.1,b.x-b.w/2-.1],[b.x+b.w/2+.1,18]]) {
+      const x=.5*(left+right), width=right-left;
+      art(oxide,x,2.087,z+.211*s,width,.012,.006);
+      for(const y of [.893,2.479]) {
+        art(oxide,x,y,z-.246*s,width,.012,.083);
+        art(oxide,x,y-.025,z-.280*s,width,.048,.011);
+      }
+    }
     for (const t of sides) {
       // A continuous rub rail marks the top edge above both openings.
       art(dark,0,4.301,z+t*.228,35.92,.058,.062);

@@ -429,6 +429,69 @@ test('Keel working routes', async t => {
     t.diagnostic(tests+' print to shell offsets within 0.3 mm of 1.8 mm');
   });
 
+  await t.test('the rolled plate and mill luminaires use flat stock with no freight rib normal', () => {
+    const {level}=game, stock=level.mats.get('metalPainted');
+    for(const name of ['oxide','polar']) {
+      const plate=level.group.children.find(o=>o.material?.name===name)?.material;
+      assert(plate && plate.normalMap && plate.normalMap===stock.normalMap,'Rolled plate normal on '+name);
+      const shader={...ShaderLib.standard,uniforms:{}};
+      plate.onBeforeCompile(shader,{});
+      assert(!shader.uniforms.uRibs && !shader.uniforms.uPaint,'Freight paint or ribs on '+name);
+      assert(shader.uniforms.uUni2.value.w>0,'The stock needs a calibrated linear mean');
+    }
+  });
+
+  await t.test('both flanges turn continuously through all sixteen hull knees', () => {
+    const frame=game.level.group.children.filter(o=>o.material?.name==='oxide');
+    for(const span of [3.6,8.4,13.2,18]) for(const s of sides) for(const t of sides) {
+      // Cast between the toes of the flanges, clear of the central
+      // web. A square-ended beam missed the outer face from 7.398
+      // to 7.449 m. Check the approach, the mitre and the departure.
+      for(const y of [7.35,7.413,7.425,7.441,7.52,7.625,7.69]) for(const side of sides) {
+        const p=new Vector3(s*span+.124,y,t*10.38);
+        const ray=new Raycaster(p,new Vector3(0,0,t*side),.18,.49);
+        const [hit]=ray.intersectObjects(frame,false);
+        assert(hit,'Open flange at '+p.toArray()+' face '+side);
+        assert(hit.face.normal.dot(ray.ray.direction)<-.88,'Expected formed steel at '+p.toArray());
+      }
+    }
+  });
+
+  await t.test('the rib stair handrail clears the cooler and its shoes land on whole treads', () => {
+    const parts=game.level.group.children;
+    const tubes=parts.filter(o=>o.name==='detail-metal');
+    const shoes=parts.filter(o=>o.name==='detail-paint');
+    const treads=parts.filter(o=>o.material?.name==='keelTread');
+    const casing=parts.filter(o=>o.material?.name==='polar');
+    const going=6.5/17;
+    for(const side of sides) for(const step of [0,3,6,10,13,16]) {
+      const p=new Vector3(-9.12+1.365*side,.2*(step+1)+.09,-10.6-(step+.5)*going);
+      const along=new Raycaster(p.clone().add(new Vector3(.07,0,0)),new Vector3(-1,0,0),0,.1);
+      const [post]=along.intersectObjects(tubes,false);
+      assert(post && Math.abs(post.distance-.0488)<.002,'Missing post at '+p.toArray());
+      const down=new Raycaster(p.clone().add(new Vector3(.034,0,0)),new Vector3(0,-1,0),0,.12);
+      const [shoe]=down.intersectObjects(shoes,false);
+      const [tread]=down.intersectObjects(treads,false);
+      assert(shoe && tread && Math.abs(tread.distance-shoe.distance-.014)<.0001,'Footing at '+p.toArray());
+    }
+    const towardRail=new Vector3(-1,0,0);
+    const p=new Vector3(-7.67,1.1+3.4*(1.3-going/2)/(16*going),-11.9);
+    const [tube]=new Raycaster(p,towardRail,0,.16).intersectObjects(tubes,false);
+    const [wall]=new Raycaster(p,towardRail.clone().negate(),0,.16).intersectObjects(casing,false);
+    assert(tube && wall && tube.distance+wall.distance>.10,'Allow room to grip the rail beside the cooler');
+  });
+
+  await t.test('only the first and last steps have high-visibility nosings', () => {
+    const lips=game.level.group.children.filter(o=>['hoist','steel'].includes(o.material?.name));
+    for(const side of [-1,0,1]) for(let i=0;i<17;i++) {
+      const x=side ? side*(19.5-.5*i-.014) : -9.56;
+      const z=side ? -21 : -10.6-6.5*i/17-.014;
+      const p=new Vector3(x,.2*(i+1)+.05,z);
+      const [lip]=new Raycaster(p,new Vector3(0,-1,0),0,.06).intersectObjects(lips,false);
+      assert.equal(lip?.object.material.name,i===0 || i===16 ? 'hoist' : 'steel','Lip at '+p.toArray());
+    }
+  });
+
   await t.test('stair posts, service pulls and the crew diffusers retain their working dimensions', () => {
     const parts=game.level.group.children;
     const painted=parts.filter(mesh=>mesh.name==='detail-paint');

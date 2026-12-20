@@ -76,7 +76,15 @@ const instruments = [
   ['rpmWest', -8.55,0,20.06, -9.24,1.61,20.06, 64],
   ['heater', -39.31,0,-2.04, -37.05,2.08,-2.43, 64],
 ];
-export const keelCameras = [...cameras,...outside,...details,...freight,...instruments];
+// Isolate the outside knee, the lower strake and the rail where it
+// passes the cooler. The shelf service leaves face the east approach.
+const framing = [
+  ['frameKnee', 10.67,3.4,-20.17, 3.6,7.52,-10.38, 38],
+  ['lowerPlate', -13.2,0,-4.65, -9.62,2.14,-8.5, 72],
+  ['railReturn', -9.05,0,-9.5, -7.755,.94,-11.18, 51],
+  ['coolerDoors', 21.13,0,-24.42, 20,1.36,-26.77, 76],
+];
+export const keelCameras = [...cameras,...outside,...details,...freight,...instruments,...framing];
 
 function run(args) {
   const names = args.filter(k => !k.startsWith('--'));

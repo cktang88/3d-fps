@@ -89,6 +89,25 @@ function fringe(d,x,y,z,length,alongZ=false) {
 // truss faces, with slack in the service lines at each junction.
 function gantry(d,x) {
   d.box(x,10.938,0,1.437,.063,22.16,iron,'metal');
+  // Cross ties pick up the lower chords over both knees. The sheeted
+  // end is closed. At the open end a self-closing gate admits a crew
+  // from a mobile lifting platform during servicing.
+  for(const end of sides) {
+    const z=end*10.897;
+    d.box(x,9.851,end*10.702,1.289,.116,.111,oxide);
+    if(Math.sign(x)===end) {
+      for(const y of [11.501,12.03]) d.rod([x-.672,y,z],[x+.672,y,z],y>12?.0212:.0168,amber,'paint',6);
+      d.box(x,11.014,z,1.341,.126,.015,iron);
+    } else {
+      const u=x+end*.623;
+      for(const y of [11.501,12.03]) {
+        d.rod([x-.636,y,z],[x+.636,y,z],.0168,amber,'paint',6);
+        d.box(u,y,z,.096,.109,.065,zinc,'metal');
+      }
+      for(const s of sides) d.rod([x+s*.626,11.486,z],[x+s*.626,12.042,z],.0168,amber,'paint',6);
+      d.box(x-end*.649,11.843,z,.084,.084,.078,iron);
+    }
+  }
   for(const s of sides) {
     const a=x+s*0.584;
     d.box(a,9.83,0,.116,.095,21.59,oxide);
@@ -232,9 +251,11 @@ export function winterYard(d,plate) {
       // Snow deposited on both the sole plates and the ground around them.
       for(const i of [3.6,8.4,13.2,18]) {
         const v=i*s,q=t*8.5;
-        drift(d,v,0.011,q,2.62,2.41,0.357);
-        drift(d,v,0.342,q-0.59*t,1.31,0.37,0.141);
-        drift(d,v,3.876,q,1.04,1.29,0.156);
+        // The upper skirt tucks into the steel cap. The sheltered foot
+        // sees less snow than the flange facing out into the yard.
+        const lee=variation(.38*v,q*.7)+.16*t;
+        drift(d,v,.011,q,2.47+.49*lee,2.57+.37*lee,.287+.139*lee);
+        drift(d,v,3.831,q,.96,.732,.118+.073*lee);
         for(const y of [0.45,2.15,3.41]) {
           // Rivets through the outer flange and the web.
           d.bolt(v+s*.469,y,q-.49*t,.019,0x967360,s,0,0);
@@ -595,27 +616,53 @@ function berth(d,plate,s) {
     [x-s*.08,3.87,disconnect-s*1.04]],.021,iron,'metal',6,14);
 }
 
+// One bent 42.4 mm tube, with the ends returning to the shoes. Both
+// bends meet the inclined rail tangentially even on the steeper return.
+function handrail(d,x,z,run,yaw,color,finish) {
+  const slope=3.4/run, a=Math.atan(slope), r=.0212, turn=.097;
+  const point=(u,y)=>[x+u*Math.cos(yaw),y,z-u*Math.sin(yaw)];
+  const y0=1.1-turn*(1-Math.sin(a))/Math.cos(a);
+  const y1=4.5-turn*(1+Math.sin(a))/Math.cos(a);
+  for(const end of [false,true]) {
+    const arc=Math.PI/2+a;
+    const elbow=new THREE.TorusGeometry(turn,r,8,end ? 6 : 4,end ? arc : Math.PI-arc);
+    if(!end) elbow.rotateZ(arc);
+    const centre=point(end ? run-turn : turn,end ? y1 : y0);
+    d.add(elbow.rotateY(yaw).translate(...centre),color,finish);
+  }
+  const u=turn*(1-Math.sin(a)), v=run-turn*(1+Math.sin(a));
+  d.rod(point(u-.002,y0+turn*Math.cos(a)-.002*slope),
+    point(v+.002,y1+turn*Math.cos(a)+.002*slope),r,color,finish,8);
+  d.rod(point(0,.61),point(run,4.01),.01685,color,finish,8);
+  return f=>f===0 ? y0+.002 : f===1 ? y1+.002 : 1.1+3.4*f;
+}
+
 function stair(d,plate,s) {
-  // The rib stair has its own steel rails. Its four posts on each
-  // side land on brackets attached to the sloped stringer.
-  const railX=-9.12+1.55*s;
-  d.box(railX-.047*s,1.635,-13.85,.032,.164,Math.hypot(3.4,6.5),iron,
+  // The east rail would pass through the cooler if hung off the
+  // stringer. Anchor each shoe 135 mm inboard, on top of a tread.
+  const railX=-9.12+1.365*s, going=6.5/17;
+  const post=handrail(d,railX,-10.6-going/2,16*going,Math.PI/2,zinc,'metal');
+  d.box(-9.12+1.503*s,1.635,-13.85,.032,.164,Math.hypot(3.4,6.5),iron,
     'paint',0,0,Math.atan2(3.4,6.5));
-  for (let i=0;i<=3;i++) {
-    const y=i*3.4/3, z=-10.6-i*6.5/3;
-    d.box(railX-.031*s,y-.028,z,.105,.086,.11,iron);
-    d.box(railX,y+.014,z,.066,.033,.086,zinc,'metal');
+  for (const i of [0,3,6,10,13,16]) {
+    const z=-10.6-going*(i+.5), y=.2*(i+1);
+    d.rod([railX,y,z],[railX,post(i/16),z],.0212,zinc,'metal',8);
+    d.box(railX,y+.005,z,.096,.018,.102,iron);
+    d.rod([railX,y+.012,z],[railX,y+.056,z],.0265,zinc,'metal',8);
   }
   // On the two main flights each post shoe bites into the end
   // of its tread without reducing the navigable stair width.
   for(const t of sides) {
     const z=-21+t*2.95;
-    d.rod([19.5*s,1.1,z],[11*s,4.5,z],.0212,amber,'paint',10);
-    d.rod([19.5*s,.61,z],[11*s,4.01,z],.01685,amber,'paint',8);
+    const top=handrail(d,19.5*s,z,8.5,s>0 ? Math.PI : 0,amber,'paint');
+    // Sloping cheeks collect the post brackets below the tread ends.
+    const len=Math.hypot(8.5,3.4), turn=-s*Math.atan(.4);
+    d.box(15.25*s,1.606,z-.046*t,len,.181,.014,iron,'paint',0,0,0,turn);
+    d.box(15.25*s,1.521,z-.034*t,len,.012,.043,zinc,'metal',0,0,0,turn);
     for(let i=0;i<=6;i++) {
-      const x=s*(19.5-i*8.5/6),y=i*3.4/6;
+      const x=s*(19.5-i*8.5/6);
       const tread=Math.min(17,1+Math.floor(i*17/6))*.2;
-      d.rod([x,tread-.021,z],[x,y+1.1,z],.0212,amber,'paint',8);
+      d.rod([x,tread-.021,z],[x,top(i/6),z],.0212,amber,'paint',8);
       d.box(x,tread-.014,z-t*.044,.126,.022,.158,iron);
       d.box(x,tread-.067,z-t*.05,.114,.099,.021,iron);
       d.rod([x,tread-.012,z],[x,tread+.051,z],.0265,zinc,'metal',8);
@@ -641,16 +688,29 @@ function stair(d,plate,s) {
     d.box(x,1.85,z+.035,2,.032,.019,zinc,'metal');
     d.box(x+s*0.921,2.28,z+.031,.034,4.49,.031,zinc,'metal');
     for (const j of sides) d.bolt(x+s*j*0.811,1.85,z+.044,.011,zinc);
-    if (k===1 || k===3) continue;
-    for(const y of [1.14,3.26]) {
-      d.box(x,y,z+0.057,1.5,0.865,0.084,zinc,'metal');
-      panelGrille(d,x,y,z+.099,0,1,1.387,9,.083,0x5e7f8f);
+    // Keep the intake low and the exhaust high on a separate bay.
+    // The service pair faces the clear end of the path, out of the
+    // deepest drift, with two catches each and a folded rain cap.
+    if(k===4) {
+      d.box(x,1.325,z+.046,1.302,1.694,.044,iron,'paint');
+      for(const t of sides) {
+        d.box(x+.317*t,1.325,z+.071,.622,1.646,.018,0x697f8c,'paint');
+        for(const y of [.748,1.902]) {
+          d.box(x+.622*t,y,z+.082,.024,.103,.025,zinc,'metal');
+          d.box(x+.117*t,y,z+.084,.141,.061,.014,iron,'powder');
+          d.box(x+.102*t,y,z+.094,.082,.015,.012,zinc,'metal');
+        }
+      }
+      d.box(x,2.188,z+.096,1.358,.016,.149,zinc,'metal');
+      d.box(x,2.167,z+.168,1.358,.036,.008,zinc,'metal');
     }
-    drift(d,x,3.69,z+0.053,1.56,0.174,0.101);
-    fringe(d,x,3.689,z+0.079,1.45);
+    if(k!==0 && k!==2) continue;
+    const y=k===2 ? 1.14 : 3.26;
+    d.box(x,y,z+.057,1.5,.865,.084,zinc,'metal');
+    panelGrille(d,x,y,z+.099,0,1,1.387,9,.083,0x5e7f8f);
     if(k===2) plate('coolant',x+s*.41,2.016,z+.031,.109);
   }
-  drift(d,16*s,0,z+0.14,10.14,1.02,0.51);
+  drift(d,15.07*s,0,z+.14,8.28,1.02,.421);
   drift(d,16*s,4.601,z,10.07,0.44,0.156);
   fringe(d,16*s,4.56,z+0.029,9.98);
 }

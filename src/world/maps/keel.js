@@ -21,24 +21,27 @@ export function build(level) {
   const solid = (m,x,z,w,h,d) => box(m,x,h/2,z,w,h,d);
   const opening = (at,w) => ({ at,w,y0:0,y1:4.2 });
   const paint = (name,color,metalness=0.22,roughness=0.6,source='steel') => {
-    const rusty = name === 'oxide' || name === 'polar';
-    const base = level.mats.get(rusty ? 'containerRed' : source);
+    const coated = name === 'oxide' || name === 'polar';
+    // Rolled hull plate, post flanges and equipment cabinets have no
+    // shipping-container corrugation. Use the same flat painted stock
+    // and calibrated linear mean as the welded-on detail parts.
+    const base = level.mats.get(coated ? 'metalPainted' : source);
     const enamel = source === 'steel';
     const mat = new THREE.MeshStandardMaterial({
-      name, color: rusty ? new THREE.Color(0xfffcf7) : new THREE.Color(color).multiplyScalar(enamel ? 1.91 : 1),
+      name, color: new THREE.Color(color).multiplyScalar(enamel && !coated ? 1.91 : 1),
       map: enamel ? base.map : null, normalMap: base.normalMap,
-      roughnessMap: base.roughnessMap, roughness, metalness, normalScale: new THREE.Vector2(1.25,1.25),
+      roughnessMap: base.roughnessMap, roughness, metalness, normalScale: new THREE.Vector2().setScalar(coated ? .46 : 1.25),
     });
     level.mats.surfaceOf.set(mat, metalness ? 'metal' : 'dirt');
-    level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:0.23, sat:0.95,
-      wear: rusty || name==='hoist', paint: rusty ? color : undefined, ribs: rusty ? base.userData.unify?.ribs : undefined });
+    level.mats.applyUnify(mat, { grime:0.49, wet:0.44, contact:0.92, streaks:0.8, rmin:coated ? .48 : .23, sat:0.95,
+      wear: coated || name==='hoist', scanMean: coated ? .156 : undefined });
     if (!enamel) frostFinish(mat,name==='snow');
-    else if (rusty || name==='hoist') saltFinish(mat, rusty);
+    else if (coated || name==='hoist') saltFinish(mat, coated);
     return mat;
   };
   const snow = paint('snow',0xe5f9ff,0,0.95,'concreteFloor');
   const ice = paint('glacier',0x739cbb,0,0.29,'ground');
-  const teal = paint('polar',0x297599), oxide = paint('oxide',0xeb542e);
+  const teal = paint('polar',0x36738e,.19,1), oxide = paint('oxide',0xb34e38,.19,1);
   const safety = paint('hoist',0xff9d16,0.18), white = paint('whiteMetal',0xe4eaec);
   const brass = paint('brass',0xe1a861,0.71,0.36);
   function berg(x,y,z,w,h,d,i=0) {
@@ -280,18 +283,27 @@ export function build(level) {
       }
     }
   }
-  // Welded web and flanges turn together up the hull in the YZ
-  // plane. There is daylight each side of the web above the sole.
-  function rib(x,y,z,top,end) {
-    const dy=top-y, dz=end-z, length=Math.hypot(dy,dz);
-    const section=(w,d,offset)=>{
-      const g=new THREE.BoxGeometry(w,length+.037,d);
-      g.rotateX(Math.atan2(dz,dy));
-      g.translate(x,(y+top)/2-dz*offset/length,(z+end)/2+dy*offset/length);
-      level.mesh(oxide,g,{worldUV:2});
-    };
-    section(.03,.681,0);
-    for(const s of sides) section(.579,.036,s*.332);
+  // The face of every member follows the same two shell slopes.
+  // A cut perpendicular to each length leaves daylight in the outer
+  // flange. Intersect the two offset planes at the turning frame.
+  const lower=1.88/3.81, upperFlare=.5/3.34;
+  const bend=(Math.hypot(1,upperFlare)-Math.hypot(1,lower))/(lower-upperFlare);
+  function reach(y,q) {
+    const m=y<7.52 ? lower : upperFlare;
+    return 10.38+(y-7.52)*m+q*Math.hypot(1,m);
+  }
+  function formed(x,s,w,d,offset,foot,top,cast=true) {
+    for(const low of [true,false]) {
+      const g=new THREE.BoxGeometry(w,1,d), p=g.attributes.position;
+      for(let i=0;i<p.count;i++) {
+        const q=offset+s*p.getZ(i);
+        const end=p.getY(i)>0;
+        const y=end===low ? 7.52+q*bend : end ? top : foot;
+        p.setXYZ(i,x+p.getX(i),y,s*reach(y,q));
+      }
+      g.computeVertexNormals();
+      level.mesh(oxide,g,{worldUV:2,cast});
+    }
   }
   // A grounded hull opens in two offset cuts. One side of the missing
   // plating remains attached to each rib pair. The open ends cross at zero.
@@ -303,9 +315,9 @@ export function build(level) {
         // The rib's own sole plate, flanges and cap replace the cover trim.
         solid(oxide,x,z,0.91,3.8,1.11);
         level.blob(x,z,2.56,2.76);
-        rib(x,3.71,z,7.52,10.38*t);
-        rib(x,7.52,10.38*t,10.86,10.88*t);
-        art(steel,x,10.826,10.88*t,.641,.076,.759);
+        formed(x,t,.018,.671,0,3.81,10.812);
+        for(const face of sides) formed(x,t,.399,.026,.335*face,3.81,10.812);
+        art(steel,x,10.826,10.88*t,.511,.076,.759);
         for (const y of [1,3.55]) art(dark,x,y,z,.977,.035,1.16);
       }
       if (i===3.6 || i===18) {
@@ -316,15 +328,21 @@ export function build(level) {
         }
       }
     }
-    // One continuous sheet and four stringers across the four rib bays.
-    art('containerRed',10.8*s,6.88,9.94*s,19.2,6.4,.048);
-    for (let k=0;k<4;k++) art(steel,10.8*s,k*1.42+4.55,9.869*s,19.1,.048,.099);
-    art(oxide,11*s,10.54,10.78*s,15.3,.556,.038);
-    for(const y of [10.27,10.801]) art(oxide,11*s,y,10.78*s,15.3,.03,.351);
-    art(snow,11*s,10.84,10.78*s,15.37,.078,.374);
+    // A salvaged length of shell remains on opposite sides of the
+    // shipway. The plate sits on the outboard flanges. A horizontal
+    // return at the broadside cap supports the first strake.
+    formed(10.8*s,s,19.2,.015,.353,4.36,10.787,false);
+    const toe=reach(4.36,.354);
+    art(oxide,9.79*s,4.36,(8.68+toe)*.5*s,17.18,.024,toe-8.68);
+    for(const y of [4.39,5.885,7.39,8.92]) {
+      art(oxide,10.8*s,y,(reach(y,.346)-.064)*s,19.2,.015,.141);
+    }
+    art(oxide,11*s,10.54,10.88*s,15.3,.556,.019);
+    for(const y of [10.27,10.778]) art(oxide,11*s,y,10.88*s,15.3,.026,.718);
+    art(snow,11*s,10.832,10.88*s,15.37,.092,.737);
     for (const t of sides) level.wire(V(s*3.6,10.211,t*7.2),V(s*18,10.211,t*7.2),1.88,.013);
     // Cropped armor panels make a diagonal gateway into the hull.
-    cover('containerRed',6*s,-4.27*s,1.2,4,8.45,0.32);
+    cover(oxide,6*s,-4.27*s,1.2,4,8.45,0.32);
     cover(oxide,10.24*s,-1.28*s,7.4,3,1.06);
     for (const t of sides) {
       const z=-1.28*s+t*0.55;
@@ -359,21 +377,31 @@ export function build(level) {
   function flight(x,z,yaw,width,run,options) {
     const rise=3.4, count=Math.round(rise/.2);
     level.stairs(tread,x,z,yaw,width,rise,run,0,options);
-    // A folded replaceable nosing. The leading bevel catches light
-    // from above. The back lip returns into the gripped walking face.
+    // Bolt the treads up in replaceable sections. The first and final
+    // lips carry the conspicuous marking, the others are bare zinc.
+    const bays=width>4 ? 3 : 2, span=(width-.14)/bays;
     for(let i=0;i<count;i++) {
-      const depth=(i===0 || i===count-1) ? .061 : .037;
-      const g=new THREE.PlaneGeometry(width-.18,1,1,4);
-      const section=[[-.003,-.023],[-.003,.001],[.001,.004],[depth,.004],[depth+.002,-.001]];
-      for(const [row,[u,v]] of section.entries()) for(let k=0;k<2;k++) {
-        const j=row*2+k, side=g.attributes.position.getX(j);
-        g.attributes.position.setXYZ(j,side,v,u);
-        g.attributes.uv.setXY(j,.5*side+.29*i,.5*(row===4 ? depth+.018 : v+u)+.1*i);
-      }
-      g.computeVertexNormals();
+      const marked=i===0 || i===count-1;
+      const depth=marked ? .061 : .037;
       const along=i*run/count;
-      level.mesh(safety,g.rotateY(yaw).translate(x+along*Math.sin(yaw),
-        rise*(i+1)/count,z+along*Math.cos(yaw)),trim);
+      const mount=(m,offset,w,profile)=>{
+        const g=new THREE.PlaneGeometry(w,1,1,profile.length-1);
+        for(const [row,[u,v]] of profile.entries()) for(let k=0;k<2;k++) {
+          const j=row*2+k, side=g.attributes.position.getX(j)+offset;
+          g.attributes.position.setXYZ(j,side,v,u);
+          g.attributes.uv.setXY(j,.5*side+.29*i,.5*(v+u)+.1*i);
+        }
+        g.computeVertexNormals();
+        level.mesh(m,g.rotateY(yaw).translate(x+along*Math.sin(yaw),
+          rise*(i+1)/count,z+along*Math.cos(yaw)),trim);
+      };
+      const lip=[[-.003,-.023],[-.003,.001],[.001,.004],[depth,.004],[depth+.002,-.001]];
+      // A 9 mm shadow line down each joint also crosses the riser.
+      const joint=[[-.002,-.199],[-.002,.002],[run/count-.002,.002]];
+      for(let j=0;j<bays;j++) {
+        mount(marked ? safety : steel,(j+.5-bays/2)*span,span-.011,lip);
+        if(j) mount(dark,(j-bays/2)*span,.009,joint);
+      }
     }
   }
   level.rainShelter(box(teal,0,3.2,-21,22,0.4,7.8));
@@ -411,7 +439,7 @@ export function build(level) {
     for (let j=0;j<4;j++) berg((13.3+j*1.8)*s,7.25,-35.91,1.4,2+j*0.54,1.59,j);
     winch(24*s,-15.44);
   }
-  flight(-9.12,-10.6,Math.PI,3,6.5,{rail:true,name:'Rib stair'});
+  flight(-9.12,-10.6,Math.PI,3,6.5,{name:'Rib stair'});
   cover(teal,11.92,-12,8,2.6,1.62);
   prop('woodCrate',8.7,-13.57);
   prop('woodCrate',8.7,-14.93);
