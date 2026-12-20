@@ -427,7 +427,7 @@ rig, the legacy arms still load at boot):
   hanging_industrial_lamp, mounted_fluorescent_lights, modular_industrial_pipes_01, wooden_crate_02, cement_bag,
   rusted_wheel_rim_01, WetFloorSign_01, barrel_stove (simplified, WebP via gltf-transform). The two air conditioner
   finishes share geometry data. Also shipped but not currently placed: rollershutter_door, street_lamp_02.
-- The warehouse Bay 07 shutter (`models/props/bay_shutter/bay_shutter.glb`) uses original geometry and procedural
+- The warehouse roll-up shutter (`models/props/bay_shutter/bay_shutter.glb`) uses original geometry and procedural
   enamel, zinc, rust and rubber maps. Rebuild it with `blender -b --factory-startup -P tools/blender/build_bay_shutter.py`
   followed by `node tools/perf/clean_prop_faces.mjs --write bay_shutter`.
 - Surface textures (`textures/`), all CC0, re-encoded to WebP (AO baked into colour where present):

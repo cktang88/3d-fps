@@ -2,6 +2,7 @@
 
 From the repo root, with Blender 4.3 and NumPy:
   blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_bay_shutter.py
+  node tools/perf/clean_prop_faces.mjs --write bay_shutter
 
 Metres. X crosses the opening, -Y faces the courtyard, Z is height above grade.
 The GLB origin sits at the 3.58 m clearance line, on the warehouse wall axis.
@@ -38,23 +39,13 @@ def finish():
     grit = .65 * noise(5, 4) + .55 * noise(2, 2) + .45 * grain
     paint = np.full((H, W, 3), [69., 99., 109.])
     # From bottom to top in Blender UV space: curtain, folded hood, warning stripe,
-    # zinc hardware, rubber seal. The curtain stencil faces both approaches.
+    # zinc hardware, rubber seal. Only the moving lower edge is striped.
     paint[y >= 248] = [73, 81, 84]
     paint[y >= 368] = [43, 44, 41]
     paint[(y >= 368) & (y < 416) & ((x + y) % 64 < 32)] = [224, 170, 49]
     zinc, rubber = (y >= 416) & (y < 480), y >= 480
     paint[zinc] = [148, 145, 134]
     paint[rubber] = [39, 37, 35]
-
-    # Broken stencil matching the warehouse's '07' landmark, with a gap for the bridge.
-    u, v = x - 512, y - 124
-    a, b = abs(u + 56), abs(v)
-    zero = (a < 44) & (b < 70) & (a + b < 100) & (a > 4)
-    zero &= (a > 20) | (b > 48) | (a + b > 62)
-    seven = ((u > 10) & (u < 100) & (v >= 47)) | ((u > 35 + .44 * v) & (u < 62 + .44 * v) & (v < 39))
-    bars = (abs(u) > 137) & (abs(u) < 400) & (abs(v) < 6)
-    marking = (zero | seven | bars) & (b < 70) & (grit + .5 * stains < 1.45)
-    paint[marking] = [221, 211, 178]
 
     # Corrosion collects along water traps, the jambs, slat hems and folded seams.
     hem = abs((y - 10 + 9.5) % 19 - 9.5)
@@ -76,11 +67,11 @@ def finish():
     color[r < 3.1] = [168, 160, 143]
     metal[r < 3.1], rough[r < 3.1] = .85, .37
     # The worn paint breaks specular highlights. Slat and hood folds are real geometry.
-    dy, dx = np.gradient(.17 * rust + .04 * grit + .035 * marking + np.clip(3.25 - r, 0, 1.5))
+    dy, dx = np.gradient(.17 * rust + .04 * grit + np.clip(3.25 - r, 0, 1.5))
     normal = np.stack((-dx, -dy, np.ones_like(dx)), axis=2)
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-    mat = bpy.data.materials.new('Bay 07 | chipped enamel')
+    mat = bpy.data.materials.new('Shutter | chipped enamel')
     mat.use_nodes = mat.use_backface_culling = True
     nodes, link = mat.node_tree.nodes, mat.node_tree.links.new
     bsdf = nodes['Principled BSDF'].inputs
@@ -98,7 +89,8 @@ def finish():
         tex.image = im
         return tex.outputs[0]
 
-    link(texture('Enamel', ((color.clip(16, 255) / 255 + .055) / 1.055) ** 2.4, True), bsdf['Base Color'])
+    # Byte images store sRGB samples. Blender decodes the colour texture at sampling time.
+    link(texture('Enamel', color.clip(16, 255) / 255, True), bsdf['Base Color'])
     split = nodes.new('ShaderNodeSeparateColor')
     orm = np.stack((rough, rough, metal), axis=2).reshape(H // 2, 2, W // 2, 2, 3)
     link(texture('Finish', orm.mean(axis=(1, 3))), split.inputs[0])
@@ -181,7 +173,7 @@ for face, finish_id in zip(mesh.polygons, finishes):
             v = 448 + (h - 4.6) * 18
         uv.data[idx].uv = (u / W, (v + across * .08) / H)
 
-obj = bpy.data.objects.new('Bay 07 shutter', mesh)
+obj = bpy.data.objects.new('Loading bay shutter', mesh)
 bpy.context.collection.objects.link(obj)
 mesh.materials.append(finish())
 obj.modifiers.new('Triangulate caps for tangent export', 'TRIANGULATE')
