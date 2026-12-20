@@ -88,3 +88,40 @@ test('each tile run uses its own range and restores the original buffers on exce
   assert.equal(g.index, ix);
   assert.deepEqual(g.drawRange, { start: 0, count: 12 });
 });
+
+test('packed tile indices preserve LOD order, invalidate on changes and restore after failure', () => {
+  const { g, m, o, ix, renderer, draw, stats } = fixture();
+  const runs = [0, 3, 9, 3];
+  o.userData.drawRuns = () => runs;
+  o.userData.batchRanges = [];
+  g.setDrawRange(3, 6);
+  Object.assign(stats, { batch: true, triangles: false, batchPacks: 0, batchReuses: 0, runsMerged: 0 });
+  renderer.renderBufferDirect = drawBatchRuns(renderer.renderBufferDirect, stats);
+  assert.deepEqual(draw(), [0, 1, 2, 6, 7, 8]);
+  assert.deepEqual(draw(), [0, 1, 2, 6, 7, 8]);
+  assert.equal(stats.batchPacks, 1);
+  assert.equal(stats.batchReuses, 1);
+  assert.equal(stats.runsMerged, 2);
+  assert.equal(stats.tested, 0);
+  runs[2] = 6; // A second camera reuses the array with a different tile.
+  assert.deepEqual(draw(), [0, 1, 2, 3, 4, 5]);
+  ix.setX(6, 4);
+  ix.needsUpdate = true;
+  assert.deepEqual(draw(), [0, 1, 2, 4, 4, 5]);
+  assert.equal(stats.batchPacks, 3);
+  stats.triangles = true;
+  assert.deepEqual(draw(), [0, 1, 2]);
+  renderer.fail = true;
+  assert.throws(draw, /draw failed/);
+  assert.equal(g.index, ix);
+  assert.deepEqual(g.drawRange, { start: 3, count: 6 });
+  renderer.fail = false;
+  stats.triangles = false;
+  const merged = stats.runsMerged;
+  m.wireframe = true;
+  assert.deepEqual(draw(), [0, 1, 2, 4, 4, 5]);
+  m.wireframe = false;
+  stats.enabled = false;
+  assert.deepEqual(draw(), [0, 1, 2, 4, 4, 5]);
+  assert.equal(stats.runsMerged, merged);
+});

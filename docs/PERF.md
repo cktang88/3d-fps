@@ -1,14 +1,28 @@
 # Performance (draw calls, triangles, load)
 
-## FastRender triangle filter (experimental)
+## FastRender WebGL options (experimental)
 
-Append `?fastrender=1` to the game URL, or `&fastrender=1` after a map selection.
-A normal launch leaves the WebGL renderer unchanged. No separate FastRender checkout or
-native runtime is required. On an enabled page, toggle
-`window.__game.renderer.fastRender.enabled` to compare the same match. The same object
-counts triangles tested and removed, index uploads and cache reuses since launch.
+A normal launch leaves tile batching and triangle filtering off. No separate
+FastRender checkout or native runtime is required. Append one of these options
+to the game URL, using `&` after an existing map selection.
 
-This option trades CPU projection work and index uploads for fewer submitted triangles.
+| URL option | Work done |
+| --- | --- |
+| `?fastrender=batch` | Combine the selected runs of each opaque static batch into one indexed draw. |
+| `?fastrender=1` | Combine runs and filter eligible triangles. |
+
+On an enabled page, toggle `window.__game.renderer.fastRender.enabled` to compare
+the same match. Its `batch` and `triangles` switches can isolate either operation.
+The object counts `batchPacks`, `batchReuses` and `runsMerged` separately from the
+triangle filter's `tested`, `removed`, `uploads` and `reused`.
+
+Batching preserves tile order, LOD selection, vertex IDs and material bindings.
+Each multi-run index buffer uses an extra index copy. When the camera selects
+different runs or the source index changes, rebuilding the copy costs CPU time
+and may require another upload. Single runs, transparent and wireframe materials
+keep their original draws.
+
+Triangle filtering trades CPU projection work and index uploads for fewer submitted triangles.
 Use **Run graphics benchmark** with the same settings in each mode before choosing a
 default for a device. CPU-bound devices can slow down. The filter keeps the game's shaders,
 postprocessing and resolution settings. It runs inside the static tile wrapper, so it
@@ -19,8 +33,20 @@ Depot meshes opt into filtering when their material has a compile hook.
 Run `node --test tools/perf/triangle_filter.test.mjs` for coverage of face winding, MSAA,
 cache invalidation, shader exclusions and draw range restoration. After `npm run build`,
 run `node tools/perf/triangle_filter.mjs` with Playwright Chromium or set `CHROMIUM`
-to a local executable. The browser check compares the canvas bytes and triangle counts
-for two paused Depot views. Synchronous pixel readback makes this unsuitable for timing.
+to a local executable. The browser check compares canvas bytes, calls and triangles
+across all four combinations in two paused Depot views. Synchronous pixel
+readback makes this unsuitable for timing.
+
+## Glass instance updates
+
+All modes draw cracks through the last occupied slot, retaining zero-scale
+holes for correct decal ownership and ordering. After buffer initialization,
+a first two-sided crack updates two 16-float transforms and two atlas indices
+(136 bytes). The white instance colors stay fixed. Teeth and backing upload
+only their active prefixes. Resting shards and cubes stop updating transforms
+until they fade or change slots. Their colors only change on slot assignment.
+Run `node --test tools/qa/glass_break.test.mjs` to check wraparound, compaction,
+pending uploads and round resets.
 
 ## Live frame pacing
 

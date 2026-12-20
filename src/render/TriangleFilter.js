@@ -64,10 +64,10 @@ export function installTriangleFilter(renderer, { minTriangles = 800, rigid, pix
   const original = renderer.renderBufferDirect;
   if (!renderer.isWebGLRenderer || !original || !renderer.getContext?.())
     throw new TypeError('installTriangleFilter requires a WebGLRenderer');
-  const stats = { enabled: true, tested: 0, removed: 0, uploads: 0, reused: 0 };
+  const stats = { enabled: true, triangles: true, tested: 0, removed: 0, uploads: 0, reused: 0 };
   const msaa = renderer.getContext().getContextAttributes()?.antialias;
   renderer.renderBufferDirect = function (camera, scene, g, m, o, group) {
-    if (!stats.enabled || group || !g.index || g.index.count < minTriangles * 3 ||
+    if (!stats.enabled || !stats.triangles || group || !g.index || g.index.count < minTriangles * 3 ||
         renderer.xr?.isPresenting || (!camera.isPerspectiveCamera && !camera.isOrthographicCamera))
       return original.apply(this, arguments);
     const ix = g.index, range = g.drawRange, pos = g.attributes.position;

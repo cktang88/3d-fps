@@ -420,3 +420,75 @@ test('a shop front with only a drawn room behind it stays shut to bodies', async
   gb.shatter(p);
   assert.ok(p.climb.sides, `a room with walls is climbed into (${p.climb.why})`);
 });
+
+test('crack uploads follow live slots across holes, wraparound and a new round', async t => {
+  const { glass, physics } = await world();
+  t.after(() => physics.world.free());
+  const { mesh, max } = glass.cracks;
+  const [a, b] = glass.panes.filter(p => !p.sheet);
+  const crack = p => glass._crack(p, p.c, p.n);
+  const colorVersion = mesh.instanceColor.version;
+  function check(count) {
+    assert.equal(mesh.count, count);
+    assert.equal(mesh.instanceColor.version, colorVersion);
+    if (!count) return;
+    assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 16 * count }]);
+    assert.deepEqual(glass.crackFrames.updateRanges, [{ start: 0, count }]);
+  }
+  check(0);
+  crack(a);
+  check(2);
+  crack(b);
+  check(4);
+  glass.shatter(a);
+  check(4);
+  assert.deepEqual([...mesh.instanceMatrix.array.slice(0, 3)], [0, 0, 0]);
+  glass.shatter(b);
+  check(0);
+  glass.update(0);
+  assert.equal(mesh.visible, false);
+  glass.reset();
+  for (let i = 0; i < max / 2; i++) crack(a);
+  crack(b);
+  check(max);
+  assert.deepEqual(b.decals, [0, 1]);
+  glass.shatter(a);
+  check(2);
+  glass.reset();
+  check(0);
+  crack(a);
+  check(2);
+});
+
+test('resting glass retains pending writes and refreshes on slot changes and fade', async t => {
+  const { glass, physics } = await world();
+  t.after(() => physics.world.free());
+  for (const pool of [glass.shards, glass.cubes]) {
+    const { instanceMatrix: matrix, instanceColor: color } = pool.mesh;
+    const zero = new THREE.Vector3();
+    const spawn = (x, life) => pool.spawn(new THREE.Vector3(x, 0, 0), zero, zero,
+      1, 1, 1, 0, new THREE.Color(x, 0, 0), life);
+    spawn(1, 2);
+    spawn(2, 5);
+    pool.update(0.01);
+    assert.ok(pool.items.every(p => p.rest));
+    const first = [matrix.version, color.version];
+    for (let i = 0; i < 30; i++) pool.update(1 / 60);
+    assert.deepEqual([matrix.version, color.version], first);
+    assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 32 }]);
+    pool.update(0.5);
+    assert.equal(matrix.version, first[0] + 1, 'fade resumes matrix updates');
+    assert.equal(color.version, first[1]);
+    pool.update(1);
+    assert.equal(pool.mesh.count, 1);
+    assert.equal(matrix.array[12], 2);
+    assert.equal(color.array[0], 2);
+    assert.equal(color.version, first[1] + 1);
+    assert.deepEqual(matrix.updateRanges, [{ start: 0, count: 16 }]);
+    pool.clear();
+    spawn(3, 3);
+    pool.update(0.01);
+    assert.equal(matrix.array[12], 3);
+    assert.equal(color.array[0], 3);
+  }
+});

@@ -476,7 +476,8 @@ export class Renderer {
     // Install inside drawBatchRuns so each camera filters only its final tile ranges.
     // Leave the normal draw path untouched on CPU-bound devices.
     const query = new URLSearchParams(globalThis.location?.search);
-    if (query.get('fastrender') === '1') {
+    const mode = query.get('fastrender');
+    if (mode === '1' || mode === 'batch') {
       const depot = (query.get('map') || 'depot') === 'depot';
       this.fastRender = installTriangleFilter(r, {
         pixelCenters: true,
@@ -488,10 +489,13 @@ export class Renderer {
           return false;
         },
       });
+      Object.assign(this.fastRender, {
+        triangles: mode === '1', batch: true, batchPacks: 0, batchReuses: 0, runsMerged: 0,
+      });
     }
     // Every pass (world, AO, probes, scope, shadows) draws only the visible
     // tile runs of merged static batches.
-    r.renderBufferDirect = drawBatchRuns(r.renderBufferDirect);
+    r.renderBufferDirect = drawBatchRuns(r.renderBufferDirect, this.fastRender);
     this.lastFrameCalls = 0;
 
     this.scene = new THREE.Scene();
