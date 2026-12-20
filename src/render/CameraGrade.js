@@ -25,7 +25,12 @@ vec3 grade(vec3 scene) {
   float m = dot(f.rgb, Y);
   float center = clamp(mix(m, f.a, 0.45) * cameraResponse.y, 0.0, 1.0);
   float chroma = 1.10 - 0.70 * smoothstep(0.29, 0.97, f.a);
-  vec3 d = 0.455 * (f.rgb - m) + (x - l) * (0.316 * chroma * f.a / max(l, 1e-5));
+
+  // Retain more of the original color in shade. The adjustment has
+  // tapered to zero by 16% linear light, just below middle gray.
+  float shade = 1.0 - smoothstep(0.005, 0.16, f.a);
+  float gain = (0.316 * chroma + 0.18 * shade) * f.a / max(l, 1e-5);
+  vec3 d = 0.455 * (f.rgb - m) + (x - l) * gain;
 
   // A low blue channel relative to luminance identifies many yellows,
   // oranges and leaf greens. Keep their color without warming gray walls.

@@ -12,13 +12,13 @@ test('the table generator tracks the shader used for the measured camera probes'
   // A shader change must prompt a fresh comparison before exporting. Ignore comments and spacing.
   const source = cameraGrade.replace(/\/\/.*$/gm, '').replace(/\s/g, '');
   const hash = createHash('sha256').update(source).digest('hex');
-  assert.equal(hash, 'b29be0cb5ff7acd637d415473f6ab955a4bbbe49e122b97007f150044a86b00e',
+  assert.equal(hash, '20381f90d38fa018443c6ae17b9d2c2a9a28439124a299a4ea85b5f4f2a97bee',
     'Check the CPU mirror against the updated shader and refresh the probe values');
 
   // Measured GradeEffect outputs on linear half-float inputs with meter = 1,
   // full health, neutral vignette and a linear float target.
   const probes = [
-    [[1/256, 1/128, 1/64], [.00172959, .00256066, .00430821], [.00255111, .00381169, .00657279]],
+    [[1/256, 1/128, 1/64], [.00151237, .00257656, .00479034], [.00222817, .00383533, .00728958]],
     [[1, 1, 1], [.88056862, .88056862, .88056862], [.95430052, .95430052, .95430052]],
     [[1.5, 1/64, 1/128], [.97191560, .27129689, .26561069], [.98402780, .43282008, .42720097]],
     [[1/16, 1/8, .75], [.12417410, .19183816, .75009370], [.23187676, .31700224, .92602336]],
@@ -27,6 +27,8 @@ test('the table generator tracks the shader used for the measured camera probes'
     [[1/64, 1/64, 1/64], [.00572206, .00572206, .00572206], [.00926942, .00926942, .00926942]],
     [[.75, .5, 1/64], [.84836304, .69786537, .27436480], [.95182461, .82201517, .43159235]],
     [[.125, .25, .125], [.24036196, .38467506, .24036196], [.37388468, .55101311, .37388468]],
+    [[1/64, 1/32, 1/16], [.00811662, .01502443, .03168193], [.01433343, .02713116, .05816641]],
+    [[1/16, 1/32, 1/128], [.03808493, .01624080, .00286572], [.07038120, .02987565, .00518648]],
   ];
   for (const [input, day, night] of probes) {
     near(develop(input, dayResponse), day, 2e-6);

@@ -26,7 +26,8 @@ export function develop(rgb, profile) {
   const m = luminance(f);
   const center = clamp((m + 0.45 * (neutral - m)) * profile.white);
   const chroma = 1.10 - 0.70 * smoothstep(0.29, 0.97, neutral);
-  const gain = 0.316 * chroma * neutral / Math.max(l, 1e-5);
+  const shade = 1 - smoothstep(0.005, 0.16, neutral);
+  const gain = (0.316 * chroma + 0.18 * shade) * neutral / Math.max(l, 1e-5);
   const yellow = (l - x[2]) / Math.max(l, 1e-5);
   const weight = 1 + 0.35 * smoothstep(0.33, 0.80, yellow);
   const d = f.map((v, i) => (0.455 * (v - m) + gain * (x[i] - l)) * weight * profile.white);
