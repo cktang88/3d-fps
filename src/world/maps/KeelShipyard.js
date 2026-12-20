@@ -248,15 +248,27 @@ function airHandler(d,s) {
   const blue=0x2c586c;
   d.box(x,1.81,z,0.128,3.57,3.65,blue);
   d.box(x+s*0.082,0.28,z,0.166,0.554,3.7,iron);
-  d.box(x+s*0.079,2.21,z,0.117,2.05,2.74,iron,'metal');
+  d.box(x+s*0.079,2.21,z,0.103,2.05,2.74,0x13191e,'paint');
   for (const t of sides) {
     d.box(x+s*0.124,1.79,z+1.45*t,0.12,3.49,0.13,zinc,'metal');
     d.box(x+s*0.115,2.21+t*1.1,z,0.147,0.14,2.89,zinc,'metal');
     for (const y of [0.69,1.68,2.73,3.47]) d.bolt(x+s*0.183,y,z+1.45*t,0.046,iron,s,0,0);
   }
-  for(let i=0;i<9;i++) d.box(x+s*0.159,1.34+0.216*i,z,
-    0.138,0.095,2.638,0x637b84,'metal',0,0,0,s*0.46);
-  d.box(x+s*0.243,2.21,z,0.074,2.066,0.11,blue);
+  for(let i=0;i<9;i++) {
+    const y=1.36+0.216*i;
+    const blade=d.box(x+s*0.181,y,z,0.16,0.024,2.638,0x8f9da4,'metal',0,0,0,-s*0.73);
+    // Each folded sheet shades the back of the one below it.
+    const p=blade.attributes.position, colors=[];
+    for(let k=0;k<p.count;k++) {
+      const exposed=0.6+variation(z,y*3)*0.22+(y-p.getY(k))*6.3;
+      colors.push(exposed,exposed,exposed);
+    }
+    blade.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    d.box(x+s*0.239,y-0.059,z,0.018,0.021,2.612,0xb9bfbd,'metal');
+  }
+  for (const t of sides) for(let k=-2;k<=2;k++)
+    d.bolt(x+s*0.186,2.21+t*1.1,z+0.541*k,0.044,0x584b3f,s,0,0);
+  d.box(x+s*0.268,2.21,z,0.074,2.066,0.11,blue);
   const a=x+s*0.177;
   d.pipe([[a,3.87,s*0.51],[a,3.87,s*1.22],[a,3.87,s*2.15],
     [a,3.76,s*2.35],[a,3.51,z]],0.18,zinc,'metal',10,12);
@@ -264,11 +276,142 @@ function airHandler(d,s) {
   for(const k of [0.88,1.93]) d.rod([a,3.87,k*s],[a,3.87,(k+0.12)*s],0.219,iron,'metal',8);
 }
 
+// Flanged stop valve. The casting sits between two gasketed joints. A
+// tap above the valve supplies a gauge where it can be read past the rim.
+function stopValve(d,a,s,z) {
+  const brass=0xb0804d, casting=0x796655;
+  const across=(u,v,y,b,r,c,n=10,r2=r) =>
+    d.rod([a+s*u,y,b],[a+s*v,y,b],r,c,'metal',n,r2);
+  for (const t of sides) {
+    const y=2.06+t*0.304;
+    d.rod([a,y,z],[a,2.06,z],0.163,casting,'metal',12,0.239);
+    d.rod([a,y-0.081,z],[a,y+0.081,z],0.241,casting,'metal',12);
+    d.rod([a,y-0.018,z],[a,y+0.018,z],0.249,iron,'metal',12);
+    for(let i=0;i<6;i++) {
+      const angle=i*Math.PI/3;
+      const x=a+0.201*Math.cos(angle), b=z+0.201*Math.sin(angle);
+      d.rod([x,y-0.117,b],[x,y+0.117,b],0.034,brass,'metal',6);
+    }
+  }
+  across(0.12,0.24,2.06,z,0.161,casting,10,0.129);
+  across(0.215,0.267,2.06,z,0.164,zinc);
+  across(0.267,0.421,2.06,z,0.049,brass,8);
+  const x=a+s*0.383;
+  d.add(new THREE.TorusGeometry(0.23,0.028,6,18).rotateY(s*Math.PI/2)
+    .translate(x,2.06,z),0xb72e1e);
+  for(let i=0;i<3;i++) d.box(x,2.06,z,0.03,0.47,0.035,oxide,'paint',0,0,i*Math.PI/3+0.21);
+  d.bolt(x,2.06,z,0.064,casting,s,0,0);
+
+  const b=z-0.41*s, y=3.032;
+  d.pipe([[a,2.58,z],[a,2.58,b+s*0.065],[a,2.65,b],[a,y,b]],0.026,brass,'metal',6,7);
+  d.rod([a,2.70,b],[a,2.81,b],0.049,brass,'metal',6);
+  across(-0.046,0.074,y,b,0.147,iron,16);
+  d.rod([a+s*0.068,y,b],[a+s*0.079,y,b],0.12,0xf6f0df,'paint',16);
+  d.box(a+s*0.084,y+0.015,b-s*0.015,0.012,0.144,0.016,iron,'metal',0,0,-s*0.77);
+  d.bolt(a+s*0.084,y,b,0.022,iron,s,0,0);
+}
+
+// Pressed sheet drum with a rolled perimeter and a radial web. The
+// supply goes to the swivel. The wound side ends at a clipped nozzle.
+function drainReel(d,a,z) {
+  const red=0xb63222, hose=0x1e2025, y=1.77;
+  d.rod([a,y,z],[a-0.22,y,z],0.555,hose,'paint',20);
+  for(const t of sides) {
+    d.add(new THREE.TorusGeometry(0.552,0.048,5,20)
+      .rotateY(Math.PI/2).translate(a-0.114+t*0.047,y,z),hose);
+  }
+  d.rod([a-0.214,y,z],[a-0.263,y,z],0.612,red,'paint',24);
+  d.add(new THREE.TorusGeometry(0.595,0.031,6,24)
+    .rotateY(Math.PI/2).translate(a-0.251,y,z),0xdd4b32);
+  for(let i=0;i<8;i++) {
+    const angle=i*Math.PI/4;
+    d.box(a-0.265,y+0.366*Math.cos(angle),z+0.366*Math.sin(angle),
+      0.026,0.371,0.041,0xcc3c23,'paint',0,0,angle);
+    if(i%2) d.bolt(a-0.33,y+0.138*Math.cos(angle),z+0.138*Math.sin(angle),0.022,zinc,-1,0,0);
+  }
+  d.rod([a-0.258,y,z],[a-0.33,y,z],0.192,iron,'metal',14);
+  d.rod([a-0.32,y,z],[a-0.388,y,z],0.066,zinc,'metal',8);
+  const b=z+0.691;
+  d.pipe([[a-0.36,y,z],[a-0.377,1.23,z+0.018],[a-0.31,0.81,z-0.166],
+    [a-0.174,0.829,z-0.421],[a-0.128,1.18,z-0.5],[a,1.27,z-0.5]],0.036,hose,'paint',6,16);
+  d.rod([a,1.27,z-0.5],[a-0.081,1.27,z-0.5],0.063,zinc,'metal',8);
+  d.pipe([[a-0.066,1.55,z+0.50],[a-0.084,1.264,z+0.418],[a-0.133,1.079,z+0.512],
+    [a-0.142,1.14,b],[a-0.129,1.4,b]],0.028,hose,'paint',5,9);
+  d.box(a-0.052,1.76,b,0.166,0.112,0.14,iron);
+  d.rod([a-0.13,1.39,b],[a-0.13,1.86,b],0.059,zinc,'metal',8);
+  d.rod([a-0.13,1.846,b],[a-0.13,2.023,b],0.065,0xbb9459,'metal',8,0.032);
+}
+
+// Scraped snow breaks into a low, dirty apron at the foot of each wall.
+// The buried edge sits against the kick plate. Each lump fades toward
+// the wet concrete at its base, leaving the broken upper face pale.
+function berthSnow(d,s,from,to) {
+  const steps=Math.ceil((to-from)*9);
+  const g=new THREE.PlaneGeometry(1,1,steps,4), p=g.attributes.position, colors=[];
+  for(let j=0;j<p.count;j++) {
+    const i=j%(steps+1), k=Math.floor(j/(steps+1));
+    const z=from+(to-from)*i/steps;
+    const grit=variation(z*4.2,s*1.26+k*1.41);
+    const pile=Math.max(0,0.52+variation(s*1.533,z*1.65));
+    const apron=(0.39+pile*0.59)*(1+grit*0.23);
+    const rise=(0.13+grit*0.09)*pile*[1.45,1.21,0.87,0.45,0][k];
+    const y=Math.min(i,steps-i,1)*rise-0.012;
+    p.setXYZ(j,s*(36.88+apron*k*0.25),y,z);
+    const c=Math.min(1,0.15+4.52*rise+0.22*grit);
+    colors.push(c,c*0.98,c*(0.91+rise));
+  }
+  // Keep the winding facing up on opposite sides of the dock.
+  if(s>0) {
+    const index=g.index.array;
+    for(let i=0;i<index.length;i+=3) [index[i],index[i+2]]=[index[i+2],index[i]];
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(g,0xffffff,'stone');
+}
+
+// Worn heel and paired chevrons in the thin layer of grit. The tracks
+// curve across the room and turn out through the open ends of both gates.
+function crewTracks(d,s) {
+  for(let i=0;i<25;i++) {
+    const side=i%2 ? 1 : -1;
+    const t=Math.PI*(i-12)/25;
+    const grain=variation(i*.86,s*1.315);
+    if(grain<-.24) continue;
+    // Alternate across the path normal, even as it turns through the gate.
+    const tangent=Math.atan2(-s*3.28*Math.sin(t),6.34*Math.cos(t));
+    const x=s*(36.97+3.28*Math.cos(t)+.18*grain)+side*.134*Math.cos(tangent);
+    const z=6.34*Math.sin(t)+.13*Math.sin(1.21*i)-side*.134*Math.sin(tangent);
+    const yaw=tangent+.15*side+.24*grain;
+    const faces=[];
+    for(const k of [-.123,-.086,-.012,.028,.069,.107,.143]) {
+      for(const v of sides) {
+        const worn=variation(z*2.79+k*20,v*1.08+x);
+        if(worn<-.42) continue;
+        const w=(Math.abs(k)>.12?.049:.068)+.015*worn;
+        const h=Math.min(.031,.024+.012*worn);
+        const a=.008*v,b=w*v;
+        const lug=[[a,k],[b,k-.022],[b,k-.022+h],[a,k+h]];
+        for(const j of (v<0?[0,1,2,0,2,3]:[0,2,1,0,3,2])) {
+          const [u,r]=lug[j];
+          faces.push(u,0,r);
+        }
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(faces,3));
+    d.add(g.rotateY(yaw).translate(x,.0108,z),grain>.17?0x45382e:0x5e5247,'stone');
+  }
+}
+
 // The two main crew exits share a service pipe. The port side supplies
 // steam and a drain reel. On the other berth a locked power distribution
 // box and a cable trunk feed the deck heaters.
 function berth(d,plate,s) {
   airHandler(d,s);
+  crewTracks(d,s);
+  berthSnow(d,s,-4.42,4.42);
+  for(const t of sides) berthSnow(d,s,10.2*t-1.78,10.2*t+1.78);
   const x=36.92*s,z=berthGates[s<0?1:0], yaw=s*Math.PI/2;
   const left=z+3.56*s, right=z-3.03*s;
   const color=s<0?oxide:0x326481;
@@ -279,40 +422,45 @@ function berth(d,plate,s) {
   plate(s<0?16:17,x+s*0.107,2.029,left,1.83,yaw);
   plate(s<0?18:19,x+s*0.012,1.98,right,1.24,yaw);
   for(const t of sides) {
+    // Roof joists land on bolted shoes above the pipe.
+    const b=2.41*t;
+    d.box(40.66*s,5.028,b,7.65,0.334,0.09,iron,'metal');
+    d.box(40.66*s,4.875,b,7.65,0.046,0.175,iron,'metal');
+    d.box(x,4.971,b,0.146,0.401,0.428,0x674e3e,'metal');
+    for(const k of sides) d.bolt(x+0.066*s,4.947,b+k*0.145,0.042,zinc,s,0,0);
     d.box(x+s*0.019,2.38,right+0.55*t,0.035,0.104,0.27,0xa58d63,'paint',0,0,t*0.57);
-    drift(d,x+0.073*s,0,z+t*4.61,4.66,1.17,0.336,true);
+    drift(d,x+0.073*s,0,z+t*4.61,3.82,0.81,0.243,true);
   }
   const a=x+s*0.177;
-  d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.91],0.237,zinc,'metal',10);
+  d.rod([a,3.87,z+s*2.01],[a,3.87,z+s*6.91],0.237,0xbcc3c9,'metal',14);
   const feed=z+s*6.35;
-  d.rod([a,0,feed],[a,3.87,feed],0.159,zinc,'metal',10);
+  d.rod([a,0,feed],[a,3.87,feed],0.159,0xbcc3c9,'metal',12);
   for(const y of [0.69,2.67,3.51]) {
     d.box(x,y,feed,0.23,0.19,0.35,iron);
     d.rod([a,y,feed],[a,y+0.108,feed],0.195,iron,'metal',8);
   }
   d.rod([a,3.87,z+s*6.87],[a,3.87,z+s*6.96],0.264,iron,'metal',10);
-  d.rod([a,2.06,feed],[a+s*0.346,2.06,feed],0.091,zinc,'metal',8);
-  d.add(new THREE.TorusGeometry(0.23,0.037,5,14).rotateY(yaw)
-    .translate(a+s*0.316,2.06,feed),oxide);
-  d.box(a+s*0.316,2.06,feed,0.041,0.47,0.038,oxide);
-  d.box(a+s*0.316,2.06,feed,0.056,0.038,0.47,oxide);
+  stopValve(d,a,s,feed);
   for(const q of [2.18,2.49,4.1,4.23,5.62,6.17,6.58]) {
     d.rod([a,3.87,z+s*q],[a,3.87,z+s*(q+0.075)],0.278,iron,'metal',10);
     d.box(a-s*0.117,3.88,z+s*q,0.349,0.63,0.066,iron);
   }
+  for(const q of [2.49,4.23,5.62]) {
+    const b=z+s*(q+0.032);
+    d.box(x+s*0.118,3.57,b,0.144,0.399,0.124,iron);
+    d.bolt(x+s*0.188,3.44,b,0.038,0x99846b,s,0,0);
+  }
+  for(const q of [2.74,3.79,4.83,5.91]) {
+    const b=z+s*q;
+    d.rod([a,3.87,b],[a,3.87,b+s*0.037],0.246,0xc7c8be,'metal',14);
+  }
   plate(s<0?21:22,a+s*0.241,3.862,left-0.28*s,1.22,yaw);
   const reel=z+s*5.394;
   d.box(x+s*0.135,1.75,reel,0.135,1.51,1.447,iron);
+  for(const t of sides) for(const u of sides)
+    d.bolt(x+s*0.2,1.75+t*0.668,reel+u*0.625,0.04,zinc,s,0,0);
   if(s<0) {
-    d.rod([a,1.77,reel],[a+0.22*s,1.77,reel],0.555,0x64291e,'paint',20);
-    for(let k=0;k<3;k++) {
-      const ring=new THREE.TorusGeometry(0.547,0.048,4,18);
-      d.add(ring.rotateY(yaw).translate(a+s*(0.037+k*0.083),1.77,reel),0xaa3121);
-    }
-    d.rod([a+0.215*s,1.77,reel],[a+0.274*s,1.77,reel],0.649,oxide,'paint',20);
-    d.rod([a+0.264*s,1.77,reel],[a+0.34*s,1.77,reel],0.19,zinc,'metal',10);
-    d.pipe([[a+s*0.151,1.78,reel+0.564],[a+s*0.279,1.05,reel+0.529],
-      [a+s*0.34,0.964,reel+0.056],[a+0.361*s,1.69,reel]],0.053,0x783323,'paint',6,14);
+    drainReel(d,a,reel);
   } else {
     d.box(a+s*0.106,1.75,reel,0.196,1.33,1.35,0x788d96,'metal');
     plate(13,a+s*0.213,1.99,reel,1.04,yaw);

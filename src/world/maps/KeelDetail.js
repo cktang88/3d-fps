@@ -364,12 +364,18 @@ function footpaths(d) {
   // floor, so silhouettes do not float above concrete from a low camera.
   function drift(x,z,rx,rz,depth) {
     const g=new THREE.SphereGeometry(1,12,4,0,Math.PI*2,0,half);
-    const pos=g.attributes.position;
+    const pos=g.attributes.position, color=[];
+    const doorway=Math.abs(x)>36;
     for (let i=0;i<pos.count;i++) {
       const a=pos.getX(i), b=pos.getZ(i), c=pos.getY(i);
       const f=noise.noise(x+a*2.2,z+b*1.53,0.32);
       pos.setXYZ(i,x+a*rx*(1.07+0.46*f),depth*c*c*(1.14+0.61*f)-0.018,z+b*rz*(1+0.64*f));
+      if(doorway) {
+        const grain=0.11+0.75*c*c+0.11*f;
+        color.push(grain,grain*0.93,grain*0.86);
+      }
     }
+    if(doorway) g.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
     g.computeVertexNormals();
     // SphereGeometry splits its pole for UVs, including an unused vertex.
     // Give the entire top row one normal to avoid a radial seam.
@@ -446,7 +452,7 @@ function drums(d) {
       const u=x+1.62*s, v=x+2.12*s;
       const ring=(cx,y,cz,r,rr,tint)=>{
         const g=new THREE.TorusGeometry(r,rr,4,r>0.6?24:14);
-        d.add(g.rotateY(half).translate(cx,y,cz),tint,'metal');
+        d.add(g.rotateY(half).translate(cx,y,cz),tint,tint===gold?'paint':'metal');
       };
       ring(u,2.18,z,0.925,0.087,gold);
       ring(v+0.026*s,2.18,z,0.474,0.033,cold);
@@ -481,9 +487,9 @@ function ribs(d) {
       for(const j of sides) {
         const u=x+0.405*j;
         d.box(u,1.97,z,0.16,3.58,1.25,0xd45c40,'paint');
-        d.box(u,0.26,z,0.247,0.39,1.35,ink,'metal');
+        d.box(u,0.26,z,0.247,0.39,1.35,ink,'paint');
         for(const y of [1,2.34,3.56]) {
-          d.box(x+0.51*j,y,z,0.068,0.24,0.47,0x69828d,'metal');
+          d.box(x+0.51*j,y,z,0.068,0.24,0.47,0x69828d,'paint');
           for(const k of sides)d.bolt(x+0.548*j,y,z+k*0.158,0.057,cold,j,0,0);
         }
       }
@@ -581,6 +587,19 @@ function dockServices(d) {
       // Frames on the berth side of each doorway and cable drops to a
       // junction box on the outside blast screen.
       const u=33.84*s,screen=screenZ(z);
+      // A steel return protects the exposed end. The upper raceway
+      // carries the light feed back to the junction box at the return.
+      const side=Math.sign(z), end=screen-side*(screenDepth/2-0.22);
+      const span=screenDepth/2-0.22-1.95, mid=end+side*span/2;
+      d.box(u,2.27,end,0.203,4.22,0.241,navy);
+      d.box(u,0.71,mid,0.147,0.207,span,ink);
+      d.box(u,3.24,mid,0.137,0.149,span,navy);
+      for(const t of sides) {
+        const b=mid+t*span*.265;
+        d.box(u,3.19,b,0.186,0.394,0.089,ink);
+        d.bolt(u+s*.092,3.06,b,.033,cold,s,0,0);
+      }
+      for(const y of [0.71,1.58,3.24,4.21]) d.bolt(u+s*0.101,y,end,.041,cold,s,0,0);
       d.box(x,4.15,z,0.32,0.58,4.44,navy,'paint');
       d.box(x-s*0.04,3.85,z,0.42,0.07,2.72,0xffddb3,'light');
       for (const t of sides) {

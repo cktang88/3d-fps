@@ -14,3 +14,5 @@ The [source frame](source.png) came from the `crew` camera in game capture `1797
 ## In the game
 
 Compare the front of the reel with the oblique view from the mill entrance. The hose leaves the hub, curves below the drum and returns to the mounting plate. Across both crew rooms the louvre blades slope out toward folded lower edges. Scraped snow sits against the steel base. A damp path runs through each gate, with broken tread marks across the concrete.
+
+In the first retake, bright flecks across the floor hid the boot marks. The revised finish separates the fine grit from the broader patches of meltwater. It estimates reflections from the fixed positions of the gates and ceiling strips. Equipment and moving players are absent from those reflections.

@@ -91,6 +91,63 @@ const thaw = /* glsl */`
   normal = normalize(mix(normal, waterNormal, pool*0.943));
 `;
 
+// Melting at the four open thresholds continues under the blast screens.
+// The slabs and the snow share a waterline in world space. Mud carried
+// inside dries out toward the back wall and collects along the skirting.
+const threshold = /* glsl */`
+  vec2 slab = vUWP.xz;
+  float gate = abs(abs(slab.y)-6.4);
+  float edge = abs(slab.x)-36.88;
+  float track = (1.-smoothstep(.58,2.34,gate))*(1.-smoothstep(.45,5.8,abs(edge)));
+  float toe = (1.-smoothstep(.3,1.36,edge))*(1.-smoothstep(1.,2.8,-edge));
+  // Broad pools with small ripples. Keep grit out of the waterline so
+  // the aggregate stays visible through a continuous film of meltwater.
+  vec2 scale = vec2(.047,.068);
+  vec4 wash = textureGrad(uNoise,slab*scale,iceDx.xz*scale,iceDy.xz*scale);
+  vec4 grit = textureGrad(uNoise,slab*.37+.046*wash.gr,iceDx.xz*.37,iceDy.xz*.37);
+  float puddle = .58*wash.g+.35*wash.r+.07*grit.g;
+  float pool = smoothstep(.47,.79,puddle+.24*track+.085*toe-.12*smoothstep(2.,5.,edge));
+  float crustEdge = smoothstep(.63,.93,.4*puddle+.6*grit.g+.12*toe-.21*track) * toe;
+  float damp = smoothstep(.25,.76,puddle+.18*track+.11*toe-.17*smoothstep(2.,6.,edge));
+  vec3 ground = outdoor ? vec3(.176,.193,.206) : diffuseColor.rgb;
+  ground *= (.84+.19*grit.r)*(1.-.33*damp-.16*pool);
+  ground = mix(ground,vec3(.36,.39,.43)*(.46+.5*grit.g),crustEdge);
+  float scuff = outdoor ? smoothstep(.33,.98,.71*puddle+.29*grit.g+.51*track+.41*toe-.34) : 1.;
+  diffuseColor.rgb = mix(diffuseColor.rgb,ground,scuff);
+  roughnessFactor = mix(roughnessFactor,mix(.78-.37*damp,.128,pool)+.11*crustEdge,scuff);
+  vec3 waterUp = normalize(mat3(viewMatrix)*vec3(0.,1.,0.));
+  normal = normalize(mix(normal,waterUp,(.47*damp+.48*pool)*scuff));
+`;
+
+export function crewFinish(level) {
+  const source = level.mats.get('concreteFloor');
+  const mat = source.clone();
+  mat.onBeforeCompile = source.onBeforeCompile;
+  mat.customProgramCacheKey = source.customProgramCacheKey;
+  finish(mat,'berth',`
+    vec3 iceDx=dFdx(vUWP), iceDy=dFdy(vUWP);
+    bool outdoor = false;
+    ${threshold}
+    // The shared sky probe cannot locate the open gates. Project the
+    // reflected eye ray onto the jamb and ceiling planes to estimate the
+    // broad cool return from the snow and the warm strip-light highlights.
+    vec3 ray = reflect(normalize(vUWP-cameraPosition),vec3(0.,1.,0.));
+    float toward = -sign(slab.x)*ray.x;
+    float t = edge/max(.01,toward);
+    float blur = .36+roughnessFactor*1.26;
+    float gap = abs(abs(slab.y+t*ray.z+.37*(grit.r-.5))-6.4);
+    float door = (1.-smoothstep(1.8-blur,1.8+blur,gap))*smoothstep(.04,.25,toward)
+      * (1.-smoothstep(.3,4.2,t*ray.y));
+    vec2 ceiling = slab+ray.xz*(4.46/max(ray.y,.01))+.43*(grit.gr-.5);
+    float lamp = abs(mod(ceiling.y+2.415,4.83)-2.415);
+    float strip = (1.-smoothstep(.02,blur,lamp))*(1.-smoothstep(1.2,2.1,abs(abs(ceiling.x)-40.79)))
+      * (1.-smoothstep(9.9,10.6,abs(ceiling.y)));
+    float film = (.12*damp+.88*pool)*(1.-crustEdge);
+    totalEmissiveRadiance += film*(door*vec3(.075,.127,.21)+strip*vec3(.126,.101,.076));
+  `);
+  return mat;
+}
+
 export function shipwayFinish(level) {
   // This slab is global. Leave the shared concrete, used on other maps
   // and also on the distant cliffs, entirely unchanged.
@@ -300,6 +357,10 @@ export function frostFinish(mat, deck = false) {
       diffuseColor.rgb = mix(blueIce,rock,mountain);
       normal = normalize(mix(normal,mat3(viewMatrix)*n,.71*mountain));
       roughnessFactor = mix(roughnessFactor,.84,max(mountain,powder));
+    }
+    if (abs(p.x)>33.7 && abs(p.x)<37. && abs(p.z)<12.2 && abs(p.y)<.001 && n.y>.9) {
+      bool outdoor = true;
+      ${threshold}
     }
     if (abs(p.y-3.409)<0.002 && n.y>0.9) {
       bool deck = true;

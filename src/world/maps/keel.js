@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { frostFinish, saltFinish, shipwayFinish } from './KeelWeather.js';
+import { crewFinish, frostFinish, saltFinish, shipwayFinish } from './KeelWeather.js';
 import { ageSign, signMaterial, signPanel } from './Signage.js';
 import { dressKeel, sculpt } from './KeelDetail.js';
 import { berthGates, deckHousing, fitDryDock, freightDecks, screenDepth, screenZ } from './KeelLanes.js';
@@ -292,6 +292,7 @@ export function build(level) {
   }
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
+  const berthSlab = crewFinish(level);
   // Crushed frost, rails and a dark shipway beneath the rib arches.
   art(shipwayFinish(level),0,0,0,42,0.014,16);
   for (const s of sides) {
@@ -329,7 +330,7 @@ export function build(level) {
     level.wall('corrugated',36.6*s,-34,36.6*s,34,0,8.5,0.57,berthGates.map(z=>opening(z+34,3.84)),
       { name:'Crew room', doorFrame:safety });
     level.rainShelter(box('corrugated',40.68*s,5.32,0,7.64,0.25,24.38,upper));
-    art('concreteFloor',40.68*s,0,0,7.58,0.018,24.36);
+    art(berthSlab,40.68*s,0,0,7.58,0.018,24.36);
     art(teal,44.45*s,1.07,0,0.145,2.18,24.32);
     art(white,44.41*s,2.13,0,0.157,0.17,24.28);
     art(dark,44.39*s,0.17,0,0.19,0.33,24.39);
