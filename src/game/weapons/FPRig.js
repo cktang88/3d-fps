@@ -84,7 +84,7 @@ export const FP_TUNE = {
   // railSection: [front z, rear z] of a procedural picatinny section for receivers without an authored rail.
   // foldSights: fold the authored flip-up irons flat while an optic is mounted (SCAR).
   // M4A1 (Firewarden model): BUIS aperture centre / front post tip (rear-view renders), flat-top rail ahead of the BUIS.
-  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], railZ: { reddot: 0.085, holo: 0.085, acog: 0.15 }, gunTint: 0.42, hipPush: 1.12 },
+  m4a1: { vgripShift: -0.15, gunBack: 1.05, ironRear: [0, 0.2498, 0.255], ironFront: [0, 0.2404, -0.505], rail: [0, 0.1786, 0.06], railZ: { reddot: 0.085, holo: 0.085, acog: 0.15 }, hipPush: 1.12 },
   // AK: notch bottom of the rear leaf / post tip inside the front sight ears (zoomed side renders); the dust
   // cover top sits 1.5 mm (K-space) under this line, as on the real rifle.
   // hipPush: hip pose scaled about the eye (same screen position, smaller / further out; review vs refs, round 2).

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { grimeTex } from '../../render/ProcTex.js';
+import { finishFor, finishTexture, surfaceCommon, surfacePosition, surfacePigment, surfaceMetal, surfaceRoughness } from './GunSurface.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FP_IDS, parseFP } from './FPRig.js';
 import { FPAnims } from './FPAnims.js';
@@ -60,26 +60,17 @@ export const VM_TUNE = {
 };
 export const vmTune = (key) => ({ ...VM_TUNE.default, ...(VM_TUNE[key] || {}) });
 
-let _grime = null;
-const grime = () => (_grime ||= grimeTex(256, 77));
-
-/**
- * Shared first-person "look" patch (the viewmodel counterpart of Materials.applyUnify — that pass works
- * in world space, which is meaningless for a camera-space viewmodel, so this one runs in object space):
- *  - albedo normalised into a common PBR band and saturation pulled to the palette,
- *  - roughness remapped into [rmin, 1] with object-space triplanar breakup (fingerprints / handling),
- *  - edge-ish wear (bright worn metal) driven by the same noise,
- * so the authored-texture guns (M4, AK), the flat-shaded steel-tide guns, optics and arms all read at
- * one fidelity. Idempotent; chains any existing onBeforeCompile.
- */
+// Shared finish for authored GLBs, procedural fittings and cloth. Preserve
+// prior compiler patches and avoid applying the calibration on every clone.
 export function applyGunLook(m, opts = {}) {
   if (!m || m.userData.gunLook || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) return m;
-  const g = grime();
+  const g = finishTexture();
   const wear = opts.wear ?? 0.5, sat = opts.sat ?? 0.88, rmin = opts.rmin ?? 0.28, lumMax = opts.lumMax ?? 0.55;
   const micro = opts.micro ?? 1;
   // How much of the (warm golden-hour) IBL hue survives on diffuse / specular. Wood & cloth keep more.
   const keepD = opts.keepDiffuse ?? 0.45, keepS = opts.keepSpec ?? 0.3;
   m.userData.gunLook = true;
+  if (opts.reflectedBase && m.specularColorMap) m.specularColor.setRGB(5.,5.,5.);
   if (m.normalMap && m.normalScale) {
     const k = THREE.MathUtils.clamp(Math.abs(m.normalScale.x), 0.6, 1.25);
     m.normalScale.set(k * Math.sign(m.normalScale.x || 1), k * Math.sign(m.normalScale.y || 1));
@@ -93,25 +84,15 @@ export function applyGunLook(m, opts = {}) {
     sh.uniforms.gunMicro = { value: micro };
     sh.uniforms.gunKeep = { value: new THREE.Vector2(keepD, keepS) };
     sh.uniforms.gunTint = { value: new THREE.Color(...(opts.tint || [1, 1, 1])) };
+    sh.uniforms.gunFinish = { value: new THREE.Vector4(
+      opts.roughBias ?? 0, opts.metalLimit ?? .55, opts.reflectedBase ?? 0, opts.dark ?? .0035) };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos; varying vec3 vObjN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position; vObjN = normal;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n'+surfacePosition);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D gunGrime; uniform vec4 gunLook; uniform float gunMicro; uniform vec2 gunKeep; uniform vec3 gunTint; varying vec3 vObjPos; varying vec3 vObjN;\n' +
-        'float tri(vec3 p, vec3 n, float s){ vec3 w = abs(n); w /= (w.x+w.y+w.z+1e-4); return texture2D(gunGrime, p.yz*s).r*w.x + texture2D(gunGrime, p.xz*s).r*w.y + texture2D(gunGrime, p.xy*s).r*w.z; }')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        float gA = tri(vObjPos, vObjN, 6.0);
-        float gB = tri(vObjPos, vObjN, 23.0);
-        {
-          float l = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          diffuseColor.rgb = mix(vec3(l), diffuseColor.rgb, gunLook.y) * gunTint;
-          diffuseColor.rgb *= min(1.0, gunLook.w / max(l, 1e-3));
-          diffuseColor.rgb = max(diffuseColor.rgb, vec3(0.018));
-          diffuseColor.rgb *= mix(1.0, 0.9 + 0.2 * gA, gunMicro);
-        }
-        float wearMask = smoothstep(0.62, 0.8, gB) * gunLook.x;`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.75 + 0.5 * gA, gunMicro) - wearMask * 0.25, gunLook.z, 1.0);`)
+      .replace('#include <common>', '#include <common>\n'+surfaceCommon)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n'+surfacePigment)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n'+surfaceRoughness)
       // Golden-hour IBL turns grey steel copper; keep its brightness but only a little of its hue so
       // finishes still read black / gunmetal / FDE (the direct sun keeps the scene's warmth).
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
@@ -121,14 +102,9 @@ export function applyGunLook(m, opts = {}) {
           reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, LW)), reflectedLight.indirectDiffuse, gunKeep.x);
           reflectedLight.directSpecular = mix(vec3(dot(reflectedLight.directSpecular, LW)), reflectedLight.directSpecular, 0.6);
         }`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        float metalWear = wearMask * step(0.3, metalnessFactor);
-        // Finished steel (parkerized / anodized / cerakote) behaves mostly like a dark dielectric
-        // coating; only worn edges are bare metal.
-        metalnessFactor = clamp(min(metalnessFactor, 0.55) + metalWear * 0.4, 0.0, 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.42, 0.44), metalWear * 0.35);`);
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n'+surfaceMetal);
   };
-  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|gunlook3';
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|gunlook4';
   m.needsUpdate = true;
   return m;
 }
@@ -156,14 +132,16 @@ const matCache = {};
 export const M = (k) => (matCache[k] ||= LIB[k]());
 
 /** Map an authored material name to the shared gun material palette. */
-function unifyMaterial(mat, modelKey) {
+function unifyMaterial(mat, modelKey, anisotropy) {
   const n = (mat.name || '').toLowerCase();
   // Keep authored PBR textures (M4 / AK) but clamp their response so they match the palette.
   if (mat.map || mat.normalMap || mat.aoMap) {
     mat.envMapIntensity = 1.0;
     if (n.includes('wood')) mat.roughness = Math.max(mat.roughness, 0.45);
-    // Authored PBR (M4 / AK): same normalisation, lighter procedural wear (they carry their own).
-    applyGunLook(mat, { wear: modelKey === 'shotgun' ? 0.45 : 0.25, micro: 0.6, rmin: n.includes('wood') ? 0.42 : 0.3, keepDiffuse: n.includes('wood') ? 0.9 : 0.45, tint: n.includes('wood') ? [1.25, 0.92, 0.66] : undefined, sat: n.includes('wood') ? 1.2 : 0.88, lumMax: n.includes('wood') ? 0.5 : 0.55 });
+    for (const map of [mat.map,mat.normalMap,mat.roughnessMap,mat.specularColorMap]) {
+      if (map) map.anisotropy = Math.max(map.anisotropy,anisotropy);
+    }
+    applyGunLook(mat, { micro:.67, ...finishFor(modelKey,n) });
     return mat;
   }
   if (n.includes('glass')) return M('glass');
@@ -309,11 +287,12 @@ export class GunModels {
   }
 
   _prepGun(k, s) {
+    const anisotropy = Math.min(4,this.assets?.maxAniso || 1);
     s.traverse((o) => {
       if (o.isMesh) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         if (mats.some((m) => /glass/i.test(m.name || ''))) o.userData.glass = true;
-        o.material = Array.isArray(o.material) ? o.material.map((m) => unifyMaterial(m, k)) : unifyMaterial(o.material, k);
+        o.material = Array.isArray(o.material) ? o.material.map((m) => unifyMaterial(m, k, anisotropy)) : unifyMaterial(o.material, k, anisotropy);
         o.castShadow = false;
         o.receiveShadow = false;
         o.frustumCulled = false;

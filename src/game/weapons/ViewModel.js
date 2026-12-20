@@ -533,9 +533,6 @@ export class ViewModel {
     const gun = fp ? new THREE.Group().add(src.clone(true)) : src.clone(true);
     root.add(gun);
     root.updateMatrixWorld(true);
-    // Albedo tint for source models authored too light (FP_TUNE gunTint; materials are shared by every clone).
-    if (tune.gunTint) gun.traverse((o) => { if (o.isMesh && !o.material.userData.vmTinted) { o.material.userData.vmTinted = true; o.material.color.multiplyScalar(tune.gunTint); } });
-
     const rig = { root, gun, weapon, pose, poseKey, sidearm, scale, gunScale, kind: pose.kind, stats: s, tune, owned: new Set() };
     // Only the procedural factories below allocate fresh geometries. Their lit
     // materials come from M(), while the two unlit accents belong to the rig.

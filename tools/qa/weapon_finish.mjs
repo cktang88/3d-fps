@@ -3,6 +3,7 @@
 // node tools/qa/weapon_finish.mjs --all --indoor --width=1280 --fsr=quality
 import { execFileSync } from 'node:child_process';
 import { PRIMARY_LIST, SECONDARY_LIST } from '../../src/game/weapons/WeaponDefs.js';
+import { cameraProfiles, defaultCamera } from '../../src/render/CameraProfiles.js';
 
 function inspectSetup(indoor) {
   const g = window.__game, q = window.__qa, vm = g.viewmodel;
@@ -17,6 +18,7 @@ function inspectSetup(indoor) {
     if (indoor) q.place([-2.4, 0.02, 30.8], Math.PI, -0.06);
     else q.place([31.5, 0.06, 3.5], 1.57, 0.12);
     q.sim(1.5, 1/60);
+    g.hud.show(false);
     if (g.currentWeapon.id !== id) throw Error('Expected ' + id + ', got ' + g.currentWeapon.id);
     q.tap('KeyI');
     q.freezeAfterNext();
@@ -41,6 +43,7 @@ function inspectSetup(indoor) {
       }
     });
     return {id:g.currentWeapon.id, u:vm.inspectT, exposure:g.renderer.hdrExposure, sky:vm._handSky,
+      camera:g.settings.cameraProfile, conditions:g.level.conditions, pixels:g.renderer.internalSize,
       sun:vm._sunK, feet:g.player.position.toArray(), materials:[...materials.values()]};
   };
 }
@@ -51,11 +54,14 @@ const all = PRIMARY_LIST.concat(SECONDARY_LIST);
 const ids = 'all' in options ? all : args.filter(s => !s.startsWith('--'));
 if (!ids.length || !ids.every(id => all.includes(id))) throw Error('Supply weapon ids or --all');
 const w = Number(options.width || 1152);
+const profile = options.camera || defaultCamera;
+if (!Object.hasOwn(cameraProfiles,profile)) throw Error('Unknown camera');
 const job = {map:'depot', match:'range', tag:'weaponFinish', fresh:true, w, h:Math.round(w*9/16),
-  bootSettings:{quality:1,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
+  bootSettings:{quality:w>=1920?2:1,qualityAuto:false,adaptiveQuality:false,dynamicRes:false,fpsCounter:false,
+    timeOfDay:'day',weather:'clear',cameraProfile:profile,renderScale:1,
     upscaling:options.fsr || 'off',upscalingAuto:false,loadout:{primary:'m4',secondary:'p226',attachments:{}}},
   setupFiles:['tools/qa/suites/lib.js'], setup:'(' + inspectSetup + ')(' + ('indoor' in options) + ')',
-  views:[], script:'window.__qa.unfreeze()'};
+  views:[], script:'window.__qa.unfreeze(); __game.hud.show(true)'};
 for (const id of ids) {
   job.views.push({name:id+'Prep', shot:false, frames:1, read:'pickFinish("' + id + '",' + SECONDARY_LIST.includes(id) + ')'});
   for (const u of [0.36, 0.70]) job.views.push({name:id+Math.round(u*100), frames:1, eval:'rollFinish(' + u + ')', read:'readFinish()'});
