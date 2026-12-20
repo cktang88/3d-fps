@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Matrix4, Vector3 } from 'three';
+import { Group, Matrix4, PlaneGeometry, ShaderLib, Vector3 } from 'three';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
+import { Materials } from '../../src/world/Materials.js';
+import { streetLayers } from '../../src/world/maps/TidewayStreet.js';
 import { drinkBottle, drinkCooler, drinkCrop, drinkPrint, editions, foldedPaper, newsPrint, stockShelves } from '../../src/world/maps/TidewayNews.js';
 
 function record() {
@@ -135,6 +137,47 @@ test('Street and news coolers share labels and shelf tickets for every stock sha
       assert(Math.abs(min.y)<1e-6 && max.y<=.24);
       assert(min.z<-.029 && max.z>.029);
     }
+  }
+});
+
+test('Street cooler finishes cover the curved wraps and stop before the paper tickets',t=>{
+  const doc=globalThis.document;
+  globalThis.document=canvasDocument();
+  t.after(()=>{globalThis.document=doc;});
+  const group=new Group(), {print,lit,finish}=streetLayers({group,mats:new Materials({})});
+  const samples=[];
+  function add(g,crop,kind) {
+    const height=g.attributes.uv.clone();
+    print.shape('fridge',g,crop);
+    samples.push({uv:g.attributes.uv,height,kind});
+  }
+  for(let k=0;k<8;k++) {
+    add(drinkBottle(k,8),drinkCrop(k),k<6?'bottle':'can');
+    add(new PlaneGeometry(),drinkCrop(k,true),'paper');
+  }
+  lit.shape('fridge',new PlaneGeometry(),drinkCrop(-1));
+  finish();
+  const compile=name=>{
+    const material=group.getObjectByName('tideway-street-'+name).material;
+    const shader={...ShaderLib.standard,uniforms:{}};
+    material.onBeforeCompile(shader);
+    return { ...shader, key:material.customProgramCacheKey() };
+  };
+  const stock=compile('print'), display=compile('lit');
+  assert.notEqual(stock.key,display.key);
+  assert(!display.uniforms.uDrinkBounds);
+  const s=stock.fragmentShader;
+  const at=s.indexOf('roughnessFactor = mix(bottle');
+  assert(at>s.indexOf('#include <roughnessmap_fragment>') && at<s.indexOf('fwidth(normal)'));
+  const b=stock.uniforms.uDrinkBounds.value, row=stock.uniforms.uDrinkRow.value;
+  for (const {uv,height,kind} of samples) for(let i=0;i<uv.count;i++) {
+    const x=(uv.getX(i)-b.x)*b.z, y=(uv.getY(i)-b.y)*b.w;
+    const lower=y>=(1+row)/2, drop=y-(lower?row:0);
+    const active=Math.abs(x-.5)<.5 && Math.abs(drop-.5)<.51;
+    assert.equal(active,kind!=='paper');
+    if (!active) continue;
+    assert.equal(lower&&x>=.5,kind==='can');
+    assert(Math.abs(drop-(1-height.getY(i)))<1e-5);
   }
 });
 

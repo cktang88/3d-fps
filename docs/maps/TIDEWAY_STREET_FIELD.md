@@ -26,6 +26,8 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Compare the projected tram door against the loaded leaves and check parallax through both windows.
 - [x] Inspect eight standing views of the grill, newsagent and lanterns. Compare the same camera angles at the shop windows and enlarge the areas around the fixtures.
 - [x] Trace the cold pans, serving utensils, shelf, chiller base and pulls through the loaded meshes.
+- [x] Check every drink in the grill cabinet for support. Separate the bottle and can finishes from the paper shelf tickets.
+- [x] Reduce the two price boards. Test the prices from the seats and queue and check the worktop lighting.
 
 The first set of captures predates the smaller signs and the two distinct
 return destinations. In that pass, the approaching camera sees 3 Junction
@@ -53,6 +55,7 @@ checkout and the ticket office.
 | [Nisa stores](https://www.nisalocally.co.uk/retailers/) and [a grocery till in Nigeria](https://commons.wikimedia.org/wiki/File:Cashier_stand_in_a_Nigerian_Grocery_store.jpg) | Packs sit in small groups behind narrow price strips. Repeated designs identify a line of stock. Look for folds, changes in setback and a gap where a packet has sold. |
 | [NSK checkout](https://commons.wikimedia.org/wiki/File:NSK_Trade_City_Kota_Damansara_-_Cashier_Counter.jpg) and [a card terminal in Laos](https://commons.wikimedia.org/wiki/File:Credit_card_terminal_in_Laos.jpg) | Trace which person uses each device. Look for the counter's clear area, the clerk's controls and the customer's keypad. The equipment references come from several countries. The hours, currency and service information here belong to Tideway. |
 | [Vienna kebab shop](https://commons.wikimedia.org/wiki/File:Wien_Bellaria_Kebab_Pizza_Dez2006.jpg), [heated wells](https://commons.wikimedia.org/wiki/File:Heisse-theke-bain-marie.jpg) and [cold service](https://commons.wikimedia.org/wiki/File:Salad_bar.JPG) | The extraction hood follows the heat source. Look down the guard to its mounting channel and follow the pan rims along the worktop. Separate cooking, cold fillings, payment and pickup. |
+| [Ramen shop](https://commons.wikimedia.org/wiki/File:Ramen_Shop_%288212802557%29.jpg), [kebab menu](https://commons.wikimedia.org/wiki/File:Kebab_menu_France.jpg) and [Belle's Diner](https://commons.wikimedia.org/wiki/File:Belle%27s_Diner%2C_French_Market_Place%2C_New_Orleans%2C_24_May_2016_-_Menu_board.jpg) | A menu belongs where customers choose. Compare the table sight lines and wall space around the individual slips, the framed French price lists and the grouping of the diner's dishes in columns. |
 | [Preparing a salad bar](https://commons.wikimedia.org/wiki/File:US_Navy_031119-N-4768W-008_Mess_Management_Specialist_1st_Class_Pearlie_Lewis%2C_from_Santa_Clara%2C_Calif.%2C_adds_a_creative_touch_to_the_salad_bar_in_the_wardroom_aboard_USS_John_C._Stennis_%28CVN_74%29.jpg) and [commercial display refrigerator](https://www.truemfg.com/product/gdm-49-hctsl01/) | Sliced cucumber, chopped tomato and shredded greens have different edge shapes and heights. The drink cabinet has a plain coated side, a narrow handle on each door and a grille across the base. |
 | [Dickson Newsagency](https://commons.wikimedia.org/wiki/File:Interior_of_Dickson_Newsagency_January_2025.jpg) and [drinks in a refrigerated display](https://commons.wikimedia.org/wiki/File:Energy_drinks_in_Thailand.jpg) | Headlines and prices occupy a small part of the customer's view. Look for groups of one title, rounded shoulders on drink bottles, changes in depth where items have sold and shelf-edge tickets. |
 
@@ -153,8 +156,8 @@ the rear shelf and both promotions are gone.
 **At no. 43, the noodle counter.** Six 750 mm stools face a 1.056 m
 counter. The centre spacing is about 917 mm, with 760 mm from the seat
 edge to the glass. The curtain rail hangs inside the doorway. Three
-pendants each serve a pair of places. The menu ends at the counter and
-leaves the entrance free.
+pendants each serve a pair of places. The menu sits on the battens
+above the middle seats and leaves timber visible at each end.
 
 The two silk lanterns flanking the entrance hang from short iron arms.
 The first night camera flattened the cloth into light pink. The new
@@ -201,6 +204,24 @@ shops use the existing street atlas and draw batches. The stock receives
 the room lighting. Narrow jamb lights and a small thermostat replace
 a broad luminous header. The handles return to the door stiles.
 
+At the grill, the fourth shelf up has a cola bottle set back behind
+the front row. Its base at (23.3325, 1.226, 27.8419) projects near
+(484, 308) in `grillChiller`. The pale band directly below the bottle
+is the shelf. A vertical test at eight points on each base found all
+66 containers seated on the six shelves, with nine more cans resting
+on the ones below. All 600 points reached a supporting triangle at
+the same height.
+
+The two street cabinets share a material with the printed cards.
+`chillerFinish` in [TidewayStreet.js](../../src/world/maps/TidewayStreet.js)
+uses the wrap coordinates to distinguish the glossy shoulders of
+the bottles from the sleeves, caps and lacquered cans. The common
+specular filter still widens the highlights at a distance. In the
+loaded print mesh, 8,592 triangles at the grill and 17,184 at the
+mart use the drink finishes. The vertices and centre of each triangle
+agree on whether it belongs to a bottle, can or printed card. Shelf
+tickets and other paper goods keep the original finish.
+
 True's GDM-49 reference measures 1,374 × 754 × 1,994 mm. The two-door
 grill cabinet measures 1,352 × 640 × 2,072 mm excluding the pulls.
 Both use 305 mm pulls. The camera at `grillGlass` had shown a large
@@ -210,14 +231,37 @@ below. Check the pale shelf lining through the door and the base against
 the tiled floor. The plinth sits 36 mm in from the outside face.
 
 For `grillChiller`, stand at (24.30, 0.14, 24.12) and
-look at (23.15, 1.22, 27.73) at 52°. For `grillCounter`, step to (26, 0.14, 24.16)
-and look at (26, 1.14, 27.10) at 66°. At these two stands, rays aimed
+look at (23.15, 1.24, 27.73) at 52°. For `grillCounter`, step to (26, 0.14, 24.16)
+and look at (26, 1.16, 27.10) at 66°. At these two stands, rays aimed
 through the window at 106 mm above each stocked shelf met 47 and 36
 drink containers respectively within 50 mm of their targets. From the
 second position rays also reach both spoons and the eight tong arms.
 The camera framing crops the row. To see all six pans, move to
-(26.82, 0.14, 24.79) and look at (27.67, 1.06, 27.06) at 55°.
+(26.82, 0.14, 24.79) and look at (27.67, 1.08, 27.06) at 55°.
 Rain, reflections and the window frame can still obscure detail.
+
+**Reading the prices.** The two boards formerly stretched 5.42 m and
+7.05 m across the rear walls for six dishes each. The noodle bar panel
+now measures 2.60 × 0.424 m. The grill's 3.05 × 0.41 m panel sits over
+the cold fillings and till, clear of the spit and drinks. A 16 mm
+surround and 36 mm case seat each panel against the wall. The
+[assembled fixture](../../tools/qa/tideway_harbour.mjs) checks the panel,
+the surround and exposed wall to each side.
+
+In a CPU raster of the two price strips, the numerals occupied 14 rows
+with all three channels above 110 out of 255. Accounting for the atlas
+inset gives about 47 and 49 mm high figures, down from 98 and 113 mm.
+At 1088 × 612 and 95° horizontal field, facing each price from the six
+stools or seven points in the grill queue gives a median projected
+height of 10 and 11 px respectively. These are estimated letter heights
+at eye levels of 1.54 and 1.715 m in the model.
+
+Four eye heights per place and two rays each for the name and price
+of every dish gave 1,248 clear sight lines. This checks the imagined
+customers' view inside the shops. From the pavement, lamps and
+mullions cover some of the prices. At 25 positions per shop along
+z 24.67 m, between 16 and 22 of 24 rays reached the noodle menu and
+18 to 24 reached the grill menu.
 
 Look west along the glass from the pavement. The east tram faces the
 fenced yard on this side, so the three sets of doors here stay shut.
@@ -352,14 +396,21 @@ comparison of regular, Halton, R₂ and golden-ratio sample patterns led to
 no sampling work for this measurement.
 
 Before the smaller signs and physical drinks, 92 lit cards occupied
-74.14 m². The revised CPU canvas check found 54 lit cards covering
-48.73 m² across 108 triangles. The sampled mean was 0.12807 versus
-0.12777 for the full crops. The area-weighted mean absolute error per
-card fell from 0.26093 with fixed white to 0.00131. The largest
-contributions to the remaining error came from the grill menu (+0.0044)
-and noodle menu (−0.0039). This comparison measures the emitted artwork
-in one CPU font rasteriser, before the material's gain. Browser text
-rendering can change the numbers.
+74.14 m². After the shop pass, 54 cards covered 48.73 m². The smaller
+menus bring those same 108 triangles down to 39.62 m². The sampled mean
+is 0.14019 against 0.14005 for the full crops. The area-weighted mean
+absolute error per card fell from 0.25755 with fixed white to 0.00065.
+This compares emitted artwork in one CPU font rasteriser before the
+material's gain. Browser text rendering can change the numbers.
+
+To isolate the change in illumination, exchange just the four menu
+triangles in the extracted lights. Evaluate the [lamp grid](../../src/world/LampBake.js)
+at the 48 surrounding nodes per shop, then interpolate for an upward
+normal at 49 points along each worktop in three rows 180 mm apart.
+The estimated light loss at the grill was 0.69% at the median and
+1.42% at worst. At the noodle bar it was 2.03% and 2.98% respectively.
+The existing fixtures still cover both counters. This local calculation
+precedes texture quantisation, reflections, contact shadows and exposure.
 
 **Rain at the window.** The invisible surfaces used to spread light from
 lamps were also catching rain. To check the [rain cover](../../src/world/ambience/Weather.js),
@@ -433,6 +484,8 @@ horizontal field of view. Let each shot settle for eight frames.
 | West desk hours | −30.38, 0.02, 19.55 | 1.5708 | 0.0132 | 75° |
 | Mart door | −18.24, 0.272, 23.72 | −2.4245 | 0.0178 | 94° |
 | Oblique sight line, geometry only | −21.19, 0.14, 23.77 | 2.6339 | −0.1506 | 76° |
+| Grill chiller | 24.30, 0.14, 24.12 | 2.8332 | −0.1442 | 52° |
+| Grill counter | 26, 0.14, 24.16 | 3.1416 | −0.2111 | 66° |
 | Grill reflection | 28, 0.14, 24.84 | 1.9228 | −0.0362 | 54° |
 | Cold wells | 26.82, 0.14, 24.79 | −2.7833 | −0.2849 | 55° |
 

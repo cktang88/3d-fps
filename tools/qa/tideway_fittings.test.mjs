@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
+import { fareKeys } from '../../src/world/maps/TidewayPrint.js';
 import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
 import { bikeStands } from '../../src/world/maps/TidewayPier.js';
 import { canvasDocument } from './depot_fixture.mjs';
@@ -29,6 +30,29 @@ test('the payment controls face approaching users and only the failed unit is da
     const [,x,y,,w,h,yaw] = stickers.find(a=>a[0]==='fare');
     assert.ok(s*x>32 && Math.sin(yaw)*s<0);
     near(w,.51); near(h,.85); near(y,1.1);
+    const keycaps = d.batches.get('powder').map(({geometry})=>bounds(geometry));
+    const labels = stickers.filter(a=>a[0]==='fare' && a[7]?.crop);
+    const plate = bounds(d.batches.get('metal').find(p=>p.tint.getHex()===0x575e60).geometry);
+    assert.equal(keycaps.length,12);
+    assert.equal(labels.length,12);
+    assert.equal(new Set(labels.map(a=>a[7].crop.join())).size,12);
+    for (let i=0;i<12;i++) {
+      const [,kx,ky,kz,kw,kh,rotation] = labels[i];
+      const cap=keycaps[i], v=center(cap), dim=size(cap);
+      near(rotation,yaw); near(v.y,ky); near(v.z,kz);
+      near(dim.z,.019); near(dim.y,.018);
+      assert.ok(dim.z>kw && dim.y>kh && cap.intersectsBox(plate));
+      near(s*(v.x-kx)-dim.x/2,.0003);
+      if (i%3) near(s*(kz-labels[i-1][3]),.023);
+      if (i>=3) near(labels[i-3][2]-ky,.023);
+      const source=fareKeys[i];
+      for (const a of [0,23]) {
+        // A three-pixel border is removed from the full panel. A stray
+        // uncovered print edge would read as a second keypad at an angle.
+        const py=y-((source.y+a-3)/634-.5)*h, pz=z+s*((source.x+a-3)/378-.5)*w;
+        assert.ok(py>plate.min.y && py<plate.max.y && pz>plate.min.z && pz<plate.max.z);
+      }
+    }
     const [,rx,ry,,rw,rh] = stickers.find(a=>a[0]==='tap');
     assert.ok(s*(rx-x)<0 && rw<.10 && ry-rh/2>.38 && ry+rh/2<1.22);
     const offline = s===1 && z<0;
@@ -73,9 +97,12 @@ test('both wheels meet the paving, clear the frame and reach the hub on 2 mm spo
   assert.equal(tires.length,2);
   const centers = tires.map(g=>center(bounds(g)));
   near(centers[0].distanceTo(centers[1]),1.04);
+  const axle = new Vector3(Math.cos(.102),Math.sin(.102),0);
   for (const tire of tires) {
     near(tire.boundingBox.min.y,0);
-    near(size(tire.boundingBox).x,.028);
+    const p=tire.attributes.position;
+    const depth=Array.from({length:p.count},(_,i)=>new Vector3().fromBufferAttribute(p,i).dot(axle));
+    near(Math.max(...depth)-Math.min(...depth),.028);
   }
   const wires = d.batches.get('wire');
   assert.equal(wires.length,64);
@@ -86,18 +113,62 @@ test('both wheels meet the paving, clear the frame and reach the hub on 2 mm spo
       const v = new Vector3().fromBufferAttribute(p,i);
       return Math.min(...centers.map(c=>v.distanceTo(c)));
     });
-    assert.ok(Math.min(...distances)<.04 && Math.max(...distances)>.301);
+    assert.ok(Math.min(...distances)<.04 && Math.max(...distances)>.291 && Math.max(...distances)<.294);
   }
   // Signed distance to the actual tyre surface catches a single tube
   // through the centre of a fork as well as stays pinching the tread.
-  for (const {geometry:g,tint} of d.batches.get('enamel')) {
-    if (tint.getHex()!==0x2b5367) continue;
+  let gap=1;
+  for (const {geometry:g} of Array.from(d.batches.values()).flat()) {
+    if (tires.includes(g)) continue;
     const p = g.attributes.position;
     for (let i=0;i<p.count;i++) for (const c of centers) {
-      const radial = Math.hypot(p.getY(i)-c.y,p.getZ(i)-c.z);
-      assert.ok(Math.hypot(radial-.325,p.getX(i)-c.x)>.014,'frame clips a tyre');
+      const point=new Vector3().fromBufferAttribute(p,i).sub(c);
+      const depth=point.dot(axle), radial=point.addScaledVector(axle,-depth).length();
+      gap=Math.min(gap,Math.hypot(radial-.325,depth)-.014);
     }
   }
+  assert.ok(gap>0 && gap<.002,'the rims meet the tyres and no hardware enters the tread');
+});
+
+test('the saddle has a continuous rolled cover, both calipers grip rims and the lock hangs from steel', () => {
+  const d = new DetailLayer();
+  bikeStands(d);
+  const select = (kind,rgb) => d.batches.get(kind).filter(p=>p.tint.getHex()===rgb).map(p=>p.geometry);
+  const [seat]=select('rubber',0x292925);
+  const cover=seat.clone().rotateZ(-.102);
+  const dims=size(bounds(cover));
+  near(dims.z,.265); near(dims.x,.143);
+  const edges=new Map(), v=cover.attributes.position;
+  let volume=0;
+  for(let i=0;i<cover.index.count;i+=3) {
+    const ids=[0,1,2].map(j=>cover.index.getX(i+j));
+    const [a,b,c]=ids.map(id=>new Vector3().fromBufferAttribute(v,id).sub(center(cover.boundingBox)));
+    volume+=a.dot(b.cross(c))/6;
+    for (let j=0;j<3;j++) {
+      const a=ids[j], b=ids[(j+1)%3];
+      const key=Math.min(a,b)*v.count+Math.max(a,b);
+      edges.set(key,(edges.get(key)??0)+(a<b?1:-1));
+    }
+  }
+  assert.ok(volume>.0004 && volume<.0006 && [...edges.values()].every(n=>n===0));
+  const pads=select('rubber',0x232424);
+  assert.equal(pads.length,4);
+  const rims=d.batches.get('metal').filter(p=>p.geometry.type==='LatheGeometry');
+  assert.equal(rims.length,2);
+  const axle=new Vector3(Math.cos(.102),Math.sin(.102),0);
+  for(const g of pads) {
+    const start=center(bounds(g));
+    const hit=rims.map(({geometry})=>{
+      const dir=axle.clone().multiplyScalar(Math.sign(center(bounds(geometry)).sub(start).dot(axle)));
+      return new Raycaster(start,dir,0,.01).intersectObject(new Mesh(geometry))[0]?.distance;
+    }).find(Number.isFinite);
+    near(hit,.005);
+  }
+  const [lock]=select('metal',0x383938);
+  const bar=select('enamel',0x2b5367).find(g=>size(bounds(g)).z>.6);
+  const ray=new Raycaster(new Vector3(11.338,1.1,-11.04),new Vector3(0,-1,0));
+  const height=g=>ray.intersectObject(new Mesh(g))[0].point.y;
+  assert.ok(Math.abs(height(lock)-.013-height(bar))<.001);
 });
 
 test('hall cooling units sit on the wall and expose the impeller through a welded guard', () => {

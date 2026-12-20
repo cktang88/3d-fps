@@ -99,7 +99,14 @@ export function platformPrint(ctx, tile, rect, type) {
 
 // The station posters are drawn by TidewayArtwork.
 
-// Non-luminous printing. One extra 1K sheet for the whole terminal, separate
+// The pin pad's printed faces are under the physical steel plate on the
+// full sheet. A separate crop of each face lands on its raised key.
+export const fareKeys = Array.from({length:12}, (_,i) => ({
+  x: 283 + i%3*27, y: 316 + Math.floor(i/3)*27, index:i,
+  glyph: i === 11 ? 'OK' : '123456789×0'[i],
+}));
+
+// A 1K terminal sheet, including the small powered LCD region. Separate
 // from the backlit destination boards so scratches and torn edges can fade
 // into the scan underneath. Atlas coordinates below are in pixels.
 export function stationPaperwork() {
@@ -159,35 +166,31 @@ export function stationPaperwork() {
 
   cell('fare', 0, 0, 384, 640, () => {
     wash(0, 0, 384, 640, ['#768188', '#bbbfba', '#abb5b4', '#d4d1c4', '#737a7f'], true);
-    rect(6, 6, 372, 176, navy);
-    rect(7, 7, 370, 7, '#48cbcc');
-    label('TIDEWAY    •    SELF SERVICE', 25, 47, 17, '#75d8d7', 332);
-    label('Tickets', 20, 116, 74, white, 327);
-    label('FERRY    /    TRAM    /    DAY PASS', 26, 155, 18, gold, 332);
-    // The upper observation slit sits below the canopy, clear of the LCD.
-    rect(8, 184, 368, 3, '#505357');
-    for (let j = 0; j < 24; j++) rect(24 + 6 * j, 200, 3, 19, '#1c2e39');
-    label('ASSISTANCE  •  610', 210, 216, 14);
+    // One title at walking distance. The LCD supplies routes and prices.
+    rect(7, 43, 370, 98, navy);
+    rect(7, 43, 7, 98, '#429a9d');
+    label('Tickets', 35, 101, 44, white, 216);
+    label('Ferry and tram', 37, 124, 13, '#d4dedc', 183, 'normal');
+    rect(8, 184, 368, 2, '#505357');
+    for (let j = 0; j < 23; j++) rect(23 + 4 * j, 203, 1.8, 12, '#303d40');
     wash(17, 238, 254, 191, ['#24333a', '#85959a', '#eeeee3']);
     rect(24, 245, 240, 177, '#08131c');
     // The ticket menu, as on the lobby and island machines (TidewayArtwork).
     drawTicketScreen(c, 28, 249, 232, 169);
-    label('PAYMENT', 278, 251, 14, navy, 87);
     rect(276, 260, 91, 39, '#758583');
     rect(279, 262, 85, 35, navy);
-    label('CARD', 297, 287, 17, white);
-    for (let j = 0; j < 12; j++) {
-      const x = 280 + j % 3 * 28, y = 310 + Math.floor(j / 3) * 29;
-      rect(x, y, 26, 27, navy);
-      wash(x + 1, y + 1, 24, 24, ['#f9fff6', '#c9c8b7', '#8a928c']);
-      label('123456789×0›'[j], x + 8, y + 19, 17, j === 9 ? '#ab2519' : navy);
+    label('Insert card', 287, 285, 12, white, 68);
+    for (const {x,y,glyph,index} of fareKeys) {
+      rect(x, y, 23, 23, index===9?'#c15a44':index===11?'#4d8870':'#c1c4bf');
+      label(glyph, x+(index===11?2:7), y+17, index===11?11:15, index===9||index===11?white:navy, 19);
     }
-    rect(18, 448, 348, 128, '#102738');
-    label('TAP CARD', 33, 482, 25, white);
-    label('Hold until tone', 33, 508, 16, '#b4dcdf');
-    for (let j = 0; j < 5; j++) label('›', 38 + j * 27, 550, 31, gold);
-    label('COLLECT TICKETS BELOW', 34, 614, 20, navy, 306);
-    label('↓', 322, 619, 34);
+    // The vertical slot takes coins. The separate reader carries its own
+    // payment symbol. Both change and the printed ticket land in one tray.
+    rect(19, 452, 346, 1, '#53605f');
+    label('Coins', 130, 511, 13, navy, 49);
+    label('50p   £1   £2', 106, 529, 10, navy, 72, 'normal');
+    rect(76, 591, 232, 29, '#38484d');
+    label('Collect tickets and change', 104, 610, 13, white, 181);
     for (const x of [13, 371]) for (const y of [194, 435, 588, 628]) {
       disc(x, y, 4, '#5a6464'); disc(x + 0.6, y + 1, 3, '#d5cdb7');
       line(x - 1, y - 1, x + 2, y + 2, 1.5, '#3d4245');

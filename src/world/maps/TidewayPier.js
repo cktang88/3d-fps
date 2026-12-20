@@ -2,6 +2,7 @@
 // metres. The stair ramp and handrail centre lines belong to Level.stairs.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DetailLayer } from '../DetailLayer.js';
 import { rainGlass } from '../../render/RainGlass.js';
 import { platformPosts, stopFloor } from './TidewayFinish.js';
 
@@ -801,16 +802,35 @@ export function bikeStands(d) {
     d.pipe(pts, 0.024, steel, 'stainless', 8, 24);
     for (const z of [zA, zB]) d.rod([x, 0, z], [x, 0.012, z], 0.04, 0x6c7377, 'metal', 10);
   }
-  // 700 × 28 commuter with a 1.04 m wheelbase. All dimensions in metres.
-  const x = 11.42, rear = -10.62, front = rear - 1.04, y = .339;
+  // Build around the contact patch before leaning against the nearer hoop.
+  // Only the bike moves. The shackle hangs vertically over both tubes.
+  const bike = new DetailLayer();
+  commuter(bike);
+  const lean = new THREE.Matrix4().makeRotationZ(.102).setPosition(11.42,0,-10.62);
+  for (const [kind,parts] of bike.batches) for (const {geometry,tint} of parts)
+    d.add(geometry.applyMatrix4(lean),tint,kind);
+  const u = -11.04;
+  d.pipe([[11.398,.826,u],[11.264,.826,u],[11.228,.807,u],
+    [11.228,.745,u],[11.264,.724,u],[11.398,.724,u]],.0065,0x383938,'metal',8,24);
+  d.rod([11.396,.702,u],[11.396,.848,u],.015,0xc18c27,'enamel',12);
+  for (const h of [.703,.842]) d.rod([11.396,h,u],[11.396,h+.006,u],.0155,0x282a29,'rubber');
+}
+
+// 700 × 28 commuter with a 1.04 m wheelbase. All dimensions in metres.
+function commuter(d) {
+  const x = 0, rear = 0, front = -1.04, y = .339;
   const rubber = 0x191b1d, frame = 0x2b5367, alloy = 0xa1a6a5, iron = 0x454744;
   const tube = (a,b,r,c=frame,m='enamel') => d.rod(a,b,r,c,m,8);
   const cross = (a,b,y,z,r,c=alloy) => d.rod([x+a,y,z],[x+b,y,z],r,c,'metal',12);
-  const ring = (cx,cy,cz,r,t,c,k='metal') => d.add(new THREE.TorusGeometry(r,t,8,40)
+  const ring = (cx,cy,cz,r,t,c,k='metal') => d.add(new THREE.TorusGeometry(r,t,8,r>.3?64:40)
     .rotateY(Math.PI / 2).translate(cx,cy,cz),c,k);
   for (const z of [rear, front]) {
     ring(x,y,z,.325,.014,rubber,'rubber');
-    ring(x,y,z,.309,.009,alloy);
+    // Extruded double-wall rim, narrow inner bed and flat pad tracks.
+    const rim = [[.29,-.006],[.291,-.007],[.300,-.0105],[.311,-.0105],
+      [.312,-.009],[.312,.009],[.311,.0105],[.300,.0105],[.291,.007],[.29,.006],[.29,-.006]];
+    d.add(new THREE.LatheGeometry(rim.map(([r,a])=>new THREE.Vector2(r,a)),64)
+      .rotateZ(Math.PI/2).translate(x,y,z),alloy,'metal');
     cross(-.057,.057,y,z,.009);
     cross(-.031,.031,y,z,.015,iron);
     for (const s of sides) cross(s*.028,s*.032,y,z,.024);
@@ -818,7 +838,7 @@ export function bikeStands(d) {
     for (let k=0; k<32; k++) {
       const a = k*Math.PI/16, b = a+(k&2 ? 1 : -1)*1.06;
       d.rod([x+(k&1 ? .030 : -.030),y+.021*Math.sin(b),z+.021*Math.cos(b)],
-        [x,y+.304*Math.sin(a),z+.304*Math.cos(a)],.001,0xa8aca9,'wire',4);
+        [x,y+.292*Math.sin(a),z+.292*Math.cos(a)],.001,0xa8aca9,'wire',4);
     }
   }
 
@@ -854,15 +874,23 @@ export function bikeStands(d) {
     cross(s*.036,s*.075,crankY,crankZ,.014);
     tube([armX,crankY,crankZ],[armX,cy,cz],.012,steel,'metal');
     cross(s*.069,s*.162,cy,cz,.007,iron);
-    d.box(x+s*.125,cy,cz,.084,.017,.066,rubber,'rubber',.004);
+    // Open flats. Amber reflectors sit between the teeth on each edge.
+    for (const sign of sides) {
+      const edge = cz+sign*.036;
+      d.box(x+s*.125,cy,edge,.085,.016,.009,0x2d2c2b,'metal',.002);
+      d.box(x+s*.125,cy,edge+sign*.005,.061,.008,.0025,0xb1671d,'laminate');
+      d.box(x+s*.125+sign*.038,cy,cz,.009,.015,.069,iron,'metal',.002);
+      for (const t of [-.03,-.01,.01,.03])
+        d.rod([x+s*.125+t,cy-.010,edge],[x+s*.125+t,cy+.010,edge],.0018,alloy,'metal',5);
+    }
     const slope = (y-crankY+s*(.034-.089)) / (rear-crankZ);
     const point = (py,pz,r) => [chainX,py+s*r,pz-s*r*slope];
     tube(point(crankY,crankZ,.089),point(y,rear,.034),.003,0x333333,'metal');
   }
   tube([x,.8,rear-.265],[x,.924,rear-.227],.013,alloy,'metal');
-  for (const s of sides) tube([x,.914,rear-.23],[x+s*.035,.938,rear-.19],.004,iron,'metal');
-  d.box(x,.949,rear-.19,.144,.035,.138,rubber,'rubber',.016);
-  d.box(x,.946,rear-.303,.057,.028,.142,rubber,'rubber',.013);
+  saddle(d,x,rear);
+  // A bridge brazed between the seatstays carries the rear brake bolt.
+  cross(-.032,.032,.698,rear-.201,.0075,frame);
   const barZ = front+.099;
   tube(head,[x,.976,front+.19],.0119,steel,'metal');
   tube([x,.973,front+.19],[x,.989,barZ],.0145,iron,'metal');
@@ -872,16 +900,89 @@ export function bikeStands(d) {
     tube([x+s*.166,.989,barZ],grip,.016,rubber,'rubber');
     tube([x+s*.156,.989,barZ],[x+s*.166,.976,barZ-.044],.008,iron,'metal');
     tube([x+s*.166,.976,barZ-.044],[x+s*.241,.968,barZ-.033],.005,iron,'metal');
-    const brake = s<0 ? [x,.717,crown[2]] : [x,.754,rear-.234];
-    d.pipe([[x+s*.16,.979,barZ-.039],[x+s*.06,.911,barZ-.102],
-      [x-s*.024,.822,front+.082],brake],.0024,rubber,'rubber',5,14);
+    const end = caliper(d,s<0 ? front : rear,s);
+    const lever = [x+s*.16,.979,barZ-.039];
+    const hose = (path,steps) => d.pipe(path,.0024,rubber,'rubber',5,steps);
+    if (s<0) {
+      hose([lever,[x-.079,.95,barZ-.118],[x-.03,.859,front-.025],
+        [end[0],end[1]+.036,end[2]],end],17);
+    } else {
+      // Split the runs at the ferrules. One long spline bows across
+      // the head tube and lets the housing leave its guides.
+      const clips = [-.809,-.355].map(z=>{
+        const cy = .807+(.83-.807)*(z-seat[2])/(front+.147-seat[2]);
+        d.box(x+.0135,cy-.010,z,.012,.011,.014,frame,'enamel');
+        tube([x+.017,cy-.012,z-.008],[x+.017,cy-.012,z+.008],.0043,alloy,'metal');
+        return [x+.017,cy-.012,z];
+      });
+      hose([lever,[x+.091,.922,barZ-.105],[x+.045,.836,front+.011],
+        [x+.029,.816,front+.16],clips[0]],16);
+      tube(...clips,.0024,rubber,'rubber');
+      hose([clips[1],[x+.024,.794,-.284],[end[0],end[1]+.04,end[2]-.015],end],10);
+    }
   }
+}
 
-  // A 13 mm shackle loops over the stand and under the top tube.
-  const u = rear-.42;
-  d.pipe([[x+.048,.883,u],[x-.118,.883,u],[x-.186,.85,u],
-    [x-.186,.778,u],[x-.126,.75,u],[x+.048,.75,u]],.0065,iron,'metal',8,24);
-  tube([x+.045,.729,u],[x+.045,.904,u],.015,0xca941e);
+// Revolve each caliper's local up axis from the wheel centre to the
+// bridge. Pads follow the tangent of the braking track, clear of the tyre.
+function caliper(d,z,side) {
+  const angle = side<0 ? .286 : -.51, c = Math.cos(angle), s = Math.sin(angle);
+  const p = (x,r,out=.036) => [x, .339 + c*r - s*out*side, z+s*r+c*out*side];
+  const metal = 0x686a68, silver = 0xb4b8b7;
+  const pivot = p(0,.367);
+  d.rod(p(0,.404,0),p(0,.367,.03),.007,metal,'metal',8);
+  d.rod(p(0,.367,.024),p(0,.367,.049),.0075,silver,'metal',8);
+  for (const a of sides) {
+    const pad = p(a*.0155,.303);
+    d.box(...pad,.008,.009,.044,0x232424,'rubber',.001,0,angle);
+    d.rod(p(a*.018,.303),p(a*.035,.303),.0047,silver,'metal',6);
+    const reach = a<0 ? .030 : .042;
+    d.pipe([p(a*.028,.301),p(a*.028,.342,reach),p(a*.015,.363,reach),
+      pivot,p(-a*.034,a===side?.349:.385)],.0054,metal,'metal',7,11);
+  }
+  // Barrel, exposed inner cable and pinch bolt. Route the housing
+  // to the centre of the ferrule on the lever side.
+  const top = p(side*.034,.398);
+  d.rod(p(side*.034,.38),top,.0045,silver,'metal',7);
+  d.rod(p(side*.034,.38),p(side*.034,.336),.0008,silver,'metal',4);
+  d.rod(p(side*.034,.349,.03),p(side*.034,.349,.043),.004,silver,'metal',6);
+  return top;
+}
+
+// Closed 265 × 143 mm cover with a relieved centre, a narrow nose and
+// rolled lower edges. Sections from front to back in millimetres.
+function saddle(d,x,rear) {
+  const sections = [
+    [-375,6,954,945],[-371,14,959,940],[-362,19,962,937],
+    [-327,22,963,935],[-283,25,961,934],[-251,32,960,932],
+    [-218,51,962,931],[-193,68,965,933],[-173,71.5,967,936],
+    [-149,69,970,939],[-126,60,974,945],[-114,42,974,949],[-110,18,971,956],
+  ];
+  const vertices = [], indices = [], n = 24;
+  for (const [z,width,hi,lo] of sections) {
+    const start = vertices.length/3;
+    for (let j=0;j<n;j++) {
+      const a=2*Math.PI*j/n, v=Math.sin(a), u=Math.cos(a);
+      const relief=v>0 ? Math.exp(-u*u*9) * width*.095 : 0;
+      const rise=Math.sign(v)*Math.pow(Math.abs(v),.68);
+      vertices.push(x+u*width*.001,((hi+lo+(hi-lo)*rise)/2-relief)*.001,rear+z*.001);
+      const i=start+j, k=start+(j+1)%n;
+      if (start) indices.push(i-n,k-n,i, i,k-n,k);
+    }
+  }
+  const end=vertices.length/3-n;
+  for (let j=1;j<n-1;j++) indices.push(0,j+1,j,end,end+j,end+j+1);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  d.add(g,0x292925,'rubber');
+  d.box(x,.917,rear-.227,.056,.013,.031,0x424340,'metal',.003);
+  for (const sign of sides) {
+    const p=(offset,y,z)=>[x+sign*offset,y,rear-z];
+    d.pipe([p(.010,.944,.330),p(.019,.921,.299),p(.022,.917,.262),
+      p(.022,.917,.208),p(.032,.925,.176),p(.039,.945,.157)],.0035,0x838785,'metal',7,14);
+  }
 }
 
 // One throw ring at each end of the seaward walk. The open bracket holds

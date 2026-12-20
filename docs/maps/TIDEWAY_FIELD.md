@@ -74,3 +74,25 @@ node tools/qa/workplaces.mjs tideway gully --rain --zoom
 node tools/qa/traverse.mjs ticket --stride=10
 node tools/qa/traverse.mjs tram --weather=rain --stride=15
 ```
+
+## Pier approach and ticket payment
+
+A passenger walking in from the quay needs a destination, a way to pay and somewhere to pick up the ticket. The machine at [Jordanhill](https://commons.wikimedia.org/wiki/File:Jordanhill_station_ticket_machine.jpg) and the [Engadine top-up machine](https://commons.wikimedia.org/wiki/File:Opal_card_Top_up_machine_at_Engadine_train_station.jpg) show how much of a cabinet is simply metal. The heading and instruction text fit the parts they identify. Nine photographs informed the comparison. The dimensions below describe the game models.
+
+- [x] Remove the five large chevrons on the operating panel. Use a single 44 px title on its 384 px sheet. Keep card and coin labels at their slots. Payment and collection use separate parts of the 510 × 850 mm operating face.
+- [x] Fit 12 keys at 23 mm pitch with 19 × 18 mm caps and a 122 × 154 mm plate. Check both aisles, the face and all four upper and lower corners of the source key area. Each glyph sits 0.3 mm out from its key. The service slip covers the failed display.
+- [x] Restrict self-illumination on the shared sheet to the ticket LCD and the wet glass effect. Paper faces, drain covers, spills, keycaps and painted panels receive the room lighting. The independent status lights stay off at the failed machine.
+- [x] Trace both ends of the brake cables on the commuter. One housing curves ahead of the fork, the other follows the two guides under the top tube. Measure the exposed cable, bolt and brake shoe against the rim centre line. Each 8 mm pad sits 1 mm off the track.
+- [x] Fit a 265 × 143 mm cover over a pair of 7 mm rails. The width varies through 13 sections. The rider sits on the broad rear portion. The stand supports the frame and the U lock hangs over the two tubes. Check the cover winding, both tire contacts, all 64 spokes and the lock's contact with the tube.
+- [ ] Revisit the new raised keys at night, then look along the bike from both ends. Check the exposed rim track, pedal openings and cable guides. Check the throw ring's taped bands and the rope path at a step away.
+
+Photo details included [saddle sections](https://commons.wikimedia.org/wiki/File:001-fahrradsattel-by-RalfR.jpg), a [relief channel](https://commons.wikimedia.org/wiki/File:Sport_bicycle_saddle_with_central_relief_channel_-_top_view.jpg), [rim brakes](https://commons.wikimedia.org/wiki/File:Pinarello_F12_Dura_Ace_Rim_Brake_Build_-_11.jpg) and [open pedals](https://commons.wikimedia.org/wiki/File:Well-Go_Platform_bicycle_pedal.jpg). No pixels from those photographs ship in the map.
+
+A 268-eye workplace sweep and 24 harbour samples returned zero visible coplanar pairs. The harbour fixture checks 21 positions and 66 walks. All 11 route tests passed, including travel in both directions through 12 doorways.
+
+```sh
+node --test tools/qa/tideway_fittings.test.mjs
+node tools/qa/workplaces.mjs tideway --overlap
+node tools/qa/tideway_harbour.mjs --overlap
+node tools/qa/workplaces.mjs tideway fare serviceSlip rackLock rackChain rackRight rackSaddle rackBrake --camera=mirrorless
+```

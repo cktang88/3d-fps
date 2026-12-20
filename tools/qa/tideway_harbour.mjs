@@ -168,6 +168,18 @@ function checkFittings(group) {
     measure('chiller pull', [x, 1.2, 27.4], [0, 0, 1], 0.109, steel);
   measure('insulated side', [24.1, 1.2, 27.91], [-1, 0, 0], 0.274);
   measure('recessed plinth', [24.1, 0.134, 27.91], [-1, 0, 0], 0.31);
+  // Each backlit menu ends inside a narrow metal case. Beyond the
+  // case the sight line reaches timber battens or the plaster lining.
+  const cards = group.children.filter(m => m.material?.name === 'tideway-street-lit');
+  const cases = detail.filter(m => m.material.name === 'detail-powder');
+  for (const [x, width, wall] of [[-10.54, 2.60, 28.17], [26.17, 3.05, 28.2]]) {
+    for (const side of [-1, 1]) {
+      const at = offset => [x + side * (width / 2 + offset), 2.437, wall - 0.12];
+      measure('price panel', at(-0.02), [0, 0, 1], 0.083, cards);
+      measure('menu surround', at(0.008), [0, 0, 1], 0.084, cases);
+      measure('clear wall', at(0.08), [0, 0, 1], 0.12, [...cards, ...detail]);
+    }
+  }
   for (const [x, y, z] of [[-5, 0, -12.12], [5, 0, -12.12], [-7.58, 0.25, 14.7],
     [7.58, 0.25, 14.7], [0, 0.25, 15.24]]) {
     measure('pressed pan', [x, y + 0.6, z], down, 0.13, panels);

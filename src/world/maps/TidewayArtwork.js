@@ -779,7 +779,7 @@ export function drawTicketScreen(ctx, x, y, w, h, { time = 'Online' } = {}) {
   k.text('Other tickets & railcards  ›', 10, 186, 8, '#9fd6e6', { w: '600' });
   k.round(150, 172, 122, 24, 12, '#1d6b3d');
   k.contactless(170, 184, 9, '#ffffff');
-  k.text('Tap card here  →', 182, 188, 9.5, '#ffffff', { w: '800' });
+  k.text('Pay by card', 182, 188, 9.5, '#ffffff', { w: '800' });
   // Pixel lattice and a faint reflection on the glass.
   for (let j = 0; j < 203; j += 2) k.rect(0, j, 280, 0.5, 'rgba(0,0,0,0.08)');
   k.rect(0, 0, 280, 203, k.grad(0, 0, 280, 120, ['rgba(255,255,255,0)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0)']));

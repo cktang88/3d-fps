@@ -2,7 +2,7 @@ import { stationAngles } from './TidewayService.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer, combineDetail, detailMaterial } from '../DetailLayer.js';
-import { stationPaperwork } from './TidewayPrint.js';
+import { fareKeys, stationPaperwork } from './TidewayPrint.js';
 import { pierFittings, platformFittings } from './TidewayPier.js';
 import { raiseDetail, stopFloor } from './TidewayFinish.js';
 import { seaMaterial } from './TidewayHarbour.js';
@@ -31,7 +31,17 @@ function tramGlass(material, clock) {
     shader.fragmentShader = 'uniform float wipeTime; varying vec3 pane;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
         #include <map_fragment>
+        // Only the LCD is powered. Its ticket menu occupies 232 by
+        // 169 pixels from the top left of the station sheet. The
+        // unlit machine has a solid blanking plate over this area.
+        #ifdef USE_MAP
+          vec2 printPx = vec2(vMapUv.x, 1.0-vMapUv.y) * 1024.0;
+          bool screen = all(lessThan(abs(printPx - vec2(144.,333.5)), vec2(116.,84.5)));
+          if (screen) totalEmissiveRadiance = diffuseColor.rgb * .16;
+        #endif
         if (pane.z != 0.) {
+          // Retain the weak glint at the edge of the wet glass.
+          totalEmissiveRadiance = diffuseColor.rgb * .10;
           if (wipeTime < 0.) discard;
           float r = length(pane.xy);
           if (abs(pane.z) > 1.5 && r >= ${bladeStart} && r <= ${bladeEnd}) {
@@ -80,7 +90,7 @@ function stationInserts(level) {
     map.anisotropy = 8;
     map.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshStandardMaterial({
-      name: 'tidewayPaper', map, emissiveMap: map, emissive: 0x656565,
+      name: 'tidewayPaper', map,
       roughness: 0.85, transparent: true, depthWrite: false,
     });
     tramGlass(material,clock);
@@ -752,6 +762,15 @@ export function ticketMachine(d, put, s, z) {
   }
   part(322,300,.008,.11,.0145,.02,black);
   part(322,301,.0215,.0865,.0035,.0115,offline?ink:0x7dd598,offline?'laminate':'light');
+  // Twelve physical keys on a single recessed plate. The printed keys
+  // underneath occupy the larger UV region, completely behind this plate.
+  part(322,370,.0037,.122,.154,.007,0x575e60,'metal');
+  for (const {x:u,y:v,index:i} of fareKeys) {
+    const cz=right(322)+(i%3-1)*.023*s, cy=up(370)+(1.5-Math.floor(i/3))*.023;
+    const tint=i===9?0xa03f2e:i===11?0x437561:0xb0b4b3;
+    d.box(x-s*.009,cy,cz,.006,.018,.019,tint,'powder',.0016);
+    put('fare',x-s*.0123,cy,cz,.0158,.0148,yaw, {crop:[(u-2)/378,(v-2)/634,21/378,21/634]});
+  }
   part(296,512,.012,.1435,.139,.0265,steel);
   part(296,512,.027,.1295,.125,.024,black,'laminate');
   part(296,468,.04,.0745,.006,.004,offline?ink:0x6bffd1,offline?'laminate':'light');

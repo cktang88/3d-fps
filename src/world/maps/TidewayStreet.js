@@ -1071,8 +1071,8 @@ function streetAtlas() {
     drinkPrint(ctx);
   });
   seed = 1440362536;
-  // The two price boards span 5.42 and 7.05 metres. Pack them as
-  // horizontal strips at the ratio of the boards behind the counters.
+  // Keep the three columns at the ratio of their menu cases. At the
+  // counter the 18 px type gives about 45 mm high capitals.
   const priceBoard = (w, h, trim, headings, dishes) => {
     const col = (w - 16) / 3;
     rect(0, 0, w, h, '#211e1c');
@@ -1502,6 +1502,40 @@ function streetAtlas() {
   return { canvas, cells, size: [W, H] };
 }
 
+// Bottles and cans share the paper atlas. Recover the height down a
+// wrap from its UV, leaving the shelf tickets between the two rows dry.
+// This is the inverse of place() below, including its one-texel inset.
+function chillerFinish(material, atlas) {
+  const [W, H] = atlas.size, [u, v, w, h] = atlas.cells.fridge;
+  const [, top, , height] = drinkCrop(0);
+  const row = (drinkCrop(4)[1] - top) / height;
+  const bounds = new THREE.Vector4(
+    (u + 1) / W, 1 - (v + 1 + top * (h - 2)) / H,
+    W / (w - 2), -H / (height * (h - 2)));
+  material.onBeforeCompile = sh => {
+    sh.uniforms.uDrinkBounds = { value: bounds };
+    sh.uniforms.uDrinkRow = { value: row };
+    sh.fragmentShader = `uniform vec4 uDrinkBounds;
+      uniform float uDrinkRow;
+      ` + sh.fragmentShader.replace('#include <roughnessmap_fragment>', /* glsl */`
+        #include <roughnessmap_fragment>
+        #ifdef USE_MAP
+          vec2 drink = (vMapUv - uDrinkBounds.xy) * uDrinkBounds.zw;
+          float lower = step(0.5 * (uDrinkRow + 1.0), drink.y);
+          float drop = drink.y - lower * uDrinkRow;
+          if (uUnifyMode < 1.5 && abs(drink.x - 0.5) < 0.5 && abs(drop - 0.5) < 0.51) {
+            // The common roughness remap and specular AA still run.
+            // PET shoulders are glossier than the shrink sleeve or cap.
+            float sleeve = smoothstep(0.35, 0.40, drop) * (1.0 - smoothstep(0.75, 0.80, drop));
+            float bottle = mix(0.30, mix(0.04, 0.18, sleeve), smoothstep(0.05, 0.09, drop));
+            float can = lower * step(0.5, drink.x);
+            roughnessFactor = mix(bottle, 0.09, can);
+          }
+        #endif`);
+  };
+  material.customProgramCacheKey = () => 'tideway-street-stock';
+}
+
 function atlasLayer(level, atlas, name, lit) {
   const pieces = [];
   const [W, H] = atlas.size;
@@ -1538,7 +1572,7 @@ function atlasLayer(level, atlas, name, lit) {
         sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>',
           '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;');
       };
-    }
+    } else chillerFinish(material, atlas);
     // Printed cards keep a little weathering; backlit ones stay clean.
     level.mats.applyUnify(material, { grime: lit ? 0 : 0.1, wet: lit ? 0 : 0.4, rmin: 0.3, sat: 1, contact: 0, streaks: 0 });
     const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
@@ -3109,8 +3143,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const start = door + 1.04, end = x1 - 0.36, centre = (start + end) / 2;
       const length = end - start, pitch = length / 6, top = 1.18, counterZ = zb + 1.11;
       for (let x = x0 + 0.1; x < x1; x += 0.12) W.box(x, 1.6, zb + 0.055, 0.06, 2.2, 0.03, jitter(0x8a5a34, 0.1), 'wood');
-      W.box(centre, 2.28, zb + 0.085, length, 0.96, 0.03, 0x231c17, 'wood');
-      W.card(lit, 'menu', centre, 2.28, zb + 0.101, length - 0.08, 0.88);
+      wallMenu(W, 'menu', centre, zb + 0.07, 2.60, 0.424, 0x3a3029);
       W.box(centre, (floorY + top - 0.06) / 2, counterZ - 0.055, length - 0.12, top - 0.06 - floorY, 0.42, 0x3a2418, 'wood', 0.02);
       W.box(centre, top - 0.03, counterZ, length, 0.06, 0.66, 0x8a5a34, 'wood', 0.008);
       for (let i = 0; i < 6; i++) {
@@ -3137,7 +3170,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       for (const e of sides) W.rod([door + e * 0.48, ceiling, zf - 0.82], [door + e * 0.48, 2.6, zf - 0.82], 0.008, 0x1f2229, 'metal', 6);
       for (let k = 0; k < 3; k++) W.add(drape(0.3, 0.55, new THREE.Color(0x1f2f4a), 0.15, 0.01).translate(door - 0.31 + k * 0.31, 2.6, zf - 0.82), 0xffffff, 'leaf');
     } else if (b.shop === 'grill') {
-      W.card(lit, 'grillMenu', cx, 2.46, zb + 0.045, w - 3.5, 0.95);
       grillCounter(W, x0, x1, zb, floorY);
       // The doner: a cone of meat roughened by ridges, on its spit in front
       // of the vertical grill.
@@ -3160,6 +3192,13 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       }
     }
     if (b.shop !== 'noodle') level.interiorLight(-cx, 2.7, FACE + 1.3, light, b.shop === 'mart' ? 10 : 9, 8.5);
+  }
+
+  // A wall-mounted menu case, 36 mm deep with a 16 mm surround. The
+  // back sits on the noodle bar battens or the grill's plaster lining.
+  function wallMenu(W, key, x, wall, w, h, colour) {
+    W.box(x, 2.40, wall + 0.018, w + 0.032, h + 0.032, 0.036, colour, 'powder', 0.003);
+    W.card(lit, key, x, 2.40, wall + 0.037, w, h);
   }
 
   function paymentPad(W, px, pz) {
@@ -3319,6 +3358,8 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // A single touchscreen faces the clerk. Its back and post face
     // the street, beside the customer card reader and cash drawer.
     const till = right - 0.37;
+    // The guest reads the prices while choosing fillings, then pays.
+    wallMenu(W, 'grillMenu', right - 1.36, zb + 0.04, 3.05, 0.41, 0x333637);
     W.box(till, 0.876, z - 0.308, 0.414, 0.112, 0.016, ink, 'metal');
     W.box(till, 1.03, z - 0.038, 0.182, 0.02, 0.136, ink, 'laminate');
     W.rod([till, 1.04, z - 0.038], [till, 1.225, z - 0.038], 0.021, ink, 'metal', 8);
