@@ -556,6 +556,7 @@ export class Player {
     // horizontal velocity to clip or step to retry we need no contact details.
     const count = vx === 0 && vz === 0 && dx === 0 && dz === 0 ? 0 : this.kcc.numComputedCollisions();
     let floorOnly = count > 0, floorCollider = null;
+    let singleFloor = count === 1;
     const lifted = count > 1 && this.wasGrounded && dy <= 0 && m.y > SKIN_WIDTH;
     const highStep = lifted && this.grounded && m.y > 0.5 * MOVE.stepHeight;
     let retryBase = null, stoppedAtWall = false;
@@ -614,7 +615,11 @@ export class Player {
         }
       }
       if (contact.normal1.y < 0.999) floorOnly = false;
-      else floorCollider = contact.collider;
+      else {
+        // A single floor can report two contacts. Require both before omitting it on a retry.
+        if (i === 1 && count === 2) singleFloor = !!floorCollider && contact.collider === floorCollider;
+        floorCollider = contact.collider;
+      }
       if (contact.normal1.y >= WALKABLE_NORMAL_Y) continue;
       // Rapier can report a second, tilted normal for the same flat floor.
       // Keep velocity if that contact allowed the full horizontal sweep.
@@ -678,6 +683,24 @@ export class Player {
           m.x = retry.x; m.z = retry.z; m.y = retry.y;
           this.grounded = this.kcc.computedGrounded();
           recovered = true;
+        }
+        // A perfectly flat floor can push the horizontal retry upward too.
+        // Probe a body width past the endpoint to leave nearby walls and steps alone.
+        // Keep the vertical contact and never move past the requested distance.
+        if (!recovered && singleFloor && floorCollider && floorCollider === this.game.level?.baseGround
+          && Math.abs(this.position.y - SKIN_WIDTH) < 0.005 && Math.abs(m.y) < 0.005
+          && Math.hypot(m.x, m.z) < 0.2 * wantH && retry.x * dx + retry.z * dz > 0.95 * wantH * wantH
+          && Math.abs(retry.y) <= SKIN_WIDTH) {
+          const reach = 1 + 2 * MOVE.radius / wantH;
+          const testX = dx * reach, testZ = dz * reach;
+          this.kcc.computeColliderMovement(this.collider, { x: testX, y: 0, z: testZ },
+            this.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.WORLD), c => c !== floorCollider);
+          const across = this.kcc.computedMovement(this.kccProbe);
+          if (!this.kcc.numComputedCollisions() && across.y === 0
+            && (across.x - testX) ** 2 + (across.z - testZ) ** 2 < 1e-6 ** 2) {
+            m.x = dx; m.z = dz;
+            recovered = true;
+          }
         }
       }
       const st = !recovered && this._tryStep(desired, m, lipFace);

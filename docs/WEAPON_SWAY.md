@@ -15,3 +15,11 @@ Run `node tools/qa/aim_motion.mjs` for equivalent turns, inverted pitch, blocked
 [FPCamera](../src/game/FPCamera.js) uses the player's distance along the ground to time the eye, hands and step sound. The old vertical motion, `|sin(phase)|`, reversed velocity instantly at each planted foot. Keeping its mean and first two harmonics rounds the bottom of each step while preserving the main vertical swing, side travel and roll. The peak-to-trough height of the bob alone falls by 15%. Aiming and reduced motion still scale the same movement.
 
 Run `node tools/qa/footfall_motion.mjs` for the contact shape and a sprint onto a 1.6 m ledge. At 3.2 steps/s, the isolated vertical acceleration at foot contact used to rise from 29 to 297 m/s² as sampling increased from 24 to 240 Hz. It now ranges from 16.6 to 19.0 m/s². These values measure the second difference of the animation. The live replay checks that the eye and sight drop together, footsteps pause during the climb, and aim settles on the ledge.
+
+## A missed step on flat ground
+
+Losing one frame of travel freezes the step phase even while the player holds sprint. A downward sweep on a large, flat floor could stop the player, then the horizontal retry could report a false climb. [Player](../src/game/Player.js) now checks for a clear path one body width beyond the endpoint when the tagged base floor is the only contact. It keeps the vertical contact and moves at most the requested distance. Nearby walls and steps still use the ordinary collision checks.
+
+In 28,440 steady sprint ticks on isolated floors sized like Depot, Caldera, Tideway and Saffron, seven advances fell below 80% of requested travel. The replay with this check had none. Another 21,216 ticks at different rates and starting points exposed a case at 75 Hz where the same floor registered twice. The check accepts the pair only if both contacts identify that floor. Four near-stops disappeared. One strongly tilted contact on the Depot-sized floor still allowed only 73.8% of requested travel and stays outside this correction.
+
+These are selected reproductions, so they do not estimate the rate of stalls in play. Run `node tools/qa/base_progress_motion.mjs` to exercise the four floors, the 74–76 Hz transition, a wall, an incline and steps at 45 and 46 cm.
