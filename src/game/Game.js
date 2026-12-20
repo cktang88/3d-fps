@@ -174,7 +174,7 @@ export class Game {
     const prepareDetail = s.quality === 0 ? requestForegroundDetail() : null;
     const visuals = Promise.all([
       loadSkyLibrary(this.level.mapId).then(library =>
-        library ?? this.assets.data(levelHDRI(this.level.mapId),
+        library ?? this.assets.hdri(levelHDRI(this.level.mapId),
           bytes => loadPanorama(bytes, this.level.mapId, this.renderer.gpuInfo?.software))),
       lightingData('contacts',this.level.mapId,decodeContacts),
       this.materials.load(),
