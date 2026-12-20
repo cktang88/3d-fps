@@ -28,6 +28,9 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Split shader submission](PERF.md#shader-submission). Check hidden meshes, material order, lighting, context loss and first-person variants.
 - [x] [Measure the first physics step](PERF.md#first-physics-step). Test a cached worker and an uncached server. Check the number of transfers.
 - [x] Recheck cold and cached loads and rendered play after staging the display shaders. Compare all eight reflection cells and the live program count.
+- [x] [Audit Tideway geometry](PERF.md#tideway-geometry-storage) by mesh and stream. Include lighting coordinates, identify shared buffers and separate texture storage.
+- [ ] Reduce repeated shapes, vertex streams and index storage. Compare the full triangle order, surface attributes, near and far views, rain cover, reflections and window interactions. Include any lookup tables and measure draw scratch separately.
+- [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

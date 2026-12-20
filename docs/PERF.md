@@ -222,6 +222,37 @@ weather update no longer builds textures or submits that pass.
 Run `node --test tools/qa/map_conditions.test.mjs` for the one-draw test,
 the visible glass roof and the transparent light proxies that let rain through.
 
+### Tideway geometry storage
+
+Run `node tools/perf/tideway_geometry.mjs` with Node 24. At `051edc1`,
+the 188 geometries add up to 96.875 MiB. Counting the same vertex buffer
+once across tram bodies and their simplified shadows brings this to
+94.010 MiB. Installing all 75 contact charts adds 8.405 MiB. They occupy
+different ranges of a shared file and Three uploads them separately.
+
+| Distinct streams with contacts | MiB |
+| --- | ---: |
+| Position | 28.362 |
+| Near and far indices | 24.045 |
+| Normal | 16.296 |
+| Colour | 14.647 |
+| UV | 10.368 |
+| Contact UV | 8.405 |
+| Wire radius | 0.124 |
+| All streams including small custom attributes | 102.416 |
+
+The detail batches account for 86.776 MiB of that total. There are
+39,052 source parts, including 17,556 ordinary boxes and 7,568 cylinders.
+Even a plain box needs different normals and sometimes different scan
+and lighting coordinates on the three faces meeting at a corner.
+Welding by position alone would change those faces.
+
+These figures count a single copy of each attribute and index buffer
+in the built level, before glass registration and shadow consolidation.
+They exclude driver allocations, FastRender scratch space, textures,
+collision, characters and the rest of the scene. Reducing image
+resolution would save zero bytes in this measurement.
+
 ### Reflection capture and weapons
 
 On a cold load, the first cube face can see most of the level. Resolve
@@ -233,8 +264,9 @@ transition that bypasses the wait cancels the remaining warm-up and uses
 the complete atlas. A single GL call can still exceed the slice budget.
 
 Before either a fresh or cached Tideway load, visit each static geometry
-once. Meshes of at least 64 KiB account for about 95.6 of the 96.9 MiB in
-the fixture. Submit the large ones in groups with a 4 MiB target. One
+once. At `051edc1` meshes of at least 64 KiB accounted for about 95.6 of
+the 96.9 MiB in the fixture before deduplication and contacts. Submit
+the large ones in groups with a 4 MiB target. One
 geometry can exceed that size. Three r186 uploads vertex attributes during
 projection and index buffers during binding, even with zero indices drawn.
 A one-pixel temporary target therefore suffices. Restore each range, index,
@@ -516,6 +548,15 @@ update and one 52 ms browser task. With another browser starting during
 the test, a repeat reached 65.4 ms. In the separate 62-frame rendered
 sample, 11 CPU submissions exceeded 50 ms while the program count stayed
 at 168. The 50 ms target is still open for rendered play.
+
+After slicing shader submission (`7c9a54b`), a warm Low run with FastRender
+and 15 bots covered 804 m in 241 simulated seconds. Of 14,460 updates, one
+took 52.5 ms. Median, p95 and p99 were 1.1, 2.4 and 4.6 ms. Two browser
+tasks reached 50 ms, peaking at 59 ms. In a separate 62-frame moving
+sample with four shots and a reload, two CPU submissions reached 50 ms.
+The median was 19.4 ms and the peak was 139.5 ms. The program count held
+at 168. Presentation on software WebGL took seconds per frame even at
+512 × 288. CPU update times cannot predict frame rate on a graphics card.
 
 ### Depot replay
 
