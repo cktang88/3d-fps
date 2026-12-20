@@ -348,7 +348,10 @@ function concrete(l) {
       sh.fragmentShader = sh.fragmentShader.replace('patina = broken * uUni2.z;', `$&
         // Shuttered concrete with a broken lime edge and rain-darkened
         // vertical seams. Narrow streaks align to gravity on both axes.
-        vec2 course = abs(fract(tp / vec2(3.17,1.69) + 0.5) - 0.5) * vec2(3.17,1.69);
+        // Align form ties to the flat face of each pour. Weathering blends
+        // between projections on bends but the formwork has straight edges.
+        vec2 formUV = aN.y > .5 ? P.xz : (aN.x > aN.z + .0001 ? P.zy : P.xy);
+        vec2 course = abs(fract(formUV / vec2(3.17,1.69) + 0.5) - 0.5) * vec2(3.17,1.69);
         float joint = min(course.x,course.y);
         float mottle = 0.42 * n2.a + grain.g * 0.28 + grain.a * 0.3;
         float bleed = smoothstep(0.54,0.9,mottle + 0.21*contact);

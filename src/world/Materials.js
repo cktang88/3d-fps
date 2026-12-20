@@ -188,7 +188,7 @@ vec2 ironGrainShift(vec2 cell) {
   float phase = dot(a, a.yx + 21.119) + b * (b + 9.817);
   return fract((a + b + phase) * (a.yx + phase));
 }
-vec4 ironMineral(vec2 projected, float plane, vec2 warp) {
+vec4 ironMineral(vec2 projected, float plane, vec2 warp, vec2 dx, vec2 dy) {
   vec2 uv = projected * vec2(.51, .68) + .08 * warp;
   // Shift in the third dimension too, so parallel walls can age differently.
   vec2 p = projected + plane * vec2(.328, .117);
@@ -199,7 +199,7 @@ vec4 ironMineral(vec2 projected, float plane, vec2 warp) {
   vec3 w = vec3(abs(1. - t), upper ? 1. - f.yx : f);
   w = w * w * (3. - 2. * w);
   // Derivatives of the continuous coordinate avoid mip seams at cell edges.
-  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  dx *= vec2(.51, .68); dy *= vec2(.51, .68);
   vec4 a = textureGrad(uNoise, uv + ironGrainShift(start + (upper ? 1. : 0.)), dx, dy);
   vec4 b = textureGrad(uNoise, uv + ironGrainShift(start + vec2(1., 0.)), dx, dy);
   vec4 c = textureGrad(uNoise, uv + ironGrainShift(start + vec2(0., 1.)), dx, dy);
@@ -263,12 +263,52 @@ vec2 uRipple(vec2 p, float t, float footprint) {
 const UNIFY_FRAG = /* glsl */`
 if (uUnifyMode < 1.5) {
   vec3 P = vUWP; vec3 N = normalize(vUWN); vec3 aN = abs(N);
-  // A world normal at 45 degrees can wobble by a few ulps after the
-  // camera transform. Resolve ties consistently for every weather layer.
-  bool projectSide = aN.x > aN.z + 0.0001;
-  vec2 tp = aN.y > 0.5001 ? P.xz : (projectSide ? P.zy : P.xy);
-  vec4 n1 = texture2D(uNoise, tp * 0.021);
-  vec4 n2 = texture2D(uNoise, tp * 0.083 + 0.37);
+  // Two oblique projections of the same world position. The projected
+  // basis vectors have unit length and meet at 120 degrees. A metre has
+  // the same scale on any axis. Different null directions keep the two
+  // broad grime fields from stretching together, even on diagonal faces.
+  // Both masks are 512 pixels across. Compute a footprint before the
+  // projection loop. Keep full directional gradients for mineral grain
+  // so small deposits stay sharp when looking along the wall.
+  vec3 dxP = dFdx(P), dyP = dFdy(P);
+  float lod = log2(512.) + .5 * log2(max(max(dot(dxP,dxP), dot(dyP,dyP)), 1e-14));
+  const mat3x2 broad = mat3x2(.8660254,.5, 0.,-1., -.8660254,.5);
+  vec4 n1 = textureLod(uNoise, (broad * P) * .021, lod + log2(.021));
+  vec4 n2 = textureLod(uNoise, (broad * vec3(-P.x, P.z, P.y)) * .083 + .37, lod + log2(.083));
+  vec4 grain = vec4(0.);
+  vec3 marks = vec3(0.);
+  float streak = 0.;
+  #ifdef IRON_WEAR
+    const bool useFine = true;
+  #else
+    bool useFine = uUni2.z > 0.;
+  #endif
+  if (uUnifyMode < .5 && useFine) {
+    // Blend fine wear across the axes. Average the samples, since
+    // interpolating UVs drags the scratches around the circumference.
+    vec3 axis = smoothstep(vec3(.36),vec3(.90),aN);
+    axis /= dot(axis,vec3(1.));
+    for (int dir=0; dir<3; dir++) {
+      float share = axis[dir];
+      if (share == 0.) continue;
+      vec2 tp = dir==0 ? P.zy : (dir==1 ? P.xz : P.xy);
+      if (uUni2.z > 0.) {
+        vec2 dt = dir==0 ? dxP.zy : (dir==1 ? dxP.xz : dxP.xy);
+        vec2 db = dir==0 ? dyP.zy : (dir==1 ? dyP.xz : dyP.xy);
+        grain += share * ironMineral(tp, P[dir], n1.bg, dt, db);
+        if (uWet > 0.) {
+          vec2 rainUV = vec2(tp.x*.11+P[dir]*.043, P.y*.035+n1.r*.08);
+          streak += share * textureLod(uNoise,rainUV,lod+log2(.08)).a;
+        }
+      }
+      #ifdef IRON_WEAR
+        const mat2 skew = mat2(.73,-.13,.13,.73);
+        // Give the same point on parallel panels different scratches.
+        vec2 wearUV = skew * tp + P[dir]*vec2(.317, .143) + n1.rb*.28 + n2.rg*.07;
+        marks += share * textureLod(uWear,wearUV,lod+log2(.741)).rgb;
+      #endif
+    }
+  }
   float g = n1.r * 0.65 + n2.g * 0.35;
   float ind = indoorFactor(P);
   float outside = 1.0 - ind;
@@ -291,8 +331,6 @@ if (uUnifyMode < 1.5) {
   // Use one mip-filtered mask for both color and gloss so a stain shades as one surface.
   float patina = 0.0;
   if (uUnifyMode < 0.5 && uUni2.z > 0.0) {
-    float plane = aN.y > .5001 ? P.y : (projectSide ? P.x : P.z);
-    vec4 grain = ironMineral(tp, plane, n1.bg);
     float wash = (1.0 - up) * (0.16 + 0.84 * contact) * grain.a;
     float broken = smoothstep(0.54, 0.83, n2.a * 0.32 + grain.g * 0.43 + wash * 0.41 + n1.r * 0.16);
     patina = broken * uUni2.z;
@@ -306,8 +344,6 @@ if (uUnifyMode < 1.5) {
     // Different wall planes sample different parts of the same sheet. Keep
     // the pattern stationary in the world and filter away subpixel chips.
     if (uUnifyMode < 0.5) {
-      vec2 wearUV = tp * 0.73 + n1.rb * 0.28 + n2.rg * 0.07 + vec2(tp.y, -tp.x) * 0.13;
-      vec3 marks = texture2D(uWear, wearUV).rgb;
       float useBand = 1.0 - smoothstep(0.32, 1.05, abs(P.y - 1.06));
       float disturbance = smoothstep(0.24, 0.83, n2.g * 0.68 + n1.r * 0.32);
       float weight = min(1.0, 0.09 + disturbance * 0.76 + max(contact, useBand) * 0.25);
@@ -334,8 +370,6 @@ if (uUnifyMode < 1.5) {
   #endif
   // 3. wetness
   float wetK = uWet * uUni.y * outside;
-  float sx = projectSide ? P.z : P.x;
-  float streak = uUnifyMode > 0.5 ? 0.0 : texture2D(uNoise, vec2(sx * 0.11, P.y * 0.035 + n1.r * 0.08)).a;
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
   float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
   float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * baseWet, 0.0, 1.0);

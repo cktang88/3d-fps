@@ -15,6 +15,27 @@ I studied the [Heitz and Neyret paper and presentation](https://eheitzresearch.w
 
 See [Materials.js](../src/world/Materials.js), [SurfaceNoise.js](../src/world/SurfaceNoise.js) and the [shader and byte checks](../tools/qa/surface_noise.test.mjs).
 
+## A seam through the intake pipe
+
+At native 3840 × 2160 the Caldera control view showed a horizontal cut through the mottling of a curved pipe. At x = 300 it crossed row 1439. The old shader switched the whole projection at |N.y| = 0.5001. A normal changing by a fraction of a degree could move the scratch by several metres. A second defect made parallel containers share every scratch in the wear mask.
+
+The two broad fields now use different oblique projections of world position. Each axis maps one metre to one metre in projection space. A diagonal can still stretch one of the fields. The second field looks along a different axis. This costs two lookups even on a cylinder. For fine deposits, streaks and chipped coatings, blend the individual samples by the surface normal. Only nonzero contributions participate. This keeps one projection on an axial wall. Offset abrasion by plane depth as well. Preserve vertical rain streaks and the separate, straight formwork joints on the plant walls.
+
+Run `node tools/qa/weather_gl.mjs` on an installation with headless Chromium. Rotate the normal through 512 positions across 90° at 64 world points. Increase the footprint for three groups of 16 points. Check the largest absolute step in linear color or roughness, with 0.004 as a regression threshold.
+
+| Path | Largest step before | Largest step after | Steps above threshold before → after |
+| --- | ---: | ---: | ---: |
+| Full | 0.14641 | 0.00116 | 194 → 0 |
+| Light | 0.08775 | 0.00072 | 154 → 0 |
+
+At identical horizontal and vertical coordinates on planes 2.44 m apart, Pearson correlations of the oxide, exposed metal and residue masks fell from 1.00 in all three channels to 0.0051, 0.0098 and 0.0004. This measures the scratch mask. The underlying photographed paint can still repeat.
+
+### Filtering and cost
+
+The cheaper scalar mip estimate loses detail across a wall at oblique angles. In a 104 × 64 trial with a world footprint of 3 × 30 mm, compare mineral samples with a 6 × 6 supersample using directional gradients. RMS error across the four mask channels was 0.0535 for the scalar estimate and 0.0017 with explicit gradients. At 1 × 1 mm both were 0.0002. Keep directional filtering for grain. The two broad fields, streak and wear use one scalar estimate with separate frequency corrections.
+
+In a SwiftShader microbenchmark, draw a 442 × 249 patch three times per sample, read one pixel to synchronize and alternate old and new code over twelve pairs. Median full-path time changed from 74.2 to 75.3 ms on a wall and 67.9 to 98.8 ms with a normal rotating across the full width. Light mode measured 27.0 to 27.1 ms and 24.8 to 26.6 ms respectively. CPU contention affects these timings. They isolate material cost on the software renderer. A screen full of rounded fittings is an expensive case. No discrete GPU was available.
+
 ## Light from a printed panel
 
 The original lamp extraction assigned 0.35 times the tint to every lit map. That treats a few amber dots on a black destination panel much like a white backlit fare sheet. From the side, the spill could be stronger than the visible source suggested.

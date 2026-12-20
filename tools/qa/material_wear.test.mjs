@@ -27,7 +27,7 @@ test('wear affects hard finishes only and missing artwork uses the base shader',
     const {sh} = build(kind);
     assert.equal(sh.uniforms.uWear.value, wear);
     assert.match(sh.fragmentShader, /#define IRON_WEAR/);
-    assert.match(sh.fragmentShader, /texture2D\(uWear,/);
+    assert.match(sh.fragmentShader, /textureLod\(uWear,/);
   }
   for (const kind of ['stone', 'wood', 'glass', 'leaf']) {
     assert.equal(build(kind).sh.uniforms.uWear, undefined);
