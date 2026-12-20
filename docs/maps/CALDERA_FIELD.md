@@ -22,7 +22,7 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
 - [ ] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
-- [ ] Inspect the tray repair, round controls, cable glands and discharge clamp again in the live build.
+- [x] Inspect the tray repair, round controls, cable glands and discharge clamp again in the live build.
 - [ ] Compare the two adjacent arrow plates and the caution tape after repacking the atlas.
 - [x] Validate geometry, panel data and all-start traversal. Record costs, sources, limitations and repeatable checks.
 
@@ -149,6 +149,7 @@ node tools/qa/caldera_field.mjs --service --clay
 node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
+node tools/qa/traverse.mjs intake --stride=15 --width=768
 node tools/qa/glass_coverage.mjs caldera
 ```
 
@@ -256,6 +257,37 @@ counts in this pass do not measure final performance.
   disappeared. Floor markings now turn around the equipment apron. On
   the opposite side the gutter continues along the row of coolers.
 
+After the lighting rebuild, `1797735728628_maps_calderaSlab` repeated
+`boilerReturn`, then looked down from (−23.43, 1.67, 28.02) and across
+from (−24.22, 1.67, 30.12). All three positions had standing clearance.
+The worn white marking stops beside the cabinet footing and turns
+left around the equipment. Between the two lines, the rectangle at
+(365, 422), 113 × 23 pixels in an 832 × 468 frame, contained 30 pixels
+below 90 in the first revised view and none in the two later passes.
+Median luma there changed from 159 to 167. The marks were absent in
+the neutral-material view too.
+
+### Walking the intake
+
+Use Explore and begin at (−41.33, 0.02, 0), facing −31° with 5° pitch.
+The first 104-frame input trace in `1797735743776_graphics_intakeWalk`
+reached the directory. A turn after frame 63 left the player against
+the west wall at (−33.313, 0.02, −7.76). An independent controller
+replay reproduced all 104 feet positions. Eleven frames had forward
+input with less than 12 mm displacement. Delaying the turn by eight
+frames put the player in the northbound aisle. At 24 Hz and 768 × 432,
+the projected main lettering grows from about 7 px at frame 45 to
+12 px at frame 60. All three labels and arrows are in view there.
+
+The corrected 162-frame controller run reaches (−27.077, 0.019, −12.691)
+on the right turn towards B. It has no blocked frames by the same
+criterion. To continue upstairs from there, walk 9 frames turning to
+−112° with 10° pitch, then another 32 at −112° with 17° pitch. Ease
+back to −90° over 11 frames with 19° pitch, walk straight for 45 frames
+lowering pitch to 6°, and release forward while looking to −172° with
+−11° pitch over 20 frames. The 279-frame replay reaches the 3.6 m
+deck at (−10.174, 3.619, −9.658) with clear passage throughout.
+
 On the west cold approach, A and B point left. C points right. Across the
 map the order is unchanged and directions reverse. The hot vestibules have
 two rows because only C and D lead directly from that decision. The camera
@@ -324,6 +356,28 @@ operator in the reference. The revised artwork uses 9.3 texels for
 the colored cap, or 30.3 mm on the same box. Retain the deep guard,
 show a narrow collar around the lens, place each function legend on
 a dark insert and separate the two LCD readings with a dim rule.
+
+`1797736869683_maps_calderaField` matched six earlier cameras and added
+a view along the feeder handle and one looking up under the gallery.
+All eight positions supported a standing player, with two rendered at
+the 0.54 m prone eye height. The browser reported 40 of 40 contact
+records installed and no diagnostics.
+
+- In the matched `controller` views, isolate green or red pixels that
+  exceed the other channel by 22 in the cap area. The green start
+  button spans 14 pixels across, previously 43. The stop button spans
+  15, previously 46. Both labels, the 42.0 Hz drive frequency and the
+  16.2 A current remain legible at 1088 × 612.
+- `obliqueFeeder` shows the short cylindrical guard and the raised
+  red grip. `openRelay` shows the eight conductor entries above six
+  exposed terminals, with the two leftmost terminals behind the cover.
+  The bright ventilation strip that used to cross the wires is gone.
+- In `galleryLock` about 35 pixels of dark steel separate the cable
+  tray from the top of the plate. The complete C and TURBINES text are
+  visible. In `returnSeat` both lines enter collars in the wall.
+- In `drainPot` the strap runs across the straight section and the
+  outlet stops over a grate. No tube projects through the strap. At
+  this magnification the segmented outline of the bend remains visible.
 
 ### Window interaction
 
