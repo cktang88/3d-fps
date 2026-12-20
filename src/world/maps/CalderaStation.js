@@ -56,6 +56,36 @@ function gripWear(yellow) {
   };
 }
 
+// Project the wet floor's reflected ray onto the four suspended diffusers,
+// the intake lamp and the openings at either end of the service bore.
+// Break up their edges with the concrete normal and the condensate mask.
+const trenchLight = /* glsl */`
+  if (P.x > -23.15 && P.x < -8.5 && P.z < -20.72) {
+    vec2 ray = (P.xz-cameraPosition.xz)/max(cameraPosition.y-P.y,0.18);
+    vec2 ripple = vec2(abrasion,n2.a-0.5)*0.46 + (vec4(normal,0.0)*viewMatrix).xz*0.24;
+    vec2 lamp = P.xz + ray*4.79 + ripple;
+    vec4 dx = abs(lamp.x + vec4(22.95,18.98,13.85,8.70));
+    float edge = min(min(dx.x,dx.y),min(dx.z,dx.w));
+    float strip = (1.0-smoothstep(0.06,0.49,edge))*(1.0-smoothstep(1.22,1.72,abs(lamp.y+22.83)));
+    vec2 lens = P.xz + ray*2.91 + ripple;
+    float blue = (1.0-smoothstep(0.64,1.27,abs(lens.x+17.55)))
+      *(1.0-smoothstep(0.04,0.43,abs(lens.y+25.74)));
+    vec2 roof = P.xz + ray*5.5 + 2.1*ripple;
+    float openEnd = smoothstep(6.81,8.54,abs(roof.x+15.825));
+    // Account for the wall on the left and the exchanger facing the east exit.
+    float atEnd = P.z + ((ray.x>0.0 ? -7.53 : -23.15)-P.x)*ray.y
+      *sign(ray.x)/max(0.02,abs(ray.x)) + ripple.y;
+    float light = openEnd*smoothstep(-25.8,-24.12,atEnd)
+      *(1.0-smoothstep(-23.28,-22.2,atEnd));
+    // The broad sky image survives mainly along the saturated channel.
+    // Rough patches elsewhere still pick up the brighter fluorescent tubes.
+    float gloss = smoothstep(0.52,0.72,pool+0.12*abrasion)*(0.68+0.32*n2.r);
+    float sheen = smoothstep(0.24,0.71,pool+0.24*abrasion);
+    totalEmissiveRadiance += gloss*vec3(0.57,0.76,1.0)*((0.09+0.29*channel)*light+0.36*strip)
+      +sheen*vec3(0.067,0.32,0.53)*blue;
+  }
+`;
+
 export function plantFinishes(l) {
   const basalt = new THREE.MeshStandardMaterial({
     map:l.basaltAtlas, color:l.basaltAtlas ? 0xffffff : 0x565853, roughness:0.89,
@@ -73,7 +103,7 @@ export function plantFinishes(l) {
   // showers. Reuse the world noise and wet reflection path on Medium+.
   const floor = l.mats.get('concreteFloor');
   const compile = floor.onBeforeCompile;
-  const key = floor.customProgramCacheKey() + '|condensate|highWindows';
+  const key = floor.customProgramCacheKey() + '|trenchLight|highWindows';
   floor.customProgramCacheKey = () => key;
   floor.onBeforeCompile = (sh,r) => {
     compile.call(floor,sh,r);
@@ -85,6 +115,9 @@ export function plantFinishes(l) {
       if (P.z < -14.4 && abs(P.x) < 30.0 && up > 0.5 && uUnifyMode < 0.5) {
         float nearDrain = 1.0 - smoothstep(0.0, 3.0, abs(P.z + 22.11));
         float pool = n2.g * 0.54 + n1.g * 0.24 + n1.r * 0.22 + nearDrain * 0.15 + 0.31*abrasion;
+        float channel = 1.0-smoothstep(0.36,0.87,abs(P.z+22.11)+abrasion*0.39);
+        pool += 0.11*channel;
+        ${trenchLight}
         wet = max(wet, smoothstep(0.32, 0.66, pool));
         pud = max(pud, 0.79 * smoothstep(0.53, 0.765, pool));
       }
@@ -241,7 +274,7 @@ function concrete(l) {
     const m = l.mats.get(name);
     m.color.setHex(name==='concreteWall' ? 0xbac0bc : 0xe1dfd1);
     const compile = m.onBeforeCompile;
-    const key = m.customProgramCacheKey() + '|mineral';
+    const key = m.customProgramCacheKey() + '|tieHoles';
     m.customProgramCacheKey = () => key;
     m.onBeforeCompile = (sh,r) => {
       compile.call(m,sh,r);
@@ -258,14 +291,141 @@ function concrete(l) {
         crust += vec3(0.27) * (1.0-smoothstep(0.009,0.03,abs(joint-0.031))) * grain.r;
         diffuseColor.rgb *= mix(vec3(1.0),crust,1.0-up);
         diffuseColor.rgb += (1.0-up) * vec3(0.049,0.041,0.036)*lime;
+        // Recesses left by the two pairs of form ties in each pour.
+        vec2 tie = course - vec2(0.82,0.42);
+        float bore = length(tie)+0.007*(grain.r-0.5);
+        float pit = 1.0-smoothstep(0.014,0.035,bore);
+        float rim = 1.0-smoothstep(0.005,0.017,abs(bore-0.036));
+        diffuseColor.rgb *= 1.0+(1.0-up)*smoothstep(0.95,1.2,P.y+0.9)
+          *(rim*0.32-pit*0.82)*(1.0-smoothstep(7.5,14.0,length(cameraPosition-P)));
+        if (P.z < -14.4 && P.y < 0.82) {
+          float damp = 1.0-smoothstep(0.08,0.47,P.y+0.59*(0.5-mottle)+0.23*(0.5-grain.r));
+          diffuseColor.rgb *= mix(vec3(1.0),vec3(0.32,0.39,0.17),damp*(1.0-up));
+          roughnessFactor *= 1.0-0.48*damp;
+        }
       `);
     };
   }
 }
 
+// The exchanger coil sits behind two courses of galvanized guard wire.
+// Fold each wire down its centre for a highlight that follows the view.
+// Only the two faces towards the aisle survive against the opaque casing.
+function coilGuard(d,x,z,k) {
+  const pos=[], index=[];
+  const wire = (u,y,du,dy,depth) => {
+    const j = pos.length/3, width = 0.0045;
+    for (const t of [-1,0,1]) {
+      const r = x+k*(depth-0.0035*Math.abs(t));
+      const h = y+(du ? t*width : 0), w = z+u-(dy ? t*width : 0);
+      pos.push(r,h,w, r,h+dy,w+du);
+    }
+    for(let i=j;i<j+4;i+=2) {
+      if(k<0) index.push(i,i+1,i+2, i+2,i+1,i+3);
+      else index.push(i,i+2,i+1, i+2,i+3,i+1);
+    }
+  };
+  d.box(x+k*1.414,1.784,z,0.012,1.922,2.439,0x414848,'metal');
+  for(let i=-16;i<=16;i++) wire(0.074*i,0.846,0,1.884,1.43);
+  for(let i=0;i<22;i++) wire(-1.211,0.897+0.086*i,2.422,0,1.436);
+  const mesh = new THREE.BufferGeometry();
+  mesh.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  mesh.setIndex(index);
+  mesh.computeVertexNormals();
+  d.add(mesh,0x767669,'metal');
+}
+
+// The control box is wired into the fixed rail below the removable door.
+// Keep the gasket, rolled corner and latch leaves clear of both labels.
+function chillerDoor(d,mark,x,z,k) {
+  const p = (u,h,r) => [x+k*u,h,z+k*r];
+  const box = (u,h,r,w,height,depth,color,kind) =>
+    d.box(...p(u,h,r),w,height,depth,color,kind);
+  const rubber = 0x1d292b;
+  for (const side of sides) {
+    box(side*1.199,2.236,1.757,0.038,2.788,0.019,rubber);
+    box(side*1.334,2.236,1.761,0.219,2.79,0.033,0x427e86);
+    for(const h of [1.126,2.537,3.473]) {
+      const u=side*1.196;
+      box(u,h,1.793,0.232,0.084,0.055,side<0?0x49787b:0x715e48,'metal');
+      if (side<0) d.rod(p(u,h-0.087,1.817),p(u,h+0.087,1.817),0.034,blue,'paint',7);
+      else box(u+0.049,h,1.844,0.06,0.185,0.062,0x797867,'metal');
+      d.bolt(...p(u-0.078*side,h,1.819),0.023,iron,0,0,k);
+      if(h>2) mark('runoff',p(side*1.256,h-0.242,1.779),0.127,0.395,k<0?Math.PI:0);
+    }
+    mark('runoff',p(side*1.238,0.448,1.773),0.487,0.769,k<0?Math.PI:0);
+    box(side*0.436,2.085,1.897,0.044,1.165,0.026,0x747671,'metal');
+  }
+  box(0,0.882,1.752,2.358,0.083,0.072,rubber);
+  box(0,3.64,1.756,2.37,0.041,0.036,0x669094,'metal');
+  box(0.318,1.414,1.837,0.142,0.139,0.141,iron,'metal');
+  box(-1.061,1.035,1.809,0.151,0.176,0.162,iron,'metal');
+  d.pipe([p(0.318,1.403,1.836),p(0.318,1.184,1.838),p(0.209,1.072,1.849),
+    p(-0.037,1.031,1.854),p(-0.868,1.033,1.838),p(-1.019,1.035,1.827)],
+    0.039,0x898c83,'metal',7,13);
+  for (const h of [1.288,1.338]) d.rod(p(0.318,h,1.837),p(0.318,h+0.024,1.837),
+    0.051,iron,'metal',7);
+  box(-0.753,1.032,1.819,0.072,0.141,0.157,zinc,'metal');
+  coilGuard(d,x,z,k);
+}
+
+function intakeBlades(d,x,z) {
+  for(let i=0;i<10;i++) {
+    const h = 0.58+0.22*i;
+    d.box(x,h,z,2.36,0.023,0.224,0x8f918d,'metal',0,0,0.53);
+    d.box(x,h-0.067,z+0.091,2.36,0.037,0.019,i===2?0x876b51:zinc,'metal');
+  }
+  for (const k of sides) {
+    d.box(x+k*0.394,1.55,z-0.068,0.043,2.32,0.121,iron);
+    for(const h of [0.507,1.526,2.529]) d.bolt(x+0.01+k*1.217,h,z+0.116,0.031,zinc);
+  }
+}
+
+// Bolted crossbars close the gap between successive 1.48 m drain lids.
+// Stop short of the two exchanger plinths that straddle the channel.
+function trenchLids(d) {
+  for (let i=-19;i<=19;i++) {
+    const x=1.48*i;
+    if (Math.abs(x+6)<1.56 || Math.abs(x-17)<1.56) continue;
+    d.box(x,0.017,-22.11,0.076,0.015,0.643,i%5?0x928c82:0xb4b8b6,'metal');
+    for (const k of sides) d.bolt(x,0.024,-22.11+k*0.283,0.025,iron,0,1,0);
+  }
+}
+
+// Each wide joint on the high-pressure main faces both approaches.
+// The most visible fasteners are on the underside, facing the aisle.
+function coolingMain(d,s) {
+  for(let i=1;i<30;i+=3) {
+    const x=(i+0.065)*s;
+    d.rod([x-0.013,4.95,-25.48],[x+0.013,4.95,-25.48],0.516,iron,'metal',12);
+    for(const k of sides) for(let j=-4;j<=1;j++) {
+      const a=j*Math.PI/6;
+      d.bolt(x+k*0.064,4.95+0.452*Math.sin(a),-25.48+0.452*Math.cos(a),
+        0.043,j===-1?0x946543:0xc6b492,k,0,0);
+    }
+  }
+  // Keep the intermediate pipe shoes on concrete. The eastern pump
+  // house opens twice onto a cliff walk with no wall to receive them.
+  for (const span of [2,8.74,16.38,19.36,24.64]) {
+    if (s>0 && (span===8.74 || span===24.64)) continue;
+    const x=s*span;
+    d.box(x,4.236,-25.946,0.537,0.832,0.144,iron,'metal');
+    d.box(x,4.298,-25.397,0.269,0.117,1.145,blue);
+    d.box(x,4.079,-25.53,0.103,0.122,0.866,iron,'metal',0,0,-0.493);
+    d.box(x,4.455,-25.48,0.338,0.256,0.427,0x78766b,'metal');
+    d.rod([x-0.085,4.95,-25.48],[x+0.085,4.95,-25.48],0.435,blue,'metal',14);
+    for (const k of sides) {
+      d.bolt(x+k*0.181,4.004,-25.875,0.047,zinc);
+      d.bolt(x+k*0.134,4.453,-25.269,0.034,iron);
+    }
+  }
+}
+
 function coolingTrench(d,mark) {
   const l = d.level;
+  trenchLids(d);
   for (const s of sides) {
+    coolingMain(d,s);
     l.interiorLight(s*26.55,3.16,-19.75,0xc4e5ff,26,7.63);
     // The feed boxes sit over paired bends beneath the wall main.
     for (const i of [5,13,21,28]) {
@@ -282,6 +442,7 @@ function coolingTrench(d,mark) {
     }
     for(const [j,dz] of coldPumps(s)) {
       const x = j*s;
+      intakeBlades(d,x-0.55,dz-25.78);
       d.box(x-0.54,0.346,dz-25.78,2.532,0.11,0.22,0x888781);
       for(const k of sides) d.box(x-0.54+k*1.217,1.514,dz-25.761,0.092,2.316,0.194,0x747a76);
       for(const k of sides) d.box(x-0.55+k*0.913,2.91,dz-25.744,0.079,0.126,0.123,iron);
@@ -290,6 +451,7 @@ function coolingTrench(d,mark) {
     for(const [x,z] of [[6*s,-19.2+2*s],[17*s,-21-2*s]]) {
       d.box(x,0.026,z,3.107,0.053,3.595,0x242627);
       for(const k of sides) {
+        chillerDoor(d,mark,x,z,k);
         const face = x + k*1.47;
         const yaw = k*Math.PI/2;
         // Rigid lamp frame hung below the louver, clear of the pipes.

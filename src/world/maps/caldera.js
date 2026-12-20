@@ -521,8 +521,8 @@ export function build(l) {
       }
       trim(steel,x,3.79,z,3.1,0.25,3.56);
       for(const side of SIDES) {
-        sign(9,x,2.09,z+1.76*side,side>0?0:P,0.84,1.09);
-        trim(steel,x,2.09,z+1.747*side,0.96,1.24,0.02);
+        sign(9,x,2.09,z+1.893*side,side>0?0:P,0.84,1.09);
+        trim(steel,x,2.09,z+1.819*side,0.96,1.24,0.14);
         sign(10,x,3.18,z+1.76*side,side>0?0:P,2.2);
         valve(x+1.51*side,1.66,z,side);
       }
@@ -563,7 +563,6 @@ export function build(l) {
       const y=12+6*Math.cos(x*0.83);
       formation(x,-38.25,y,2.86,1.95,Math.sin(k));
       formation(x-1.15,-38.83,y*1.09,1.24,2.49,Math.sin(x)*0.87);
-      trim(steel,x,4.38,-25.48,0.4,0.34,0.91);
       if (k!==1 && k!==2 && k!==5) l.decalA('leak'+k%4,v(x,3,-25.95),v(0,0,1),3.2,5.84);
     }
     // Fractured shafts project in front of the retaining wall only
@@ -601,7 +600,7 @@ export function build(l) {
       const x = s * xx;
       trim(dark, x, 1.65, dz-25.91, 3.76, 2.97, 0.15);
       trim(teal, x, 2.94, dz-25.81, 3.66, 0.29, 0.082);
-      for (let i = 0; i < 10; i++) trim(steel, x - 0.55, 0.58 + 0.22 * i, dz-25.78, 2.36, 0.07, 0.14);
+      // Sloped sheet-metal blades and folded lips follow the sill in coolingTrench.
       trim(steel, x + 1.23, 1.41, dz-25.77, 0.92, 1.93, 0.21);
       sign(9, x + 1.23, 1.63, dz-25.65, 0, 0.74, 1.13);
       sign(8, x + 1.23, 0.72, dz-25.65, 0, 0.82, 0.12);

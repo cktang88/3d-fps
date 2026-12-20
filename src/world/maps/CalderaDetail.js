@@ -842,7 +842,8 @@ function returnLine(d) {
         }
         d.box(face,2.804,z,0.224,0.176,2.119,iron);
         d.box(face,3.366,z,0.139,0.57,2.214,joint);
-        for(let i=0;i<8;i++) d.box(x+1.557*k,3.12+0.07*i,z,0.12,0.041,2.149,zinc,'metal');
+        for(let i=0;i<8;i++) d.box(x+1.557*k,3.12+0.07*i,z,0.12,0.032,2.149,
+          i===0?0x69625a:0x828788,'metal',0,0,0,-0.18*k);
       }
     }
   }

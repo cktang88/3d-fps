@@ -87,7 +87,13 @@ function turbinePortal(d,s) {
     for (const k of sides) {
       const u = z+k*0.298;
       d.rod([face,2.548,u],[face,2.871,u],0.049,zinc,'metal',7);
-      d.rod([face,0.913,u],[face,1.537,u],0.052,k<0?iron:brass,'metal',7);
+      // The cable entries straddle the 0.96 m kick plate. Keep the
+      // compression nuts below the rail, with the studs out to either side.
+      d.box(16.726*s,0.937,u,0.196,0.166,0.278,iron,'metal');
+      d.bolt(16.822*s,0.938,u+k*0.093,0.027,zinc,s,0,0);
+      d.rod([face,1.015,u],[face,1.097,u],0.088,zinc,'metal',6);
+      d.rod([face,1.092,u],[face,1.485,u],0.052,k<0?iron:brass,'metal',7);
+      d.rod([face,1.376,u],[face,1.455,u],0.078,iron,'metal',6);
       d.box(16.755*s,1.334,z+k*0.609,0.098,0.134,0.126,zinc,'metal');
     }
     d.box(16.708*s,4.112,z,0.203,1.387,2.968,iron);
