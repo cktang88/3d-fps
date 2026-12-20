@@ -147,17 +147,18 @@ function storeFront(d,plate,x,z,s,job) {
 
 // Local controls for the centre shutter. The cable follows the wall
 // and bends into the drive at the eastern end of the roller casing.
-function shutterDrive(d) {
+function shutterDrive(d,plate) {
   const z=12.56;
   // A surface-mounted station with two 24 mm buttons and a larger
   // stop head. Its back plate turns into the existing transfer wall.
   d.box(4.65,1.47,z,.091,.362,.194,iron);
   d.box(4.597,1.47,z,.037,.328,.168,0x5d7780,'paint',.009);
   d.box(4.58,1.445,z,.02,.232,.082,zinc,'metal');
-  for(const [i,tint] of [0x994730,iron,iron].entries()) {
+  for(const [i,key] of ['STOP','CLOSE','OPEN'].entries()) {
     const y=1.376+i*.071;
     d.rod([4.574,y,z],[4.559,y,z],.022,iron,'paint',10);
-    d.rod([4.562,y,z],[4.543,y,z],i?.012:.019,tint,'paint',10);
+    d.rod([4.562,y,z],[4.543,y,z],i?.012:.019,i?iron:0x994730,'paint',10);
+    plate(key,4.542,y,z,i?.018:.027,-half);
   }
   d.box(4.576,1.592,z,.018,.026,.106,ochre);
   d.rod([4.636,1.64,z],[4.636,4.083,z],.017,zinc,'metal',7);
@@ -169,7 +170,7 @@ function shutterDrive(d) {
 }
 
 export function shiftGear(d,plate,powerUnits) {
-  shutterDrive(d);
+  shutterDrive(d,plate);
   for (const s of sides) {
     liftDrive(d,plate,s);
     for (const t of sides) lockers(d,plate,s,t);

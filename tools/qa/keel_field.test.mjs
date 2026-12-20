@@ -129,6 +129,33 @@ test('Keel working routes', async t => {
     service(4.68,0,12.56,-1,0,'roller shutter controls');
   });
 
+  await t.test('the steam scale sits behind the needle and the shutter legends fit their buttons', () => {
+    const hardware=game.level.group.children.filter(m=>
+      /^(lvl_shipyard@|detail-paint|detail-metal)/.test(m.name));
+    const isInk=h=>h.object.name.startsWith('lvl_shipyard@');
+    function surface(x,y,z,gap) {
+      const ray=new Raycaster(new Vector3(x-.08,y,z),new Vector3(1,0,0),0,.1);
+      const hits=ray.intersectObjects(hardware,false);
+      const print=hits.find(isInk), part=hits.find(h=>!isInk(h));
+      assert(print && part,'Missing ink or mounting surface at '+[x,y,z]);
+      const offset=part.distance-print.distance;
+      if(gap===null) assert(offset<-.004,'Spindle or needle hidden behind the dial');
+      else assert(Math.abs(offset-gap)<.00015,'Incorrect ink offset at '+[x,y,z]);
+    }
+    // Sample all four quadrants of the printed sweep and its central spindle.
+    const z=berthGates[1]-6.35+.226;
+    for(const s of sides) {
+      surface(-37.1415,2.025+.04*s,z,.0015);
+      surface(-37.1415,2.025,z+.04*s,.0015);
+    }
+    surface(-37.1415,2.025,z,null);
+    surface(-37.1415,2.048,z+.023,null);
+    // Every corner of the legend should have a button directly underneath.
+    for(const [y,w] of [[1.376,.027],[1.447,.018],[1.518,.018]]) {
+      for(const a of sides) for(const b of sides) surface(4.542,y+w*.24*a,12.56+w*.49*b,.001);
+    }
+  });
+
   await t.test('yard box identifiers and ratings are visible between the rods and ribs', () => {
     const panels = [
       // Local centre and outward-facing normal in the horizontal plane.

@@ -110,6 +110,23 @@ export function equipmentMarkings(level) {
     fill('#d3cabc',0,0,128,64);
     text(ink,'HYDRAULIC OIL',10,26,14,107);text(ink,'ISO VG 32',11,49,19,107);
   });
+  // Printed graduations sit behind a physical needle and spindle. Leave
+  // the cream face of the steam gauge visible between the ticks.
+  cell('pressure',920,408,96,96,()=>{
+    ctx.translate(48,48);
+    ctx.textAlign='center';
+    for(let j=0;j<=50;j++) {
+      const a=Math.PI*(.75+1.5*j/50);
+      ctx.save();ctx.rotate(a);
+      fill(ink,j%5?39:34,-.85,j%5?5:10,1.7);
+      ctx.restore();
+      if(j%10===0) text(ink,String(j/5),Math.cos(a)*29.5,Math.sin(a)*29.5+4,10,12);
+    }
+    text(ink,'bar',0,36,10,18);
+  });
+  for(const [i,key] of ['STOP','CLOSE','OPEN'].entries()) cell(key,960,i*32,64,32,()=>{
+    text(white,key,6,24,22,52);
+  });
   const meters=[['volts',400,500,'V']];
   for(const [x,,speed] of millDrums)
     meters.push([x<0?'rpmWest':'rpmEast',Math.abs(speed)*30/Math.PI,20,'RPM']);
@@ -118,11 +135,16 @@ export function equipmentMarkings(level) {
       fill(ink,0,0,64,64);ctx.translate(32,32);ctx.fillStyle=white;
       ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);ctx.fill();
       const sweep=v=>Math.PI*(.78+1.44*v);
-      for(let j=0;j<=20;j++) {
-        ctx.save();ctx.rotate(sweep(j/20));
-        fill(ink,j%5?21:17,-.86,j%5?3:7,1.72);ctx.restore();
+      const ticks=unit==='V'?25:20;
+      ctx.textAlign='center';
+      for(let j=0;j<=ticks;j++) {
+        const a=sweep(j/ticks);
+        ctx.save();ctx.rotate(a);
+        fill(ink,j%5?21:17,-.68,j%5?3:7,1.36);ctx.restore();
+        if(j%5===0)
+          text(ink,String(j*limit/ticks),Math.cos(a)*13,Math.sin(a)*13+2,6,10);
       }
-      text(ink,unit,-10,16,9,21);text(ink,'0',-16,8,7,6);text(ink,''+limit,9,8,7,11);
+      text(ink,unit,0,18,8,17);
       ctx.rotate(sweep(value/limit));
       fill('#b52c19',-3,-1,26,2);fill(ink,-3,-3,6,6);
     });

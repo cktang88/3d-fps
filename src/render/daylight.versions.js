@@ -4,5 +4,5 @@ export default {
   saffron: '7825451ec6f0abad155bdf913f3d8d3b',
   depot: '4f03fa6508ef09bd3c14647b28432486',
   caldera: '12becbe43ddf3c114322a640e24557cb',
-  keel: 'c9f697f04b23d2e4f3d37b87855e312e',
+  keel: '5b9bd52a5a48cdc8390abbb7bd58d1d5',
 };

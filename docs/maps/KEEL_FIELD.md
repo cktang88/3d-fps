@@ -13,6 +13,7 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Repeat both approaches to the crew berths at noon and face the sunset from the crane.
 - [x] Check the deck, lift, ice and workshop views against the original cameras.
 - [x] Check both ends of the dry freight boxes from the yard.
+- [x] Check what the dials actually measure. Confirm the buttons, the pressure graduations and the position of the needle at arm’s length.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
 - [x] Study the first set of relocated signs from three incoming aisles before deciding what to remove.
@@ -42,7 +43,9 @@ The [dock 30 photograph](https://commons.wikimedia.org/wiki/File:Loading_dock.jp
 
 ### Identifying the equipment
 
-The yard has 78 individual markings. Of these, 26 belong to the six freight units, 16 identify individual lockers, eight are gauges and control legends, 11 identify electrical hazards and 17 identify machines, fuel or fluid. All are unlit. At service distance a 197 × 83 mm diesel sticker and a 129 × 65 mm hydraulic oil label distinguish the outdoor fill points from the indoor stores. The electrical triangles are 78–95 mm across. The two yellow lights formerly hung below the mill signs are gone.
+The yard has 82 individual markings. Of these, 26 belong to the six freight units, 16 identify individual lockers, 12 are gauges and control legends, 11 identify electrical hazards and 17 identify machines, fuel or fluid. All are unlit. At service distance a 197 × 83 mm diesel sticker and a 129 × 65 mm hydraulic oil label distinguish the outdoor fill points from the indoor stores. The electrical triangles are 78–95 mm across. The two yellow lights formerly hung below the mill signs are gone.
+
+The [WIKA 232.50 pressure gauge](https://www.wika.com/en-gb/232_50_233_50.WIKA) shows a 270° sweep, numbered in steps of 2 bar. At the steam valve the separate black needle points to about 6.6 bar on a 0–10 bar dial. The feeder voltmeters read 400 V. The tachometers show 5.83 and 4.58 rpm, calculated from the rotation of each drum in radians per second. The two identical dark buttons on the shutter station now read OPEN and CLOSE. The red button reads STOP. The print on each fits a width of 18 mm, or 27 mm on the red cap. These are fixed industrial controls in the scenery. They do not operate the shutter during play.
 
 Width and range give the face-on angular width as `2 atan(width / (2 × range))`. The pixel estimate puts the item in the centre of a 1,088 px image with a horizontal field of view of 95°. The 64° close cameras and angled faces change that estimate.
 
@@ -74,26 +77,30 @@ A small sign at the end of a path can fill the frame while entering a doorway. T
 
 | View or measurement | Before the scale study | First reduction | Installed |
 | --- | ---: | ---: | ---: |
-| Total area of marked faces | 169.10 m² | 15.31 m² | 5.18 m² |
-| Individual markings | 160 | 122 | 78 |
+| Total area of marked faces | 169.10 m² | 15.31 m² | 5.19 m² |
+| Individual markings | 160 | 122 | 82 |
 | Median footprint, 12 route views | 1.162% | 0.140% | 0.003% |
-| Total, 12 route views | 137,185 px | 20,114 px | 4,419 px |
-| Total, 33 field views | 856,149 px | 134,778 px | 23,007 px |
+| Total, 12 route views | 137,185 px | 20,114 px | 4,451 px |
+| Total, 33 field views | 856,149 px | 134,778 px | 23,010 px |
 | Total, six freight views | 203,775 px | 183,563 px | 146,145 px |
-| `crew` | 18,854 px | 2,456 px | 0 px |
+| `crew` | 18,854 px | 2,456 px | 32 px |
 | `deckentry` | 29,065 px | 2,626 px | 7 px |
 | `hall` | 5,789 px | 61 px | 28 px |
 | `northTurn` | 47,331 px | 8,581 px | 0 px |
 | `grille` | 169,426 px | 10,485 px | 1,859 px |
 | `cabinet` | 48,496 px | 13,250 px | 3,438 px |
 
-These comparisons use the camera records for the 12 route views listed under cost below, the 20 field poses, ten close views, three header poses and six dry freight poses. Across all 51 camera frames the projection sampled 32,852,736 pixels. The initial geometry is from `841f452`. The intermediate pass kept route boards, some 25.6° wide on the approach. The installed markings cover 4.87 m² on cargo and 0.31 m² on all other equipment combined. The largest remaining view on the usual routes is the ridge facing two refrigerated containers. Both codes there are stencils.
+These comparisons use the camera records for the 12 route views listed under cost below, the 20 field poses, ten close views, three header poses and six dry freight poses. Across all 51 camera frames the projection sampled 32,852,736 pixels. The initial geometry is from `841f452`. The intermediate pass kept route boards, some 25.6° wide on the approach. The installed markings cover 4.87 m² on cargo and 0.32 m² on all other equipment combined. The largest remaining view on the usual routes is the ridge facing two refrigerated containers. Both codes there are stencils.
+
+I also replayed the 232 eye positions from `1797740278387_graphics_keeldriveWalk` against the installed geometry. Projection of 254,674 opaque triangles at 960 × 540 found 31,764 marked pixels in 120,268,800 samples. The median frame had 10 marked pixels. The largest had 1,840, or 0.355% of the frame, mostly the refrigerated box at the upper left. The drive plate was visible through frame 51 and its warning through frame 43. Minimum forward depth across all frames was 65 cm, rising to 1.51 m within the central 279 × 179 pixels.
+
+The depth images showed the view at frames 99 and 108 held on the ice without revealing the landing. A second projection kept the timing, azimuth and path fixed and tilted down 44° on approach and 53° over the edge. The rim, lower snow and prints become visible in sequence. These are geometric checks. The recording of the lit walk is separate.
 
 The field tests check the clear openings at 1.67 and 4.11 m, both turns past the mill wall, widths of fittings, clearance beneath all six drums, surface area and emittance. Vertical rays measure the wheel to flange gap at eight axles and check both halves of each upper tie. Another check follows the six folded stencils with 102 rays. Every tested offset is within 0.3 mm of the intended 1.8 mm.
 
-Checked all 78 marks at their centres and four corners inset 9% of each dimension. All 390 rays found a solid support within 8 mm. For the visibility check, search positions on the navigation mesh at eight distances from 0.68 to 10.7 m and five lateral offsets. Require standing clearance and an unobstructed view to all five points. All 52 equipment marks and 22 of the 26 freight markings passed. The door code and mass table on two high refrigerated units remain out of sight at the sampled positions, facing the ice and the shop. The side codes are visible. The two legends above the feeder lamps project to about 15 pixels high even from 68 cm away. Small plates are for the operator who steps up to the equipment.
+Checked all 82 marks at their centres and four corners inset 9% of each dimension. The steam gauge has a mechanical spindle covering the centre, so its fifth point was the unit inscription. All 410 rays found a solid support within 8 mm. For the visibility check, search positions on the navigation mesh at eight distances from 0.68 to 10.7 m and five lateral offsets. Require standing clearance and an unobstructed view to all five points. All 56 equipment marks and 22 of the 26 freight markings passed. The door code and mass table on two high refrigerated units remain out of sight at the sampled positions, facing the ice and the shop. The side codes are visible. The two legends above the feeder lamps project to about 15 pixels high even from 68 cm away. Small plates are for the operator who steps up to the equipment.
 
-All 16 field tests and 12 route tests passed with the revised shipping files. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. The contact atlas has 9,970 patches on 80 meshes and 52 charted triangles on the main stone mesh. The lighting and visibility checks passed with contact key `093e7203d7d7bedbf7d8760ec85ebabf`, daylight key `c9f697f04b23d2e4f3d37b87855e312e` and 131 visibility targets.
+All 17 field tests and 12 route tests passed with the revised shipping files. Eighteen rays check the clearance of the needle and spindle, the 1.5 mm spacing between the graduations and the dial, and the ink over the three shutter buttons. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. The contact atlas has 9,970 patches on 80 meshes and 52 charted triangles on the main stone mesh. The lighting and visibility checks passed with contact key `daf6c849e5a085b2d1862632fbf39994`, daylight key `5b9bd52a5a48cdc8390abbb7bd58d1d5` and 131 visibility targets.
 
 ### Ice at the entrance to the cut
 
@@ -110,6 +117,8 @@ The original linear image was 640 × 360. Raising its luminance to the power 1/2
 | Installed, 1920 × 1080 | 1.005 | 0.070 | 1 | 0.008 |
 
 The inside bend uses (158,15) to (226,182), the right wall (461,62) to (596,219). Scale all coordinates by three at 1080p. At Low, the corresponding 1080p mean errors were 0.009 and 0.001. All nine Keel material probes compiled.
+
+Repeated the isolated test on dry ice at 1088 × 612 at eight eye positions along 7.5 m of the cut. At each point I checked one-pixel shifts both horizontally and vertically. The largest mean change after alignment was 0.059/255 horizontally and 0.034/255 vertically over pixels covered in both views. I kept the coarser skin sample. The two finer trials increased sparkle, especially as the camera moved past the near corner.
 
 ## Starting measurements
 
@@ -243,8 +252,8 @@ For a retake, supply the same view names in the same order. Run `node tools/qa/c
 | Measured by `map_detail.mjs --profile keel` | Starting build | Freight and crew update | First reduction | Installed |
 | --- | ---: | ---: | ---: | ---: |
 | Static meshes | 119 | 119 | 119 | 117 |
-| Primary triangles | 255,862 | 272,402 | 269,262 | 283,870 |
-| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,318,066 |
+| Primary triangles | 255,862 | 272,402 | 269,262 | 283,878 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,318,626 |
 | Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 528,384 |
 | Detail triangles in four batches | 138,012 | 149,450 | 147,038 | 139,514 |
 

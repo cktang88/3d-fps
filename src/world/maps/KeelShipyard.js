@@ -280,7 +280,7 @@ function airHandler(d,s) {
 
 // Flanged stop valve. The casting sits between two gasketed joints. A
 // tap above the valve supplies a gauge where it can be read past the rim.
-function stopValve(d,a,s,z) {
+function stopValve(d,plate,a,s,z) {
   const brass=0xb0804d, casting=0x796655;
   const across=(u,v,y,b,r,c,n=10,r2=r) =>
     d.rod([a+s*u,y,b],[a+s*v,y,b],r,c,'metal',n,r2);
@@ -309,6 +309,7 @@ function stopValve(d,a,s,z) {
   d.rod([a,1.842,b],[a,1.903,b],0.027,brass,'metal',6);
   across(-0.025,0.041,y,b,0.081,iron,16);
   d.rod([a+s*0.037,y,b],[a+s*0.043,y,b],0.066,0xf6f0df,'paint',16);
+  plate('pressure',a+s*.0445,y,b,.099,s*Math.PI/2);
   d.box(a+s*0.046,y+0.008,b-s*0.008,0.007,0.079,0.009,iron,'metal',0,0,-s*0.77);
   d.bolt(a+s*0.046,y,b,0.012,iron,s,0,0);
 }
@@ -487,7 +488,7 @@ function berth(d,plate,s) {
   for(const t of sides) for(const u of sides)
     d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
   if(s<0) {
-    stopValve(d,a,s,feed);
+    stopValve(d,plate,a,s,feed);
     drainReel(d,a,reel);
   } else {
     d.box(a+s*.079,1.53,reel,.134,.748,.718,0x788d96,'metal');
