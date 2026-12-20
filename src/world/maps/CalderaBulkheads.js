@@ -1,5 +1,6 @@
 // Pressure boundaries of the station. All distances in metres. The return
 // manifold has its own low roof. The gallery deck covers the cold passage.
+import { service } from './CalderaService.js';
 import { ExtrudeGeometry, Mesh, Shape, Vector3 } from 'three';
 
 const sides = [-1, 1];
@@ -105,7 +106,7 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   }
   // A continuous retaining wall with the raised leaves captured above
   // the opening. Clearance and door probes follow the actual jambs.
-  function pressureWall(z, extent, depth, height, openings, color, lamp, route) {
+  function pressureWall(z, extent, depth, height, openings, color, lamp, room) {
     const half = 1.57, top = 2.69;
     let start = -extent;
     for (const x of openings) {
@@ -122,18 +123,17 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
         trim(steel, x+1.55*a, 1.33, z, 0.107, 2.66, 0.31);
         const face = d => z+a*(depth/2+d);
         trim(steel, x, 2.933, face(0.099), 4.03, 0.542, 0.293);
-        trim(dark, x, 2.948, face(0.259), 3.49, 0.458, 0.072);
-        trim(lamp, x, 2.627, face(0.133), 1.71, 0.074, 0.127);
+        trim(dark, x, 2.719, face(.244), 3.49, .047, .041);
+        trim(lamp, x, 2.65, face(.133), 1.18, .035, .09);
         const yaw = a > 0 ? 0 : Math.PI;
-        sign(a === Math.sign(z) ? 1 : route, x, 2.949, face(0.302), yaw, 1.95, 0.426);
+        sign(a === Math.sign(z) ? service.hall : room, x, 2.931, face(.248), yaw, .32, .076);
         for (const b of sides) {
           const edge = x+b*(half+0.19);
           trim(dark, edge, 1.793, face(0.18), 0.066, 1.31, 0.041);
-          // On the hot side the inner jamb dies into an inclined wall.
-          if (z<0 || a<0 || b*x>0) sign(8, edge, 0.701, face(0.177), yaw, 0.289, 0.28);
+          // The moving edge gets the warning colour. The fixed jamb
+          // below has a steel shoe on each face.
           trim(gold, edge, 2.54, face(0.192), 0.36, 0.094, 0.092);
           l.beam(steel,p(x+b*1.077,2.66,face(0.065)),p(x+b*1.563,2.208,face(0.065)),0.12,0.217);
-          trim(steel, x+1.319*b, 2.947, face(0.312), 0.432, 0.134, 0.049);
         }
       }
       l.interiorLight(x,2.364,z, z<0 ? 0xb8ecff : 0xffd3a1,17,6.5);
@@ -143,8 +143,8 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
 
   // Under the gallery the two cold doors at x = ±9 feed one opening.
   // On the opposite side of the plant, the double turn works in reverse.
-  pressureWall(-7.86,12,0.96,3.54,[0],teal,ice,0);
-  pressureWall(7.85,15.16,1.1,5.48,[-10,10],red,hot,2);
+  pressureWall(-7.86,12,0.96,3.54,[0],teal,ice,service.cooling);
+  pressureWall(7.85,15.16,1.1,5.48,[-10,10],red,hot,service.boiler);
   // Seal above the rear duct, away from the gallery walking surface.
   box('corrugated',0,4.615,-12.65,24,2.87,1.9,overhead);
   box('concreteDirty',0,4.465,11,50.7,0.43,5.2,overhead);
@@ -190,10 +190,9 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   box(wall,16.88,4.772,-28.031,9.98,9.544,4.062);
   box(wall,14.51,3.061,-20.2,2.126,6.122,11.6);
   trunk(16.88,-30.062,9.77,-1,teal);
-  sign(0,16.88,3.37,-30.078,Math.PI,3.6);
   for(const x of [13.234,20.461]) {
     trim(steel,x,4.56,-30.04,0.277,9.12,0.333);
-    trim(ice,x,2.56,-30.215,0.079,2.973,0.044);
+    trim(steel,x,2.56,-30.215,.045,2.971,.029);
   }
   l.patrolPoints.push(p(16,0,-33), p(10,0,-27.5));
   l.interiorLight(16,3.36,-33.941,0xc1e9ff,49,9.6);
@@ -210,23 +209,19 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
   }
   for (const x of [-23.187,-8.463]) {
     trim(teal,x,5.763,-22.333,0.145,0.458,7.316);
-    sign(0,x+(x < -16 ? -0.087 : 0.087),5.784,-22.33,x < -16 ? -Math.PI/2 : Math.PI/2,3.418,0.624);
   }
   trim(dark,-14.51,0.31,-20.722,2.189,0.62,0.127);
   trim(teal,-14.51,1.523,-20.734,2.174,0.814,0.144);
-  sign(8,-14.51,1.522,-20.816,Math.PI,1.712,0.215);
   l.patrolPoints.push(p(-16,0,-23),p(-9.2,0,-21.6));
 
   // A full-height boiler housing sends the west approach around the
   // service side of the steam mains. The east boiler path stays short.
   box(wall,-19.915,2.75,20.207,6.13,5.5,11.614);
   trunk(-19.915,26.014,5.991,1,red);
-  sign(12,-19.915,3.287,26.032,0,3.8);
   for(const a of sides) {
     const face = -19.915+a*3.065;
     trim(dark,face,0.244,20.193,0.149,0.488,11.651);
     trim(red,face,1.44,20.215,0.118,0.91,11.55);
-    sign(2,face+a*0.142,2.962,21.372,a*Math.PI/2,3.666);
     for (const z of [15.12,18.237,24.866]) {
       trim(steel,face+a*0.035,2.075,z,0.23,4.15,0.32);
       trim(red,face+a*0.158,2.09,z,0.033,2.64,0.077);
@@ -261,7 +256,6 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       trim(dark,cx,0.312,z,2.38,0.624,1.218);
       trim(s<0?teal:red,cx,1.524,z,2.333,0.498,1.176);
       trim(steel,cx+1.115*s,1.759,z,0.19,3.418,1.237);
-      trim(s<0?ice:hot,cx+1.224*s,1.744,z,0.043,1.891,0.114);
     }
 
     // The block between the stairwell and the turbine passage runs all
@@ -280,7 +274,6 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       trunk(20.94*s,face,7.44,-a,left?teal:red);
       trim(steel,25.313*s,2.319,a*7.274,0.209,4.638,1.944);
       trim(left?teal:red,25.419*s,1.573,a*7.274,0.064,1.238,1.693);
-      sign(8,25.455*s,1.714,a*7.274,s*Math.PI/2,1.543,.177);
     }
     // Six radial faces fan out from the twin generators. Below the deck
     // the cold circuit converges; beyond the hall the paired hot chutes
@@ -294,7 +287,6 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     trunk(5.525*s,-7.38,6.36,1,teal);
     trunk(4.117*s,7.3,7.891,-1,red);
     trunk(22.535*s,-8.26,5.021,-1,teal);
-    sign(3,22.54*s,3.33,-8.275,Math.PI,3.549);
 
     // The low pipeway turns outboard around the boiler-side cabinets.
     box('concreteDirty',21.97*s,2.125,12.226,2.54,4.25,2.748);
@@ -303,8 +295,6 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
       const u=s*21.97+1.27*a;
       trim(steel,u,2.06,12.226,0.142,4.12,2.57);
       trim(dark,u+a*0.066,1.317,12.226,0.091,2.371,2.097);
-      sign(12,u+a*0.121,2.116,12.226,a*Math.PI/2,1.832);
-      sign(8,u+a*0.122,0.574,12.226,a*Math.PI/2,1.921,0.238);
     }
     for(const x of [2.21,10,17.8,24.182]) {
       const u=x*s;
@@ -333,16 +323,14 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     const x = s*(edge+24.71)/2;
     box(wall,x,3.192,-16.64,24.71-edge,6.384,4.48);
     trunk(x,-18.88,24.58-edge,-1,teal);
-    sign(10,x,3.689,-18.895,Math.PI,3.247);
     for(const a of sides) {
       const u = s*(a>0?24.71:edge);
       trim(dark,u,3.181,-18.472,0.276,6.363,0.47);
       trim(teal,u,3.392,-18.468,0.355,1.73,0.362);
-      trim(ice,u+s*a*0.18,3.3,-18.471,0.043,1.418,0.093);
+      trim(steel,u+s*a*.145,3.3,-18.471,.03,1.418,.051);
     }
   }
   // The short approach on the east meets the original boiler baffle.
   box('concreteDirty',20.671,2.75,16.72,4.642,5.5,4.615);
   trunk(20.686,19.0275,4.441,1,red);
-  sign(12,20.686,3.293,19.045,0,3.365);
 }

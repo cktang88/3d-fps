@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, Matrix4, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector3 } from 'three';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
 import { G, groups } from '../../src/core/Physics.js';
 import { MOVE } from '../../src/game/Player.js';
@@ -10,52 +10,23 @@ import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { coldUnits } from '../../src/world/maps/CalderaBulkheads.js';
 import { relayFittings } from '../../src/world/maps/CalderaRelays.js';
 import { calderaPrint, switchPosition } from '../../src/world/maps/CalderaPrint.js';
-import { service, servicePanel } from '../../src/world/maps/CalderaService.js';
+import { service, servicePanel, localControl, disconnect } from '../../src/world/maps/CalderaService.js';
 import { signPanel } from '../../src/world/maps/Signage.js';
 
 const sides = [-1,1];
-const goalZ = [-24,0,24,-13]; // Cold Run, turbines, boiler, gallery
-const arrow = id => id === service.left ? -1 : id === service.right ? 1 : 0;
-
-function relaySigns() {
-  const signs = [];
+test('Caldera relay banks carry service labels only on the electrical equipment', () => {
+  const plates=[];
   relayFittings({ box() {}, rod() {}, bolt() {} }, (id,x,y,z,yaw,w,h) => {
-    signs.push({ id,x,y,z,yaw,w,h });
+    plates.push({id,x,y,z,yaw,w,h});
   });
-  return signs;
-}
-
-test('Caldera exit directories point to real crossings on both sides of the intake', () => {
-  const signs = relaySigns();
-  for (const s of sides) for (const bank of sides) {
-    const visible = signs.filter(p=>s*p.x>30 && Math.abs(p.z-bank*7)<1.5);
-    const destinations = visible.filter(p=>p.id<4);
-    assert.deepEqual(destinations.map(p=>p.id).sort(), bank<0?[0,1,3]:[1,2]);
-    for (const label of destinations) {
-      const [a,other] = visible.filter(p=>!!arrow(p.id) && p.y===label.y);
-      assert(a && !other, 'One arrow per label');
-      assert.equal(a.yaw,label.yaw);
-      assert.equal(Math.sign(Math.sin(label.yaw)),s,'Directory faces doorway');
-      // A viewer looking into the panel sees positive local X on the right.
-      const dir = -Math.sin(a.yaw)*arrow(a.id);
-      assert.equal(Math.sign(dir),Math.sign(goalZ[label.id]-a.z));
-      assert.equal(Math.sign(a.z-label.z),Math.sign(dir),'Arrow at travel end');
-      assert(Math.abs(a.z-label.z)>(a.w+label.w)/2,'Independent enamel panels');
+  for(const side of sides) for(const z of [-19,-7,7,19]) {
+    const station=plates.filter(p=>p.x*side>30 && Math.abs(p.z-z)<3);
+    assert.deepEqual(station.map(p=>p.id).sort(),[service.feeder,service.caution]);
+    for(const p of station) {
+      assert(Math.abs(Math.abs(p.z-z)-2.51)<1e-6,'Mounted on a relay door');
+      assert.equal(Math.sign(Math.sin(p.yaw)),side,'Visible from the work side');
+      assert(p.w<=.23 && p.h<.16,'Fits a small voltage warning or disconnect');
     }
-  }
-});
-
-test('Caldera crossing markers clear the aisle and point inwards in either direction', () => {
-  const signs = relaySigns().filter(p=>Math.abs(p.x)>30 && Math.abs(Math.cos(p.yaw))>.99);
-  const legends = signs.filter(p=>p.id<4);
-  assert.equal(legends.length,12);
-  for(const label of legends) {
-    const [a,other] = signs.filter(p=>!!arrow(p.id) && p.z===label.z && p.x*label.x>0);
-    assert(a && !other);
-    assert.equal(a.yaw,label.yaw);
-    assert(Math.abs(label.z-goalZ[label.id])<2,'Destination within 2 m of turn');
-    assert(Math.min(a.y-a.h/2,label.y-label.h/2)>2.9);
-    assert(Math.cos(a.yaw)*arrow(a.id)*a.x<0,'Towards the center of the plant');
   }
 });
 
@@ -75,7 +46,8 @@ test('Caldera local controls have raised hardware and consistent working states'
   const labels = new Set();
   document.createElement('canvas').getContext('2d').fillText = label=>labels.add(label);
   const { relief,instruments } = calderaPrint();
-  for(const caption of ['EXTRACT FAN','MOTOR','CONDENSATE','LEVEL','COOLING LOOP','SUPPLY',
+  for(const old of ['A','B','C','D','COLD RUN','GALLERY','TURBINES','FLASH UNIT','CALDERA']) assert(!labels.has(old),old);
+  for(const caption of ['TURBINE HALL','COOLING BAY','BOILER HOUSE','EXTRACT FAN','MOTOR','CONDENSATE','LEVEL','COOLING LOOP','SUPPLY',
     'COOLING WATER','PUMP HEADER','FIELD SUPPLY',
     '14.0 °C','18.5 °C','MOTOR SUPPLY','400 V AC','CH01','CH02','CH03','CH04']) {
     assert(labels.has(caption),caption);
@@ -84,7 +56,8 @@ test('Caldera local controls have raised hardware and consistent working states'
     const panels = relief[id];
     const feeder=id===service.feeder;
     assert.equal(panels.filter(p=>p[5]).length,feeder?1:6,'Round switches and lenses');
-    const w=feeder ? .645 : .82, h=feeder ? .435 : .914;
+    const [w,h]=feeder ? disconnect : localControl;
+    if(!feeder) assert(Math.abs(13.2/252*w-.022)<.001,'22 mm flush push button');
     const {uv,normal,position} = servicePanel(w,h,panels).attributes;
     assert(uv.array.every(n=>n>=0 && n<=1));
     const vector=new Vector3();
@@ -118,6 +91,7 @@ function cutsFace(p,r,[x,y,z,w,h,d,yaw=0]) {
 
 test('Caldera fixtures, glazing and equipment sight lines', async t=>{
   const structure=t.mock.method(Level.prototype,'box');
+  const tubes=t.mock.method(Level.prototype,'cyl');
   const beams=t.mock.method(Level.prototype,'beam');
   const fixtures=t.mock.method(DetailLayer.prototype,'box');
   const surfaces=t.mock.method(Level.prototype,'mesh');
@@ -144,12 +118,21 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
     opaque.push({mesh:m,tiles});
   });
   const flushVertices=signPanel(1,1).attributes.position.count;
-  const {cells,canvas}=calderaPrint();
-  const plannedArrows=relaySigns().filter(p=>arrow(p.id) && Math.abs(Math.abs(p.z)-7)<1.5);
+  const {cells,canvas,instruments}=calderaPrint();
+  const faces=[...cells.map((cell,id)=>({cell,id})),...instruments.map(({cell})=>({cell,id:9}))].filter(Boolean);
+  // The UV centre can move vertically as well as horizontally. Rolled
+  // panels use a ring, while a plain film quad has two horizontal rows.
+  function cellId(g) {
+    const uv=g.attributes.uv;
+    const x=canvas.width*(uv.getX(0)+uv.getX(1)+uv.getX(2)+uv.getX(3))/4;
+    const y=canvas.height*(1-(uv.getY(0)+uv.getY(2))/2);
+    return faces.find(({cell:[u,v,w,h]})=>Math.abs(x-u-w/2)<.01 && Math.abs(y-v-h/2)<.01)?.id;
+  }
+  const plates=[];
   const ph=game.physics, down=new Vector3(0,-1,0);
   const body=new ph.R.Capsule(MOVE.standHeight/2-MOVE.radius,MOVE.radius);
   const rotation={x:0,y:0,z:0,w:1};
-  let checked=0,controls=0,directories=0,locks=0;
+  let checked=0,controls=0;
   function canRead(eye, target) {
     rays.set(eye,target.clone().sub(eye).normalize());
     rays.far=eye.distanceTo(target)-.002;
@@ -170,15 +153,17 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
   }
   for(const {arguments:[mat,g]} of surfaces.mock.calls) {
     if(mat.name!=='calderaPanels') continue;
-    // Both signPanel and the simple hazard film start with their
-    // front quad. The folded lip behind it seats in the back plate.
+    // The printed face is the first quad on both raised and flat labels.
     const face=new Box3().setFromArray(g.attributes.position.array.subarray(0,12));
     const p=face.getCenter(new Vector3()), r=face.getSize(new Vector3()).multiplyScalar(.5);
+    const id=cellId(g);
+    assert.notEqual(id,undefined,'Unknown artwork at '+p.toArray());
+    plates.push({id,p,width:2*Math.max(r.x,r.z),height:2*r.y});
     const hit=boxes.find(box=>cutsFace(p,r,box));
     assert(!hit,'Sign at '+p.toArray()+' intersects box '+hit);
     // Search behind the central 80% of the legend. Allow a backing
-    // bracket for dimensional panels and a narrow lift for hazard film.
-    const depth=g.attributes.position.count===4 ? .013 : .068;
+    // bracket for dimensional panels and a narrow lift for adhesive film.
+    const depth=g.attributes.position.count===4 ? .006 : .0092+Math.min(.048,(2*r.y+.018)*.09);
     const normal=new Vector3().fromBufferAttribute(g.attributes.normal,0);
     const behind=normal.clone().multiplyScalar(-depth/2);
     const foot=p.clone().add(behind);
@@ -206,34 +191,64 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       canRead(near,p);
       controls++;
     }
-    if (Math.abs(p.x)>30 && Math.abs(p.x)<31 && Math.abs(Math.abs(p.z)-7)<1.5) {
-      canRead(new Vector3(Math.sign(p.x)*35.42,1.67,Math.sign(p.z)*5.65),p);
-      // The second arrow in a pair uses reversed artwork. Verify the
-      // direction present on the mesh, including the UV orientation.
-      const i=plannedArrows.findIndex(a=>Math.abs(a.z-p.z)<.001 && Math.abs(a.y-p.y)<.001 && a.x*p.x>0);
-      if(i>=0) {
-        const uv=g.attributes.uv, left=uv.getX(0), right=uv.getX(2);
-        const center=canvas.width*(left+right)/2;
-        const id=[service.left,service.right].find(id=>Math.abs(center-cells[id][0]-cells[id][2]/2)<.01);
-        assert.equal(arrow(id)*Math.sign(right-left),arrow(plannedArrows[i].id));
-        plannedArrows.splice(i,1);
-      }
-      directories++;
-    }
-    // The top half of TURBINES at the north pressure lock previously
-    // slipped behind the lower lip of the cable tray under the gallery.
-    if (Math.abs(p.x)<.01 && p.z<-8 && p.z>-9) {
-      for(const side of sides) canRead(new Vector3(0,1.67,-10.49),p.clone().add(new Vector3(.57*r.x*side,.57*r.y,0)));
-      locks++;
-    }
     checked++;
   }
   assert(checked && boxes.length,'Map fixtures or panel artwork missing');
-  assert.equal(directories,20,'Both arrows and labels visible through all four doors');
-  assert.equal(plannedArrows.length,0,'Every planned arrow has a printed face');
-  assert.equal(locks,1,'Turbine lock sign visible under the gallery');
-  assert(controls>0);
+  assert.equal(controls,57,'Every operating position remains accessible');
   t.diagnostic(checked+' faces checked against '+boxes.length+' upright boxes, '+controls+' controls at two distances');
+  await t.test('Room plates identify just the far side of the pressure locks',()=>{
+    // Look at the top corners as well as the centre. A cable tray used
+    // to hide part of the lettering when approaching from the gallery.
+    const names=plates.filter(p=>[service.cooling,service.hall,service.boiler].includes(p.id));
+    assert.equal(names.length,6);
+    for(const [x,z] of [[0,-7.86],[-10,7.85],[10,7.85]]) for(const side of sides) {
+      const [plate,extra]=names.filter(({p})=>Math.abs(p.x-x)<.001 && (p.z-z)*side>0);
+      assert(plate && !extra);
+      const {p,id,width,height}=plate;
+      assert.equal(id,side===Math.sign(z)?service.hall:z>0?service.boiler:service.cooling);
+      assert(Math.abs(width-.32)<.001 && Math.abs(height-.076)<.001);
+      assert(Math.abs(p.z-z)<.8);
+      for(const u of [-1,0,1]) canRead(new Vector3(x,1.67,p.z+side*1.84),
+        p.clone().add(new Vector3(u*width*.43,height*.34,0)));
+    }
+  });
+  await t.test('Caldera station equipment uses the same fittings in the aisle and on the machinery',t=>{
+    let area=0;
+    const counts=new Map();
+    for(const {id,p,width,height} of plates) {
+      area+=width*height;
+      counts.set(id,(counts.get(id)||0)+1);
+      assert(width<=.405 && height<=.451,'Oversized insert at '+p.toArray());
+      if(id>=service.fan && id<=service.cooler) {
+        assert(Math.abs(width+.018-localControl[0])<.001 && Math.abs(height+.018-localControl[1])<.001);
+      } else if(id===service.feeder) {
+        assert(Math.abs(width+.011-disconnect[0])<.001 && Math.abs(height+.011-disconnect[1])<.001);
+      } else if(id===9) {
+        assert(Math.abs(102/252*(width+.018)-.144)<.001,'144 mm analog meter bezel');
+      } else if(id===service.caution) {
+        assert(width<.092 && height<.072,'Small adhesive voltage warning');
+      } else if(id>service.boiler) {
+        assert(width<=.213 && height<=.069,'Small pipe or case tag');
+      }
+    }
+    for(let i=0;i<4;i++) assert.equal(counts.get(service.chiller+i),1,'One equipment ID per chiller');
+    t.diagnostic(plates.length+' printed front faces, '+area.toFixed(2)+' m² including equipment');
+  });
+  await t.test('Gallery fall protection uses continuous round tubes on the stairs and landing',()=>{
+    const rails=tubes.mock.calls.filter(({arguments:[mat]})=>mat.name==='safetyRail');
+    for(const s of sides) for(const z of [-8.3,-11.7]) {
+      for(const [y,diameter] of [[.46,.0337],[1.02,.0424]]) {
+        const at=(x0,y0,x1,y1)=>rails.some(({arguments:[,a,b,r]})=>
+          a.distanceTo(new Vector3(s*x0,y0,z))<.001 && b.distanceTo(new Vector3(s*x1,y1,z))<.001 &&
+          Math.abs(2*r-diameter)<.0001);
+        assert(at(20,y,12,y+3.6),'Rail climbs stair');
+        assert(at(0,y+3.6,12,y+3.6),'Landing returns to same joint');
+      }
+      const upright=rails.filter(({arguments:[,a,b,r]})=>a.z===z && Math.sign(a.x)===s &&
+        a.x===b.x && b.y-a.y>=1 && r<=.022);
+      assert.equal(upright.length,15,'Uprights at each third tread, then 1.5 m intervals');
+    }
+  });
   await t.test('Steam collars and shoes take the load without cutting through the roof braces', ()=>{
     // The mains run into walls at both ends. A connected-component
     // check alone misses a hanger that hangs clear of the pipe.
@@ -267,6 +282,33 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       const bounds=new Box3().setFromBufferAttribute(g.attributes.position);
       assert(!bounds.intersectsBox(hangers),'Knee inside boiler pipe rack at '+a.toArray());
     }
+  });
+  await t.test('Both air conditioner brackets bear on the isolators at each chiller', ()=>{
+    // Bounds include the dangling drain. Intersect the steel angles
+    // themselves where they meet the pads under the back of the case.
+    const cases=[], surface=new MeshBasicMaterial({side:DoubleSide});
+    for(const batch of game.level.propBatches) if(batch.name==='prop_aircon') {
+      for(let i=0;i<batch.instanceCount;i++) {
+        const part=new Mesh(batch.geometry,surface);
+        part.applyMatrix4(batch.getMatrixAt(i,new Matrix4()));
+        part.updateMatrixWorld();
+        cases.push(part);
+      }
+    }
+    for(const {x,z} of sides.flatMap(coldUnits)) {
+      const feet=boxes.filter(([u,y,v,w,h,d])=>Math.abs(x-u)<.4 && Math.abs(z-v)<.1 &&
+        Math.abs(y-h/2-3.829)<.005 && w<.1 && d<.4);
+      assert.equal(feet.length,2);
+      for(const [u,y,v,w,h,d] of feet) {
+        for(const dx of [-.004,0,.004]) for(const dz of [-.169,-.161,-.153]) {
+          assert(Math.abs(dx)<w/2 && Math.abs(z+dz-v)<d/2,'Pad under bracket');
+          const at=new Vector3(u+dx,y,z+dz);
+          const hit=new Raycaster(at,new Vector3(0,1,0),0,h).intersectObjects(cases,false)[0];
+          assert(hit && Math.abs(hit.distance-h/2)<.004,'Unseated bracket at '+at.toArray());
+        }
+      }
+    }
+    surface.dispose();
   });
   await t.test('No isolated lamp, cap or fixture group hangs above the station', t=>{
     // A coarse test before the static merge. Allow 18 mm for proud

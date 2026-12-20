@@ -1,4 +1,4 @@
-// Logical texels. The four instrument doors occupy the right two thirds of
+// Logical texels. The four instrument doors occupy the first 1024 px of
 // the sheet at double density. Each projecting bezel shares its printed bounds.
 import { ageSign } from './Signage.js';
 import { printService } from './CalderaService.js';
@@ -11,16 +11,8 @@ const controls = [
   { pilot:['PUMP A','PUMP B'], trim:['PRESS','TEMP','FEED','RETURN','DELAY','GAIN'], settings:[2,2,3,3,2,1] },
   { pilot:['FIELD','FAULT'], trim:['FIELD','VOLTS','TRIM','LIMIT','DELAY','GAIN'], settings:[3,2,2,3,1,2] },
 ];
-const routes = [
-  ['A','COLD RUN','#6ec9de','HEAT EXCHANGERS'],
-  ['C','TURBINES','#edb24a','GENERATOR HALL'],
-  ['D','BOILER','#ef7446','STEAM PLANT'],
-  ['B','GALLERY','#c79bea','UPPER WALKWAY'],
-  ['1','FLASH UNIT','#e9b544','STEAM SEPARATOR'],
-  ['2','FLASH UNIT','#e9b544','STEAM SEPARATOR'],
-  ['W','INTAKE','#93cdd6','WEST ACCESS'],
-  ['E','OUTFLOW','#e59056','EAST ACCESS'],
-];
+// Two 144 mm meter bezels fit side by side on this door insert.
+export const drumPanel = { width:.356, height:.468, y:1.566 };
 
 // The projecting drum controls and printed rocker recesses use exactly
 // the same switch centres, throw and indexed pilot lamp states.
@@ -35,7 +27,7 @@ export function switchPosition(id,row,col) {
 
 export function calderaPrint() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1792; canvas.height = 1344;
+  canvas.width = 1280; canvas.height = 1344;
   const c = canvas.getContext('2d');
   const cells = [], instruments = [];
   const rect = (x,y,w,h,col) => { c.fillStyle=col; c.fillRect(x,y,w,h); };
@@ -60,91 +52,6 @@ export function calderaPrint() {
     fade(x,y,w,h,'#979890','#474b48','#2d3130','#121718','#737775');
     rect(x+1.4,y+1.4,w-2.8,h-2.8,black);
   };
-  // Small physical inventory labels on the machine plates. Leave the
-  // directional tile and the main legend clear of the smaller service text.
-  const asset = (x,y,id) => {
-    rect(x,y,67,26,'#d5d2bd');
-    for(let j=0;j<21;j++) rect(x+3+j*2.9,y+2,0.8+(j*id%4)*0.53,12,ink);
-    text('CG '+(4700+id),x+33,y+23,9,61,ink,'mono');
-  };
-  routes.forEach(([id,title,color,caption],i) => {
-    const y=i*128, unit=i===4 || i===5;
-    cells[i]=[0,y,512,128];
-    c.save(); c.translate(0,y);
-    rect(0,0,512,128,'#3d413e');
-    rect(5,5,502,118,unit?'#ded8c4':'#213236');
-    rect(6,6,108,116,color);
-    rect(114,6,3,116,black); rect(117,6,1,116,'#fffbe189');
-    text(id,60,96,93,83,ink);
-    const fg=unit?ink:bone;
-    text(title,134,82,66,i===3 ? 286 : 351,fg,'bold','left');
-    if (i===3) {
-      // Stairs identify the upper level. Leave travel direction to
-      // the separate arrow beside the legend at each junction.
-      for(let j=0;j<3;j++) {
-        const u=431+16*j, v=78-15*j;
-        rect(u,v,22,6,fg); rect(u+16,v-15,6,16,fg);
-      }
-      rect(479,33,19,6,fg);
-    }
-    rect(133,91,354,2.5,unit?'#914329':color);
-    text(caption,135,110,14,220,fg,'bold','left');
-    if (unit) {
-      // Enamel safety strip, applied separately to each machine number.
-      rect(305,97,117,17,'#984327');
-      text('HOT SURFACE',363,110,13,106,bone);
-      asset(420,95,Number(id));
-    } else {
-      text('CALDERA',486,110,12,108,color,'mono','right');
-    }
-    ageSign(c,0,0,512,128,225+i,unit?'salt':'enamel');
-    c.restore();
-  });
-
-  // Scuffed, surface-applied hazard film has no return or visible screws.
-  cells[8]=[0,1024,512,64];
-  rect(0,1024,512,64,ink);
-  for(let x=-64;x<512;x+=64) {
-    c.fillStyle='#dfa329'; c.beginPath();
-    c.moveTo(x,1088); c.lineTo(x+30,1024); c.lineTo(x+61,1024); c.lineTo(x+31,1088); c.fill();
-  }
-  ageSign(c,0,1024,512,64,316,'tape');
-  // These are service identifiers used along a line. Serial numbers
-  // belong on the individual machine, including its reverse face.
-  ['CHILLER','SWITCHGEAR','CONDENSATE'].forEach((title,i)=>{
-    const y=1088+i*84;
-    cells[10+i]=[0,y,512,84];
-    c.save(); c.translate(0,y);
-    rect(0,0,512,84,'#323937');
-    fade(4,4,504,76,'#bcbdae','#e0dbc6','#c5bfa9');
-    const color=['#346975','#484841','#813e2b'][i];
-    rect(5,5,95,74,color);
-    if (i===1) {
-      c.fillStyle=bone; c.beginPath();
-      c.moveTo(55,13); c.lineTo(35,47); c.lineTo(52,47);
-      c.lineTo(47,72); c.lineTo(72,35); c.lineTo(55,35); c.closePath(); c.fill();
-    } else if (i===0) {
-      c.save(); c.translate(53,42);
-      for(let k=0;k<6;k++) {
-        line(0,0,0,29,4,bone); line(0,18,8,12,3,bone); line(0,18,-8,12,3,bone);
-        c.rotate(Math.PI/3);
-      }
-      c.restore();
-    } else {
-      for (const u of [31,53,75]) {
-        c.beginPath(); c.moveTo(u,65);
-        c.bezierCurveTo(u-18,47,u+18,37,u,18);
-        c.strokeStyle=bone; c.lineWidth=4; c.stroke();
-      }
-    }
-    text(title,113,53,45,359,ink,'bold','left');
-    rect(113,58,356,1.5,color);
-    text(['COOLING WATER','ELECTRICAL SERVICES','STEAM RETURN'][i],114,72,12,224,color,'bold','left');
-    text('CALDERA',469,72,12,82,ink,'mono','right');
-    ageSign(c,0,0,512,84,522+i,'salt');
-    c.restore();
-  });
-
   // Arc instruments have a separate pointer, pivot, fine divisions, overload
   // band, a unit legend and a calibration label below the glass.
   function meter(x,unit,maximum,reading) {
@@ -203,7 +110,7 @@ export function calderaPrint() {
   }
 
   for(const [id,title] of names.entries()) {
-    const x=512+id%2*512, y=Math.floor(id/2)*672;
+    const x=id%2*512, y=Math.floor(id/2)*672;
     const reliefs=[];
     instruments[id]={cell:[x,y,512,672],reliefs};
     // The UV inset on this 2x cell is four actual texels, two logical ones.

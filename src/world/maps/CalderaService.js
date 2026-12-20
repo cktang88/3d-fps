@@ -1,12 +1,19 @@
-// Small local controls and wayfinding. These cells share the existing
+// Local controls, pressure door names and service tags. These cells share the existing
 // enamel atlas. Leave the 2× instrument dials to the machine operators.
 import * as THREE from 'three';
 import { ageSign, signPanel } from './Signage.js';
 
 export const service = {
-  fan:13, return:14, cooler:15, feeder:16, caution:17, left:18, right:19,
-  extract:20, valve:21, chiller:22, water:26, hot:27,
+  cooling:0, hall:1, boiler:2,
+  fan:13, return:14, cooler:15, feeder:16, caution:17,
+  valve:21, chiller:22, hot:27,
 };
+
+// Interchangeable cases and engraved safety labels in metres. Keep the
+// controls the same size on a freestanding cabinet and a large machine.
+export const localControl = [.42,.46];
+export const disconnect = [.226,.153];
+export const voltageLabel = [.091,.071];
 
 // Motor, return and refrigeration panels have the same weatherproof
 // housing. Each controls something different and reads in its own units.
@@ -51,12 +58,12 @@ export function servicePanel(w,h,parts) {
 }
 
 export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
-  const x = 1536, black = '#141d1f', white = '#f4efd8', relief = {};
+  const x = 1024, black = '#141d1f', white = '#f4efd8', relief = {};
   const start = (id, col, row, width, height) => {
     const panels = relief[id] = [];
     cells[id] = [x+col,row,width,height];
     c.save(); c.translate(x+col,row);
-    // Two texels of bleed on each edge, as on the directional legends.
+    // Allow two texels of bleed around every insert.
     return (u,v,w,h,d,segments) => panels.push([(u-2)/(width-4),(v-2)/(height-4),w/(width-4),h/(height-4),d,segments]);
   };
   const finish = (id, material) => {
@@ -77,21 +84,21 @@ export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
     const id = service.fan+i;
     const raise = start(id,0,i*280,256,280);
     fade(0,0,256,280,'#a7a99e','#c7c4ac','#999d93');
-    rect(17,17,222,31,color);
-    text(title,128,40,21,196,white);
-    raise(17,17,222,31,.004);
+    rect(56,23,144,20,color);
+    text(title,128,38,13,125,white);
+    raise(56,23,144,20,.002);
     // The abrasion belongs to the painted case. The inset LCD and
     // wiping surfaces of the switches stay clear of paint chips.
     ageSign(c,0,0,256,280,239+id);
-    rim(17,58,222,76);
-    fade(24,65,208,62,'#101f1d','#21332c','#11211d');
-    line(32,96,223,96,1,'#526758');
+    rim(31,58,194,76);
+    fade(38,65,180,62,'#101f1d','#21332c','#11211d');
+    line(43,96,213,96,1,'#526758');
     for (const [j,key,value] of [[0,upper,a],[1,lower,b]]) {
       const y = 88+27*j;
-      text(key,33,y,14,81,'#b4c7a8','mono','left');
-      text(value,224,y,21,102,'#bfe0ad','mono','right');
+      text(key,46,y,12,73,'#b4c7a8','mono','left');
+      text(value,209,y,18,85,'#bfe0ad','mono','right');
     }
-    raise(17,58,222,76,.014);
+    raise(31,58,194,76,.011);
     // One green running pilot. The second circuit is in reserve.
     for (const [j,label] of [pilot,aux,'FAULT'].entries()) {
       const u=53+j*75;
@@ -100,7 +107,7 @@ export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
       dot(u,157,4.6,['#60db85','#39413d','#63261e'][j]);
       dot(u-1.25,155.6,1.6,j?'#756d58':'#cefeb1');
       text(label,u,183,10,66,black,'mono');
-      raise(u-10,147,20,20,.014,10);
+      raise(u-10,147,20,20,.011,10);
     }
     line(18,193,238,193,1,'#626b64');
     for (const [j,label] of ['START','STOP','AUTO'].entries()) {
@@ -111,20 +118,20 @@ export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
       if (j===2) {
         rect(u-4,213,8,26,'#10181c');
         rect(u-2,214,4,10,white);
-        raise(u-4,213,8,26,.043);
+        raise(u-4,213,8,26,.031);
       } else {
         // The projecting guard surrounds a flush industrial button.
-        // The cap spans about 30 mm on an 820 mm control enclosure.
+        // The 13.2 texel cap spans 22 mm on the 420 mm front.
         dot(u,227,10,'#151c1d');
         collar(u,226,9);
-        dot(u,226,6,'#2c3433');
-        dot(u,226,4.65,j?'#bb422f':'#278157');
+        dot(u,226,7.5,'#2c3433');
+        dot(u,226,6.6,j?'#bb422f':'#278157');
         line(u-2,223,u+2,223,1,'#f6f0de70');
       }
       rect(u-24,248,48,17,'#6b706a');
       rect(u-23,249,46,15,'#263033');
       text(label,u,261,11,41,white,'mono');
-      raise(u-16,210,32,32,.026,12);
+      raise(u-16,210,32,32,.018,12);
     }
     c.restore();
   }
@@ -138,16 +145,14 @@ export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
   dot(70,105,38,'#44281491'); dot(70,102,36,'#642c21'); dot(70,102,31,'#902215');
   rect(57,62,26,78,'#6b1e13'); rect(60,62,20,78,'#bb3621'); rect(66,64,8,17,white);
   raised(22,56,97,92,.008);
-  raised(35,67,70,70,.036,16);
-  raised(57,62,26,78,.074);
+  raised(35,67,70,70,.019,16);
+  raised(57,62,26,78,.042);
   text('I   ON',180,81,16,88,black,'mono');
   text('O  OFF',180,107,16,88,black,'mono');
   text('400 V AC',180,137,15,98,black,'mono');
   finish(service.feeder);
-  // The cupboard decal is read at a smaller scale than the entrance
-  // arrows. Pack its width to make room for 96 px arrow plates.
-  start(service.caution,0,1014,64,100);
-  c.save(); c.scale(.5,1);
+  // Small adhesive labels are flat against their cabinet doors.
+  start(service.caution,0,1014,128,100);
   rect(0,0,128,100,'#dcb943'); rect(4,4,120,92,'#2d3031'); rect(7,7,114,86,'#e6ba3b');
   c.fillStyle=black; c.beginPath();
   c.moveTo(64,12); c.lineTo(34,67); c.lineTo(94,67); c.closePath(); c.fill();
@@ -155,33 +160,28 @@ export function printService(c, cells, { rect, text, dot, line, rim, fade }) {
   c.moveTo(65,26); c.lineTo(54,47); c.lineTo(64,47);
   c.lineTo(61,62); c.lineTo(74,41); c.lineTo(64,41); c.closePath(); c.fill();
   text('400 V',64,87,18,107,black,'mono');
-  c.restore();
   finish(service.caution,'tape');
-  for (const [i,id] of [service.left,service.right].entries()) {
-    start(id,64+96*i,1014,96,96);
-    c.save(); c.scale(1.5,1.5);
-    rect(0,0,64,64,'#23353b');
-    const a=i?1:-1;
-    c.beginPath(); c.moveTo(32-20*a,27); c.lineTo(32+1*a,27);
-    c.lineTo(32-7*a,19); c.lineTo(32,12); c.lineTo(32+20*a,32);
-    c.lineTo(32,52); c.lineTo(32-7*a,45); c.lineTo(32+1*a,37);
-    c.lineTo(32-20*a,37); c.closePath(); c.fillStyle=white; c.fill();
-    c.restore();
-    finish(id,'enamel');
-  }
-  for (const [id,label,y,color] of [
-    [service.extract,'EXTRACT FAN',1114,'#425967'],
-    [service.valve,'ISOLATION',1166,'#804b35'],
-    [service.water,'COOLING MAIN',1218,'#315d6b'],
-  ]) {
-    start(id,0,y,256,52); rect(0,0,256,52,color);
-    text(label,128,36,25,221,white); finish(id);
-  }
   for (let i=0; i<4; i++) {
     const id=service.chiller+i;
-    start(id,64*i,1270,64,36); rect(0,0,64,36,'#d0c9ae');
-    text('CH0'+(i+1),32,24,16,52,black,'mono'); finish(id,'tape');
+    start(id,128+64*(i%2),1014+36*Math.floor(i/2),64,36);
+    rect(0,0,64,36,'#d0c9ae');
+    text('CH0'+(i+1),32,24,16,52,black,'mono');
+    finish(id,'tape');
   }
+  // Plain room names belong only on the three pressure locks.
+  // At 320 × 76 mm the capitals are about 30 mm high.
+  for(const [id,label] of [
+    [service.cooling,'COOLING BAY'],[service.hall,'TURBINE HALL'],[service.boiler,'BOILER HOUSE'],
+  ]) {
+    start(id,0,1114+id*48,192,48);
+    fade(0,0,192,48,'#c4c1b3','#d7d5c8','#c6c5b6');
+    text(label,96,32,23,163,'#1d282a');
+    finish(id,'enamel');
+  }
+  start(service.valve,0,1258,128,30);
+  rect(0,0,128,30,'#bcb9a9');
+  text('ISOLATION',64,21,13,105,black);
+  finish(service.valve);
   start(service.hot,0,1306,256,38); rect(0,0,256,38,'#e2c35a');
   text('HOT RETURN',128,27,23,218,black,'mono'); finish(service.hot,'tape');
   return relief;

@@ -21,26 +21,25 @@ export function stationJunctions(d) {
 function intake(d,s) {
   const enamel = s < 0 ? blue : oxide;
   const box = (x,y,z,w,h,depth,c,kind) => d.box(s*x,y,z,w,h,depth,c,kind);
-  box(35.434,2.491,0,0.132,1.036,3.901,iron,'metal');
-  box(35.519,3.049,0,0.339,0.091,4.024,zinc,'metal');
-  box(35.473,4.606,0,0.368,0.224,8.07,iron);
-  box(35.634,4.636,0,0.118,0.068,8.036,enamel);
+  box(35.48,3.064,0,.239,.061,4.024,zinc,'metal');
+  box(35.473,4.566,0,.286,.134,8.07,iron);
+  box(35.614,4.58,0,.034,.03,8.036,enamel);
   for (const a of sides) {
     const edge = a*2.015;
-    box(35.435,2.287,edge,0.223,4.412,0.146,iron,'metal');
-    box(35.535,1.22,edge,0.112,1.297,0.124,enamel);
+    box(35.435,2.287,edge,.153,4.464,.089,iron,'metal');
+    box(35.514,1.22,edge,.031,1.297,.061,enamel);
     box(35.479,0.384,edge,0.281,0.72,0.282,iron);
-    for (const h of [0.247,3.279,4.293]) d.bolt(s*(h<1?35.616:35.542),h,edge,0.041,zinc,s,0,0);
+    for (const h of [0.247,3.279,4.293]) d.bolt(s*(h<1?35.616:35.511),h,edge,.017,zinc,s,0,0);
     // Continuous feed lines from the lower box into the upper raceway.
     const z = -2.73 + 0.209*a;
-    d.rod([s*35.477,2.19,z],[s*35.477,4.566,z],0.049,a<0 ? iron : zinc,'metal',8);
-    box(35.477,2.287,z,0.151,0.158,0.151,zinc,'metal');
-    box(35.442,1.61,-2.73+a*0.547,0.185,1.539,0.115,iron);
-    for (const h of [0.965,2.154]) d.bolt(s*35.532,h,-2.73+a*0.547,0.031,zinc,s,0,0);
+    d.rod([s*35.477,2.19,z],[s*35.477,4.566,z],.0169,a<0 ? iron : zinc,'metal',8);
+    box(35.477,2.315,z,.057,.061,.057,zinc,'metal');
+    box(35.442,1.61,-2.73+a*.457,.185,1.539,.055,iron);
+    for (const h of [0.965,2.154]) d.bolt(s*35.532,h,-2.73+a*.457,.014,zinc,s,0,0);
   }
-  for (const h of [2.847,3.926]) box(35.459,h,-2.73,0.216,0.084,0.791,enamel);
-  box(35.461,1.575,-2.73,0.209,1.495,0.987,enamel,'powder');
-  box(35.526,0.815,-2.73,0.286,0.127,1.217,iron);
+  for (const h of [2.847,3.926]) box(35.441,h,-2.73,.143,.041,.653,enamel);
+  box(35.461,1.575,-2.73,.209,1.495,.881,enamel,'powder');
+  box(35.49,.815,-2.73,.258,.066,1.019,iron);
   box(35.416,1.609,2.73,0.082,1.097,0.852,iron,'metal');
   d.rod([s*35.5,0.055,2.73],[s*35.5,1.31,2.73],0.102,enamel,'paint',10);
   for (const y of [0.58,0.739,1.086]) {
@@ -48,8 +47,8 @@ function intake(d,s) {
   }
   box(35.457,0.252,2.73,0.284,0.456,0.463,iron);
   for (const a of sides) {
-    d.bolt(s*35.454,1.888,2.73+a*0.319,0.032,zinc,s,0,0);
-    d.bolt(s*35.454,1.197,2.73+a*0.319,0.032,zinc,s,0,0);
+    d.bolt(s*35.454,1.888,2.73+a*0.319,.014,zinc,s,0,0);
+    d.bolt(s*35.454,1.197,2.73+a*0.319,.014,zinc,s,0,0);
   }
 }
 
@@ -62,21 +61,19 @@ function turbinePortal(d,s) {
     .map(p=>new Vector2(...p)));
   const header = new ExtrudeGeometry(profile,{depth:1.62,bevelEnabled:false});
   d.add(header.rotateY(-Math.PI/2).translate(x+0.81,0,0),iron,'metal');
-  d.box(x,4.275,0,1.511,1.124,4.82,gasket);
-  d.box(x,4.893,0,1.677,0.153,5.082,zinc,'metal');
-  d.box(x,3.451,0,0.94,0.082,1.826,iron);
-  d.box(x,3.407,0,0.476,0.035,1.748,0xffdda0,'light');
+  d.box(x,3.784,0,1.511,.124,4.82,gasket);
+  d.box(x,3.878,0,1.617,.071,5.082,zinc,'metal');
+  d.box(x,3.451,0,.161,.056,1.264,iron);
+  d.box(x,3.407,0,.108,.036,1.209,0xffdda0,'light');
   for (const a of sides) {
     const z = 4.2*a;
     const tint = a<0 ? blue : oxide;
     d.box(x,1.535,2.182*a,1.565,3.043,0.211,iron);
     d.box(x,1.517,2.076*a,1.297,2.962,0.076,ochre);
     d.box(x,0.371,2.172*a,1.701,0.723,0.323,iron,'metal');
-    d.box(x,3.351,1.842*a,1.673,0.113,0.755,ochre,'paint',0,0,a*0.775);
+    d.box(x,3.351,1.842*a,1.673,.066,.755,ochre,'paint',0,0,a*0.775);
     for (const side of sides) {
-      for (const h of [0.242,0.528]) d.bolt(x+side*0.847,h,2.151*a,0.049,zinc,side,0,0);
-      d.box(x+side*0.736,4.258,2.19*a,0.143,0.987,0.268,ochre);
-      for (const h of [3.976,4.534]) d.bolt(x+side*0.804,h,2.19*a,0.047,iron,side,0,0);
+      for (const h of [0.242,0.528]) d.bolt(x+side*0.847,h,2.151*a,.021,zinc,side,0,0);
     }
     // The green field boxes sit between the service rails. Their feeds
     // turn up behind the painted beam instead of ending at bare concrete.
@@ -86,19 +83,19 @@ function turbinePortal(d,s) {
     d.box(16.715*s,2.893,z,0.235,0.166,2.358,tint);
     for (const k of sides) {
       const u = z+k*0.298;
-      d.rod([face,2.548,u],[face,2.871,u],0.049,zinc,'metal',7);
+      d.rod([face,2.548,u],[face,2.871,u],.019,zinc,'metal',7);
       // The cable entries straddle the 0.96 m kick plate. Keep the
       // compression nuts below the rail, with the studs out to either side.
       d.box(16.726*s,0.937,u,0.196,0.166,0.278,iron,'metal');
-      d.bolt(16.822*s,0.938,u+k*0.093,0.027,zinc,s,0,0);
-      d.rod([face,1.015,u],[face,1.097,u],0.088,zinc,'metal',6);
-      d.rod([face,1.092,u],[face,1.485,u],0.052,k<0?iron:brass,'metal',7);
-      d.rod([face,1.376,u],[face,1.455,u],0.078,iron,'metal',6);
+      d.bolt(16.822*s,0.938,u+k*0.093,.012,zinc,s,0,0);
+      d.rod([face,1.015,u],[face,1.097,u],.039,zinc,'metal',6);
+      d.rod([face,1.092,u],[face,1.485,u],.021,k<0?iron:brass,'metal',7);
+      d.rod([face,1.376,u],[face,1.455,u],.034,iron,'metal',6);
       d.box(16.755*s,1.334,z+k*0.609,0.098,0.134,0.126,zinc,'metal');
     }
     d.box(16.708*s,4.112,z,0.203,1.387,2.968,iron);
     d.box(16.811*s,4.113,z,0.063,1.14,2.755,gasket);
-    for(let i=-3;i<=3;i++) d.box(16.842*s,4.104+0.148*i,z,0.128,0.062,2.706,zinc,'metal',0,0,0,0.37*s);
+    for(let i=-3;i<=3;i++) d.box(16.842*s,4.104+0.148*i,z,.128,.012,2.706,zinc,'metal',0,0,0,0.37*s);
   }
 }
 
@@ -174,8 +171,7 @@ function boilerReturn(d) {
     d.rod([u,4.51,26.163],[u,4.51,26.263],0.261,zinc,'metal',12);
     d.rod([u-0.243,4.51,27.25],[u+0.243,4.51,27.25],0.309,oxide,'paint',14);
     d.box(u,4.51,26.092,0.681,0.707,0.224,iron);
-    d.box(x+side*0.057,2.957,21.372,0.155,1.074,3.936,iron,'metal');
-    // The face band terminates against two raised conduit sleeves.
+    // Two conduit sleeves carry the feed up the long housing.
     for (const z of [19.174,23.57]) {
       d.rod([x+side*0.101,0.26,z],[x+side*0.101,5.51,z],0.069,brass,'metal',9);
       for(const y of [0.47,1.891,3.776,5.299]) {

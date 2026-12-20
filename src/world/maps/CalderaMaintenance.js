@@ -175,13 +175,6 @@ export function plantMarks(level) {
     line(11,114,228,108,3,biro);
     age(288,144);
   });
-  cell('arrow',768,880,256,144,()=>{
-    rect(0,0,256,144,'#25343a');
-    text('FLOW',15,89,44,paper,'bold sans-serif');
-    line(146,71,231,71,13,paper); line(191,31,231,71,13,paper); line(191,111,231,71,13,paper);
-    age(256,144);
-  });
-
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;

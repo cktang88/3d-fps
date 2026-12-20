@@ -1,6 +1,6 @@
 // Local finishes and fittings at the gallery and exposed cooling trench.
 import { coldPosts, coldPumps, coldUnits, gantryStations } from './CalderaBulkheads.js';
-import { service } from './CalderaService.js';
+import { service, disconnect, voltageLabel } from './CalderaService.js';
 import * as THREE from 'three';
 import { markGlass } from '../GlassBreak.js';
 
@@ -234,7 +234,7 @@ function gallery(d,mark) {
     for(const k of [-1,0,1]) {
       const u = panelZ+k*0.073;
       d.pipe([[x+1.12*s,3.61,u],[x+1.12*s,3.77,u],
-        [x+1.099*s,3.83,u],[x+s,3.856,u]],0.025,k===1?zinc:iron,'metal',6,6);
+        [x+1.099*s,3.83,u],[x+s,3.856,u]],0.012,k===1?zinc:iron,'metal',6,6);
     }
     d.box(x+s*1.116,3.626,panelZ,0.184,0.053,0.304,zinc,'metal');
   }
@@ -392,25 +392,25 @@ function chillerDoor(d,mark,x,z,k) {
     box(side*1.334,2.236,1.761,0.219,2.79,0.033,0x427e86);
     for(const h of [1.126,2.537,3.473]) {
       const u=side*1.196;
-      box(u,h,1.793,0.232,0.084,0.055,side<0?0x49787b:0x715e48,'metal');
-      if (side<0) d.rod(p(u,h-0.087,1.817),p(u,h+0.087,1.817),0.034,blue,'paint',7);
-      else box(u+0.049,h,1.844,0.06,0.185,0.062,0x797867,'metal');
-      d.bolt(...p(u-0.078*side,h,1.819),0.023,iron,0,0,k);
+      box(u,h,1.781,.146,.045,.034,side<0?0x49787b:0x715e48,'metal');
+      if (side<0) d.rod(p(u,h-.058,1.797),p(u,h+.058,1.797),.016,blue,'paint',7);
+      else box(u+.034,h,1.809,.027,.121,.033,0x797867,'metal');
+      d.bolt(...p(u-.052*side,h,1.797),.011,iron,0,0,k);
       if(h>2) mark('runoff',p(side*1.256,h-0.242,1.779),0.127,0.395,k<0?Math.PI:0);
     }
     mark('runoff',p(side*1.238,0.448,1.773),0.487,0.769,k<0?Math.PI:0);
-    box(side*0.436,2.085,1.897,0.044,1.165,0.026,0x747671,'metal');
+    box(side*.235,1.673,1.897,.021,.565,.021,0x747671,'metal');
   }
   box(0,0.882,1.752,2.358,0.083,0.072,rubber);
   box(0,3.64,1.756,2.37,0.041,0.036,0x669094,'metal');
-  box(0.318,1.414,1.837,0.142,0.139,0.141,iron,'metal');
-  box(-1.061,1.035,1.809,0.151,0.176,0.162,iron,'metal');
-  d.pipe([p(0.318,1.403,1.836),p(0.318,1.184,1.838),p(0.209,1.072,1.849),
+  box(.164,1.359,1.837,.049,.055,.061,iron,'metal');
+  box(-1.061,1.035,1.809,.104,.103,.136,iron,'metal');
+  d.pipe([p(.164,1.36,1.836),p(.164,1.129,1.838),p(.116,1.068,1.849),
     p(-0.037,1.031,1.854),p(-0.868,1.033,1.838),p(-1.019,1.035,1.827)],
-    0.039,0x898c83,'metal',7,13);
-  for (const h of [1.288,1.338]) d.rod(p(0.318,h,1.837),p(0.318,h+0.024,1.837),
-    0.051,iron,'metal',7);
-  box(-0.753,1.032,1.819,0.072,0.141,0.157,zinc,'metal');
+    .014,0x898c83,'metal',7,13);
+  for (const h of [1.302,1.322]) d.rod(p(.164,h,1.837),p(.164,h+.013,1.837),
+    .021,iron,'metal',7);
+  box(-.753,1.032,1.819,.023,.059,.141,zinc,'metal');
 
   // Condensate outlet below the coil. A water trap and a visible air
   // break discharge into a drain pot, clear of the opening door and
@@ -549,7 +549,7 @@ function coolingTrench(d,mark) {
           for(const y of [1.06,2.757]) d.bolt(face+k*0.075,y,edge,0.029,0xb69058,k,0,0);
           mark('runoff',[x+k*1.527,0.421,u],0.58,0.834,yaw);
           mark('runoff',[x+k*1.527,0.422,edge],0.259,0.829,yaw);
-          d.bolt(x+1.541*k,0.498,z+1.61*t,0.033,zinc,k,0,0);
+          d.bolt(x+1.524*k,.498,z+1.61*t,.017,zinc,k,0,0);
           l.blob(face+k*0.16,u,1.3,1.84,0,0.016);
         }
         d.box(face,0.822,z,0.152,0.044,3.489,0x94978d);
@@ -570,20 +570,18 @@ function vestibules(d,mark,sign) {
       d.box(...at(u,h,r),w,height,z,color,'paint',round,yaw);
     const panel = (id,u,y,r,w,h,insert) => sign(id,...at(u,y,r),yaw,w,h,insert);
     const enamel = s<0 ? blue : 0x973d24;
-    box(0,2.854,0.096,1.44,0.112,0.222,iron,0.018);
-    d.box(...at(0,2.82,0.186),1.274,0.037,0.051,0xffe2b7,'light');
-    box(0,2.524,0.031,1.415,0.388,0.083,iron);
-    panel(s<0?service.water:service.hot,0,2.524,0.074,1.223,s<0?.246:.184);
+    box(0,2.854,.051,1.207,.066,.124,iron,.011);
+    d.box(...at(0,2.819,.091),1.155,.026,.032,0xffe2b7,'light');
     // Both runs terminate in the wall box. Follow the inner side of
     // the edge strip so the caution triangle and warning band stay clear.
     const corner = -s*end*1.678;
     for (const j of sides) {
       const u = corner+j*0.043;
-      d.rod(at(u,0.98,.156),at(u,5.18,.156),0.028,zinc,'metal',6);
+      d.rod(at(u,.98,.156),at(u,5.18,.156),.012,zinc,'metal',6);
     }
     for(const y of [1.415,2.37,3.39,4.56]) {
       box(corner,y,.119,.238,.055,.15,0x888b84);
-      d.bolt(...at(corner+.095,y,.194),.018,zinc,0,0,end);
+      d.bolt(...at(corner+.095,y,.194),.009,zinc,0,0,end);
     }
     box(corner,0.908,0.092,0.264,0.281,0.179,0x9c9c91,0.015);
     for(const j of sides) d.bolt(...at(corner+j*0.102,1.012,0.181),0.015,zinc,0,0,end);
@@ -594,33 +592,33 @@ function vestibules(d,mark,sign) {
       const side = 30.519*s;
       const z0 = z+0.066*j, z1 = z-4.26*end+0.066*j;
       const h = 4.356+j*0.077;
-      d.rod([side,3.305,z0],[side,h-0.157,z0],0.039,iron,'paint',6);
+      d.rod([side,2.616,z0],[side,h-0.157,z0],0.016,iron,'paint',6);
       d.pipe([[side,h-0.201,z0],[side,h-0.101,z0],[side,h,z0-0.101*end],
-        [side,h,z0-0.21*end]],0.039,iron,'paint',6,6);
-      d.rod([side,h,z0-0.185*end],[side,h,z1+0.19*end],0.039,iron,'paint',6);
+        [side,h,z0-0.21*end]],0.016,iron,'paint',6,6);
+      d.rod([side,h,z0-0.185*end],[side,h,z1+0.19*end],0.016,iron,'paint',6);
       d.pipe([[side,h,z1+0.204*end],[side,h,z1+0.101*end],[side,h+0.101,z1],
-        [side,h+0.21,z1]],0.039,iron,'paint',6,6);
-      d.rod([side,h+0.185,z1],[side,5.317,z1],0.039,iron,'paint',6);
+        [side,h+0.21,z1]],0.016,iron,'paint',6,6);
+      d.rod([side,h+0.185,z1],[side,5.317,z1],0.016,iron,'paint',6);
     }
-    d.box(30.526*s,3.555,z,0.213,0.416,0.49,0x657477);
-    d.box(30.626*s,3.575,z,0.042,0.326,0.418,0xa5a59c,'powder');
+    d.box(30.526*s,3.555,z,.177,.284,.32,0x657477);
+    d.box(30.613*s,3.555,z,.021,.247,.294,0xa5a59c,'powder');
     d.box(30.511*s,5.34,z-4.26*end,0.177,0.259,0.493,iron);
-    for(const shift of [1.21,3.4]) d.box(30.5*s,4.36,z-shift*end,0.13,0.333,0.108,zinc,'metal');
+    for(const shift of [1.21,3.4]) d.box(30.5*s,4.36,z-shift*end,.127,.213,.033,zinc,'metal');
     const lamp = at(-0.306,2.915,1.148);
     d.level.interiorLight(...lamp,s<0 ? 0xd4efff:0xffdabb,s<0?11.5:9,5.1);
     if(s<0) {
-      d.box(...at(0,1.545,.068),1.139,1.423,.15,enamel,'powder',.032,yaw);
-      box(0,1.545,0.149,1.016,1.312,0.021,iron);
+      d.box(...at(0,1.545,.068),.806,1.423,.15,enamel,'powder',.032,yaw);
+      box(0,1.545,.149,.529,.717,.021,iron);
       // The local control and supply isolator are at opposite ends of
       // the same intake room. Only the control has a process display.
-      if(end>0) panel(9,0,1.545,.161,.983,1.27,1);
+      if(end>0) panel(9,0,1.545,.161,.356,.468,1);
       else {
-        panel(service.feeder,0,1.529,.161,.673,.455);
-        panel(service.caution,0,1.959,.161,.214,.166);
+        panel(service.feeder,0,1.44,.161,...disconnect);
+        panel(service.caution,0,1.743,.161,...voltageLabel);
       }
       for(const k of sides) {
-        box(-0.541,1.53+k*0.424,0.15,0.107,0.157,0.054,zinc);
-        d.bolt(...at(0.543,1.53+k*0.451,0.141),0.026,zinc,0,0,end);
+        box(-.39,1.53+k*.424,.15,.054,.098,.027,zinc);
+        d.bolt(...at(.363,1.53+k*.451,.142),.013,zinc,0,0,end);
       }
       for(let i=-2;i<=2;i++) {
         const u = i*0.109;
@@ -629,13 +627,13 @@ function vestibules(d,mark,sign) {
         const y = 0.627+end*u*0.47, socket = corner-u*0.47;
         d.pipe([at(u,0.846,0.112),at(u,y+0.083,0.112),at(u+end*0.078,y,0.112),
           at(0.647*end,y,0.112),at(1.27*end,y,0.112),at(socket-end*0.078,y,0.112),
-          at(socket,y+0.083,0.112),at(socket,0.846,0.112)],0.022,i===2 ? 0x984830:iron,'paint',5,16);
-        box(u,0.808,0.104,0.085,0.09,0.095,zinc);
+          at(socket,y+0.083,0.112),at(socket,0.846,0.112)],.009,i===2 ? 0x984830:iron,'paint',5,16);
+        box(u,.819,.104,.037,.047,.043,zinc);
       }
       for(const offset of [0.524,1.18]) {
         const u = offset*end;
-        box(u,0.688,0.104,0.076,0.322,0.121,zinc);
-        for(const k of sides) d.bolt(...at(u,0.688+k*0.134,0.163),0.015,iron,0,0,end);
+        box(u,.688,.104,.041,.354,.081,zinc);
+        for(const k of sides) d.bolt(...at(u,.688+k*.146,.144),.008,iron,0,0,end);
       }
     } else {
       for(const k of sides) {
@@ -646,20 +644,22 @@ function vestibules(d,mark,sign) {
           for(const j of sides) d.bolt(...at(u+j*0.114,y,0.236),0.022,zinc,0,0,end);
         }
         d.rod(at(u,2.237,0.115),at(u,2.318,0.115),0.102,0xa68a6a,'metal',10);
+        d.pipe([at(u,2.303,.115),at(u,2.375,.103),at(u,2.423,.063),
+          at(u,2.445,-.041)],.083,k<0?enamel:0xb17448,'paint',8,6);
         for(const y of [0.534,0.596]) d.rod(at(u,y,0.115),at(u,y+0.052,0.115),0.117,zinc,'metal',10);
         const h = 1.757+0.07*k;
-        d.rod(at(u,h,0.095),at(u,h,0.211),0.229,iron,'metal',20);
-        d.rod(at(u,h,0.202),at(u,h,0.236),0.221,zinc,'metal',20);
-        mark('gauge',at(u,h,0.237),0.393,0.393,yaw);
-        d.rod(at(u,h,0.244),at(u-0.11*k,h+0.115,0.244),0.009,0xb82d13,'paint',5);
-        d.bolt(...at(u,h,0.241),0.022,iron,0,0,end);
-        d.pipe([at(u,h-0.18,0.176),at(u,h-0.289,0.187),at(u-k*0.087,h-0.361,0.171),
+        d.rod(at(u,h,.095),at(u,h,.211),.098,iron,'metal',20);
+        d.rod(at(u,h,.202),at(u,h,.236),.094,zinc,'metal',20);
+        mark('gauge',at(u,h,.237),.16,.16,yaw);
+        d.rod(at(u,h,.244),at(u-.047*k,h+.052,.244),.004,0xb82d13,'paint',5);
+        d.bolt(...at(u,h,.235),.011,iron,0,0,end);
+        d.pipe([at(u,h-.077,.191),at(u,h-0.289,0.187),at(u-k*0.087,h-0.361,0.171),
           at(u-k*0.166,h-0.39,0.134),at(u-k*0.166,1.087,0.102),at(u,1.049,0.097)],
           0.018,zinc,'metal',5,9);
-        d.rod(at(u,h-0.286,0.185),at(u,h-0.204,0.185),0.043,0xaf8154,'metal',6);
+        d.rod(at(u,h-.135,.19),at(u,h-.088,.19),.025,0xaf8154,'metal',6);
       }
-      box(0,0.787,0.127,1.193,0.287,0.178,iron);
-      mark('hot',at(0,0.787,0.217),1.08,0.241,yaw);
+      box(0,.787,.127,.958,.148,.178,iron);
+      mark('hot',at(0,.787,.217),.416,.094,yaw);
     }
   }
 }
