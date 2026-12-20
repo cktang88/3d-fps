@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { markGlass } from '../GlassBreak.js';
 import { applyGlassSpecular } from '../Materials.js';
-import { produce } from './SaffronDetail.js';
+import { peel, produce } from './SaffronDetail.js';
 
 const sides = [-1,1], { sin, cos, PI } = Math;
 const iron = 0x4a4237, paper = 0xe6d9b6, chrome = 0xc5c6b9, timber = 0xa6744c;
-const spacing = .088, bottom = .014;
+const bottom = .014;
 
 // One front surface per jar. The filling, paper and cap resolve depth
 // before the glass. The bright shoulder and heel use the same reflection.
@@ -27,50 +27,122 @@ export function preserveGlass() {
   return glass;
 }
 
-// A lemon reaches farther along the stem than it does across the peel.
-// Evaluate the same turned profile used by the mesh in the direction of
-// contact. Using the tall radius in every direction leaves a visible gap.
-function reach(p,du,dh,dv) {
-  const stem = dh*cos(p.tilt)-du*sin(p.tilt);
-  const c2 = stem*stem/(du*du+dh*dh+dv*dv);
-  const lemon = p.tall>p.r;
-  return p.r*(1-c2)*(lemon?1-.139*c2:1)+p.tall*c2*(1+(lemon ? .027 : -.078)*c2**5);
+// Use the same vertices that will be drawn, even for a tilted lemon.
+// Return the distance to the support plane in direction (x,y,z).
+function reach(p,x,y,z) {
+  const a=p.mesh.attributes.position.array;
+  let r=0;
+  for(let i=0;i<a.length;i+=3) r=Math.max(r,x*a[i]+y*a[i+1]+z*a[i+2]);
+  return r/Math.sqrt(x*x+y*y+z*z);
+}
+function gap(a,b) {
+  const x=a.u-b.u,y=a.h-b.h,z=a.v-b.v;
+  return Math.sqrt(x*x+y*y+z*z)-reach(a,-x,-y,-z)-reach(b,x,y,z);
 }
 
-// Local coordinates in a 58 × 41 cm grower's box, before tilting it
-// towards the shopper. Rest the second layer on the lower fruit, even
-// when a particular crate has been picked over. Sizes are in metres.
-export function fruitStack(variety, seed) {
-  const fruit = [];
-  const put = (i,u,v,raised) => {
-    const phase = seed+i*2.39996;
-    const r = (variety===-1 ? .036 : variety===0 ? .0421 : .043) * (1+.028*cos(phase*3.27));
-    const tall = r * (variety===-1?1.18:.99);
-    const tilt = .51*cos(phase*2.7);
-    u += .0013*sin(phase*5.7);
-    v += .0013*cos(phase*2.45);
-    const p = {u,v,r,tall,tilt,phase,raised,leaf:raised && (i+Math.floor(seed))%5===0};
-    p.h = bottom+reach(p,0,1,0);
-    if (raised) for (const other of fruit) {
-      const du=u-other.u, dv=v-other.v, across=du*du+dv*dv;
-      if (other.raised || across>.009) continue;
-      let dh = .052;
-      for (let pass=0;pass<3;pass++) {
-        const length = reach(p,du,dh,dv)+reach(other,du,dh,dv);
-        dh = Math.sqrt(Math.max(0,length*length-across));
+// Try the four corners of a depression. Solve the three contacts in
+// each possible tripod, then check that the fourth fruit is still clear.
+function settle(p,pocket,fruit,slope) {
+  // About 1 mm of radial bedding compensates for the faceted rind.
+  const bedding=.00123, jac=new THREE.Matrix3(), step=new THREE.Vector3();
+  const u=pocket.reduce((s,q)=>s+q.u,0)/4;
+  const v=pocket.reduce((s,q)=>s+q.v,0)/4;
+  const side=(a,b)=> (p.u-a.u)*(b.v-a.v+(b.h-a.h)*slope)
+    -(p.v-a.v+(p.h-a.h)*slope)*(b.u-a.u);
+  for(let j=0;j<4;j++) {
+    const triple=[pocket[j],pocket[(j+1)%4],pocket[(j+2)%4]];
+    p.u=u; p.v=v; p.h=.115;
+    // Move the centre by fitting three tangent planes together. Update
+    // the contact directions after each small linear solve.
+    for(let k=0;k<4;k++) {
+      for(let i=0;i<3;i++){
+        const q=triple[i],x=p.u-q.u,y=p.h-q.h,z=p.v-q.v;
+        const dist=Math.sqrt(x*x+y*y+z*z);
+        jac.elements[i]=x;
+        jac.elements[i+3]=y;
+        jac.elements[i+6]=z;
+        step.setComponent(i,(-gap(p,q)-bedding)*dist);
       }
-      p.h = Math.max(p.h,other.h+dh-.0006);
+      step.applyMatrix3(jac.invert());
+      p.u+=step.x; p.h+=step.y; p.v+=step.z;
     }
-    fruit.push(p);
-  };
-  for (let row=0;row<4;row++) for (let col=0;col<6;col++)
-    put(row*6+col,spacing*(col-2.5),spacing*(row-1.5),false);
-  for (let row=0;row<3;row++) for (let col=0;col<5;col++) {
-    const i = 24+row*5+col;
-    if (sin(i*2.42+seed)<-.5+sin(seed)*.35) continue;
-    put(i,spacing*(col-2),spacing*(row-1),true);
+    if(p.h<.075 || Math.abs(p.u-u)>.022 || Math.abs(p.v-v)>.022)continue;
+    // Gravity acts down the slope. Its projected line needs to pass
+    // within the triangle formed by the fruit below.
+    const [a,b,c]=triple;
+    if(Math.min(side(a,b),side(b,c),side(c,a))<.000019)continue;
+    if(triple.some(q=>Math.abs(gap(p,q)+bedding)>.0007))continue;
+    if(fruit.some(q=>(p.u-q.u)**2+(p.v-q.v)**2<.1**2 && gap(p,q)<-.0016))continue;
+    return true;
   }
-  return fruit;
+  return false;
+}
+
+// A 58 × 41 cm grower's box. Local V points downhill towards the customer.
+// The renderer reuses the meshes already fitted here. Callers inspecting
+// just the arrangement receive plain, deterministic coordinates.
+export function fruitStack(variety,seed,angle=0,includeMesh=false) {
+  const fruit=[], lemon=variety===-1, slope=Math.tan(angle);
+  const refill=cos(seed*.37)<-.675 || cos(seed*1.76)>.5;
+  const make=(i,raised=false)=>{
+    const phase=seed+i*2.39996;
+    const leaf=raised && sin(phase*13.73+.6*cos(phase*2.13))>.781;
+    const grade=lemon ? .036 : variety===0 ? .0423 : .0431;
+    const r=grade*(1+(lemon ? .044 : .036)*cos(phase*3.27));
+    const tall=r*(lemon ? 1.108+.043*sin(phase*4.15) : .99+.027*sin(phase*4.15));
+    // Rest most lemons on a flank. A remaining sprig needs room above.
+    const roll=cos(phase*2.7);
+    const tilt=leaf ? .47*roll : lemon ? PI/2+.46*roll : Math.acos(.93*roll);
+    const p={u:0,v:0,h:0,r,tall,tilt,turn:phase*1.267,phase,raised,leaf};
+    p.mesh=peel(variety,i,p);
+    return p;
+  };
+  // Pack six pieces across each row and work uphill from the front slat.
+  const capacity=lemon && refill && angle>0 ? 5 : 4;
+  for(let row=0;row<capacity;row++) {
+    const line=[];
+    for(let col=0;col<6;col++){
+      const p=make(row*6+col);
+      p.h=bottom+reach(p,0,-1,0);
+      if(col) p.u=line[col-1].u+.083;
+      line.push(p);
+    }
+    // Alternate the rows to form pockets. Adjust each row across then
+    // along the slope so the lower fruit support each other.
+    const last=fruit.slice(-6);
+    const offset=row===0 ? .0008 : lemon ? .013 : .009;
+    for(let pass=0;pass<4;pass++){
+      const shift=-(line[5].u+line[0].u)/2+(row%2 ? offset : -offset);
+      for(const p of line) {
+        p.u+=shift;
+        p.v=.1873-reach(p,0,0,1);
+        for(const q of last){
+          const x=p.u-q.u,y=p.h-q.h;
+          if(Math.abs(x)>.093)continue;
+          let z=-.069;
+          for(let k=0;k<3;k++){
+            const reachSum=reach(p,-x,-y,-z)+reach(q,x,y,z)-.00037;
+            z=-Math.sqrt(Math.max(0,reachSum*reachSum-x*x-y*y));
+          }
+          p.v=Math.min(p.v,q.v+z);
+        }
+      }
+      for(let i=1;i<6;i++)line[i].u-=gap(line[i],line[i-1])+.00036;
+    }
+    // Reserve 6 mm at the back for the corner battens. A recently
+    // filled lemon crate may take a fifth row if the grade fits.
+    if(row===4 && line.some(p=>p.v-reach(p,0,0,-1)<-.182))break;
+    fruit.push(...line);
+  }
+  const rows=fruit.length/6;
+  for(let row=0;row<rows-1;row++)for(let col=0;col<5;col++){
+    const i=6*rows+row*5+col;
+    if(!refill && sin(i*2.42+seed)<-.27+sin(seed)*.28)continue;
+    const p=make(i,true),j=row*6+col;
+    const pocket=[fruit[j],fruit[j+1],fruit[j+7],fruit[j+6]];
+    if(settle(p,pocket,fruit,slope))fruit.push(p);
+  }
+  return includeMesh ? fruit : fruit.map(({mesh,...item})=>item);
 }
 
 // The 1 m high bench and its apron share the existing collision body.
@@ -131,7 +203,7 @@ export function fruitStand(level,d,{print,surface},rind,x,z,face,glass) {
       }
       return;
     }
-    for (const [i,p] of fruitStack(variety,t).entries()) {
+    for (const [i,p] of fruitStack(variety,t,a,true).entries()) {
       produce(level,d,rind,...point(...local(p.u,p.h,p.v)),variety,i,{...p,yaw,pitch:a});
     }
     if (index>=3) return;

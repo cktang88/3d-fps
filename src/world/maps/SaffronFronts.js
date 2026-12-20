@@ -93,7 +93,8 @@ function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
     box(0,1.172,.042,.061,2.227,.149,paint);
     box(0,.465,.052,w+.05,.93,.059,0x281f18);
     box(0,2.216,.052,w+.05,.188,.059,0x281f18);
-    box(0,h-.034,.131,w-.036,.069,.045,paint);
+    // The fixed stop sits between the stile tops and the stone lintel.
+    box(0,h-.01425,.131,w-.036,.0225,.045,paint);
   } else box(0, h/2, .052, w + .05, h, .059, 0x281f18);
   for (const s of sides) {
     box(s * (w/2 + .043), h/2 + .029, .083, .094, h, .19, stone, 'stone');
@@ -139,7 +140,10 @@ function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
         box(u,1.78,.065,span-.197,.029,.18,paint);
       } else box(u,h/2+.037,.092,span-.016,h-.115,.048,paint);
       for (const s of sides) box(u+s*(span/2-.042),h/2+.035,shop ? .068 : .134,.084,h-.121,shop ? .184 : .051,paint);
-      for (const y of [.184,.866,h-.133]) box(u,y,.133,span-.169,.142,.049,paint);
+      for (const y of [.184,.866]) box(u,y,.133,span-.169,.142,.049,paint);
+      // Fit a separate head rail to each leaf, flush with the stile tops.
+      const top=shop ? h-.0255 : h-.062;
+      box(u,(h-.204+top)/2,.133,span-.169,top-(h-.204),.049,paint);
       box(u,.553,.11,span-.252,.456,.056,paint);
       if (!shop) box(u,(h+.734)/2,.11,span-.252,h-1.252,.056,paint);
       const grip = u+(shop ? (i? -1:1) : 1)*(span/2-.054);

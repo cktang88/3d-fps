@@ -27,22 +27,32 @@ function spray(d, x, y, z, count, spread, rise, phase) {
   d.add(g, foliage[Math.abs(Math.floor(phase*17))%foliage.length], 'leaf');
 }
 
-// Paired citrus leaves cup the stem and bend back down over the peel.
-// Shade the rib a little lighter than the rolled edge of each leaf.
+// A short stem carries one or two leaves. Start just inside the peel
+// and run the petiole to the common origin of the cupped blades.
 function citrusLeaves(d,x,y,z,phase) {
   const points=[], colors=[], indices=[];
+  const end=[x+.006*cos(phase),y+.009+.003*sin(phase*2.41),z+.006*sin(phase)];
+  for(let i=0;i<4;i++) {
+    const u=.0017*cos(i*half), v=.0017*sin(i*half);
+    points.push(x+u,y,z+v,end[0]+.72*u,end[1],end[2]+.72*v);
+    colors.push(1.19,.47,.32,1.14,.68,.39);
+    const k=2*i,j=(k+2)%8;
+    indices.push(k,k+1,j,j,k+1,j+1);
+  }
+  [x,y,z]=end;
   for(const side of sides) {
-    const a=phase+side*1.24;
-    const length=.067+.013*sin(a*2.43);
+    if (side<0 && cos(phase*3.72)<-.18) continue;
+    const a=phase+side*(1.16+.21*cos(phase*2.37));
+    const length=.064+.017*sin(a*2.43);
     const base=points.length/3;
     points.push(x,y,z);
     colors.push(.49,.55,.42);
     for(let i=1;i<=4;i++) {
       const t=i/5, arch=sin(t*pi);
       const along=t*length;
-      const height=t*(.007+.012*cos(a))+.024*arch;
+      const height=t*(.007+.012*cos(a))+(.012+.006*sin(a*2.07))*arch;
       for(const s of [-1,0,1]) {
-        const u=.014*s*arch+.009*sin(a)*t*t;
+        const u=length*.214*s*arch+.009*sin(a)*t*t;
         const roll=.005*arch*s*(sin(a+t*2)-s*.56);
         points.push(x+sin(a)*along+cos(a)*u,y+height+roll,z+cos(a)*along-sin(a)*u);
         if(s) colors.push(.56+.22*t,.66+.11*s,.67);
@@ -64,48 +74,59 @@ function citrusLeaves(d,x,y,z,phase) {
   d.add(g,sin(phase)>.2 ? 0x679132 : 0x48742f,'leaf');
 }
 
-// Lemons taper toward both poles. Flatten the orange stem cavity a little.
-export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
-  const lemon=fruit<0, a=shape.phase??(index*2.399+x+z);
-  const {r:radius=lemon ? .036 : .042, tall=radius*(lemon?1.18:.99),
-    tilt=.51*cos(a*2.7), yaw=0, pitch=0, raised=index>=24, leaf=false}=shape;
-  // Subdivide the exposed shoulders and the fruit near the open ends.
-  const rim=index<6 || index%6===0 || index%6===5;
-  const sections=raised?12:rim?10:8, rows=raised?7:rim?6:5;
+// Build the peel in the tray's coordinates. Half a sector of stagger on
+// alternate rings replaces long diagonals across a curved shoulder.
+export function peel(fruit,index,shape={}) {
+  const lemon=fruit<0, a=shape.phase ?? index*2.399;
+  const {r:radius=lemon ? .036 : .042, tall=radius*(lemon ? 1.13 : .995),
+    tilt=.51*cos(a*2.7), turn=0, raised=index>=24, leaf=false}=shape;
+  const sections=raised ? 12 : 10, rings=raised ? 7 : 6;
+  const rows=lemon ? rings+1 : rings;
   const g=new THREE.SphereGeometry(1,sections,rows);
-  const {position:p,normal,uv}=g.attributes;
+  const {position:p,normal,uv}=g.attributes, stride=sections+1;
   const n=new THREE.Vector3();
   const fold=Math.floor(sections/2)/sections;
-  // In a packed box either end can face up. A blossom end has no brown
-  // calyx. Keep the stem end under every leaf, and vary the peel patch
-  // independently of the six columns of fruit in a tray.
-  const skin = Math.abs(Math.round(997*sin(a*2*pi)));
-  const calyx = leaf || skin%5<2;
-  for (let j=0;j<p.count;j++) {
-    const u=p.getX(j),v=p.getY(j),w=p.getZ(j);
-    const bulge=lemon ? 1-.139*v*v : 1;
-    const r=radius*bulge;
-    const pole=lemon ? .027 : -.078;
-    const h=(v+pole*v**11)*tall;
-    p.setXYZ(j,u*r,h,w*r);
-    // Differentiate the turned profile. Shared longitudes and poles
-    // receive identical normals even where the texture chart splits.
-    const dr=lemon ? -.278*v*radius : 0;
-    const dh=(1+11*pole*v**10)*tall;
-    n.set(u*dh,v*r-(1-v*v)*dr,w*dh).normalize();
-    normal.setXYZ(j,n.x,n.y,n.z);
-    // Fold the two hemispheres onto the same patch of rind. The ends
-    // of the longitude seam now sample exactly the same texels.
-    const s=uv.getX(j);
-    const longitude=Math.abs(v)===1 ? .5 : s<fold ? 1-s/fold : (s-fold)/(1-fold);
-    const latitude = v===1 && !calyx ? .872 : .064+.87*uv.getY(j);
-    uv.setXY(j,(skin%3+.1+.8*longitude)/3,(fruit+1+latitude)/3);
+  const skin=Math.abs(Math.round(997*sin(a*2*pi)));
+  const calyx=leaf||skin%5<2;
+  const twist=pi/sections;
+  for(let row=0;row<=rows;row++){
+    const phase=row%2 ? twist : 0;
+    // One more ring around a lemon's narrow blossom end.
+    const angle=lemon && row===rings ? pi-.188 : pi*Math.min(1,row/rings);
+    const v=cos(angle), m=Math.min(0,v), k=Math.max(0,v), span=sin(angle);
+    const r=radius*(lemon ? 1-.066*v*v-.32*m**10 : 1);
+    const height=tall*(lemon ? v+.081*m**19-.041*k**11 : v-.06*v**11);
+    // Differentiate the turned profile to keep the normals continuous
+    // where the two longitude charts meet and at their shared poles.
+    const dr=lemon ? radius*(-.132*v-3.2*m**9) : 0;
+    const dh=tall*(lemon ? 1+1.539*m**18-.451*k**10 : 1-.66*v**10);
+    for(let i=0;i<=sections;i++) {
+      const phi=phase+2*pi*i/sections, j=row*stride+i;
+      const u=-cos(phi)*span,w=sin(phi)*span;
+      p.setXYZ(j,u*r,height,w*r);
+      n.set(u*dh,v*r-(1-v*v)*dr,w*dh).normalize();
+      normal.setXYZ(j,n.x,n.y,n.z);
+      const s=i/sections;
+      const longitude=row===0||row===rows ? .5 : s<fold ? 1-s/fold : (s-fold)/(1-fold);
+      const latitude=row===0&&!calyx ? .872 : .064+.87*(1-angle/pi);
+      uv.setXY(j,(skin%3+.1+.8*longitude)/3,(fruit+1+latitude)/3);
+      // Shorter diagonal when the lower ring turns towards the right.
+      if (i<sections && row>0 && row%2===0 && row<rows-1) {
+        g.index.array.set([j+1,j,j+stride,j+1,j+stride,j+stride+1],
+          sections*(6*row-3)+6*i);
+      }
+    }
   }
-  level.mesh(rind,g.rotateZ(tilt).rotateX(pitch).rotateY(yaw).translate(x,y,z));
+  return g.rotateZ(tilt).rotateY(turn);
+}
+
+export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
+  const {pitch=0,yaw=0,phase=index*2.399+x+z,leaf=false}=shape;
+  const g=(shape.mesh ?? peel(fruit,index,shape)).rotateX(pitch).rotateY(yaw).translate(x,y,z);
+  level.mesh(rind,g);
   if (leaf) {
-    const stem = new THREE.Vector3(0,tall*(lemon?1:.9),0)
-      .applyEuler(new THREE.Euler(pitch,yaw,tilt,'YXZ'));
-    citrusLeaves(d,x+stem.x,y+stem.y,z+stem.z,a);
+    const p=g.attributes.position;
+    citrusLeaves(d,p.getX(0),p.getY(0)-.001,p.getZ(0),phase);
   }
 }
 

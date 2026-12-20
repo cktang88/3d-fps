@@ -4,10 +4,13 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
-Start with [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+Start with [the fruit displays and fitted rails](#fruit-displays-and-fitted-rails), [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
 
 ## Checklist
 
+- [x] Check the way lemons lie in the box, how the upper layer stays up on a slope and where the leaves attach. Compare the buyer and seller views.
+- [x] Refit the shop door heads, stair bars and curtain tracks. Repeat the standing overlap check and verify the ends of all 29 tracks against the room walls.
+- [ ] Retake the revised fruit in the game. Check for residual facets, leaves cutting into adjacent fruit and clear price tickets at the high stacks. Revisit the arcades, dishes and pitchers at eye level.
 - [x] Compare the same 4K covered stall lamp after the lighting revision. Measure the diffuser, its surround and a nearby patch of plaster.
 - [x] Review the shutters, store lofts, gallery links and tower from the street against inhabited Sicilian frontages. Remove balconies and windows without space for a room.
 - [x] Fit a room behind each exposed sash and glazed shop door, a stair behind the round opening and a landing or plausible floor line for every balcony.
@@ -72,6 +75,42 @@ Start with [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-gl
 - [x] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
 - [x] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
+
+## Fruit displays and fitted rails
+
+### How the seller fills a box
+
+At `lemonInspect` in the 1088 × 612 game capture `1797742747524`, three pairs of leaves ran down one column. All the lemons stood within 30° of upright. Even the closest two bottom lemons had about 12 mm of air between them along their centerline. The trays in `marketSun` and `orangeInspect` showed the same regular spacing. Compare [Siracusa baskets](https://commons.wikimedia.org/wiki/File:Limone_di_Siracusa_IGP_4.jpg) where the lemons lie across each other and [the blossom end on the tree](https://commons.wikimedia.org/wiki/File:Limone_di_Siracusa_IGP_1.jpg). On the central fruit the small tip measures roughly 20 pixels against 145 across the body. [Agadir](https://commons.wikimedia.org/wiki/File:2010-12-14_Maroc_Agadir_Soukh_local_market.jpg) provides a second example of scattered sprigs on a heaped display.
+
+The seller can now fill a sloping box against the downhill slat, lay six pieces across and offset each subsequent row. The fruit varies in both tilt and direction. The lower lemons rest on a flank. Their widths range from 68.8 to 75.2 mm and the oranges from 81.6 to 89.3 mm, within the [size ranges used for the stall](#field-sources). Two newly filled lemon boxes take a fifth row and leave 15 and 22 mm clear at the back. They hold 43 and 42 pieces. Other trays show gaps where customers have picked fruit. Of the 528 pieces on display, 34 have a short stem seated in the peel, 18 with one blade and 16 with two. The existing peel texture and leaf material serve all four counters.
+
+For the upper layer, try three of the four fruit below each hollow. Fit the rendered surfaces together and keep the placement only when the line of gravity falls inside the support triangle. The fit allows about 1.2 mm of compression. It runs when building the level. The cases, tickets, 47 cm working strip and collision bounds stay in place.
+
+| Check across 16 open trays | Before | Revised |
+| --- | ---: | ---: |
+| Fruit on the floor / on the upper layer | 384 / 157 | 396 / 132 |
+| Upper pieces with three lower supports within 1.5 mm | 0 / 157 | 131 / 132 |
+| Median signed gap to the third support | +4.66 mm | −0.09 mm |
+| Largest gap to the third support | 9.04 mm | 1.98 mm |
+| 95th percentile outline error | 2.41 mm | 1.81 mm |
+| Worst outline error | 4.71 mm | 2.75 mm |
+
+An independent estimate used the convex hulls of the rendered pieces. For neighbors within 93 mm it compared projected intervals along their centerline, nearby face normals and crossing edge directions. Negative gaps indicate overlap. The largest estimated overlap was 1.22 mm. The floor layer touches the box bottom and the front row clears the slat by 0.7 mm. The hull check samples likely contact directions and omits the flexible leaves. It cannot establish friction or deformation. For the outline, compare the mesh with a smooth section sampled at 256 points in 48 directions from each of nine views. Staggering the rings and shaping the blossom tip helped the close view. The remaining error can still be visible at 32° FOV.
+
+### What carries the rails
+
+The standing sweep found 15 coplanar wood pairs at the shop door heads and four iron pairs at the stair window. At all 11 shop entries, each moving leaf now has its own head rail. The fixed 22.5 mm stop meets the tops of the stiles. At the round window two 324.5 mm transom halves meet a continuous 28 mm upright. Inside the homes, 1.683 m curtain tracks ended 318.5 mm short of the walls. Each replacement spans 2.27 m and seats 3 mm into a 30 mm socket at either end.
+
+All 25 checks passed with `node --test --test-concurrency=1 tools/qa/saffron_citrus.test.mjs tools/qa/saffron_trade.test.mjs`. They include all 16 trays, leaf attachment, the 44 door stiles, the transom and both sockets at each track. The extended visible overlap check found zero pairs from 345 eyes after the joinery changes. The headless fixture retained 56 direct level meshes and navigation signature `f02624ed`. Triangles went from 387,636 to 397,296 and geometry buffers from 20,019,956 to 20,301,272 bytes. Of the increase, the fruit and leaves account for 8,952 triangles and 220,164 bytes.
+
+The initial side-by-side comparison used software projections of the actual mesh at `lemonInspect`, `marketSun`, `orangeInspect`, `display` and the seller's side. It approximates shadow and gloss. Native color, draw counts and moving views of these changes still need checking. The following additional standing positions passed player clearance and navigation checks.
+
+| Camera | Feet XYZ in metres | Target XYZ in metres | Horizontal FOV |
+| --- | --- | --- | --- |
+| display | −7.20, 0, 2.75 | −6.27, 1.07, 4.35 | 55° |
+| spring | −10.33, 0, 3.43 | −12.04, 2.62, 1.68 | 69° |
+| plates | −28.69, 0, 2.05 | −29.79, 1.745, 1.66 | 63° |
+| jug | 6.88, 0, −12.90 | 6.60, 1.45, −14.36 | 56° |
 
 ## Upper rooms and shop glazing
 

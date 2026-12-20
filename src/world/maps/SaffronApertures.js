@@ -79,8 +79,11 @@ export function towerStair(d,glass) {
       d.level.mesh(glass,pane,{cast:false});
     }
   }
-  bar(0,0,.028,.68);
-  bar(0,.107,.68,.029);
+  // The centre bar runs continuously. Butt the two transom ends into
+  // it so a glancing highlight belongs to just one piece of iron.
+  const clear=.35-.023/2;
+  bar(0,0,.028,2*clear);
+  for(const s of sides) bar(s*(clear+.014)/2,.107,clear-.014,.029);
   const centre=-8.886, rise=.182, going=.265;
   d.add(lining(4.4,10.3,2.74,true).translate(0,5.225,centre),0x776554,'stone');
   const stone=(x,y,z,w,h,depth,color)=>d.box(x,y,z,w,h,depth,color,'stone');
@@ -177,8 +180,11 @@ function interior(d, glass, opening, shop, variant, open) {
   } else {
     // An internal rail carries one or two light linen panels. Leave the dark
     // depth of the room visible through the gap beside the meeting stile.
-    block(0,h/2+.087,-.41,1.683,.023,.024,0x514133,'metal');
+    // A slim track spans the room. Both ends seat 3 mm into sockets
+    // fixed to the plaster returns at 1.16 m either side of centre.
+    block(0,h/2+.087,-.41,2.27,.023,.024,0x514133,'metal');
     for (const sign of sides) {
+      block(sign*1.147,h/2+.087,-.41,.03,.042,.044,0x514133,'metal');
       const width=sign>0 ? .38*w : (.28+.055*(variant%4))*w;
       const folds=y>4?9:14;
       const curtain=new THREE.PlaneGeometry(width,h+.119,folds,y>4?1:3);

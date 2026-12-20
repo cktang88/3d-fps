@@ -56,6 +56,60 @@ test('Saffron citrus fits its slats and rests on the tray or a lower fruit', () 
 
 const counters = [[6,-3.6,1,false],[-6.6,4.8,-1,false],[-7.8,20.5,1,true],[7.8,24.5,-1,true]];
 
+test('upper citrus settles into stable pockets on the inclined and level trays',()=>{
+  let cases=0, fifth=0;
+  for(const [x,z,,covered] of counters) {
+    const seed=x*7.32+z*.84;
+    const grade=x>0 ? [1,-1,0] : [-1,0,1];
+    for(const tray of [0,1,2,covered ? 4 : x<0 ? 3 : 5]) {
+      const angle=tray<3 ? .224+.024*Math.sin(seed+tray) : 0;
+      const variety=grade[tray%3];
+      const fruit=fruitStack(variety,seed+tray*2.37,angle);
+      const radius=fruit.map((p,i)=>fruitMesh(p,i,variety));
+      const floor=fruit.filter(p=>!p.raised);
+      if(floor.length===30) {
+        assert.equal(variety,-1);
+        assert(angle>0);
+        fifth++;
+      } else assert.equal(floor.length,24);
+      assert(fruit.length>floor.length);
+      // A packed lemon rests on its side. The pile should also have
+      // fruit turned across the tray, along the tray and facing away.
+      if(variety<0) assert(floor.every(p=>Math.abs(Math.cos(p.tilt))<.5));
+      for(const axis of [Math.sin,Math.cos]) for(const s of [-1,1])
+        assert(floor.some(p=>s*axis(p.turn)>.7));
+      for(const [i,p] of fruit.entries()) {
+        for(const s of [-1,1]) {
+          assert(s*p.u+radius[i](s,0,0)<.275);
+          assert(s*p.v+radius[i](0,0,s)<.188);
+        }
+        if(!p.raised) assert(Math.abs(p.h-.014-radius[i](0,-1,0))<.00001);
+        if(i<6) assert(.188-p.v-radius[i](0,0,1)<.001);
+        const supports=[];
+        for(let j=0;j<i;j++) {
+          const q=fruit[j], u=q.u-p.u, v=q.v-p.v, h=q.h-p.h;
+          const distance=Math.hypot(u,h,v);
+          if(distance>.1)continue;
+          const gap=distance-radius[i](u,h,v)-radius[j](-u,-h,-v);
+          assert(gap>-.00161,'excess compression at '+[x,z,tray,i,j]);
+          if(!q.raised && gap<.001)
+            supports.push(Math.atan2(v+h*Math.tan(angle),u));
+        }
+        if(!p.raised)continue;
+        // Looking down gravity, no open half-plane through the upper
+        // centre should hold every support. Check the wraparound too.
+        assert(supports.length>=3,'too few contacts at '+[x,z,tray,i]);
+        supports.sort((a,b)=>a-b);
+        supports.push(supports[0]+2*Math.PI);
+        for(let n=1;n<supports.length;n++)assert(supports[n]-supports[n-1]<Math.PI);
+      }
+      cases++;
+    }
+  }
+  assert.equal(cases,16);
+  assert(fifth>0 && fifth<4);
+});
+
 test('case floors, lid boards, jars and scale feet bear on solid supports', () => {
   const glass = preserveGlass();
   let count = 0;
@@ -154,6 +208,7 @@ test('Saffron market access, sightlines and support', async t => {
   const surrounds = [], glazing = [], vines = [], thresholds = [], hangers = [], globes = [], hoods = [];
   const boards = [], plaques = [], rugs = [], mounts = [], pegs = [], guards = [], bars = [];
   const beds = [], mounds = [], stems = [], tips = [], heads = [], trunks = [];
+  const tracks=[], sockets=[], stops=[], stiles=[], ironwork=[];
   let preserves=0;
   // Measure individual hanging stock and sign faces before static merging.
   function panel(collection,g) {
@@ -270,6 +325,11 @@ test('Saffron market access, sightlines and support', async t => {
     if (kind==='stone' && y===.028 && h===.056 && d===.181)
       thresholds.push({x,z,width:w-.24,yaw});
     const g=addBox.apply(this,args);
+    if(kind==='metal' && h===.023 && d===.024 && w>1.5) tracks.push({x,y,z,w,yaw});
+    if(kind==='metal' && h===.042 && d===.044) sockets.push(new Box3().setFromBufferAttribute(g.attributes.position));
+    if(kind==='metal' && z===-7.512) ironwork.push(new Box3().setFromBufferAttribute(g.attributes.position));
+    if(kind==='wood' && Math.abs(w-1.404)<.00001 && y>2.25) stops.push(new Box3().setFromBufferAttribute(g.attributes.position));
+    if(kind==='wood' && w===.084 && Math.abs(h-2.189)<.00001) stiles.push(new Box3().setFromBufferAttribute(g.attributes.position));
     if ((kind==='wood' || kind==='stone') && !rx && !rz && Math.abs(Math.sin(2*yaw))<.001) {
       g.computeBoundingBox();
       mounts.push(g.boundingBox.clone());
@@ -592,6 +652,34 @@ test('Saffron market access, sightlines and support', async t => {
         const bottom=window.y-.914*window.scale;
         for (const flower of flowers) assert(bottom-flower.max.y>.05,'leaves foul a shutter at '+x);
       }
+    }
+  });
+  await t.test('curtain tracks land in wall sockets and the shop and stair rails butt cleanly',()=>{
+    assert.equal(tracks.length,29);
+    assert.equal(sockets.length,2*tracks.length);
+    for(const {x,y,z,w,yaw} of tracks) for(const s of [-1,1]){
+      const at=(r,h)=>new Vector3(x+s*r*Math.cos(yaw),y+h,z-s*r*Math.sin(yaw));
+      const end=at(w/2,0);
+      const socket=sockets.find(box=>box.containsPoint(end));
+      assert(socket,'unseated track at '+end.toArray());
+      // Cast just above the end cap to locate the actual plaster face.
+      const hit=sightline(at(w/2-.01,.036).toArray(),at(w/2+.06,.036).toArray());
+      assert(hit && hit.object.material.name==='detail-stone');
+      assert(socket.containsPoint(hit.point.clone().setY(y)),'gap behind track socket');
+    }
+    assert.equal(stops.length,11);
+    for(const stop of stops){
+      const frame=stiles.filter(box=>box.intersectsBox(stop.clone().expandByScalar(.001)));
+      assert.equal(frame.length,4);
+      for(const stile of frame)assert(Math.abs(stile.max.y-stop.min.y)<.00001);
+    }
+    const middle=ironwork.find(b=>b.min.x<0 && b.max.x>0 && b.min.y<4.87 && b.max.y>4.87);
+    const cross=ironwork.filter(b=>b.min.y>4.95 && b.max.y<5.01);
+    assert(middle);
+    assert.equal(cross.length,2);
+    for(const piece of cross) {
+      const gap=piece.max.x>0 ? piece.min.x-middle.max.x : middle.min.x-piece.max.x;
+      assert(Math.abs(gap)<.00001);
     }
   });
   await t.test('shop doors and casements reveal sealed rooms through separate lights', () => {
