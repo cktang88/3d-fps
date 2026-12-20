@@ -1220,7 +1220,7 @@ export function platform(level, key, sign) {
         vec3 nW = vec3(0., 1., 0.);
         // Pale stones and dark voids in equal share average away with distance.
         float chip = textureGrad(uNoise, deck * 7.3 + .21, deckDx * 7.3, deckDy * 7.3).g;
-        float chips = .3 * smoothstep(.64, .76, chip) - .3 * smoothstep(.36, .24, chip);
+        float chips = .3 * smoothstep(.64, .76, chip) - .3 * (1. - smoothstep(.24, .36, chip));
         vec2 wk = vec2(.05, .3);
         float wander = textureGrad(uNoise, deck * wk + .7, deckDx * wk, deckDy * wk).b;
         float path = stripe(abs(deck.y - 21.5), 1. + .12 * (wander - .5), .36);

@@ -12,7 +12,7 @@ test('surface masks match the original weathering, paint, ripple and puddle byte
 
 test('a blocked worker still binds the full surface mask and keeps scan channels aligned', async t => {
   const { Materials } = await import('../../src/world/Materials.js');
-  const { Texture } = await import('three');
+  const { Texture, ShaderLib } = await import('three');
   const worker = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
   const oldNoise = Materials.unify.uNoise.value;
   Materials.unify.uNoise.value = null;
@@ -44,4 +44,21 @@ test('a blocked worker still binds the full surface mask and keeps scan channels
   for (const channel of ['map', 'normalMap', 'roughnessMap']) {
     assert.deepEqual(material[channel].repeat.toArray(), [1, 2]);
   }
+
+  // Recentring around an incorrect average leaves a triangular grid in
+  // faded mip levels. Check the actual constants injected into the shader.
+  const shader = { ...ShaderLib.standard, uniforms: {} };
+  material.onBeforeCompile(shader);
+  const fragment = shader.fragmentShader;
+  const mean = /const vec4 mean = vec4\(([^)]+)\)/.exec(fragment)?.[1].split(',').map(Number);
+  assert.equal(mean?.length, 4);
+  const pixels = texture.image.data;
+  for (let i = 0; i < 4; i++) {
+    let sum = 0;
+    for (let j = i; j < pixels.length; j += 4) sum += pixels[j];
+    assert(Math.abs(mean[i] - sum / (pixels.length / 4 * 255)) < 0.00001);
+  }
+  // Three r186 separates dielectric F0 from the metal-weighted response.
+  assert.match(fragment, /material\.specularColorBlended \* uIndoorFillC/);
+  assert.match(fragment, /material\.diffuseContribution \* uIndoorFillC/);
 });

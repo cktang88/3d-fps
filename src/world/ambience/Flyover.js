@@ -17,7 +17,7 @@ function rotorDiscMat(blades, alpha) {
         // Motion-blurred blades: sharp leading edge, smeared trailing wake.
         float ph = fract(a * ${blades.toFixed(1)} / 6.2831853);
         float blade = exp(-ph * 7.0) * 0.8 + 0.2;
-        float disc = smoothstep(1.0, 0.92, r) * smoothstep(0.06, 0.16, r);
+        float disc = (1. - smoothstep(0.92, 1.0, r)) * smoothstep(0.06, 0.16, r);
         float tipRing = smoothstep(0.88, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)) * 0.4;
         gl_FragColor = vec4(tint, (blade * disc + tipRing) * alpha);
       }`,

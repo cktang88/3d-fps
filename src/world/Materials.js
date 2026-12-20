@@ -178,6 +178,36 @@ uniform vec4 uUni; uniform vec4 uUni2;
 uniform vec3 indoorMin[${MAX_INDOOR_VOLUMES}]; uniform vec3 indoorMax[${MAX_INDOOR_VOLUMES}];
 uniform vec3 indoorFill[${MAX_INDOOR_VOLUMES}]; uniform int indoorCount; uniform float indoorAmount;
 vec3 uFillAcc;
+
+// Move only the secondary weathering layer. A visible paint joint or a
+// brick course must stay aligned with its scanned normal and roughness.
+vec2 ironGrainShift(vec2 cell) {
+  vec2 a = fract(cell * vec2(.12345, .17693));
+  float b = fract(dot(cell, vec2(.13317, .1587)));
+  float phase = dot(a, a.yx + 21.119) + b * (b + 9.817);
+  return fract((a + b + phase) * (a.yx + phase));
+}
+vec4 ironMineral(vec2 projected, float plane, vec2 warp) {
+  vec2 uv = projected * vec2(.51, .68) + .08 * warp;
+  // Shift in the third dimension too, so parallel walls can age differently.
+  vec2 p = projected + plane * vec2(.328, .117);
+  vec2 lattice = 1.1 * vec2(p.x - .5773503 * p.y, 1.1547005 * p.y);
+  vec2 start = floor(lattice), f = fract(lattice);
+  float t = f.x + f.y;
+  bool upper = t > 1.;
+  vec3 w = vec3(abs(1. - t), upper ? 1. - f.yx : f);
+  w = w * w * (3. - 2. * w);
+  // Derivatives of the continuous coordinate avoid mip seams at cell edges.
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  vec4 a = textureGrad(uNoise, uv + ironGrainShift(start + (upper ? 1. : 0.)), dx, dy);
+  vec4 b = textureGrad(uNoise, uv + ironGrainShift(start + vec2(1., 0.)), dx, dy);
+  vec4 c = textureGrad(uNoise, uv + ironGrainShift(start + vec2(0., 1.)), dx, dy);
+  // Heitz & Neyret's contrast correction around the four measured means
+  // of SurfaceNoise. Leave a little smoothing where several chips meet.
+  const vec4 mean = vec4(.577770, .516566, .552664, .453353);
+  float scale = mix(length(w), dot(w, vec3(1.)), .18);
+  return clamp(mean + ((a-mean)*w.x + (b-mean)*w.y + (c-mean)*w.z) / scale, 0., 1.);
+}
 float indoorFactor(vec3 p) {
   float k = 0.0;
   uFillAcc = vec3(0.0);
@@ -260,7 +290,8 @@ if (uUnifyMode < 1.5) {
   // Use one mip-filtered mask for both color and gloss so a stain shades as one surface.
   float patina = 0.0;
   if (uUnifyMode < 0.5 && uUni2.z > 0.0) {
-    vec4 grain = texture2D(uNoise, tp * vec2(0.51, 0.68) + n1.bg * 0.08);
+    float plane = aN.y > .5001 ? P.y : (projectSide ? P.x : P.z);
+    vec4 grain = ironMineral(tp, plane, n1.bg);
     float wash = (1.0 - up) * (0.16 + 0.84 * contact) * grain.a;
     float broken = smoothstep(0.54, 0.83, n2.a * 0.32 + grain.g * 0.43 + wash * 0.41 + n1.r * 0.16);
     patina = broken * uUni2.z;
@@ -684,7 +715,7 @@ export class Materials {
             reflectedLight.indirectDiffuse += material.diffuseContribution * uIndoorFillC * fillK;
             // Conductors have almost no diffuse response. Retain a little of the
             // practical lights in their broad indoor reflections.
-            reflectedLight.indirectSpecular += material.specularColor * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
+            reflectedLight.indirectSpecular += material.specularColorBlended * uIndoorFillC * (0.24 + 0.45 * material.roughness) * fillK;
             #ifdef IRON_BAKE
               vec3 bakeE = bakeIrradiance(vUWP, transformDirectionByInverseViewMatrix(normal, viewMatrix));
               #ifdef IRON_CONTACT
@@ -716,7 +747,7 @@ export class Materials {
                 // Typical paint, concrete and steel reflect about a quarter
                 // of the ambient light they receive.
                 vec3 occL = 0.22 * ((irradiance + iblIrradiance) * RECIPROCAL_PI * ik + uIndoorFillC * fillK + bakeE * RECIPROCAL_PI);
-                vec3 occS = occL * EnvironmentBRDF(normal, geometryViewDir, material.specularColor, material.specularF90, material.roughness);
+                vec3 occS = occL * EnvironmentBRDF(normal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
                 reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(occS, reflectedLight.indirectSpecular), occ);
               }
             }

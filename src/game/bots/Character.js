@@ -778,7 +778,7 @@ function soldierMaterial(src, look, camo = null) {
         vec4 sFine = sTri(vRest, sW, uSoldierDet.y);
         vec4 sMacro = sTri(vRest, sW, 1.7);
         float sH = clamp(vRest.y / 1.78, 0.0, 1.0);
-        float sDirt = uSoldierDet.z * smoothstep(0.42, 0.02, sH + (sMacro.g - 0.5) * 0.18) * (0.55 + 0.6 * sMacro.b);
+        float sDirt = uSoldierDet.z * (1. - smoothstep(0.02, 0.42, sH + (sMacro.g - 0.5) * 0.18)) * (0.55 + 0.6 * sMacro.b);
         sDirt = clamp(sDirt, 0.0, 0.85);
         // Disruptive camo: large blotches + smaller spots (two extra tones over the base colour).
         float sCa = smoothstep(0.56, 0.6, sMacro.b + (sFine.g - 0.5) * 0.08);

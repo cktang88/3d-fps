@@ -19,13 +19,64 @@ const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1
 // Mean radiance of a textured emitter (posters, screens): most of a print is far below its peak.
 const MAP_MEAN = 0.35;
 
-function radianceOf(mesh, m) {
+const srgb = Float32Array.from({length:256}, (_,i) =>
+  new THREE.Color().setRGB(i/255, i/255, i/255, THREE.SRGBColorSpace).r);
+
+// Roberts' R2 low-discrepancy sequence, folded across the diagonal into
+// the unit triangle. A regular grid can repeatedly miss the lit pixels
+// of an LED matrix. The two increments are 1/g and 1/g² with g³=g+1.
+const weights = [];
+const increment = 0.7548776662466927;
+for (let i=1; i<=576; i++) {
+  const s=(.5+i*increment)%1, t=(.5+i*increment*increment)%1;
+  if (s+t>1) weights.push(1-s, 1-t);
+  else weights.push(s,t);
+}
+
+// The station paints many different signs into one sRGB canvas. Read
+// each requested canvas once per extraction. The pixels can be discarded
+// after the light clusters are built. Unreadable canvases keep MAP_MEAN.
+function atlasPixels(map, cache) {
+  if (!map?.isCanvasTexture || map.colorSpace !== THREE.SRGBColorSpace) return null;
+  if (cache.has(map)) return cache.get(map);
+  const { image, flipY } = map;
+  let atlas = null;
+  try {
+    const { width, height } = image;
+    const data = image.getContext('2d')?.getImageData(0,0,width,height)?.data;
+    if (width && height && data?.length === width*height*4) atlas = { data, width, height, flipY };
+  } catch {
+    // Origin-restricted canvases cannot be sampled by the CPU.
+  }
+  cache.set(map, atlas);
+  return atlas;
+}
+
+// Opt in only for the untransformed, clamp-to-edge atlas UVs used by the
+// sign batches. Decode sRGB before averaging so white type retains its flux.
+function sampleFace({ data, width, height, flipY }, uv, a, b, c, out) {
+  const u = uv.getX(a), v = uv.getY(a);
+  const du = uv.getX(b)-u, dv = uv.getY(b)-v, eu = uv.getX(c)-u, ev = uv.getY(c)-v;
+  let r=0, g=0, blue=0;
+  for (let i=0; i<weights.length; i+=2) {
+    const s=weights[i], t=weights[i+1];
+    const x=u+s*du+t*eu, y=v+s*dv+t*ev;
+    const col = Math.max(0,Math.min(width-1, Math.floor(x*width)));
+    const row = Math.max(0,Math.min(height-1, Math.floor((flipY ? 1-y : y)*height)));
+    const k = (row*width + col)*4;
+    r += srgb[data[k]]; g += srgb[data[k+1]]; blue += srgb[data[k+2]];
+  }
+  out.setRGB(r,g,blue).multiplyScalar(2/weights.length);
+}
+
+function radianceOf(mesh, m, hasUV, cache) {
   if (!m || m.visible === false || m.userData?.noBake) return null;
   if (mesh.name === 'detail-light' && m.isMeshBasicMaterial) return { vertex: true, k: [m.color.r, m.color.g, m.color.b] };
   if (!m.emissive || !(m.emissiveIntensity > 0)) return null;
-  const s = m.emissiveIntensity * (m.emissiveMap ? MAP_MEAN : 1);
+  const atlas = hasUV && m.userData.sampleEmission && atlasPixels(m.emissiveMap, cache);
+  const s = m.emissiveIntensity * (m.emissiveMap && !atlas ? MAP_MEAN : 1);
   const k = [m.emissive.r * s, m.emissive.g * s, m.emissive.b * s];
-  return lum(...k) > 1e-3 ? { vertex: false, k } : null;
+  return lum(...k) > 1e-3 ? { vertex: m.userData.emissiveVertexColors, atlas, k } : null;
 }
 
 function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
@@ -37,6 +88,7 @@ function visibleChain(o) { for (let p = o; p; p = p.parent) if (!p.visible) retu
  */
 export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0.9, detailGain = 1 } = {}) {
   const bins = new Map(), lampBins = new Map();
+  const cache = new Map(), average = new THREE.Color();
   const add = (map, key, p, n, rgb, size) => {
     let b = map.get(key);
     if (!b) map.set(key, b = { rgb: [0, 0, 0], p: new THREE.Vector3(), n: new THREE.Vector3(), w: 0, min: p.clone(), max: p.clone() });
@@ -57,7 +109,7 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
     // detailGain weights the merged detail layers' glass (DetailLayer names them detail-*).
     const weight = o.name.startsWith('detail-') ? detailGain : 1;
     for (const grp of groups) {
-      const rad = radianceOf(o, mats[grp.materialIndex ?? 0]);
+      const rad = radianceOf(o, mats[grp.materialIndex ?? 0], !!g.attributes.uv, cache);
       if (!rad) continue;
       // Merged detail batches append far-LOD index copies after the main
       // region (StaticBatch addFarLod): count each surface once.
@@ -77,6 +129,10 @@ export function extractEmitters(level, { cell = 0.6, lampMin = 1.5, lampCell = 0
           if (!(area > 1e-6)) continue;
           _n.normalize();
           let r = rad.k[0], gg = rad.k[1], bb = rad.k[2];
+          if (rad.atlas) {
+            sampleFace(rad.atlas, g.attributes.uv, i0,i1,i2, average);
+            r *= average.r; gg *= average.g; bb *= average.b;
+          }
           if (rad.vertex && col) {
             const cr = (col.getX(i0) + col.getX(i1) + col.getX(i2)) / 3;
             const cg = (col.getY(i0) + col.getY(i1) + col.getY(i2)) / 3;
