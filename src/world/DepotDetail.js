@@ -18,6 +18,42 @@ const yellow = 0xe4b454, red = 0xad462e, chalk = 0xe1d7bb;
 const ink = 0x19262b;
 const sides = [-1, 1], pi = Math.PI;
 
+// Location labels occupy the two narrow columns between the gauge and
+// the workshop signs. Number from the west end on both faces of the rack.
+export function rackLabel(rack, side) {
+  const code=(rack<3?'A':'B')+(rack%3+1)+(side<0?'1':'2');
+  const u=side<0 ? 298 : 403, v=329+50*rack;
+  return {code,u,v};
+}
+
+// Narrow and wide elements alternate between bar and space, two pixels
+// for a wide element. Quiet margins survive the two-texel atlas guard.
+function rackCards(ctx) {
+  const widths={'*':'121121211', A:'211112112', B:'112112112',
+    1:'211211112', 2:'112211112', 3:'212211111'};
+  ctx.save();
+  ctx.font='bold 14px monospace';
+  ctx.textBaseline='middle';
+  ctx.textAlign='center';
+  for(let rack=0;rack<6;rack++) for (const side of sides) {
+    const {code,u,v}=rackLabel(rack,side);
+    ctx.fillStyle='#e9e6da';
+    ctx.fillRect(u,v,100,46);
+    ctx.fillStyle='#292a27';
+    let x=u+18;
+    for (const c of '*'+code+'*') {
+      for(let i=0;i<9;i++) {
+        const width=Number(widths[c][i]);
+        if(i%2===0) ctx.fillRect(x,v+5,width,20);
+        x+=width;
+      }
+      x++;
+    }
+    ctx.fillText(code,u+50,v+34);
+  }
+  ctx.restore();
+}
+
 // Every generated vertex needs sheet coordinates, including the repeated
 // closing vertex of a dial. Leave two texels at each edge for filtering.
 export function printGeometry(sheet,w,h,u,v,du,dv,round=false) {
@@ -95,6 +131,7 @@ export function dressDepot(level) {
     print(945,850+41*i,67,24,word,'#352c22',17);
   ageSign(c,894,808,124,157,33);
   controlLabels(c);
+  rackCards(c);
   // Supply the actual wall or beam face. The folded tray sits on it, with
   // the enamel 2 mm proud of the metal. The same section fits both sizes.
   function plate(id,x,y,z,width,yaw = 0) {
@@ -337,13 +374,13 @@ export function dressDepot(level) {
       box(orange,x+3*s,2.36,z,0.054,0.089,1.207);
       box(ink,x+3.036*s,2.36,z,0.022,0.164,0.171);
       inset(x+3.049*s,2.36,z,0.157,0.153,562+(i%3)*108,i<3?808:913,104,101,s*pi/2);
-      for(const y of [0.148,1.31,2.5]) box(yellow,x,y,z+s*0.592,5.99,0.029,0.016);
-      // Reflective inventory strips sit on a channel, with one barcode
-      // below each shelf. Both labels are printed on the same stock.
-      for(const u of [-1.47,1.47]) {
-        box(ink,x+u,2.416,z+s*0.561,1.69,0.108,0.071);
-        box(chalk,x+u,2.416,z+s*0.6,1.585,0.066,0.015);
-        inset(x+u,2.416,z+s*0.611,0.171,0.043,408,964,134,44,s>0?0:pi);
+      // Cut the reflective strips between the post collars. Each
+      // paired location has one removable label at picking height.
+      for(const k of sides) {
+        const mid=x+k*1.5, card=rackLabel(i,k);
+        for(const y of [.15,2.5]) box(yellow,mid,y,z+s*.5757,2.864,.021,.002);
+        box(ink,mid,1.30,z+s*.577,.118,.056,.004);
+        inset(mid,1.30,z+s*.5798,.105,.046,card.u,card.v,100,46,s>0?0:pi);
       }
     }
   }

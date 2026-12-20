@@ -37,7 +37,8 @@ export function buildTransferHall(level) {
       box('rackBeam', mid, h + 0.24, z, w + 0.36, 0.28, 0.67, trim);
       for (const x of [a - 0.12, b + 0.12]) {
         box('metalDark', x, h / 2, z, 0.27, h, 0.62, trim);
-        for (const s of [-1, 1]) mark('tape', v(x, 1.14, z + s * 0.31), v(0, 0, s), 0.85, 0.126, Math.PI / 2);
+        // Only the full-height goods door takes pallet traffic.
+        if (w>5) for (const s of [-1,1]) mark('tape',v(x,1.04,z+s*.31),v(0,0,s),.51,.077,Math.PI/2);
       }
     }
     // Clerestory. Keep real openings between the transoms for daylight.
@@ -74,7 +75,7 @@ export function buildTransferHall(level) {
         concrete(x, zz, 0.9, 0.9, 5.45, true);
         box('metalDark', x, 7.2, zz, 0.58, 3.6, 0.58, steel);
         box('rackBeam', x, 5.59, zz, 0.97, 0.24, 0.97, trim);
-        mark('tape', v(x + 0.45 * side, 1.65, zz), n, 1.13, 0.169, Math.PI / 2);
+        if (zz===inner) mark('tape',v(x+.45*side,1.04,zz),n,.51,.077,Math.PI/2);
       }
       mark('leak1', v(x + side * 0.21, 3, mid), n, 2.6, 3.7);
       // Chamfer the top of each road portal without narrowing the pavement.
@@ -116,5 +117,5 @@ export function buildTransferHall(level) {
     level.cyl('cable', v(-5.35, 13.4, 4.8 + side * 0.52), v(-5.35, 8.32, 4.8 + side * 0.12), 0.054, 6);
   }
   box('rackBeam', -5.35, 8.23, 4.8, 0.48, 0.53, 1.2, steel);
-  for (const side of [-1, 1]) mark('tape', v(-5.35 + 0.24 * side, 8.23, 4.8), v(side, 0, 0), 1.1, 0.42);
+  for (const side of [-1,1]) mark('tape',v(-5.35+.24*side,8.074,4.8),v(side,0,0),1.05,.091);
 }

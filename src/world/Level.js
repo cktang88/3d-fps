@@ -1,14 +1,13 @@
 import { chippedWindow, edgeGlass } from './GlazingEdge.js';
 import { fixtureUV } from './FixtureGlass.js';
 import { loadMapTextures } from './maps/MapTextures.js';
-import { ageSign } from './maps/Signage.js';
+import { officeSigns } from './DepotSigns.js';
 import { fitMapSun } from './MapSun.js';
 import { contacts } from '../render/ContactAtlas.js';
 import { dayMeter, ExposureClock } from '../render/DayMeter.js';
 import { daylight as daylightUniforms, setDaylight } from '../render/Daylight.js';
 import { NIGHT, applyNight, gradeSkyReflection, matchConditions } from './Conditions.js';
-import { yardLines, crossover, switchId } from './DepotStationery.js';
-import { officeDesks, officeDoors, officeFiles } from './DepotOffice.js';
+import { officeDesks, officeFiles } from './DepotOffice.js';
 import { dressDepot } from './DepotDetail.js';
 import { drySide } from './ContainerSkin.js';
 import { depotContainer, dryHeight } from './DepotContainer.js';
@@ -30,6 +29,7 @@ import { spawnRooms } from './SpawnZones.js';
 import { buildYardWalkway } from './YardWalkway.js';
 import { buildTransferHall } from './TransferHall.js';
 import { depotMasonry } from './DepotMasonry.js';
+import { depotBarrier, depotFootprints } from './DepotBarrier.js';
 import { buildSidings } from './Sidings.js';
 import { prepareSkyRanges, prepareStaticBatch } from './StaticBatch.js';
 import { DEG } from '../core/MathUtil.js';
@@ -301,12 +301,29 @@ export class Level {
     const insetY = key === 'crack' ? S / (2 * 64) : e;
     const u0 = (r[0] + e) / S, u1 = (r[0] + r[2] - e) / S;
     const v1 = 1 - (r[1] + insetY) / S, v0 = 1 - (r[1] + r[3] - insetY) / S;
-    const g = new THREE.PlaneGeometry(w, h);
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) {
-      const u = opt.flip ? 1 - uv.getX(i) : uv.getX(i);
-      uv.setXY(i, u0 + u * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
-    }
+    // A strip of tape is cut from a roll. Preserve the 45° chevrons
+    // whatever length is needed at the jamb or raised lip. Atlas guards
+    // of half a repeat keep both edges on the same phase at each join.
+    const sheet = (width, start, end, offset) => {
+      const quad = new THREE.PlaneGeometry(width,h).translate(offset,0,0);
+      const uv = quad.attributes.uv;
+      for (let i=0;i<uv.count;i++) {
+        const u=opt.flip ? 1-uv.getX(i) : uv.getX(i);
+        uv.setXY(i,start+u*(end-start),v0+uv.getY(i)*(v1-v0));
+      }
+      return quad;
+    };
+    let g;
+    if (key==='tape') {
+      const pitch=64, span=r[2]-pitch, px=(r[3]-2*e)/h;
+      const parts=[];
+      for(let i=0;i<w*px-1e-5;i+=span) {
+        const run=Math.min(w*px-i,span), center=(i+run/2)/px-w/2;
+        const start=r[0]+pitch/2;
+        parts.push(sheet(run/px,start/S,(start+run)/S,opt.flip ? -center : center));
+      }
+      g=parts.length===1 ? parts[0] : mergeGeometries(parts);
+    } else g=sheet(w,u0,u1,0);
     const n = normal.clone().normalize();
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n);
     const qs = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), spin);
@@ -1098,8 +1115,8 @@ export class Level {
     const stairX = -16.4, stairLanding = z0 + 4.2, stairRun = 7.2;
     const stairFoot = stairLanding + stairRun;
     this.stairs('steel', stairX, stairFoot, Math.PI, 1.8, cy, stairRun, 0, { rail: true, open: true, tread: 'grating' });
-    this.groundDecal('tape', stairX, stairFoot + 0.25, 1.8, 0.18);
-    this.decalA('tape', V(stairX, cy, stairLanding - 0.22), UP, 1.8, 0.18);
+    this.groundDecal('tape', stairX, stairFoot + 0.25, 1.8, 0.052);
+    this.decalA('tape', V(stairX, cy, stairLanding - 0.22), UP, 1.8, 0.052);
     // Racks (cover lanes).
     for (const x of [-8, 0, 8]) for (const z of [-38.5, -32]) this.rack(x, z);
     // Mount the 1.34 m fixtures to the underside of the purlins.
@@ -1192,27 +1209,6 @@ export class Level {
 
   // Surface mounted on the escape side of the lintel. Keep the green
   // letters at about 15 cm high and out of sight of arriving drivers.
-  exitSign(x, y, z, ry, wallT) {
-    if (!this.mats.mats.exitSign) {
-      const c = document.createElement('canvas'); c.width = 128; c.height = 48;
-      const g = c.getContext('2d');
-      g.fillStyle = '#0a2a12'; g.fillRect(0, 0, 128, 48);
-      g.fillStyle = '#7dffa0'; g.font = 'bold 37px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText('EXIT', 64, 26);
-      g.strokeStyle = '#3c9e58'; g.lineWidth = 3; g.strokeRect(3, 3, 122, 42);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.MeshStandardMaterial({ color: 0x050505, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 3.2, roughness: 0.5 });
-      m.name = 'exitSign'; m.userData.noUnify = true;
-      this.mats.mats.exitSign = m;
-    }
-    const n = V(Math.sin(ry), 0, Math.cos(ry));
-    const p = V(x,y,z).addScaledVector(n,wallT / 2 + 0.045);
-    this.box('metalDark', p.x, y, p.z, 0.76, 0.30, 0.09, { rot: ry, map: false, nav: false, collide: false, cast: false });
-    p.addScaledVector(n,0.046);
-    const g = new THREE.PlaneGeometry(0.72, 0.27);
-    this.mesh(this.mats.mats.exitSign, g.rotateY(ry).translate(p.x,y,p.z), { cast: false });
-  }
-
   interiorLight(x, y, z, color = 0xffe2b0, intensity = 40, dist = 26, flicker = false) {
     const l = new THREE.PointLight(color, intensity, dist, 1.7);
     l.position.set(x, y, z);
@@ -1300,8 +1296,6 @@ export class Level {
     this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
     // Match the solid railing so Detour steers around its end when turning off the stairs.
     this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
-    this.decalA('tape', V(8, F, 40.37), UP, 2.14, 0.15);
-    this.decalA('tape', V(8, tile, 32.93), UP, 2.14, 0.15);
     // The two counter positions face the driver entrance. The same
     // centerline locates the seated operator and all of their equipment.
     for (const { x, z, base:y, height:h } of officeDesks) {
@@ -1324,118 +1318,7 @@ export class Level {
     this.box('metalDark', 9.823, 1.41, 40.58, 0.058, 1, 0.42, detail); // mounting plate
     for (const z of [40.411,40.749]) this.box('steel',9.786,1.41,z,.046,.97,.034,detail);
     this.prop('trashbag', -13.48, 43.4, 1.8, { y: tile, mount: true });
-    // One atlas for the two floors' room plates and framed rail diagrams.
-    const atlas = document.createElement('canvas');
-    atlas.width = 1024; atlas.height = 1456;
-    const ctx = atlas.getContext('2d');
-    ctx.fillStyle = '#23333a'; ctx.fillRect(0, 0, 1024, 896);
-    ctx.textBaseline = 'middle';
-    ['DISPATCH', 'RECORDS', 'CHECK-IN', 'SHIPPING', 'OPERATIONS', 'BRIEFING', 'CONTROL', 'STAIRS'].forEach((name, i) => {
-      const u = (i % 2) * 512, v = Math.floor(i / 2) * 112;
-      ctx.fillStyle = i < 4 ? '#efa64f' : '#83c4c7'; ctx.fillRect(u + 8, v + 8, 100, 96);
-      ctx.font = 'bold 62px sans-serif';
-      ctx.fillStyle = '#202830'; ctx.fillText((i < 4 ? '0' : '1') + (i % 4 + 1), u + 15, v + 58);
-      ctx.fillStyle = '#f6eedb'; ctx.fillText(name, u + 130, v + 53, 356);
-      ctx.fillStyle = i < 4 ? '#efa64f' : '#83c4c7';
-      ctx.fillRect(u + 130, v + 88, 350, 2);
-      ageSign(ctx,u,v,512,112,605+i);
-    });
-    ctx.fillStyle = '#dad4b7'; ctx.fillRect(6, 454, 1012, 436);
-    // The dispatcher diagram shares its paper and frame with the upstairs
-    // copy. Keep the clean type under the folds, grease pencil and tape.
-    ctx.fillStyle = '#27393a'; ctx.fillRect(24,470,976,57);
-    ctx.fillStyle = '#e9dfbd'; ctx.font = 'bold 34px sans-serif';
-    ctx.fillText('NORTH YARD   /   TRACK DIAGRAM', 40, 501);
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText('NY–14    REV  06', 800, 501);
-    for (let i=0;i<26;i++) {
-      ctx.fillStyle = i%5 ? '#41361c15' : '#41361c26';
-      ctx.fillRect(30+38*i,540,1,273);
-    }
-    for (const [i,name] of yardLines.entries()) {
-      const y=573+51*i;
-      ctx.font='bold 18px monospace';
-      ctx.fillStyle = i === 2 ? '#a53820' : '#354449';
-      ctx.fillText(name,30,y,100); ctx.fillRect(132,y-3,836,6);
-      ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=4;
-      for(const [j,start] of [164,422,766].entries()) {
-        const left = start + 31*i;
-        ctx.fillRect(left-7,y-8,15,16);
-        ctx.fillText(String(switchId(i,j)),left-43,y-18);
-        if (!crossover(i,j)) continue;
-        ctx.beginPath(); ctx.moveTo(left,y); ctx.lineTo(left+66,y+51); ctx.stroke();
-      }
-    }
-    ctx.fillStyle='#534638'; ctx.fillRect(29,817,955,2);
-    ctx.font='bold 16px monospace';
-    ctx.fillText('TRACK OFFICE    •    SHEET 1 / 2        NOT TO SCALE',38,852);
-    // Duplicate the clean diagram for Briefing before the handwritten
-    // annotations. Only the dispatch copy carries the handover slip.
-    ctx.drawImage(atlas,0,448,1024,448,0,896,1024,448);
-    ageSign(ctx,6,902,1012,436,686,'paper');
-    ctx.strokeStyle='#873827'; ctx.lineWidth=3;
-    ctx.beginPath(); ctx.ellipse(467,666,59,44,-0.24,0,2*Math.PI); ctx.stroke();
-    ctx.save(); ctx.translate(786,744); ctx.rotate(-0.12);
-    ctx.fillStyle='#bdae6d'; ctx.fillRect(4,5,155,113);
-    ctx.fillStyle='#e7d382'; ctx.fillRect(0,0,155,113);
-    ctx.fillStyle='#f2eac0ad'; ctx.fillRect(38,-12,74,22);
-    ctx.fillStyle='#372f24'; ctx.font='italic 22px serif';
-    ctx.fillText('Check 203',14,34); ctx.fillText('at handoff',14,63);
-    ctx.fillText('– N.C.',67,91); ctx.restore();
-    for(const x of [354,671]) {
-      ctx.fillStyle='#241b1430'; ctx.fillRect(x,454,3,436);
-      ctx.fillStyle='#ffffe453'; ctx.fillRect(x+3,454,2,436);
-    }
-    ageSign(ctx,6,454,1012,436,345,'paper');
-    // Two doors from Check-in lead to Shipping. The one behind the
-    // counter serves the clerks and the staff stair.
-    ctx.fillStyle='#23333a'; ctx.fillRect(0,1344,512,112);
-    ctx.fillStyle='#efa64f'; ctx.fillRect(8,1352,100,96);
-    ctx.fillStyle='#202830'; ctx.font='bold 62px sans-serif'; ctx.fillText('04',15,1402);
-    ctx.fillStyle='#f6eedb'; ctx.font='bold 43px sans-serif'; ctx.fillText('STAFF ACCESS',130,1383,356);
-    ctx.fillStyle='#efa64f'; ctx.font='bold 25px sans-serif'; ctx.fillText('SHIPPING',131,1429);
-    ageSign(ctx,0,1344,512,112,613);
-    const signs = new THREE.CanvasTexture(atlas);
-    signs.colorSpace = THREE.SRGBColorSpace;
-    signs.anisotropy = 4;
-    const plate = new THREE.MeshStandardMaterial({ map: signs, roughness: 0.66 });
-    plate.name = 'officeSigns';
-    const plaque = (id, x, z, base, yaw, width = 0.58, offset = .094) => {
-      const plan = id === -1, w = plan ? 1.16 : width, h = plan ? 0.5075 : w * 112 / 512;
-      const u = plan ? 0 : (id % 2) * 512;
-      const v = plan ? (base ? 896 : 448) : id===8 ? 1344 : Math.floor(id / 2) * 112;
-      const y = base + (plan ? 1.603 : 2.594), normal = V(Math.sin(yaw), 0, Math.cos(yaw));
-      const p = V(x, y, z).addScaledVector(normal, offset);
-      this.box('metalDark', p.x, p.y, p.z, w + 0.024, h + 0.024, 0.038, { ...detail, rot: yaw });
-      const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + 3 + uv.getX(i) * (plan ? 1018 : 506)) / atlas.width,
-        1 - (v + 3 + (1 - uv.getY(i)) * (plan ? 442 : 106)) / atlas.height);
-      g.rotateY(yaw); p.addScaledVector(normal, 0.022); g.translate(p.x, p.y, p.z);
-      this.mesh(plate, g, { cast: false });
-    };
-    for (const base of [0, F]) {
-      const i = base ? 4 : 0;
-      for (const [room, z] of [[i, 35.25], [i + 1, 41.15]]) {
-        plaque(room, -4, z, base, Math.PI / 2);
-        plaque(room + 2, -4, z, base, -Math.PI / 2);
-      }
-      plaque(i + 1, base ? -7.35 : -8.65, 38, base, Math.PI);
-      plaque(i + 2, -1.55, 38, base, 0);
-    }
-    // Both sides of the internal doors name the room being entered.
-    plaque(0, -8.65, 38, 0, 0);
-    plaque(4, -7.35, 38, F, 0);
-    plaque(3, -1.55, 38, 0, Math.PI);
-    plaque(7, -1.55, 38, F, Math.PI);
-    plaque(8, 4.1, 38, 0, Math.PI);
-    plaque(2, 4.1, 38, 0, 0);
-    for (const {x, z, room, outside, canopy} of officeDoors) {
-      if (canopy) plaque(room, x, z, .74, outside, 1.01, 2.659);
-      else plaque(room, x, z, 0, outside, .72, .169);
-      this.exitSign(x, 2.745, z, outside + Math.PI, t);
-    }
-    plaque(-1, 1.25, 38, 0, Math.PI);
-    plaque(-1, -9.9, 38, F, 0);
+    officeSigns(this, F, t);
 
     // Cool ceiling fluorescents. The fitting by shipping flickers.
     for (const [x, z] of [[-9.4, 34.8], [-11, 40.7], [.4, 35.9], [-1, 41], [4, 41]]) {
@@ -1534,7 +1417,12 @@ export class Level {
     }
     // Antenna whip, dish and beacon.
     const top = legs(H);
-    for (const k of [0,1]) this.beam('steel',top[k],top[k+2],.078,.081);
+    // One diagonal runs through. The opposed pair butts against its
+    // side plates, leaving a single bearing surface for the antenna.
+    this.beam('steel',top[0],top[2],.078,.081);
+    const hub=V(x,H,z);
+    for (const k of [1,3])
+      this.beam('steel',top[k],hub.clone().lerp(top[k],.0385/top[k].distanceTo(hub)),.078,.081);
     this.cyl('steel',V(x,H,z),V(x,H+4,z),.034,8,{r2:.012});
     this.cyl('metalDark', V(x + 0.4, H - 4, z + 0.4), V(x + 0.75, H - 4, z + 0.75), 0.55, 14);
     if (!this.mats.mats.beacon) {
@@ -1675,7 +1563,7 @@ export class Level {
     });
     // Open (stair) side: rails and a marked gap at the landing.
     for (const s of [-1, 1]) this.box('woodDark', tx + s * 1.4, ty + 1.02, tz + 1.86, 0.9, 0.1, 0.07, nc);
-    this.decalA('tape', V(tx, ty, tz + 1.64), UP, 1.8, 0.18);
+    this.decalA('tape', V(tx, ty, tz + 1.64), UP, 1.8, 0.052);
     // Roof: rafters + a pitched rusty sheet roof (falls to the north), with drip edge.
     for (const dx of [-1.85, 0, 1.85]) this.beam('woodDark', V(tx + dx, ty + 2.967, tz + 2.15), V(tx + dx, ty + 2.493, tz - 2.15), 0.09, 0.14);
     const roof = this.sheet('rustSheet', V(tx, ty + 2.82, tz), 4.6, 4.7, 0.03, 0, Math.PI / 2 - 0.11, 0, 1.4);
@@ -1723,8 +1611,8 @@ export class Level {
     this.box('metalDark', 13, 1.18, -23.0, 5.94, 0.06, 0.08, { map: false, nav: false, collide: false });
     for (const xx of [10.8, 15.2]) this.box('black', xx, 0.75, -22.95, 0.5, 0.45, 0.12, { map: false, nav: false, collide: false });
     this.stairs('concrete', 17.8, -24.5, -Math.PI / 2, 3, 1.2, 1.8);
-    this.groundDecal('tape', 18.05, -24.5, 2.9, 0.18, Math.PI / 2);
-    this.decalA('tape', V(15.75, 1.2, -24.5), UP, 2.9, 0.18, Math.PI / 2);
+    this.groundDecal('tape', 18.05, -24.5, 2.9, 0.076, Math.PI / 2);
+    this.decalA('tape', V(15.75, 1.2, -24.5), UP, 2.9, 0.076, Math.PI / 2);
     // Street lights along the road + utility boxes, manholes, bins.
     for (const x of [-42, -18, 6, 30]) this.lampPost(x, -1.4, 0);
     for (const x of [-30, -6, 18]) this.lampPost(x, 9.4, Math.PI);
@@ -1804,7 +1692,7 @@ export class Level {
 
   /**
    * Precast concrete T-wall blast barrier (1.5 m slab, 3.4 m tall, foot) along z at x, from za to zb, skipping
-   * `skip` ranges. Slabs abut (no LOS slits); alternate slabs lean/offset a hair so the line reads as placed.
+   * `skip` ranges. Slabs abut without sightline gaps. Alternate casts step 50 mm in plan.
    */
   tWalls(x, za, zb, skip = [], face = 1) {
     const W = 1.5, H = 3.4;
@@ -1813,14 +1701,20 @@ export class Level {
       if (skip.some(([a, b]) => zc >= a && zc <= b)) continue;
       const k = Math.round(z / W) % 2, dx = k ? 0.03 : -0.02;
       this.spawnPanels.push([x + dx - face * 0.15, zc, -face]);
-      this.box(k ? 'concrete' : 'concreteDirty', x + dx, H / 2 + 0.25, zc, 0.3, H - 0.5, W, { uv: 2.2, surface: 'concrete' });
-      this.box('concreteDirty', x + dx, 0.25, zc, 1.0, 0.5, W, { uv: 2, surface: 'concrete', map: false });
-      this.box('concrete', x + dx, H + 0.02, zc, 0.36, 0.08, W - 0.04, { uv: 1, map: false, collide: false, nav: false });
-      this.box('metalDark', x + dx, H - 0.1, zc, 0.34, 0.12, 0.08, { map: false, collide: false, nav: false, cast: false }); // lifting eye
-      if (rnd() < 0.3) this.decalA('graf' + Math.floor(rnd() * 16), V(x + dx + face * 0.16, 1.6, zc), V(face, 0, 0), 1.4, 1.4, rand(-0.05, 0.05));
-      else if (rnd() < 0.15) this.decalA('leak' + Math.floor(rnd() * 4), V(x + dx + face * 0.16, 2.0, zc), V(face, 0, 0), 0.8, 2.4, 0);
+      // The solid and navigable hulls include the entire moulded edge.
+      this.box('concrete', x + dx, H / 2 + 0.25, zc, .3, H - .5, W, { uv: 2.2, surface: 'concrete', render: false });
+      this.box('concreteDirty', x + dx, .25, zc, 1, .5, W, { uv: 2, surface: 'concrete', map: false, render: false });
+      depotBarrier(this, x + dx, zc);
+      // Water tracks the formwork at the vertical joints. Use the same
+      // sequence of placement rolls so the yard clutter stays put.
+      if (rnd() < .3) {
+        const key='leak'+Math.floor(rnd()*4), height=rand(.42,1.08);
+        this.decalA(key,V(x+dx+face*.15,H-height*.5,zc+.54*face),V(face,0,0),
+          .29,height,0,{lift:.003,flip:face<0});
+      } else if (rnd() < .15) this.decalA('leak'+Math.floor(rnd()*4),V(x+dx+face*.15,2.17,zc),V(face,0,0),
+        .71,2.39,0,{lift:.003});
     }
-    this.blob(x, (za + zb) / 2, 1.8, zb - za, 0, 0.012, 0.6);
+    depotFootprints(this, x);
   }
 
   /**
@@ -1852,14 +1746,12 @@ export class Level {
   }
 
   /**
-   * Storytelling + anti-tiling decal pass (all from the one decal atlas): graffiti, hazard/stencil signage and leak
-   * streaks on walls; oil stains, cracks, asphalt patches, tyre tracks and shell scorch marks on the ground.
+   * Weathering in the yard. Follow the coping and the windows for runoff
+   * and the actual loading lanes for wheel scuffs and tyre tracks.
    */
   dressDecals() {
     const B = this.bounds, D = (k, p, n, w, h, sp, o) => this.decalA(k, p, n, w, h, sp, o);
-    const graf = () => 'graf' + Math.floor(rnd() * 16);
-    // Tags sit on the public stretches of the perimeter. Keep the walls
-    // beside working doors free of random safety notices.
+    // Access to the coping and drainage varies on the street side.
     const sides = [[-B, -B, B, -B], [B, B, -B, B], [-B, B, -B, -B], [B, -B, B, B]];
     sides.forEach(([x1, z1, x2, z2], si) => {
       const len = Math.hypot(x2 - x1, z2 - z1), dir = V((x2 - x1) / len, 0, (z2 - z1) / len), inward = V(-dir.z, 0, dir.x);
@@ -1867,8 +1759,9 @@ export class Level {
         const p = V(x1, 0, z1).addScaledVector(dir, d).addScaledVector(inward, 0.25);
         const r = rnd();
         if (r < 0.16 && (si === 2 || si === 1)) {
-          const w = rand(1.53, 2.37);
-          D(graf(), p.clone().add(V(0, 1.27, 0)), inward, w, w, rand(-0.06, 0.06), { flip: rnd() < 0.3 });
+          const w=rand(.37,.81), channel='leak'+Math.floor(rnd()*4);
+          const base=p.clone().addScaledVector(dir,rand(-.14,.14));
+          D(channel,base.add(V(0,2.92,0)),inward,w,.93,0,{lift:.004,flip:rnd()<.3});
         }
         if (rnd() < 0.55) D('leak' + Math.floor(rnd() * 4), p.clone().add(V(0, 3.4 - 1.35, 0)).addScaledVector(dir, rand(-1.8, 1.8)), inward, rand(0.8, 1.3), 2.7, 0, { lift: 0.016 });
       }
@@ -1876,19 +1769,17 @@ export class Level {
     // Runoff below the warehouse clerestory.
     for (const x of [-15, -2, 3, 14]) D('leak' + Math.floor(rnd() * 4), V(x + rand(-0.6, 0.6), 5.0, -26.83), V(0, 0, 1), 1.1, 2.6, 0);
     for (const x of [-10, 5, 15]) D('leak' + Math.floor(rnd() * 4), V(x, 5.0, -49.17), V(0, 0, -1), 1.2, 2.8, 0);
-    D(graf(), V(-18.17, 1.5, -42), V(-1, 0, 0), 2.6, 2.6, 0);
-    D(graf(), V(18.17, 1.4, -42), V(1, 0, 0), 2.8, 2.8, 0);
-    // Rain stains the brick just below the sills. Leave the occupied
-    // counter and the staff rooms free of random graffiti.
+    // Reserve the two side-wall choices from the original seeded layout.
+    // Moving the later rolls would relocate crates and change their collisions.
+    rnd(); rnd();
+    // Rain stains the brick just below the sills.
     const paint = { lift: 0.004 };
     for (const x of [-11, 1.5]) D('leak' + Math.floor(rnd() * 4), V(x + 0.3, 0.47, 31.85), V(0, 0, -1), 0.9, 0.7, 0, paint);
     // Protect the working loading lip and leave the pump room unmarked.
-    D('tape', V(13, 0.95, -22.98), V(0, 0, 1), 5.8, 0.18, 0);
-    D(graf(), V(13.0, 1.25, -18.67), V(0, 0, -1), 1.9, 1.9, 0);
-    // --- Ruins: tags + leaks on the houses.
-    D(graf(), V(-46, 1.4, -19.69), V(0, 0, -1), 1.6, 1.6, 0);
-    D(graf(), V(-46.19, 1.3, 15.6), V(-1, 0, 0), 1.6, 1.6, 0.05);
-    D(graf(), V(-41.69, 1.3, 32.2), V(-1, 0, 0), 1.4, 1.4, 0);
+    D('tape', V(13,.95,-22.98), V(0,0,1), 5.8,.076,0);
+    // No paint on loading doors or the exposed plaster faces. Preserve
+    // the four former colour draws before placing the oil and tyre marks.
+    for(let i=0;i<4;i++) rnd();
     // --- Ground: oil under vehicles/generators, cracks + patches on the road and courtyard, tyre tracks,
     // shell scorch marks (the burning wrecks bring their own).
     const G = (k, x, z, w, h, sp = rand(0, 6.28)) => this.groundDecal(k, x, z, w, h, sp);

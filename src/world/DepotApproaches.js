@@ -19,17 +19,15 @@ export function dressApproaches(level,layer,box,inset) {
   for (const [x,zc,s] of level.spawnPanels) {
     const n=v(s,0,0);
     const j=Math.round((zc-.75)/1.5);
-    // Vertical sealant joints and local drips from the lifting sockets.
+    // Joint sealant stops at free ends. Clip each run of drips to its cast.
     const face=(u,y,z,w,h,tone)=>layer.add(new THREE.PlaneGeometry(w,h)
       .rotateY(s*Math.PI/2).translate(x+s*u,y,z),tone);
-    face(.002,1.949,zc-.733,.011,2.894,iron);
-    face(.004,.527,zc,1.47,.041,0x554b3d);
-    if (j%3!==0) level.decalA('leak'+Math.abs(j%4),v(x,2.103,zc-.118),n,
-      1.32,2.558,0,{lift:.006,flip:j%2===0});
-    for(const y of [1.08,2.136]) for (const k of sides) {
-      layer.add(new THREE.CircleGeometry(.0105,9).rotateY(s*Math.PI/2)
-        .translate(x+s*.0025,y,zc+.502*k),dark);
+    if (level.spawnPanels.some(([,z,d])=>d===s&&z===zc-1.5)) {
+      face(.002,1.949,zc-.733,.011,2.894,iron);
     }
+    face(.004,.527,zc,1.47,.041,0x554b3d);
+    if (j%3!==0) level.decalA('leak'+Math.abs(j%4),v(x,2.103,zc-.109),n,
+      1.22,2.558,0,{lift:.004,flip:j%2===0});
     const bracket=zc+.593;
     box(iron,x+s*.01,.69,bracket,.014,.189,.095);
     for (const y of [.641,.739]) {
@@ -38,7 +36,7 @@ export function dressApproaches(level,layer,box,inset) {
     }
     if (j%3===0) {
       // Rust grows outwards from the fixing rather than across the slab.
-      level.decalA('leak1',v(x,.649,bracket-.04),n,.289,.279,0,{lift:.025});
+      level.decalA('leak1',v(x,.649,bracket-.04),n,.289,.279,0,{lift:.003});
     }
   }
 
@@ -49,29 +47,38 @@ export function dressApproaches(level,layer,box,inset) {
   ]) {
     // Two 25 mm conduits held off the precast by bent straps. Each one
     // terminates in a sealed box at the gate break.
-    const rail=x+s*.194;
-    for (const y of [2.714,2.784]) layer.rod([rail,y,a],[rail,y,b],.0125,steel,'paint',8);
-    for (let z=a+.38;z<b-.16;z+=1.48) {
-      box(iron,x+s*.168,2.749,z,.039,.133,.032);
+    // The cast faces step by 50 mm. Seat each box and clip on its own
+    // panel, with one clear line above the proudest cast for both feeds.
+    const seat=(target,r)=>{
+      const start=Math.floor(target/1.5)*1.5;
+      return THREE.MathUtils.clamp(target,start+r,start+1.5-r);
+    };
+    const rail=x+s*.205, ends=[seat(a+.092,.092),seat(b-.092,.092)];
+    const mount=(u,y,z,h,d)=>{
+      const [skin]=level.spawnPanels.find(([,zc,side])=>s===side&&Math.abs(z-zc)<.75);
+      const front=x+s*u;
+      box(iron,(skin+front)*.5,y,z,Math.abs(front-skin),h,d);
+    };
+    for (const y of [2.714,2.784]) layer.rod([rail,y,ends[0]],[rail,y,ends[1]],.0125,steel,'paint',8);
+    for (let z=a+.38;z<ends[1]-.1;z+=1.48) {
+      mount(.192,2.749,z,.133,.032);
       for (const y of [2.714,2.784])
         layer.rod([rail,y,z-.010],[rail,y,z+.010],.016,iron,'metal',8);
     }
-    for (const k of sides) {
-      const z=k<0?a+.062:b-.062;
-      box(iron,x+s*.192,2.748,z,.090,.158,.132);
-      box(steel,x+s*.24,2.748,z,.009,.139,.115);
+    for (const z of ends) {
+      mount(.236,2.748,z,.158,.132);
+      box(steel,x+s*.2405,2.748,z,.009,.139,.115);
     }
-    // One bulkhead per short return, with a branch from the supply.
-    // The lamp faces down. In daylight the visible lens is a pale diffuser.
+    // Keep each down-facing lamp and its drop on a single casting.
     const count=Math.ceil((b-a)/10);
     for (let i=0;i<count;i++) {
-      const z=a+(b-a)*(i+.5)/count;
+      const z=seat(a+(b-a)*(i+.5)/count,.2);
       layer.rod([rail,2.432,z],[rail,2.714,z],.009,iron,'metal',7);
-      box(iron,x+s*.175,2.397,z,.058,.137,.149);
-      box(dark,x+s*.246,2.382,z,.151,.086,.334);
-      layer.box(x+s*.242,2.426,z,.184,.019,.352,0x80796b,'paint',0,0,0,-s*.09);
-      box(0xd7ceb8,x+s*.264,2.338,z,.108,.017,.302);
-      for (const k of sides) box(iron,x+s*.25,2.355,z+k*.16,.137,.057,.013);
+      mount(.205,2.397,z,.137,.149);
+      box(dark,x+s*.275,2.382,z,.151,.086,.334);
+      layer.box(x+s*.28,2.426,z,.184,.019,.352,0x80796b,'paint',0,0,0,-s*.09);
+      box(0xd7ceb8,x+s*.284,2.338,z,.108,.017,.302);
+      for (const k of sides) box(iron,x+s*.275,2.355,z+k*.16,.137,.057,.013);
     }
   }
 
@@ -332,22 +339,43 @@ function serviceLane(level,layer,box) {
 // expansion joints onto the projecting foot, using the weather samples.
 function precastFinish(material, dirty) {
   const compile=material.onBeforeCompile;
-  const key=material.customProgramCacheKey()+'|depotPanel'+dirty;
-  material.customProgramCacheKey=()=>key;
+  // Contacts and daylight become available after the level is built.
+  const key=material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey=()=>key()+'|depotPanel2'+dirty;
   material.onBeforeCompile=(shader,renderer)=>{
     compile.call(material,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('float baseWet =',`
       float panelX = min(abs(P.x-51.5),abs(P.x+50.0));
       if (uUnifyMode < 0.5 && abs(P.z)<34.5 && P.y<3.41
-          && panelX < (P.y>0.501 ? 0.2 : 0.54) && P.y>0.04) {
+          && panelX < (P.y>0.501 ? 0.2 : 0.54) && (P.y>.04 || aN.y<.01)) {
         float seam = abs(mod(P.z+0.75,1.5)-0.75);
         float runnel = 1.0-smoothstep(0.0,0.034+0.15*streak+0.05*n2.a,seam);
         float splash = 1.0-smoothstep(0.0,0.045+0.32*n2.a,abs(P.y-0.5));
         splash *= 1.0-smoothstep(0.16,0.31+0.2*n2.r,panelX);
         float toe = (1.0-smoothstep(.07,.13+.17*n2.g,P.y))*smoothstep(.39,.46,panelX);
         float stain = clamp(0.56*runnel+0.61*splash+0.23*streak+0.63*toe,0.0,0.89);
-        if (P.y>0.5) diffuseColor.rgb *= ${dirty?'vec3(1.24,1.32,1.45)':'vec3(0.84,0.83,0.81)'};
         diffuseColor.rgb *= mix(vec3(1.0),vec3(0.28,0.33,0.23),stain);
+        ${dirty ? `
+        // Match the coarser scan to the stem. Keep the foot darker.
+        diffuseColor.rgb *= P.y<=.5 ? vec3(1.10,1.23,1.72) : vec3(1.25,1.40,1.96);` : `
+        if (P.y>.5) {
+          float batch = fract(floor(P.z/1.5)*.38197);
+          diffuseColor.rgb *= vec3(.82,.81,.79)*(.944+.112*batch);
+        }
+        // Two faint rows of plugged form ties, then darker paired
+        // handling sockets under the crown. Keep both faces registered.
+        if (panelX > .115 && P.y>.51 && aN.x>.99 && abs(seam-.248)<.05) {
+          vec2 d = vec2(seam-.248,mod(P.y-.552,1.056)-.528);
+          float topRow = step(3.,P.y);
+          float r = mix(.0105,.020,topRow);
+          float w = .001 + .58*exp2(lod-9.);
+          float l = length(d);
+          float coverage = 1.-smoothstep(r-w,r+w,l);
+          float lip = 1.-smoothstep(r*.64-w,r*.64+w,l);
+          float edge = clamp(d.y/r,-1.,1.);
+          diffuseColor.rgb *= 1.-(1.-smoothstep(r*.65,2.*r,w))
+            * (coverage*(.24+.27*topRow+edge*.3)+lip*(.04+.32*topRow-edge*.3));
+        }`}
         streak = max(streak,stain);
       }
       float baseWet =`);
@@ -381,7 +409,7 @@ function lightFeed(level,layer,box,inset) {
   // Reflective tape on the two sides facing approaching traffic.
   for(const s of sides) {
     level.decalA('tape',new THREE.Vector3(x,0.321,z+s*0.25),new THREE.Vector3(0,0,s),
-      0.47,0.178,0,{lift:0.005,flip:s<0});
+      0.427,0.066,0,{lift:0.005,flip:s<0});
     // The wall closes the back of the keep-clear marking.
     const stripe=(u,v,len,angle)=>layer.add(new THREE.PlaneGeometry(0.097,len)
       .rotateX(-Math.PI/2).rotateY(angle).translate(x+u,0.024,z+v),0xe1b34e);

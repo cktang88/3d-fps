@@ -24,3 +24,24 @@ test('crack decals keep bilinear taps off the neighboring scorch and tape rows t
   const { uv } = tape.attributes;
   assert.equal((uv.getY(0) - uv.getY(2)) * size, DECAL_ATLAS.rects.tape[3] - 3);
 });
+
+test('long tape follows the roll pitch through a corner, a stair and the loading dock', () => {
+  const level = new Level({ mapId:'depot' },{ get:key=>key });
+  const { size,rects:{ tape:[x,,width] } } = DECAL_ATLAS;
+  for (const flip of [false,true]) for (const [w,h] of [[.427,.066],[1.8,.052],[5.8,.076]]) {
+    const {attributes:{position,uv}}=level.groundDecal('tape',0,0,w,h,0,{flip});
+    const sign=flip ? -1 : 1;
+    let edge=-w/2;
+    for(let i=0;i<uv.count;i+=4) {
+      const a=i+Number(flip), b=i+1-Number(flip);
+      const l=position.getX(a)*sign, r=position.getX(b)*sign;
+      assert(Math.abs(l-edge)<1e-6 && r>l,'continuous section');
+      const u=uv.getX(a)*size, v=uv.getX(b)*size;
+      assert(u>=x+32 && v<=x+width-32);
+      assert(Math.abs((v-u)/(r-l)-61/h)<.002,'square texels');
+      if(i+4<uv.count) assert.equal((v-u)%64,0,'join on complete chevron');
+      edge=r;
+    }
+    assert(Math.abs(w/2-edge)<1e-6);
+  }
+});

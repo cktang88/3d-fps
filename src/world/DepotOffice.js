@@ -3,15 +3,14 @@ import { forms, officePaper, fileIndex, labelRect, trackDisplay } from './DepotS
 import { inputDevices, legends } from './DepotInput.js';
 import { officeHardware } from './DepotDispatch.js';
 
-// The room numbers on the street match the destination side of the door.
-// A driver coming from the yard needs Check-in. Operations staff take the
-// second entrance straight to the stairs. The rear door is the records room.
+// Drivers use the public entrance. The other canopy faces the staff stairs.
+// Dispatch and shipping have separate side exits onto the yard.
 export const officeDoors = [
-  { x:-2.4, z:32, outside:Math.PI, room:2, canopy:-1 },
-  { x:5.7, z:32, outside:Math.PI, room:7, canopy:-1 },
-  { x:-9.5, z:44, outside:0, room:1, canopy:1 },
-  { x:-14, z:35.5, outside:-Math.PI/2, room:0 },
-  { x:10, z:42, outside:Math.PI/2, room:3 },
+  { x:-2.4, z:32, outside:Math.PI, checkIn:true, canopy:-1 },
+  { x:5.7, z:32, outside:Math.PI, canopy:-1 },
+  { x:-9.5, z:44, outside:0, canopy:1 },
+  { x:-14, z:35.5, outside:-Math.PI/2 },
+  { x:10, z:42, outside:Math.PI/2 },
 ];
 
 // Local X is the worker's right, positive Z runs toward their chair.
@@ -41,16 +40,15 @@ export function officeCanopies(level, solid, box) {
     solid.box(x,3.467,z+s*2.615,4.77,.042,.15,0x738587,'metal',.008);
     for (const k of [-1,1]) {
       const u=x+k*2.05;
-      solid.box(u,2.89,z+s*.204,.16,1.23,.105,0x344049,'metal',.009);
-      solid.rod([u,2.4,z+s*.25],[u,3.24,z+s*2.39],.047,0x899594,'metal');
-      solid.box(u,3.27,z+s*1.41,.12,.14,2.38,0x556f72,'paint');
-      for (const y of [2.34,2.56,3.19]) solid.bolt(u,y,z+s*.258,.026,0x99a29f,0,0,s);
+      solid.box(u,2.89,z+s*.173,.112,1.23,.047,0x344049,'metal',.004);
+      solid.rod([u,2.4,z+s*.192],[u,3.24,z+s*2.39],.024,0x899594,'metal');
+      solid.box(u,3.296,z+s*1.41,.067,.094,2.38,0x556f72,'paint');
+      for (const y of [2.34,2.56,3.19]) solid.bolt(u,y,z+s*.198,.012,0x99a29f,0,0,s);
     }
-    // The visitor sees the room plate on the fascia. A single weatherproof
-    // fitting lights the threshold from just behind it.
+    // One weatherproof fitting behind the fascia lights each threshold.
     solid.box(x,3.296,z+s*1.25,1.16,.09,.16,0x4d5658,'metal',.015);
     box(0xeee5cf,x,3.237,z+s*1.25,1.06,.031,.129,0,true);
-    solid.rod([x+.47,3.31,z+s*.15],[x+.47,3.31,z+s*1.25],.014,0x68726f);
+    solid.rod([x+.47,3.31,z+s*.15],[x+.47,3.31,z+s*1.25],.010,0x68726f);
   }
 }
 

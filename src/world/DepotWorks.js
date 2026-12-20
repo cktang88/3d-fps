@@ -83,7 +83,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       // Continue the garden wall around the end of the loading dock.
       level.wall(wall, a + 0.17, s, b - 0.17, s, 0, h, 0.31,
         [{ at: 35 - a - 0.17, w: 2.6, y0: 0, y1: 2.85 }], gate);
-      level.groundDecal('tape', 35, s - 0.49, 2.68, 0.14, 0, { y: 0.036 });
+      level.groundDecal('tape', 35, s - 0.49, 2.68, 0.076, 0, { y: 0.036 });
     }
     const depth = repair ? 8.55 : 6.63;
     const divider = front - dir * (depth / 2 + 0.17);

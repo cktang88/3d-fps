@@ -4,6 +4,7 @@ import { Matrix4, Vector3 } from 'three';
 import { drySide, drySideProfile, imprint, pressFinish, smoothRail } from '../../src/world/ContainerSkin.js';
 import { dryHeight, leafFrame, locks } from '../../src/world/DepotContainer.js';
 import { freightSerial } from '../../src/world/DepotStencils.js';
+import { rackLabel } from '../../src/world/DepotDetail.js';
 import { Level } from '../../src/world/Level.js';
 import { doorStation, emergencyStop, lampSwitch } from '../../src/world/DepotControls.js';
 
@@ -172,4 +173,17 @@ test('door scan follows five horizontal folds and opposite linings can age separ
   assert.deepEqual(a.attributes.position.array,b.attributes.position.array);
   a.dispose();
   b.dispose();
+});
+
+test('the twelve pick positions have unique labels beside the gauge and outside the enamel plates',()=>{
+  const codes=new Set(), cells=[];
+  for(let row=0;row<6;row++) for(const side of [-1,1]) {
+    const {code,u,v}=rackLabel(row,side);
+    assert.equal(code, (row<3?'A':'B')+(1+row%3)+(side<0?'1':'2'));
+    assert(u>=292 && u+100<=510 && v>=324 && v+46<=636);
+    assert(cells.every(([a,b])=>Math.abs(a-u)>=104 || Math.abs(b-v)>=50));
+    cells.push([u,v]);
+    codes.add(code);
+  }
+  assert.equal(codes.size,12);
 });

@@ -9,7 +9,9 @@
 - [x] Check the handles, straps, bearings and clearances at player height.
 - [x] Recess the fittings behind the casting plane and test the sweep of both the gear and the hinges.
 - [x] Verify the stencil clearances, run the freight tests and measure draw cost.
-- [ ] Review fresh lit views after the lighting update.
+- [x] Measure the lit handle silhouettes in the two matched 1080p cameras. Check the open leaf and sill at standing height.
+- [x] Cross-check those apparent sizes and the bearing seats at native 2160p.
+- [ ] Check the remaining 2160p close-ups of the pins, keepers and reverse of the open leaf.
 
 ## Reference measurements
 
@@ -43,7 +45,7 @@ The two rods on each leaf are 159 and 609 mm from the seam. I used the white WTP
 - All 18 tests in the door, freight and corner suites passed. The door tests cast rays through the actual triangles with the frame rotated and raised one container. Both door states, end beams, panel seats, fork gaps, grip thickness and pins are covered. For each triangle in the three door and two side markings a ray from the centre measured the expected 1.8 mm spacing from the steel.
 - A one-degree sweep checks the mechanism from locked to released and then opens the leaf through 90°. This is a geometric check of two static poses. No gameplay, colliders, navigation, animation or interaction changed.
 - All 54 Depot lane runs at 60 Hz passed over 174,139 frames. Navigation remained `e01af329`. The visibility target set after shadow consolidation and draw preparation stayed at 380 entries with hash `787418d6`.
-- I checked both shapes in untextured 1920 × 1080 projections. At 265 mm along the outer handle on the left, the projected height of its front face dropped from 25.0 to 10.6 px in `seal`, 12.7 to 7.0 px in `cargoEnd` and 62.0 to 19.9 px in `doorGrip`. Moving the handle lower and farther outboard also changes its angle to the camera. The final lit views still need review.
+- I checked both shapes in untextured 1920 × 1080 projections. At 265 mm along the outer handle on the left, the projected height of its front face dropped from 25.0 to 10.6 px in `seal`, 12.7 to 7.0 px in `cargoEnd` and 62.0 to 19.9 px in `doorGrip`. Moving the handle lower and farther outboard also changes its angle to the camera.
 - The first threshold camera overlapped a collider. The corrected `doorSill` faces down at the four fingers on the frame. All twelve camera positions below pass `Player.canStand()`. Separately, a 525-position sweep around the old `cargo` camera found a stable position at (36.4, 0, 11.64) with the same aim point. All 25 samples in a 200 × 200 mm square passed the standing check.
 
 | Sweep measurement | Smallest sampled margin |
@@ -68,6 +70,21 @@ The two rods on each leaf are 159 and 609 mm from the seam. I used the white WTP
 | Single-range fallback triangles over 20 views | 2,623,686 | 2,806,742 |
 
 The first pass used 2,392 triangles per unit. Simplifying the castings and fasteners and dropping buried faces saved 19,072 triangles over that version. The final change adds 3.93% to the static level and 4.87% to submitted detail triangles in the prepared sample. The level still has 172 meshes. `map_detail` found no bad normals, collapsed UVs on visible triangles or lost geometry. The prepared sample uses `consolidateStaticShadows` and `prepareDrawRanges` on the loaded Depot. For the standard map and inspection cameras at 66° and 19° vertical fields of view it sums the lengths returned by `drawRuns` for in-frustum detail meshes. These counters describe geometry only. Frame timings depend on the renderer and hardware.
+
+## Matched in-game views
+
+The earlier run `1797757727171_maps_depotPhoto1080` used build `1797760281212`. The next run `1797761686063_maps_depotPhoto1080` loaded build `1797770835191`, which already contained the final rod spacing and recessed hardware. Both used High, Mirrorless, clear daylight and native 1920 × 1080. The two standard views retained their exact standing eye positions, aim and 95° horizontal field of view.
+
+| Camera | Standing eye (m) | Front face, earlier → revised | Lit silhouette, earlier → revised | Angle at the eye, earlier → revised |
+| --- | --- | ---: | ---: | ---: |
+| `seal` | (37.16, 1.67, 15.50) | 25.0 → 10.6 px | 31.2 → 14.7 px | 1.99° → 0.85° |
+| `cargoEnd` | (38.51, 1.67, 14.18) | 12.7 → 7.0 px | 14.2 → 8.6 px | 0.89° → 0.51° |
+
+The front face is the projected height of the steel. The lit silhouette includes the underside and blended edge pixels. I projected a 36 mm wide strip across each grip, sampled 49 columns and took the median of each colour channel across the strip. A scan in 0.25 mm steps found both crossings halfway between the grip's and panel's median redness, measured as `(R−G)/(R+G+1)`. The angle is between the two camera rays through those crossings. Pixel widths are estimates, especially at the more distant camera.
+
+At both distances the two handles remain separate from the bearing feet. The close view distinguishes the handle pivot from the retainer over the grip. The open-door view shows the bearings against each pressing and the four receivers remain on the sill. All six revised cameras passed the standing and native-resolution checks. This run used a 57° `doorGrip` at (36.91, 1.67, 15.56), so its measured 26.5 px silhouette is specific to that view. The tighter 54° camera below is for follow-up inspection.
+
+At 3840 × 2160, `1797761686198_maps_depotPhoto2160` on build `1797771069431` repeated `seal` and the same 57° `doorGrip`. The silhouettes measured 28.1 and 52.5 px, or 0.81° and 0.82°. The largest difference from 1080p was 0.04°. The side view showed the strap meeting the barrel, and the open leaf showed both bearing feet seated. At this magnification the four-sided fasteners looked pointed and square. The grip dimensions and the shape of the fastener heads need separate checks.
 
 ## Reproduction
 

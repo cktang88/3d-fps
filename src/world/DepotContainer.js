@@ -89,8 +89,10 @@ export function depotContainer(level, x, z, rot, color, y, open) {
         beam(2.912,1.295,k*1.144,.066,2.354,.050);
         beam(2.981,1.295,k*1.1635,.078,2.354,.011);
       } else beam(-2.987,1.295,k*1.144,.066,2.354,.050);
-      beam(e*2.933,e<0 ? .139 : .1385,k*1.111,.176,e<0 ? .044 : .043,.119);
-      beam(e*2.933,e<0 ? 2.462 : 2.4625,k*1.111,.176,e<0 ? .022 : .021,.119);
+      // Both welded returns stand 1 mm above the tread. A flush face
+      // here raced the threshold when looking back through an open box.
+      beam(e*2.933,.139,k*1.111,.176,.044,.119);
+      beam(e*2.933,2.462,k*1.111,.176,.022,.119);
     }
     // Leave room for the turning cams on the locking end. The inboard
     // edge remains under the floorboards and the cap at the roof.
@@ -104,7 +106,9 @@ export function depotContainer(level, x, z, rot, color, y, open) {
   // Leave the fork pockets open in the render mesh, and the original
   // walkable collider at floor height. The boards have a steel edge.
   level.box('woodDark',...at(0,.08,0),5.96,.16,2.34,{rot,map:false,render:false});
-  level.box('woodDark',...at(0,.146,0),5.76,.028,2.35,{...nc,uv:2});
+  // Recess the boards 1 mm under the loading lip. The physical
+  // walking surface keeps its established height for step detection.
+  level.box('woodDark',...at(0,.145,0),5.76,.028,2.35,{...nc,uv:2});
   level.box(skin,...at(-3,1.295,0),.06,dryHeight,2.44,collider);
   panel(backPanel(seed).rotateY(-right).translate(-2.975,sill+opening/2,0));
   if (open) panel(inside(backPanel(seed)).rotateY(-right).translate(-2.973,sill+opening/2,0),'containerWhite');
@@ -192,7 +196,9 @@ export function locks(layer, {world,open,enamel=0x797d76}) {
     }
 
     for (const i of sides) {
-      if (i===-k) gasket(566*i,1146,28,12,2292,15);
+      // The hinge-side lip returns over the edge of the box section.
+      // At 12 mm the rubber and the steel shared their outside face.
+      if (i===-k) gasket(566*i,1146,28,15,2292,15);
       else gasket(575*i,1146,10,15,2292,35);
       gasket(0,1146+i*1140,5,1145,12,18);
       // From the centre seam the two shafts are 159 and 609 mm away.

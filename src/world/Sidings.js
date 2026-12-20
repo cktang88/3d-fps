@@ -36,7 +36,6 @@ export function buildSidings(level) {
       box('brick', split + w / 2, low + 0.1 + i * 0.2, z, w, 0.2, 0.32, trim);
     }
     level.beam('woodDark', v(split - 0.4, 3.08, z), v(split + 1.95, low + 0.17, z), 0.16, 0.2);
-    mark(north ? 'graf7' : 'graf12', v(split - 1.5, 1.46, z + side * 0.18), v(0, 0, side), 2.32, 2.18);
 
     const end = north ? -17.8 : -18.4, road = north ? -13.8 : 22.6;
     wing('concreteDirty', -25.6, end, road, 3.2);
@@ -72,7 +71,6 @@ export function buildSidings(level) {
       turn('concreteWall', a, z, -38, h);
       turn('concreteWall', b, -47, z, 3.14);
     }
-    mark(west ? 'graf2' : 'graf9', v(b - 3, 1.92, z - side * 0.22), v(0, 0, -side), 2.06, 2.06);
     const link = west ? -43.5 : -40.5, x = west ? -30.5 : 29.5;
     wing('concreteWall', west ? -28 : 18, west ? -18 : 27, link, h);
     box('metalPainted', x, 3.63, link, 5.04, 0.52, 0.78, overhead);
@@ -88,7 +86,6 @@ export function buildSidings(level) {
   turn('concreteDirty', -23, 37.7, 41, 3.15);
   wing('concreteDirty', 24.5, 30, 41, 3.15);
   turn('concreteDirty', 24.5, 41, 45, 3.15);
-  mark('graf5', v(-29.4, 1.62, 40.78), v(0, 0, -1), 2.5, 2.5);
   mark('leak0', v(27.8, 1.86, 40.78), v(0, 0, -1), 1.52, 2.45);
   for (const west of [true, false]) {
     const x = west ? -43 : 43, z = west ? 44 : 41, side = west ? 1 : -1;

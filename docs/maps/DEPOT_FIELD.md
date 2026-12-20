@@ -6,7 +6,7 @@ Walk from the open yard into the two-storey office. Check the room from the driv
 
 | Stop | Someone needs to | Evidence in the space |
 | --- | --- | --- |
-| Yard | Find the right door without crossing a loading lane twice | The room plate faces the approach. Rain stops at the canopy. Both braces meet brick beyond the window and jamb. One weatherproof light sits behind the fascia. |
+| Yard | Find the right door without crossing a loading lane twice | The driver check-in plate faces the approach. Rain stops at the canopy. Both braces meet brick beyond the window and jamb. One weatherproof light sits behind the fascia. |
 | Check-in | Hand in a waybill and sign in | Blank arrival form, clip and pen within reach of the driver. Scanner faces the clerk. The clerk can read the register without showing it to the queue. Collection next door has pickup binders by surname. |
 | Dispatch | Hold an unsafe movement | The register shows lot 024 held for switch 203 on the transfer line. Staff see the same hold on the noticeboard, control display and handover sheet. Follow the position of 203 to the second column of the wall diagram. |
 | Control and radio | Read back the order | The desk radio is on yard channel 02. The handset rests in its cradle beside the channel log. The keys and speaker remain matte beside the illuminated display. |
@@ -57,4 +57,40 @@ node tools/qa/workplaces.mjs depot files logbook handover cup printing driverCop
 node tools/qa/traverse.mjs checkin --stride=10
 node tools/qa/traverse.mjs stairs --stride=10
 node tools/qa/traverse.mjs breach --time=day --stride=8
+```
+
+## Marks that earn their space
+
+Walk in along the canopy line. There used to be five exterior labels and 18 more room labels inside, even where a wall had no entrance. Two [small plates](../../src/world/DepotSigns.js) now do the work. The 560 × 123 mm plate sits on the check-in fascia. From the public counter the 224 × 79 mm staff plate is beside the jamb at a centre height of 1.536 m. Follow the driver back to the street and the clerk to the stairs. The 1.16 × 0.508 m sheets in Dispatch and Briefing are operating diagrams. Only Dispatch carries the handwritten change.
+
+Each of the five ways out has an illuminated insert facing the people leaving. A 342 × 201 × 44 mm housing replaces the 760 × 300 × 90 mm box. [OSHA 1910.37(b)(7)](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.37) gives a useful scale reference of 152.4 mm letters and 19.05 mm principal strokes. The insert uses 154 and 20 mm respectively. The [US Access Board sign guide](https://www.access-board.gov/ada/guides/chapter-7-signs/) illustrates the benefit of placing a plate beside the opening where a person can read it. Those are design references for a fictional yard. No accessibility or life safety certification is implied.
+
+* Follow the route sheet to **06 PARCELS**. This identifies the building. The two **07 RECEIVING** faces address separate approaches to the same hall. The shutter beneath gets no additional building number.
+* Inspect both sides of each rack at picking height. The old label appeared five times over about 1.6 m of white paper. Each of the twelve positions from A11 to B32 now has one 105 × 46 mm label on either side with the same Code 39 payload. Check the quiet margin and the recessed shelf below the cartons.
+* Inspect the lip of the dock from the side. A 76 mm strip along the 5.8 m edge replaces the 180 mm strip. The tape now repeats at a constant physical pitch with 45° cuts, including partial repeats at the ends. Across the yard, removing marks without a corresponding step or hazard reduces the count from 45 to 31 and their bounding area from 9.93 to 3.61 m². The transfer hall alone went from 26 to 14. The 33 decorative wall tags are gone.
+* Walk through an open container. At its mouth a board is recessed 1 mm below the threshold. The steel at each end of the frame stands 1 mm proud. From prone, look back at the top return. Previously the flush underside fought the header. The same extended survey of 525 eyes went from 97 visible overlapping face pairs across Depot to seven remaining at these headers, then zero. Include the [precast returns](DEPOT_BARRIERS.md) and [air controls](DEPOT_AIR.md) on the way back.
+
+The [plate check](../../tools/qa/depot_plates.mjs) checks backing and a clear approach across the printed face. It reports four office faces including the two diagrams (1.264 m²), ten freight faces (2.268 m²) and separately checks all five exit housings. These are printed surface areas, independent of camera angle. Shelf stickers, control legends and packing slips have their own tests.
+
+```sh
+node tools/qa/depot_plates.mjs
+node tools/qa/map_overlap.mjs depot --extended --check
+node --test tools/qa/depot_{office,freight,barriers,corners}.test.mjs tools/qa/decal_atlas.test.mjs
+```
+
+## Warehouse shutter from both approaches
+
+The modern loading dock photo above shows why an incoming driver needs a distinct dock identifier. At this opening the large 07 and bars repeated on both faces of a movable curtain. With 166 texels per metre across the laths and 19 per 105 mm course, each mark spanned roughly 1.20 × 0.77 m across the digits and 4.82 m including the bars. The paint and its raised outline have been removed. The descending edge keeps its contrasting stripe. The rubber seal still marks the 3.58 m clearance.
+
+- [x] Compare two Blender 4.3.2 exports of the plain curtain. The authored sRGB values after weathering averaged (64.4, 91.7, 100.4) in the laths. Linearizing them before writing to a byte image produced decoded WebP means of (13.8, 27.7, 33.3). Writing sRGB once produced (64.2, 91.9, 100.5). Across all channels of the 1024 × 512 sheet the mean absolute 8-bit error fell from 57.30 to 4.18. These measure the texture before lighting.
+- [x] Run the [generator](../../tools/blender/build_bay_shutter.py) and clean the end caps. Compare all 2,370 indexed corners to the old 790-triangle GLB. Largest coordinate change was 0.000112 mm, with unchanged UVs, tangents, normals and packed roughness and metallic texture. Vertex welding used 1,369 records instead of 1,370. The regenerated file grew from 170,652 to 217,068 bytes.
+- [x] Decode the shipped WebP in the [shutter test](../../tools/qa/depot_shutter.test.mjs). The cream ink test dropped from 7.54% of the lath patch to zero. In the lower strip 43.8% of the pixels classify as yellow and 47.2% as dark. The remainder includes scuffs, rivets and softened edges.
+- [ ] Check the outside and inside of the opening after relighting. Check the material under the rain hood, the jambs against the wall and whether the stripe is confined to the lower rail at a distance.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/blender/build_bay_shutter.py
+node tools/perf/clean_prop_faces.mjs --write bay_shutter
+node --test tools/qa/depot_shutter.test.mjs
+node tools/qa/map_photo.mjs depot warehouse eastcourt --native=1080 --camera=mirrorless
+node tools/qa/map_photo.mjs depot eastBay westBay --study --native=1080 --camera=mirrorless
 ```

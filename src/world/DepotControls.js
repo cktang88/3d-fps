@@ -164,26 +164,61 @@ export function airDrop(layer, inset, place, panel) {
   pin([0,18],[0,32],31,black,'powder',16,26);
   pin([0,31],[0,55],21,black,'powder',16);
   pin([0,47],[0,54],25,iron,'metal',12);
-  pin([0,55],[0,90],21,black,'powder',20);
-  pin([0,57],[0,60],21.6,0x383e3f,'powder',20);
-  pin([0,89],[0,92],21,black,'powder',20,19);
-  for(let j=0;j<12;j++) {
-    const a=j*Math.PI/6;
-    layer.box(...at(21*Math.sin(a),76,axis-21*Math.cos(a)),.0022,.026,.003,black,'powder',0,-a);
-  }
-  // Open slots in the guard reveal the smoke-coloured sediment bowl.
-  pin([0,-119],[0,-32],25,0x4c4c42,'laminate',16);
-  pin([0,-49],[0,-34],29,casting,'powder',20);
-  for(let j=0;j<6;j++) {
-    const start=j*Math.PI/3+.084;
-    layer.add(new THREE.CylinderGeometry(.029,.029,.066,4,1,true,start,Math.PI/3-.168)
-      .translate(...at(0,-81)),casting,'powder');
-    for(const a of [start,start+Math.PI/3-.168]) {
-      layer.box(...at(27*Math.cos(a),-81,axis-27*Math.sin(a)),.004,.066,.0009,casting,'powder',0,a-Math.PI/2);
+  // The moulded grip has shallow flutes fading into a rounded shoulder.
+  // A thin lock collar sits between the grip and the threaded neck.
+  pin([0,54],[0,60],19.5,black,'powder',20);
+  pin([0,57],[0,59.5],20.8,0x535757,'powder',24);
+  const gripSteps=48;
+  const profile=[[92,17,0],[91,18.7,.25],[89,19,.95],[62,19,.95],[59,19,0]];
+  const grip=new THREE.CylinderGeometry(17,19,33,gripSteps,profile.length-1).translate(0,75.5,0);
+  for(const [row,[height,radius,relief]] of profile.entries()) {
+    for(let i=0;i<=gripSteps;i++) {
+      const a=2*i*Math.PI/gripSteps, r=radius+(i%4===0?relief:0);
+      grip.attributes.position.setXYZ(row*(gripSteps+1)+i,Math.sin(a)*r,height,Math.cos(a)*r);
     }
   }
-  pin([0,-120],[0,-113],29,casting,'powder',20);
-  pin([0,-133],[0,-119],12,casting,'powder',20,29);
+  // Put the cylindrical seam on the back, away from the aisle.
+  grip.computeVertexNormals();
+  grip.scale(.001,.001,.001).rotateY(Math.PI/2).translate(...at(0,0));
+  layer.add(grip,0x353b3c,'powder');
+
+  // The short inspection window exposes the filter. Four openings
+  // facing 45° either side show condensate below the element.
+  pin([0,-121],[0,-61],20,0x5d605d,'laminate',20);
+  pin([0,-62],[0,-33],21,0x262621,'laminate',20);
+  pin([0,-60],[0,-58],21.5,0x3a3b35,'laminate',20);
+  pin([0,-97],[0,-94],20.8,black,'powder',20);
+  const ring=(points,n,angle=0,span=Math.PI*2)=>new THREE.LatheGeometry(
+    points.map(([r,y])=>new THREE.Vector2(r/1000,y/1000)),n,angle,span);
+
+  // Use the same 32 divisions for the base, shell and returns so the
+  // 3 mm edges meet the curved casting without gaps at the windows.
+  const step=Math.PI/16;
+  const shell=(points,a=0,b=32)=>layer.add(
+    ring(points,b-a,a*step-Math.PI/2,(b-a)*step).translate(...at(0,0)),casting,'powder');
+  shell([[6,-133],[16,-132],[26,-128],[29.5,-124],[30,-119],[30,-114]]);
+  const web=(a,b,low,high)=>{
+    shell([[30,low],[30,high]],a,b);
+    shell([[27,high],[27,low]],a,b);
+  };
+  web(-3,3,-114,-66);
+  web(-3,-2,-66,-42);
+  web(2,3,-66,-42);
+  for(let j=8;j<32;j+=8) web(j-3,j+3,-114,-42);
+  web(2,30,-42,-34);
+  const opening=(a,b,low,high)=>{
+    shell([[30,low],[27,low]],a,b);
+    if(high<-34) shell([[27,high],[30,high]],a,b);
+    for(const edge of [a,b]) {
+      const t=edge*step;
+      layer.add(new THREE.PlaneGeometry(.003,(high-low)/1000)
+        .rotateY(t+(edge===a?0:Math.PI))
+        .translate(...at(28.5*Math.sin(t),(high+low)/2,axis+28.5*Math.cos(t))),casting,'powder');
+    }
+  };
+  opening(-2,2,-66,-34);
+  for(let j=4;j<32;j+=8) opening(j-1,j+1,-114,-42);
+  shell([[27,-114],[19,-114]]);
   pin([0,-144],[0,-132],7,black,'powder',8);
   pin([0,-147],[0,-142],8.5,brass,'metal',8);
 
@@ -192,10 +227,19 @@ export function airDrop(layer, inset, place, panel) {
   nut([0,0,158],[0,0,176],14,brass);
   pin([0,0,172.5],[0,0,197],25.4,0x999f9d,'stainless',36);
   pin([0,0,196.8],[0,0,198],24.5,black,'powder',36);
-  const rim=new THREE.LatheGeometry([
+  // Turn the grain with the rolled lip. Six complete turns around
+  // the circumference, 28 mm per repeat measured along the fold.
+  const fold=[
     [25.2,195.5],[27,196.7],[27.5,198],[27.5,201],[26.3,202.5],
     [24.5,202.5],[23.2,201.5],[22.9,200],[22.9,197.7],
-  ].map(([r,d])=>new THREE.Vector2(r/1000,d/1000)),36);
+  ];
+  const turns=6, divisions=64, rim=ring(fold,divisions);
+  let arc=0;
+  for(const [j,[r,y]] of fold.entries()) {
+    if(j) arc+=Math.hypot(r-fold[j-1][0],y-fold[j-1][1]);
+    for(let i=0;i<=divisions;i++) rim.attributes.uv.setXY(i*fold.length+j,turns*i/divisions,arc/28);
+  }
+  rim.userData.detailUV=true;
   layer.add(rim.rotateZ(Math.PI/2).translate(...at(0,0,0)),0xe1e2df,'stainless');
   inset(...at(0,0,198.25),.047,.047,32,352,256,256,-Math.PI/2,0,true,true);
   for(const x of [-2.7,2.7]) pin([x,-9.5,197.9],[x,-9.5,198.7],.96,zinc,'metal',8);

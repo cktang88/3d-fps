@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Mesh, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
 import { airDrop } from '../../src/world/DepotControls.js';
 import { printGeometry } from '../../src/world/DepotDetail.js';
-import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { combineDetail, DetailLayer } from '../../src/world/DetailLayer.js';
 import { inputDevices, keys, mouseShell, pitch } from '../../src/world/DepotInput.js';
 import { terminalCell, terminals } from '../../src/world/DepotTerminal.js';
 import { Materials } from '../../src/world/Materials.js';
@@ -226,7 +226,7 @@ function airStation() {
     face=dial.clone().rotateX(pitch).rotateY(yaw).translate(x,y,z);
   },place,panel);
   const parts=[...layer.batches.values()].flat().map(p=>p.geometry);
-  return {dial,face,sheet,parts};
+  return {dial,face,sheet,parts,stainless:layer.batches.get('stainless')};
 }
 
 test('all regulator triangles sample only the scale, including the closing seam', () => {
@@ -267,6 +267,64 @@ test('the 6.3 bar needle and spindle sit between the printed scale and the rolle
     const rim=probe(s*25.5,0);
     assert.ok(rim.depth>pivot.depth && Math.abs(rim.depth-paper.depth-4.25)<.1);
     assert.ok(probe(s*28,0).depth<paper.depth-20);
+  }
+});
+
+test('the rolled gauge lip keeps its circumferential grain through batching', () => {
+  const {stainless}=airStation();
+  const rim=stainless.find(({geometry})=>geometry.userData.detailUV);
+  assert.ok(rim);
+  const g=rim.geometry, {uv,position}=g.attributes;
+  const {segments,points}=g.parameters;
+  // Bound the deviation from a circle in the closest 1080p inspection.
+  assert.ok(466.9/2*(1-Math.cos(Math.PI/segments))<.3);
+  const point=i=>new Vector3().fromBufferAttribute(position,i);
+  for(let i=0;i<position.count;i++) {
+    const row=i%points.length;
+    assert.equal(uv.getY(i),uv.getY(row));
+    assert.equal(uv.getX(i),6*Math.floor(i/points.length)/segments);
+    if(row) {
+      const length=point(i).distanceTo(point(i-1));
+      assert.ok(Math.abs(length-.028*(uv.getY(i)-uv.getY(i-1)))<.000006);
+    }
+  }
+  const batch=combineDetail([rim],'stainless');
+  for(let i=0;i<g.index.count;i++) {
+    const a=g.index.getX(i), b=batch.index.getX(i);
+    assert.equal(batch.attributes.uv.getX(b),uv.getX(a));
+    assert.equal(batch.attributes.uv.getY(b),uv.getY(a));
+  }
+});
+
+test('the regulator grip has twelve flutes and the cast guard exposes the filter and bowl', () => {
+  const meshes=airStation().parts.map(g=>new Mesh(g));
+  const ray=new Raycaster();
+  // Measure the visible radius from just outside the body in millimetres.
+  function radius(degrees,y) {
+    const a=degrees*Math.PI/180, inward=new Vector3(Math.cos(a),0,-Math.sin(a));
+    const axis=new Vector3(-39.887,1.747+y/1000,-31.175);
+    ray.set(axis.addScaledVector(inward,-.055),inward);
+    return 55-1000*ray.intersectObjects(meshes,false)[0].distance;
+  }
+  for(let a=0;a<360;a+=30) {
+    assert.ok(Math.abs(radius(a,76)-19.95)<.05);
+    assert.ok(Math.abs(radius(a+15,76)-19)<.05);
+    assert.ok(radius(a,91.5)<18.4);
+  }
+  for(const side of [-1,1]) {
+    assert.ok(radius(side*22,-50)<21.1);
+    assert.ok(radius(side*23,-50)>29.8);
+  }
+  assert.ok(radius(0,-67)>29.8);
+  for(let a=45;a<360;a+=90) {
+    for(const y of [-43,-82,-113]) {
+      for(const side of [-1,1]) {
+        const inside=radius(a+side*10,y);
+        assert.ok(inside>19.5 && inside<21.1);
+        assert.ok(radius(a+side*12,y)>29.8);
+      }
+    }
+    for(const y of [-41,-115]) assert.ok(radius(a,y)>29.8);
   }
 });
 
