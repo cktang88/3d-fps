@@ -183,6 +183,7 @@ CPU work every time you move. See [FastRender measurements and comparison settin
   times, main-thread time, GPU time per pass (where
   `EXT_disjoint_timer_query_webgl2` exists), draw calls and shader programs. *Copy results* gives a plain-text table
   for bug reports. Press **Esc** to cancel a running benchmark.
+  You can also [compare FastRender modes on the same five views](docs/PERF.md#compare-on-a-graphics-card).
 - Budgets and measurements: [`docs/PERF.md`](docs/PERF.md).
 
 ## Features

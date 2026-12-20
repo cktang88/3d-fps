@@ -51,6 +51,20 @@ export const BENCH_STEPS = [
 
 const size = s => s ? `${s.w}x${s.h}` : 'unknown';
 
+// Keep the ordinary feature tour unchanged. Compare moving cameras without
+// gl.readPixels or a page reload. Repeat the reference to expose timing drift.
+const FAST_RENDER_STEPS = [
+  { name: 'FastRender off', enabled: false },
+  { name: 'Batching only', enabled: true, cullClusters: false },
+  { name: 'Batching + group culling (default)', enabled: true },
+  { name: 'Default + triangle filtering', enabled: true, triangles: true },
+  { name: 'FastRender off (repeat)', enabled: false },
+];
+
+function fastRenderOptions({ enabled, batch, cullClusters, triangles }) {
+  return { enabled, batch, cullClusters, triangles };
+}
+
 function overlay() {
   let el = document.getElementById('gfxBench');
   if (!el) {
@@ -78,6 +92,7 @@ function summarize(samples, tour) {
     p90: round(p90), p10Fps: p90 > 0 && n >= 10 ? +(1000 / p90).toFixed(1) : null,
     p99: round(sorted[Math.floor(n * 0.99)].ms), maxMs: round(sorted.at(-1).ms),
     fps: ms ? +(1000 / ms).toFixed(1) : null, cpuMs: round(mean('cpuMs')), calls: Math.round(mean('calls')),
+    triangles: Math.round(mean('triangles')),
     over50: samples.filter(s => s.ms > 50).length, over250: samples.filter(s => s.ms > 250).length,
     ...(tour && { worstFrames: sorted.slice(-3).reverse().map(s => ({
       frame: s.frame, view: tour[s.vi].name, ms: round(s.ms), cpuMs: round(s.cpuMs), gapMs: round(s.gapMs),
@@ -107,12 +122,16 @@ function compileTour(view) {
  */
 export async function runBenchmark(g, opts = {}) {
   if (g.match?.state === 'preparing' || g._benchRunning || g.perf?._profiling || g.perf?._waiters?.length) return null;
-  const fixed = opts.framesPerView != null, framesPerView = opts.framesPerView;
+  const compare = opts.compareFastRender === true;
+  const framesPerView = opts.framesPerView ?? (compare ? 24 : null), fixed = framesPerView != null;
   const fixedDt = window.__qaFixedDt || 1 / 60;
   const warmup = opts.warmupFramesPerView ?? Math.ceil(0.35 / fixedDt);
   if (fixed && (!Number.isSafeInteger(framesPerView) || framesPerView < 1 || !Number.isSafeInteger(warmup) || warmup < 0)) {
     throw new RangeError('Expected a positive integer framesPerView and a nonnegative integer warmupFramesPerView');
   }
+  const fast = g.renderer.fastRender;
+  if (compare && !fast) throw new Error('FastRender is unavailable on this renderer.');
+  const originalFast = fast && fastRenderOptions(fast);
   const shots = mapViews[g.mapId];
   const tour = shots ? [
     ...shots.slice(1, 5).map(cameraPose), { ...cameraPose(shots[0]), name: 'scope', ads: true },
@@ -122,7 +141,8 @@ export async function runBenchmark(g, opts = {}) {
   const R = g.renderer, rr = R.renderer, s = g.settings, menu = g.menu;
   const timer = R.gpuTimer, wasTiming = timer.enabled, wasSkipping = window.__qaSkipRender;
   const stepMs = opts.stepMs ?? 2500, settleMs = opts.settleMs ?? 700;
-  const steps = opts.steps ? BENCH_STEPS.filter((st, i) => opts.steps.includes(i)) : BENCH_STEPS;
+  const sequence = compare ? FAST_RENDER_STEPS : BENCH_STEPS;
+  const steps = opts.steps ? sequence.filter((st, i) => opts.steps.includes(i)) : sequence;
   const ui = overlay();
   ui.innerHTML = '<b>Graphics benchmark</b> — preparing… Press Esc to cancel.';
   const wasStarted = g.started, wasPaused = g.paused;
@@ -251,7 +271,8 @@ export async function runBenchmark(g, opts = {}) {
           if (sampledInternal !== internal || out.env.output !== size(R.outputSize) || out.env.dpr !== devicePixelRatio) {
             frameError = new Error('Resolution changed during the benchmark. Rerun it at a stable window size.');
           }
-          previous = { vi, frame: samples.length + 1, start: now, end, cpuMs: end - c0, calls: rr.info.render.calls };
+          const { calls, triangles = 0 } = rr.info.render;
+          previous = { vi, frame: samples.length + 1, start: now, end, cpuMs: end - c0, calls, triangles };
         }
         return result;
       } catch (err) {
@@ -271,6 +292,7 @@ export async function runBenchmark(g, opts = {}) {
       quality: QUALITY_PRESETS[s.quality]?.name, upscaling: R.upscaling, internal: size(R.internalSize),
       output: size(R.outputSize), timerQuery: timer.available, parallelCompile: !!gl.getExtension('KHR_parallel_shader_compile'),
       adaptiveLevel: s.adaptiveLevel | 0,
+      fastRender: originalFast, compareFastRender: compare,
     };
     if (fixed) Object.assign(out.env, { framesPerView, warmupFramesPerView: warmup, fixedDt });
     for (let i = 0; i < steps.length; i++) {
@@ -280,6 +302,9 @@ export async function runBenchmark(g, opts = {}) {
       tourFrame = 0;
       R.bench = { ...st.o };
       R.applySettings();
+      if (compare) Object.assign(fast, {
+        enabled: st.enabled, batch: true, cullClusters: st.cullClusters ?? true, triangles: st.triangles ?? false,
+      });
       // Three can keep polling a shader after the tab hides. Stop waiting
       // immediately and leave late results detached from the tour.
       try {
@@ -309,9 +334,11 @@ export async function runBenchmark(g, opts = {}) {
         && gw.frames === samples.length && Number.isFinite(gw.total) && gw.total > 0
         && Object.keys(gw.ms).length > 0 && Object.values(gw.ms).every(ms => Number.isFinite(ms) && ms >= 0);
       const internal = sampledInternal ?? size(R.internalSize);
-      if (st === BENCH_STEPS[0]) out.env.internal = internal; // Dynamic resolution has settled by now.
+      if (st === BENCH_STEPS[0] || (compare && i === 0)) out.env.internal = internal;
+      if (compare && out.env.internal !== internal) throw new Error('Resolution changed between FastRender steps.');
       out.steps.push({
         name: st.name, ...summarize(samples, tour),
+        fastRender: fast && fastRenderOptions(fast),
         views: tour.map(({ name }, i) => ({ name, ...summarize(samples.filter(s => s.vi === i)) })),
         gpuValid, gpuPending: timer.pending.length,
         gpuMs: gpuValid ? gw.total : null, gpuPasses: gpuValid ? gw.ms : null, gpuFrames: gw.frames, gpuDisjoint: gw.disjoint,
@@ -333,6 +360,7 @@ export async function runBenchmark(g, opts = {}) {
     restoreUpdate?.();
     const restoreLoadout = g.settings.loadout.primary !== s.loadout.primary;
     g.settings = s;
+    if (compare) Object.assign(fast, originalFast);
     R.bench = {};
     R.benchRunning = false;
     R.dynScale = priorScale;
@@ -367,6 +395,12 @@ function report(out) {
   const warnings = out.error ? [out.error] : [];
   const info = [];
   if (e.map) info.push('Map · ' + e.map);
+  if (e.compareFastRender) info.push('FastRender comparison · fixed camera tour');
+  else if (e.fastRender) {
+    const { enabled, batch, cullClusters, triangles } = e.fastRender;
+    const features = [batch && 'batching', batch && cullClusters && 'group culling', triangles && 'triangle filtering'];
+    info.push('FastRender · ' + (enabled ? features.filter(Boolean).join(' + ') || 'no features' : 'off'));
+  }
   if (e.output) {
     info.push(`${e.gpu || 'Unknown GPU'} · Tier ${e.tier ?? 'unknown'} · DPR ${e.dpr}`,
       `${e.quality} · Upscaling ${e.upscaling || 'off'} · ${e.internal} → ${e.output} · Adaptive level ${e.adaptiveLevel}`,
@@ -401,7 +435,7 @@ function report(out) {
         notes.push(`GPU timing omitted (${coverage}, ${reason})`);
       }
     }
-    lines.push(`Game update ${r.cpuMs} ms · ${gpu} · ${r.calls} draws · ${r.programs} programs (+${r.newPrograms})`,
+    lines.push(`Game update ${r.cpuMs} ms · ${gpu} · ${r.calls} draws · ${r.triangles} triangles · ${r.programs} programs (+${r.newPrograms})`,
       'Mean ms (frames) · ' + r.views.map(v => `${v.name} ${v.ms ?? '–'} (${v.frames})`).join(' · '),
       'Slowest frames · interval / game update / wait for next callback');
     for (const f of r.worstFrames) lines.push(`#${f.frame} ${f.view}   ${f.ms} / ${f.cpuMs} / ${f.gapMs} ms`);

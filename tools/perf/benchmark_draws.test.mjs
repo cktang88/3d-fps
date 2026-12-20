@@ -228,6 +228,7 @@ function benchmarkFixture(t, mapId) {
       renderer: {
         renderer: { getContext: () => ({ getExtension: () => null }), compileAsync() {}, info: { render: { calls: 7 } } },
         gpuInfo: { name: 'GPU <mock>' }, gpuTimer, applySettings() {},
+        fastRender: { enabled: false, batch: false, triangles: true, cullClusters: false },
       },
     };
     let frame = 0;
@@ -242,6 +243,53 @@ function benchmarkFixture(t, mapId) {
   };
   return { run, buttons, ui };
 }
+
+test('the FastRender comparison replays identical Tideway views and restores every live switch', async t => {
+  const { run, ui } = benchmarkFixture(t, 'tideway');
+  let live;
+  const out = await run([], { compareFastRender: true, framesPerView: 2, steps: undefined }, {}, (_, R) => {
+    live = R.fastRender;
+    const counts = R.renderer.info.render;
+    counts.calls = live.enabled && live.batch ? 4 : 6;
+    counts.triangles = !live.enabled || !live.cullClusters ? 300 : live.triangles ? 100 : 200;
+  });
+  assert.equal(out.error, undefined);
+  assert.deepEqual(out.steps.map(r => [r.frames, r.calls, r.triangles]), [
+    [10,6,300], [10,4,300], [10,4,200], [10,4,100], [10,6,300],
+  ]);
+  for (const row of out.steps) {
+    assert.deepEqual(row.views.map(v => v.name), ['ferry','walk','tram','kiosk','scope']);
+    assert.ok(row.views.every(v => v.frames === 2 && v.triangles === row.triangles));
+  }
+  assert.equal(out.steps[2].fastRender.triangles, false);
+  assert.equal(out.steps[3].fastRender.triangles, true);
+  assert.deepEqual(live, { enabled: false, batch: false, triangles: true, cullClusters: false });
+  assert.deepEqual(out.env.fastRender, live);
+  for (const text of [ui.innerHTML, benchText(out)]) {
+    assert.match(text, /FastRender off \(repeat\)/);
+    assert.match(text, /4 draws · 200 triangles/);
+    assert.doesNotMatch(text, /undefined|NaN/);
+  }
+  const normal = await run([], { framesPerView: 1 });
+  assert.match(benchText(normal), /FastRender · off/);
+  assert.equal(normal.steps[0].name, 'Baseline (current settings)');
+});
+
+test('FastRender tour preserves preferences on cancellation or a change between steps', async t => {
+  const { run } = benchmarkFixture(t);
+  t.mock.method(console, 'error', () => {});
+  for (const cancel of [true, false]) {
+    let live;
+    const out = await run([], { compareFastRender:true, framesPerView:1, steps:[0,3] }, {}, (_, R) => {
+      live = R.fastRender;
+      if (cancel && live.enabled) document.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+      else R.internalSize = { w:live.enabled ? 640 : 800, h:360 };
+    });
+    assert.match(out.error, cancel ? /cancelled/i : /between FastRender steps/);
+    assert.equal(out.steps.length, 1);
+    assert.deepEqual(live, { enabled:false, batch:false, triangles:true, cullClusters:false });
+  }
+});
 
 test('median, strict stall counts, slowest views and clipboard reflect the same completed intervals', async t => {
   const { run, buttons, ui } = benchmarkFixture(t);

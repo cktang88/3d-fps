@@ -27,6 +27,31 @@ the same match. Its `batch` and `triangles` switches can isolate either operatio
 The object counts `batchPacks`, `batchReuses`, `runsMerged` and `culledTriangles` separately from the
 triangle filter's `tested`, `removed`, `uploads` and `reused`.
 
+### Compare on a graphics card
+
+Load Tideway and keep the window size fixed. In the browser console, run
+
+```js
+await __bench.run(__game, { compareFastRender: true })
+```
+
+This replays the ferry, walk, tram, kiosk and scope views five times.
+The first and last tours have FastRender off. The three middle tours
+measure batching alone, batching with group culling (the default), and
+the default with triangle filtering. Every step uses the same camera
+positions, warm-up and 24 timed frames per view. The normal graphics
+benchmark still compares lighting and post-processing features.
+
+Compare median and p95 frame times, game update time, draws and submitted
+triangles. Check the two runs with FastRender off first. If they differ as
+much as the change being tested, repeat after the device settles. The GPU
+column needs a complete set of timer queries. A missing time means the
+browser could not measure it. To see one location, inspect
+`__benchResults.steps.map(s => [s.name, s.views.find(v => v.name === 'tram')])`.
+
+Press **Esc** to cancel. The test restores the live switches and leaves
+saved preferences alone. It interrupts play, so start it between matches.
+
 Batching preserves tile order, LOD selection, vertex IDs and material bindings.
 Each multi-run index buffer uses an extra index copy. When the camera selects
 different runs or the source index changes, rebuilding the copy costs CPU time
