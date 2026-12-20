@@ -50,10 +50,26 @@ const limewash = /* glsl */`
       float depth = smoothstep(28.54,31.18,abs(P.x));
       float shelter = depth * (1. - smoothstep(8.89,9.08,abs(P.z)))
         * (1. - smoothstep(4.27,4.45,P.y)) * (1. - up);
-      float dry = shelter * smoothstep(.34,1.18,waterline);
-      diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * estateCoat.yzw, .56 * dry);
-      patina *= 1. - .69 * dry;
-      grain.g = mix(grain.g,.5165,.44 * dry);
+      // The central carriage screen and the vine return have a newer
+      // coat between their corners. Keep runoff under the coping and
+      // the worn lower edge at cart height. Rain still wets these faces.
+      float screen = (1. - smoothstep(.03,.13,abs(abs(P.x)-26.995)))
+        * (1. - smoothstep(2.76,3.64,abs(P.z)));
+      float planter = (1. - smoothstep(.03,.13,abs(abs(P.x)-23.785)))
+        * (1. - smoothstep(1.57,2.08,abs(abs(P.z)-6.6)));
+      float above = smoothstep(.34,1.18,waterline);
+      float dry = shelter * above;
+      float band = above * (1.-smoothstep(3.03,3.67,waterline)) * (1.-up);
+      float coat = max(dry, (.43*screen+.56*planter) * band);
+      // The same trowel gouge crosses this wall three times in the scan.
+      // A skim fills its colour and relief together. Keep the chips down
+      // to stone, and vary the thickness with the larger world-space wash.
+      float skim = max(screen,planter) * band * (1.-thin) * (.53 + .39*n1.g);
+      vec3 fresh = diffuse * estateCoat.yzw * (1. + .11*skim*(grain.r-.58));
+      diffuseColor.rgb = mix(diffuseColor.rgb, fresh, max(.56*coat,.91*skim));
+      normal = normalize(mix(normal, nonPerturbedNormal, .85*skim));
+      patina *= 1. - .69 * coat;
+      grain.g = mix(grain.g,.5165,.44 * coat);
       outside *= 1. - .90 * dry;
     }
   #endif
@@ -86,7 +102,7 @@ export function masonry(l) {
   // Mean linear reflectance of the two scans under the carriage roofs.
   // Keep each room's tint and its normal map in the sheltered part.
   for (const [key, tint, coat, wash = [0,0,0]] of [
-    ['plaster', 0xe9d2b4, 0.92],
+    ['plaster', 0xe9d2b4, 0.92, [.687,.664,.640]],
     ['plasterWhite', 0xffe7c9, 0.802, [.687,.664,.640]],
     ['concreteDirty', 0xfce5cc, 0.95, [.286,.249,.175]],
     ['concreteWall', 0xd6bc94, 0.635],
@@ -97,7 +113,7 @@ export function masonry(l) {
     if (!paving.map || !paving.normalMap || !mat.map || !mat.normalMap) continue;
     const compile = mat.onBeforeCompile;
     const cache = mat.customProgramCacheKey.bind(mat);
-    mat.customProgramCacheKey = () => cache() + '|estateStone';
+    mat.customProgramCacheKey = () => cache() + '|estateStone2';
     mat.onBeforeCompile = (shader, renderer) => {
       compile.call(mat, shader, renderer);
       shader.uniforms.estateBlock = { value: paving.map };

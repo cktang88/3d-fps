@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { solidParts } from './OrchardCollision.js';
 
 // Butt-jointed oak boards cut to the croze. Each has its own grain
 // direction in the log and one slight bevel along either edge. The cut
@@ -58,43 +60,106 @@ export function oakBoard(d,x,y,z,w,h,depth,color,radius=0,angle=0) {
   return bar.translate(x,y,z);
 }
 
-// Bilge, head and hoops each have their own profile. Place the iron on
-// the staves rather than running three capped disks through the barrel.
-export function cask(d,x,y,z) {
-  const phase=x*17.7+z*9.39, count=21, step=2*Math.PI/count;
-  const profile=[[.417,0],[.478,.233],[.503,.57],[.478,.907],[.417,1.14],[.39,1.14],[.39,1.1]];
-  const g=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),count*2);
-  const {position,uv}=g.attributes, tones=[];
-  for(let i=0;i<position.count;i++) {
-    const j=Math.floor(i/profile.length)%(count*2), k=i%profile.length;
-    const middle=j%2, height=profile[k][1];
-    const bulge=middle ? 1 : .985;
-    position.setXYZ(i,position.getX(i)*bulge,height,position.getZ(i)*bulge);
-    const tone=(middle ? 1.17+.31*Math.sin(phase+j*5) : .48)*(k===5 ? .6:1);
-    tones.push(tone,tone,tone*.91);
-    uv.setXY(i,phase*.31+uv.getX(i)*3,phase*.62+(k>4 ? 1.167+1.14-height : height)*.82);
+// Work in the cooper's frame, with the stave length along Y. Each
+// [radius, height] station is shared by all the staves and ironwork.
+// Separate the end grain from the side and the inside return so shading
+// never rounds the whole thickness of a stave into a torus.
+export function stavedShell(section,count,phase,thickness,recess,both=true) {
+  const pos=[], uv=[], tones=[], indices=[];
+  const step=2*Math.PI/count;
+  const [r0,h0]=section[0], [r1,h1]=section.at(-1);
+  for(let i=0;i<count;i++) {
+    const a=i*step, b=((i+1)%count)*step;
+    const ux=Math.sin(a), uz=Math.cos(a), dx=Math.sin(b)-ux, dz=Math.cos(b)-uz;
+    const salt=phase+i*7.473, honey=.96+.148*Math.sin(salt);
+    // Each board carries one continuous run of long grain. Only the
+    // first and last few millimetres darken at a joint.
+    function course(points,light) {
+      let v=.89*Math.sin(salt*1.36);
+      for(let j=0;j<points.length;j++) {
+        const [r,h]=points[j];
+        if(j)v+=.89*Math.hypot(r-points[j-1][0],h-points[j-1][1]);
+        for(const t of [0,.024,.976,1]) {
+          const k=pos.length/3, edge=t===0||t===1;
+          pos.push(r*(ux+t*dx),h,r*(uz+t*dz));
+          const tone=honey*light*(edge?.57:1);
+          tones.push(tone,tone*.984,tone*.935);
+          uv.push(.367*salt+t*r0*step*.9,v);
+          if(j&&t)indices.push(k-5,k-4,k,k-5,k,k-1);
+        }
+      }
+    }
+    course(section,1);
+    course([[r1,h1],[r1-thickness,h1]],.88);
+    course([[r1-thickness,h1],[r1-thickness,h1-recess]],.43);
+    if(both) {
+      course([[r0-thickness,h0+recess],[r0-thickness,h0]],.43);
+      course([[r0-thickness,h0],[r0,h0]],.88);
+    }
   }
-  g.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
-  g.userData.detailUV=true;
-  d.add(g.translate(x,y,z),0x976e46,'wood');
+  const shell=new THREE.BufferGeometry();
+  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['color',tones,3]])
+    shell.setAttribute(name,new THREE.Float32BufferAttribute(data,n));
+  shell.setIndex(indices);
+  shell.computeVertexNormals();
+  shell.userData.detailUV=true;
+  return shell;
+}
 
-  const head=oakHead(.395,phase,8);
+// Bend each strap to the underlying shoulders. The rolled edges and
+// flat face have distinct normals even on the smallest cellar hoop.
+export function ironHoop(section,count,height,width,phase,gauge=.003) {
+  function radius(h) {
+    const i=section.findIndex((p,j)=>j>0&&p[1]>=h);
+    const [a,u]=section[i-1], [b,v]=section[i];
+    return a+(b-a)*(h-u)/(v-u);
+  }
+  const low=height-width*.5, high=height+width*.5;
+  const bottom=radius(low), top=radius(high);
+  const steps=[[bottom+gauge,low]];
+  // One of the shoulders can change slope part way across the strap.
+  for(const [r,h] of section)if(h>low&&h<high)steps.push([r+gauge,h]);
+  steps.push([top+gauge,high]);
+  const face=new THREE.LatheGeometry(steps.map(p=>new THREE.Vector2(...p)),count);
+  // Match the lathe's first corner on +Z on both cut edges.
+  const edge=(r,h,s)=>new THREE.RingGeometry(r-.0004,r+gauge,count)
+    .rotateX(-s*Math.PI/2).rotateY(-Math.PI/2).translate(0,h,0);
+  // The two ends overlap on the flat of a single stave. Place a pair
+  // of rivets on that lap and offset the joints on neighbouring bands.
+  const slope=Math.atan((top-bottom)*Math.cos(Math.PI/count)/width);
+  const turn=(Math.floor(phase*11+height*33)+.5)*2*Math.PI/count;
+  const depth=(radius(height)+gauge)*Math.cos(Math.PI/count);
+  const lapWidth=Math.min(width*1.64,depth*4/count);
+  const lap=new THREE.BoxGeometry(lapWidth,width/Math.cos(slope),gauge);
+  const joint=mergeGeometries([lap.translate(0,0,gauge*.37),...[-1,1].map(k=>
+    new THREE.ConeGeometry(gauge*1.93,gauge*1.48,7,1,true)
+      .rotateX(Math.PI/2).translate(k*lapWidth*.28,0,gauge*1.39))]);
+  joint.rotateX(slope).translate(0,height,depth).rotateY(turn);
+  return mergeGeometries([face,edge(bottom,low,-1),edge(top,high,1),joint]);
+}
+
+// Upright casks are retired stock, including the supports beneath the
+// tasting tables. Leave the bilge clear between the two sets of hoops.
+export function cask(d,x,y,z) {
+  const phase=x*17.7+z*9.39, count=24;
+  const section=[[.414,0],[.446,.28],[.458,.57],[.446,.86],[.414,1.14]];
+  const body=stavedShell(section,count,phase,.032,.04,false);
+  d.add(body.translate(x,y,z),0x956c49,'wood');
+  const head=oakHead(.386,phase,8);
   d.add(head.rotateX(-Math.PI/2).rotateY(phase).translate(x,y+1.102,z),0xb58a5e,'wood');
   const local=(u,v)=>[x+Math.cos(phase)*u+Math.sin(phase)*v,y+1.104,z-Math.sin(phase)*u+Math.cos(phase)*v];
   const plug=local(.178,.085);
   d.rod(plug,[plug[0],plug[1]+.009,plug[2]],.029,0x745331,'wood',9);
 
-  for(const [h,r,dr] of [[.088,.452,.009],[.57,.51,0],[1.052,.452,-.009]]) {
-    const hoop=new THREE.LatheGeometry([[r-.022-dr,-.032],[r-dr,-.032],[r+dr,.032],[r-.022+dr,.032]]
-      .map(p=>new THREE.Vector2(...p)),count);
+  const metal=[];
+  for(const h of [.031,.123,.298,.842,1.017,1.109]) {
+    const hoop=ironHoop(section,count,h,h<.06||h>1.08?.041:.031,phase);
     const tone=Math.cos(phase+h*7);
-    d.add(hoop.translate(x,y+h,z),tone<-.4?0x795e50:0x837a68,'metal');
-    for(let i=0;i<3;i++) {
-      const a=(i*7+Math.round(phase)) * step;
-      const u=Math.sin(a),w=Math.cos(a);
-      // A shallow peened cap. Its shank and base are inside the hoop.
-      const cap=new THREE.ConeGeometry(.015,.013,6,1,true).rotateX(Math.PI/2).rotateY(a);
-      d.add(cap.translate(x+u*(r+.002),y+h,z+w*(r+.002)),0xaf9672,'metal');
-    }
+    metal.push(d.add(hoop.translate(x,y,z),tone<-.4?0x74675c:0x787872,'metal'));
   }
+  // A plain lathe has the same outer facets, without the colour seams.
+  const hull=new THREE.LatheGeometry(section.map(p=>new THREE.Vector2(...p)),count)
+    .translate(x,y,z);
+  solidParts(d.level,'wood',[hull,head]);
+  solidParts(d.level,'metal',metal);
 }

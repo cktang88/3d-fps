@@ -143,9 +143,18 @@ export function patina(l, detail, leaf) {
     for (const t of sides) {
       lamp(detail, s*31.96, t*9.05, -t);
       hitch(l, detail, s, t);
-      masonry(detail, s, t * 1.29, t, rand);
+      // The inner return catches the corner of a loaded cart. The
+      // opposite half of the screen is still limewashed to the plinth.
+      if(t===s)masonry(detail, s, t * 1.23, t, rand);
       masonry(detail, s, t * 8.03, t, rand);
       planter(detail, leaf, s, t * 6.6, rand);
+      // A shallow shoe at the foot of the canopy brace bears on the
+      // screen. The fixing bolts sit either side of its angled heel.
+      const z=t*2.01;
+      detail.box(s*27.005,3.31,z,.023,.246,.224,iron,'metal');
+      detail.box(s*27.053,3.235,z,.096,.018,.166,iron,'metal');
+      for(const k of sides)
+        detail.bolt(s*27.016,3.354,z+k*.085,.011,rubbed,s,0,0);
     }
   }
 }

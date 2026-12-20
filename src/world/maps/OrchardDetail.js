@@ -525,9 +525,9 @@ export function galleryFloor(d) {
     const edges=[-10.98];
     for(let k=-4+j%2;k<=4;k+=2)edges.push(k*joistPitch);
     edges.push(10.98);
-    const rows=[z,z+.014,z+pitch-.014,z+pitch];
+    const rows=[z,z+.0035,z+pitch-.0035,z+pitch];
     for(let k=1;k<edges.length;k++) {
-      const a=edges[k-1], b=edges[k], cols=[a,a+.017,b-.017,b];
+      const a=edges[k-1], b=edges[k], cols=[a,a+.004,b-.004,b];
       const age=.72+.21*Math.sin(k*12.37+j*23.24);
       // A shallow eased edge meets the next board. Exposed slivers
       // of dark subfloor used to flicker at oblique viewing angles.
@@ -536,7 +536,7 @@ export function galleryFloor(d) {
       plank.userData.detailUV=true;
       for(let n=0;n<16;n++) {
         const u=n%4,v=Math.floor(n/4),edge=u===0||u===3||v===0||v===3;
-        position.setXYZ(n,cols[u],edge?3.003:3.006,rows[v]);
+        position.setXYZ(n,cols[u],edge?3.0038:3.0045,rows[v]);
         uv.setXY(n,j*.233+(rows[v]-z)*.75,(cols[u]-a)/1.65+.31*k);
         const wear=age*(edge?.32:.94)*(.91+.09*Math.cos(n+j));
         tint.push(wear,wear,wear);
@@ -545,8 +545,8 @@ export function galleryFloor(d) {
       plank.setAttribute('color',new THREE.Float32BufferAttribute(tint,3));
       d.add(plank,0xba9170,'wood');
       if(k>1) for(const s of sides) for(const t of sides) {
-        const cap=new THREE.ConeGeometry(.008,.0014,6,1,true);
-        d.add(cap.translate(a+.058*s,3.00655,z+pitch*.5+t*.082),iron,'metal');
+        const cap=new THREE.ConeGeometry(.0048,.0014,7,1,true);
+        d.add(cap.translate(a+.058*s,3.00505,z+pitch*.5+t*.082),iron,'metal');
       }
     }
   }

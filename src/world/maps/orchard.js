@@ -302,12 +302,13 @@ export function build(l) {
     for(let j=0;j<6;j++) leaf(x+0.66*Math.sin(j),0.9,z+0.66*Math.cos(j),0.9,0.68,1,j);
     l.blob(x,z,6,6);
   }
-  function barrel(x,z,y=0,solid=true) {
+  function barrel(x,z,y=0) {
     cask(detail,x,y,z);
-    if (solid) {
-      const body=new THREE.CylinderGeometry(0.46,0.46,1.13,10).translate(x,y+0.565,z);
-      l.game.physics.addTrimesh(new THREE.Mesh(body),{surface:'wood'}); l.navGeos.push(body);
-    }
+    // Keep the original standing and navigation envelope. Firing through
+    // it tests the narrower shoulders and the metal hoops separately.
+    const body=new THREE.CylinderGeometry(.46,.46,1.13,10).translate(x,y+.565,z);
+    l.game.physics.addTrimesh(new THREE.Mesh(body),{surface:'wood',clip:true});
+    l.navGeos.push(body);
     l.blob(x,z,1.75,1.75,0,y+0.01);
   }
   const counter=[];

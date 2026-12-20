@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lots } from './OrchardLabels.js';
-import { oakBoard, oakHead } from './OrchardCask.js';
+import { ironHoop, oakBoard, oakHead, stavedShell } from './OrchardCask.js';
 import { solidParts } from './OrchardCollision.js';
 
 const pi=Math.PI, sides=[-1,1];
@@ -22,20 +22,8 @@ function puncheon(l,d,print,{x,z,i,side,mobile}) {
   // The same volume and handling height, but a different cooper's
   // shoulder and opening. Keep the hoops seated on that exact profile.
   const rim=.374+.019*Math.sin(phase*.53), inner=rim-.032;
-  const section=[[inner,-.509],[inner,-.552],[rim,-.552],[.42,-.361],
-    [.456,0],[.42,.361],[rim,.552],[inner,.552],[inner,.509]];
-  const body=profile(section,48);
-  const {position,uv}=body.attributes, tones=[];
-  // The middle vertex is proud of the two seams at the side of each stave.
-  for(let j=0;j<position.count;j++) {
-    const k=Math.floor(j/section.length)%48, u=k%2?1:.986;
-    position.setXYZ(j,u*position.getX(j),position.getY(j),u*position.getZ(j));
-    const value=(k%2?1.13+.21*Math.sin(phase+7*k):.48)*(.92-.17*position.getZ(j));
-    tones.push(value,value*.973,value*.91);
-    uv.setXY(j,phase+uv.getX(j)*2.64,phase*.63+uv.getY(j)*.97);
-  }
-  body.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
-  body.userData.detailUV=true;
+  const section=[[rim,-.552],[.42,-.361],[.456,0],[.42,.361],[rim,.552]];
+  const body=stavedShell(section,24,phase,.032,.043);
   d.add(body.rotateX(pi/2).translate(x,y,z),oak,'wood');
   const wood=[body], bands=[];
   for(const s of sides) {
@@ -54,21 +42,13 @@ function puncheon(l,d,print,{x,z,i,side,mobile}) {
         d.bolt(x+u*Math.cos(a)+v*Math.sin(a),y-u*Math.sin(a)+v*Math.cos(a),z-.542,.008,iron,0,0,-1);
       }
     }
-    const rings=i===1?[.518,.441,.293,.124]:[.491,.35,.144];
+    const rings=i===1?[.519,.449,.293,.124]:[.519,.35,.144];
     for(const p of rings) {
-      const w=(rings.length===4?.017:.022)+.002*Math.cos(phase+11*p);
-      const slope=p>.361?(.42-rim)/.191:.036/.361;
-      const r=.429+(.361-p)*slope, dr=w*slope;
-      const band=profile([[r-.019-dr,-w],[r-dr,-w],[r+dr,w],[r-.019+dr,w]],24);
-      // Form a lip at each edge. The band must sit outside the stave corners.
-      band.rotateX(-s*pi/2).translate(x,y,z+s*p);
+      const width=(p>.5?.042:.033)+.002*Math.cos(phase+11*p);
+      const band=ironHoop(section,24,s*p,width,phase);
+      band.rotateX(pi/2).translate(x,y,z);
       d.add(band,i===2?0x8c8375:i?0x79766f:0x6a6256,'metal');
       bands.push(band);
-      const lap=phase+s*p*7;
-      for(const k of sides) {
-        const angle=lap+k*.052, u=Math.cos(angle),v=Math.sin(angle);
-        d.bolt(x+u*(r-.001),y+v*(r-.001),z+s*p,.01,0x8e806b,u,v,0);
-      }
     }
     // Two short dunnage timbers, with opposed chocks bearing on the belly.
     const w=z+s*.235;

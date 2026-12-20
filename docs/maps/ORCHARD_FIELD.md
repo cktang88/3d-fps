@@ -6,8 +6,9 @@ vineyards share a production story. Gameplay still depends on clear through
 lanes, climbable barrel groups and the long view into the central square.
 
 **Current build.** The two entrance screens, arches and press court are
-bare. Use the [current dimensions](#plain-entrances-and-working-hardware)
-and [checks](#physical-verification) when reviewing the map. The camera
+bare. Use the [current dimensions](#plain-entrances-and-working-hardware),
+[cooperage survey](#which-vessels-belong-here) and
+[checks](#physical-verification) when reviewing the map. The camera
 log keeps the evidence that led to each change, including the abandoned
 plans, direction boards and oversized fittings.
 
@@ -67,6 +68,16 @@ plans, direction boards and oversized fittings.
   bars, vines, hose routing, eaves, shelf edges and light supports.
 - [x] Follow the existing entrances and working routes with the final
   collision model. Confirm each retained view fits a standing player.
+
+### Cooperage scale and fit
+
+- [x] Compare the latest hatch, tap, cellar and gallery retakes with
+  the photographs and cooperage dimensions. Measure the visible hoops.
+- [x] Inspect the metal against the complete stave profile. Check the
+  hatch, usable grip, tap, tray, load paths and deck joints.
+- [x] Correct prominent mismatches. Recheck impacts, approach space,
+  movement, surface support and geometry cost after any changes.
+- [ ] Compare the revised views using the original camera positions.
 
 ## Baseline
 
@@ -140,30 +151,66 @@ uses 110.4 cm, 91.2 cm and 71–78.6 cm at the outer rim. The middle pair
 have eight hoops. The other four have six. This is a scale reference.
 The estate's vessels have no assigned nominal capacity.
 
-The same hardware would be misplaced on the outdoor vessels. The
+The outdoor vessels are working round tuns. The
 [Radoux cask drawings](https://www.radoux.fr/en/wp-content/uploads/sites/2/2026/09/Foudrerie-Eng-2026.pdf)
 show two front bars from 40 hL upward, an oval inspection closure with a
-cross piece, an offset tap and a separate low drain. The 80 hL example
-on pages 76–77 is 235 cm deep, with a 240 cm belly and a 216 cm head.
-The estate tuns are shorter and broader at 225.5 cm deep, 272 cm across the
-belly and 222 cm across the inset head. Page 78 shows the oak chocks on
-separate seating. The photographs on pages 72–73 show how the ends of
-the bars and the inspection screw catch light.
+cross piece, an offset tap and a separate low drain. The 40 hL entry on
+pages 76–77 is 200 cm deep, 195 cm at the belly and 175 cm across the
+head. This fits the 2.43 m ledge and leaves room for two transverse
+bearers and a removable tray. The previous 225.5 × 272 cm shell passed
+21 cm into the workshop. The new one spans z 23.215–25.215 and clears
+the plaster at 23.170 by 45 mm. Axis height is 1.713 m. The front
+boards sit 81 mm inside the rim. A 60 mm cut edge returns into that
+recess. The model uses these exterior measurements, with no simulation
+of wine volume or pressure.
 
-Each outdoor head now has iron-ended oak braces between the inside edges
-of the rim and a 42 × 57 cm oval cover held by a yoke and hand screw.
-The upper brace carries a small lot stamp. Move 43 cm to the right
-of the hatch to draw a sample. Under the outlet at y 1.086 the slotted
-tray at y 0.584 leaves 50 cm for a jug. The outlet stands directly over
-a slat. This is a sampling point. The map omits the separate bottom
-drain and hose needed to empty a cask.
-Both casks stand on chocks above the 45 cm brick plinth. The projecting
-tray retains the old front edge. Standing clearance, the grip, brace
-faces, tap, hatch and the projected landing of a drop on the grille
-are tested at both vessels. On the larger barrels and on the inclined
-braces in the cellar, the oak grain runs the length of each batten. A
-texture test compares UVs across the long faces and checks every end
-and bevel triangle for collapsed coordinates.
+In the photographs on pages 72–73 the ends of the bars and the
+inspection screw catch the light. The outer edge is sawn oak. Each
+bar now measures 84 × 82 mm in section with 7 mm straps on its ends.
+The upper one carries a 134 mm lot stamp. The 364 × 502 mm oval
+inspection cover has a narrow flange, a 31 mm crossbar and a hand
+screw with a 15 mm turning rod. The separate valve 430 mm to the
+right has a 132 × 26 mm wooden grip, a 34 mm bent tube and a 26 mm
+opening. There is 502 mm under the opening for a jug. A drop from
+y 1.086 lands on the centre strip of the grille at y 0.584.
+
+Emptying from that height would leave wine in the tun. The lowest
+point of the belly feeds a second, capped valve for the transfer hose.
+The front bearer has a 150 × 133 mm opening over this line and rests on
+the brick plinth on either side. A vent sits above the crown. Both
+114 mm thick bearers follow the changing radius of the staves in
+the gap between the first two hoops. The diagram on page 78 shows
+separate seating. The tap, vent and drain are fixed scenery.
+
+#### How wide should a hoop look?
+
+The side elevation on page 76, rendered in a 1420 × 1005 spread, shows
+six inner bands 7–8 px wide over 262 px of stave length at y 284.
+That gives about 2.7–3.1% of total length. The ends read as darker
+groups about twice that width. The photograph of the 500 L cask on
+page 43 of the large-barrel catalogue also shows a clear area at the
+belly and narrow, grouped straps. Perspective and reflected light
+change the apparent width in the photograph. These are proportions.
+The table of capacities supplies no iron gauge.
+
+| Vessel | Width before | Current width | Construction choice |
+| --- | ---: | ---: | --- |
+| Outdoor tuns | 124 mm, 5.5% of length | 56 mm, 2.8% inside and 69 mm at either end | Eight 5 mm straps bear on 48 oak staves. |
+| Upright retired casks | 64 mm, 5.6% of length | 31 mm, 2.7% inside and 41 mm at either end | Six 3 mm straps on 24 staves, 916 mm belly. |
+| Cellar puncheons | Rounded hoop edges | 31–35 mm inside and 40–44 mm at either end | Six or eight 3 mm straps on 24 staves, 912 mm belly. |
+
+In the old side view a cylindrical band centred at z 24.94 had a
+1.315 m radius over oak at 1.273 m. A gap of 42 mm at the centre
+opens still farther towards the rim. Smooth shading rolled the whole
+end face of the tun into a dark ring. The revised
+[staves and hoops](../../src/world/maps/OrchardCask.js) share an axial
+profile. A strap follows every change of slope across its width, with
+separate normals for the side, cut edges and inside return. Overlapping
+ends sit on the flat of one stave with paired rivets. A ray check at
+seven positions across one shoulder measures the radial offset against
+the polygon face. A second check distinguishes the flat end grain from
+the stave normals. The oak grain runs the length of each batten. A
+texture test checks every end and bevel for collapsed coordinates.
 
 ### What the reverse approaches changed
 
@@ -217,8 +264,8 @@ can reach the order pad, pencil and open bottles from the other side.
 | --- | --- |
 | `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after the rail change and rebuild, including the shipping data. There were 10,168 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Twenty-five passing. The fixture walks eleven sequences in each direction and turns down both rack aisles at 60 Hz. It checks all 42 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams, batten grain, the glass profile and the floorboards over the joists. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 403,840 triangles (+18.3% from baseline), 47 meshes, 21,051,482 buffer bytes (+17.9%), 528,384 canvas pixels. Six detail batches, 242,852 triangles, 14,027,274 detail buffer bytes, zero invalid normals. The two-sided glass uses one transparent mesh and the print canvas has halved since the earlier review. |
+| `node --test tools/qa/orchard*.test.mjs` | Twenty-seven passing. The fixture walks eleven sequences in each direction and turns down both rack aisles at 60 Hz. It checks all 46 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams and iron gauge, batten grain, the glass profile and the floorboards over the joists. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 428,480 triangles (+25.5% from baseline), 47 meshes, 22,515,420 buffer bytes (+26.1%), 528,384 canvas pixels. Six detail batches, 268,356 triangles, 15,512,972 detail buffer bytes, zero invalid normals. The cooperage fit added 6.1% to the prior 403,840 triangles and no new mesh or texture. |
 | Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `d8c9ae02` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `b82c4334` and `c4438ca2` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
@@ -282,16 +329,20 @@ The thin stone cap retains clearance behind the host.
 The [regression test](../../tools/qa/orchard_estate.test.mjs) fires
 actual game projectiles with the named camera's yaw, pitch and player
 eye position, then compares each impact against an independent triangle
-ray including the first 60 Hz step of drop. All 25 first contacts are
+ray including the first 60 Hz step of drop. All 29 first contacts are
 within 7 mm of the drawn surface. These cover `turn`, `plan`, `arrow`,
 `welcome`, `bureau`, `deliveries`, `private`, `stamp`, `rackEnd`, `bung`,
 `ledger`, `hose`, `cradle`, `cellarPlate`, `wheel`, `grip`, `spindle`,
-`pressHandle`, `ratchet`, `tap`, `pail`, `host`, `hatch`, `draw`, `deck`.
+`pressHandle`, `ratchet`, `tap`, `pail`, `host`, `hatch`, `draw`, `deck`,
+`tunSide`, `drain`, `iron` and `puncheon`.
 The old `pressHandle` ray misses the slimmer spindle and reaches masonry.
 The centred `spindle` ray hits iron. Another run of the glass coverage
 script in the local fixture reproduced all 136 hits, breaks and resets.
-The map has 204 collision meshes comprising 42,972 triangles and
-1,079,880 bytes of vertex and index data before physics engine overhead.
+The map has 230 collision meshes comprising 74,792 triangles and
+1,963,812 bytes of vertex and index data before physics engine overhead.
+These rose from 204 meshes, 42,972 triangles and 1,079,880 bytes when
+the uprights gained full shells and steel impacts. The player volume
+keeps its simple cylinder.
 
 The first attempt to climb a cask from the aisle failed. The controller
 found the shoulder at 1.09 m, but its landing a quarter metre farther in

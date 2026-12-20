@@ -1,14 +1,14 @@
 // node --test tools/qa/orchard_estate.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Quaternion, Raycaster, RepeatWrapping, Vector3 } from 'three';
+import { Mesh, Quaternion, Raycaster, RepeatWrapping, ShaderChunk, ShaderLib, Vector3 } from 'three';
 import { G, groups } from '../../src/core/Physics.js';
 import { Ballistics } from '../../src/game/Ballistics.js';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { cameraPose } from '../../src/world/MapViews.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { extractEmitters } from '../../src/world/Emitters.js';
-import { oakBoard, oakHead } from '../../src/world/maps/OrchardCask.js';
+import { ironHoop, oakBoard, oakHead, stavedShell } from '../../src/world/maps/OrchardCask.js';
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
 import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
 import { flight } from '../../src/world/maps/OrchardGallery.js';
@@ -16,7 +16,7 @@ import { loadMap } from './depot_fixture.mjs';
 import { orchardCameras, orchardRoutes } from './orchard_work.mjs';
 
 test('the boards in every cask size meet without cracks or overlaid faces',()=>{
-  for(const [radius,boards] of [[.327,7],[.355,8],[.395,8],[.768,8],[1.118,10]]) {
+  for(const [radius,boards] of [[.327,7],[.355,8],[.386,8],[.768,8],[.819,10]]) {
     const {index,attributes:{position:p}}=oakHead(radius,-47.507,boards);
     const edges=new Map();
     let area=0;
@@ -40,6 +40,33 @@ test('the boards in every cask size meet without cracks or overlaid faces',()=>{
       else for(const point of first)assert(Math.abs(Math.hypot(...point)-radius)<1e-6);
     }
   }
+});
+
+test('hoops follow the stave through a shoulder and the rim has flat end grain',()=>{
+  const profile=[[.374,-.552],[.42,-.361],[.456,0],[.42,.361],[.374,.552]];
+  const shell=stavedShell(profile,24,1,.032,.043);
+  // This hoop spans the change of slope. The riveted lap is away
+  // from the chosen facet. Check the entire width against the wood.
+  const band=ironHoop(profile,24,.35,.033,2);
+  const wood=new Mesh(shell), iron=new Mesh(band);
+  const a=Math.PI/24, radial=new Vector3(Math.sin(a),0,Math.cos(a));
+  for(const y of [.334,.34,.35,.36,.361,.364,.366]){
+    const origin=radial.clone().multiplyScalar(.5);
+    origin.y=y;
+    const ray=new Raycaster(origin,radial.clone().negate());
+    const strap=ray.intersectObject(iron)[0], stave=ray.intersectObject(wood)[0];
+    assert(Math.abs((stave.distance-strap.distance)-.003*Math.cos(a))<.00002);
+    assert(Math.abs(strap.normal.y)<.27);
+  }
+  const start=radial.clone().multiplyScalar(.354);
+  start.y=.61;
+  const end=new Raycaster(start,new Vector3(0,-1,0)).intersectObject(wood)[0];
+  assert(Math.abs(end.point.y-.552)<.00001);
+  assert(end.normal.y>.9999);
+  wood.material.dispose();
+  iron.material.dispose();
+  shell.dispose();
+  band.dispose();
 });
 
 test('grain follows cask battens and table boards through the bevel and end cuts',()=>{
@@ -123,6 +150,23 @@ test('Orchard working areas',async t=>{
 
   await t.test('all estate inspection views fit a standing player',()=>{
     for(const [name,x,y,z] of orchardCameras)assert(stand(x,y+.02,z),name);
+  });
+
+  await t.test('the entrance skim uses the local stone shader and keeps its relief inputs',()=>{
+    for(const key of ['plaster','plasterWhite','concreteDirty','concreteWall','chalk']){
+      const m=level.mats.get(key);
+      const shader={...ShaderLib.standard,uniforms:{}};
+      m.onBeforeCompile(shader,game.renderer);
+      assert.match(m.customProgramCacheKey(),/\|estateStone2/);
+      const frag=shader.fragmentShader.replace('#include <normal_fragment_begin>',ShaderChunk.normal_fragment_begin);
+      const base=frag.indexOf('vec3 nonPerturbedNormal');
+      const layer=frag.indexOf('float skim =');
+      assert(base>=0 && layer>base);
+      assert.match(frag.slice(layer),/mix\(normal, nonPerturbedNormal, [^)]*skim\)/);
+      assert.equal(shader.uniforms.estateRelief.value,level.mats.get('paving').normalMap);
+      assert.equal(shader.uniforms.estateCoat.value.y>0,key!=='chalk'&&key!=='concreteWall');
+    }
+    assert.doesNotMatch(level.mats.get('brick').customProgramCacheKey(),/estateStone/);
   });
 
   function walk(name,path) {
@@ -351,22 +395,49 @@ test('Orchard working areas',async t=>{
     assert(thickness>.037 && thickness<.044);
   });
 
-  await t.test('both tuns have a reachable hatch and a tray below the tap',()=>{
+  await t.test('the terrace casks have iron on their shoulders and clear oak on the bilge',()=>{
+    for(const x of [-4.3,4.3]){
+      for(const y of [.031,.123,.298,.842,1.017,1.109]){
+        const strap=cast([x+.002,3+y,-13.742],back,.58);
+        assert.equal(strap.data.surface,'metal');
+        // The upper and lower hoops hug the taper rather than an
+        // oversized cylinder. Move into the bare wood between bands.
+        if(y<.06||y>1.08)assert(Math.abs(strap.point.z+14.105)<.008);
+      }
+      const mid=cast([x+.002,3.57,-13.742],back,.58);
+      assert.equal(mid.data.surface,'wood');
+      assert(Math.abs(mid.point.z+14.072)<.002);
+    }
+  });
+
+  await t.test('both tuns clear the rear wall and have a drain, hatch and tray below the tap',()=>{
     for (const x of [10.842,14.198]) {
       assert(stand(x,0,26));
       assert(stand(x+.43,0,26));
+      const atGap=[x+.848,1.713,23.185];
+      const rear=cast(atGap,front,.1), masonry=cast(atGap,back,.1);
+      assert.equal(rear.data.surface,'wood');
+      assert.equal(masonry.data.surface,'concrete');
+      assert(Math.abs((rear.distance+masonry.distance)-.045)<.001);
+      assert(Math.abs(rear.normal.z)>.999);
+      // A capped transfer line passes through the front saddle.
+      const plug=cast([x,.602,26],back,.8);
+      assert.equal(plug.data.surface,'metal');
+      assert(Math.abs(plug.point.z-25.539)<.001);
+      assert.equal(cast([x+.056,.602,25.31],back,.54),null);
+      assert.equal(cast([x+.093,.602,25.31],back,.54).data.surface,'wood');
       assert.equal(cast([x,1.291,26],back,1).data.surface,'metal');
-      for (const y of [1.787,2.46]) {
+      for (const y of [1.685,1.963]) {
         const bar=cast([x+.234,y,26],back,1);
         assert.equal(bar.data.surface,'wood');
         assert(Math.abs(bar.point.z-25.216)<.002);
       }
       const tap=x+.43;
       assert.equal(cast([tap,1.166,26],back,1).data.surface,'metal');
-      const handle=cast([tap,1.362,26],back,1);
+      const handle=cast([tap,1.317,26],back,1);
       assert.equal(handle.data.surface,'wood');
-      assert(Math.abs(handle.point.z-25.295)<.003);
-      const grille=cast([tap,1.04,25.397],down,.6);
+      assert(Math.abs(handle.point.z-25.265)<.003);
+      const grille=cast([tap,1.04,25.365],down,.6);
       assert.equal(grille.data.surface,'metal');
       assert(Math.abs(grille.point.y-.584)<.002);
     }
@@ -379,7 +450,8 @@ test('Orchard working areas',async t=>{
     // Keep the original inspection rays through every former sign position.
     const expected={turn:'concrete',plan:'concrete',arrow:'concrete',welcome:'wood',bureau:'wood',deliveries:'wood',private:'wood',stamp:'wood',
       rackEnd:'wood',bung:'wood',ledger:'wood',hose:'wood',cradle:'metal',cellarPlate:'concrete',wheel:'metal',grip:'wood',spindle:'metal',pressHandle:'concrete',
-      ratchet:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood'};
+      ratchet:'metal',tap:'metal',pail:'metal',host:'concrete',hatch:'metal',draw:'metal',deck:'wood',
+      tunSide:'wood',drain:'metal',iron:'wood',puncheon:'wood'};
     const impacts=[];
     const shot=new Ballistics({physics,player,mode:{},actors:[],bots:[],
       onBulletImpact:(point,normal,surface)=>impacts.push({point,surface})});
