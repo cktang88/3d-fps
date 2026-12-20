@@ -26,8 +26,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Move combat texture generation off thread](PERF.md#combat-effects) on all maps. Compare all fourteen inputs to the GPU and force a local recovery.
 - [x] [Decode the HDR sky](PERF.md#panoramas) off thread, compare both originals and the four lighting copies, and test a blocked worker.
 - [x] [Split shader submission](PERF.md#shader-submission). Check hidden meshes, material order, lighting, context loss and first-person variants.
-- [ ] Investigate the remaining early physics step. Repeat the movement test with the changes.
-- [ ] Recheck complete cold and cached loads and rendered play after staging the display shaders.
+- [x] [Measure the first physics step](PERF.md#first-physics-step). Test a cached worker and an uncached server. Check the number of transfers.
+- [x] Recheck cold and cached loads and rendered play after staging the display shaders. Compare all eight reflection cells and the live program count.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
 - [x] Check the [range recording](gameplay/range-action.mp4) against the score, ammunition, weapon and reset events. Compare the moving cards with the first recording.

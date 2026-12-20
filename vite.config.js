@@ -3,7 +3,8 @@ import { defineConfig } from 'vite';
 // Perf (docs/PERF.md): vendor code is split into separately cacheable chunks that download in parallel
 // (three / post FX / physics+nav); game code stays small so most edits only invalidate one chunk.
 const VENDOR = [
-  ['rapier', /@dimforge/],
+  // The optional physics warm-up is also an entry point for the same cached module.
+  ['rapier', /@dimforge|\/src\/core\/PhysicsWarmup\.js$/],
   ['three', /node_modules\/three\//],
   ['postfx', /node_modules\/(postprocessing|n8ao)\//],
   ['nav', /@recast-navigation/],

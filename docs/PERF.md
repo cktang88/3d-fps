@@ -154,6 +154,32 @@ still block inside one compile. These are loading measurements.
 node --test tools/perf/{boot_compile,compile_target}.test.mjs
 ```
 
+### First physics step
+
+The first call into Rapier can be slow even for an almost empty world.
+In a test with 536 Tideway boxes, splitting insertion into groups still
+left a long first step. Later steps on fresh worlds in the same process
+were cheap. The game now tries to run the first static step, ray and
+character move in a temporary world on a worker. Chromium can reuse
+the compiled WebAssembly. No gameplay state crosses the boundary. The
+game still inserts all its real colliders on the loader before play.
+
+The worker uses the same hashed Vite module as the game. With no cache
+headers, requesting a worker unconditionally caused a second 4.3 MB
+transfer. Check for a fresh entry with a cache-only request first.
+Skip the job when the module is missing, stale, marked for revalidation,
+when data saver is on, or on devices reporting fewer than four threads.
+Other browsers may share less compiled code. This optimization is optional.
+
+A production Tideway run with a reusable module took 7.1 ms for the
+game's first step. A run with caching disabled took 99.8 ms. Each server
+sent the physics module once. Both runs used Chromium on the same host.
+The loader never waits on this worker.
+
+```sh
+node --test tools/perf/physics_warmup.test.mjs
+```
+
 ### Lamps and 2D canvases
 
 Lamp emission depends on each browser’s lettering and canvas pixels. Keep

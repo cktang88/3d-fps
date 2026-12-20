@@ -28,6 +28,7 @@ import { probeCacheLoad, probeCacheSave, queueProbeSave, restoreProbes } from '.
 import { installLampHalos } from '../render/LampHalos.js';
 import { AdaptiveQuality } from '../render/Adaptive.js';
 import { Physics, G } from '../core/Physics.js';
+import { warmPhysics } from '../core/PhysicsWarmup.js';
 import { Input } from '../core/Input.js';
 import { SquadCalls } from './SquadCalls.js';
 import { Audio, metalWeight, ricochetChance, ricochetPropensity } from '../core/Audio.js';
@@ -155,6 +156,7 @@ export class Game {
     this.audio = new Audio(s.volume);
     this.squadCalls = new SquadCalls(this);
     this.physics = await Physics.create();
+    warmPhysics();
     this.audio.lineOfSight = (from, to) => this.physics.lineOfSight(from, to);
     this.perf.mark('physics');
     this.assets = new Assets(this.renderer.renderer, s);
