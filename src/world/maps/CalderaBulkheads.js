@@ -136,7 +136,12 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
           l.beam(steel,p(x+b*1.077,2.66,face(0.065)),p(x+b*1.563,2.208,face(0.065)),0.12,0.217);
         }
       }
-      l.interiorLight(x,2.364,z, z<0 ? 0xb8ecff : 0xffd3a1,17,6.5);
+      // One light serves both strips. Recess it just above the soffit
+      // so the underside of the housing cannot catch its own glare.
+      // The contact sampler uses a sphere. Match the emitting area
+      // of the two 1.18 by .09 m faces (4πr² ≈ .212 m²).
+      const light=l.interiorLight(x,top+.003,z,z<0 ? 0xb8ecff : 0xffd3a1,17,6.5);
+      light.userData.lampRadius=.13;
     }
     box(wall, (start+extent)/2, height/2, z, extent-start, height, depth);
   }

@@ -339,6 +339,14 @@ export function build(l) {
       trim(dark,x,5.99,z,5.46,0.48,0.44);
     }
     l.stairs('metalDark',20*s,-10,-s*P/2,3.4,3.6,8);
+    // Fold a bare steel nosing over each dark tread. Stop short of
+    // the post welds and follow the visual steps above the ramp.
+    const {steps,rise,run} = l.footSurfaces.at(-1);
+    for(let i=0;i<steps;i++) {
+      const x=s*(20-i*run/steps), top=(i+1)*rise/steps;
+      trim(steel,x-s*.023,top+.001,-10,.054,.006,3.27);
+      trim(steel,x+s*.002,top-.01,-10,.004,.016,3.27);
+    }
     for (const z of [-8.3,-11.7]) {
       // Welded tube with a smaller knee rail. Continue both bars from
       // the stair up to the deck on the same line as their colliders.
@@ -359,7 +367,8 @@ export function build(l) {
       trim(steel,s*6.025,3.538,z,12.05,.137,.065);
       for (let x=.75;x<12;x+=1.5) {
         cyl(yellow,v(x*s,3.59,z),v(x*s,4.62,z),grip,8,detail);
-        trim(steel,x*s,3.619,z,.11,.03,.069);
+        // Weld a seat across the beam for the two flange anchors.
+        trim(steel,x*s,3.612,z,.085,.012,.155);
       }
       trim('lightCool',6*s,3.163,z,1.213,.038,.095);
     }

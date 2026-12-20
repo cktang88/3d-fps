@@ -249,6 +249,54 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       assert.equal(upright.length,15,'Uprights at each third tread, then 1.5 m intervals');
     }
   });
+  await t.test('Gallery sockets bear on the stringers with both anchors on the plate',()=>{
+    const fittings=[];
+    for(const {arguments:[g]} of details.mock.calls) {
+      const b=new Box3().setFromBufferAttribute(g.attributes.position);
+      const c=b.getCenter(new Vector3());
+      if(Math.abs(Math.abs(c.z+10)-1.7)<.08 && c.y>3.617 && c.y<4.65) {
+        fittings.push({b,c,size:b.getSize(new Vector3())});
+      }
+    }
+    for(const z of [-8.3,-11.7]) for(let x=-11.25;x<12;x+=1.5) {
+      const at=(y,dz=0)=>fittings.find(({c})=>c.distanceTo(new Vector3(x,y,z+dz))<.001);
+      const foot=at(3.623), socket=at(3.667), tee=at(4.62), stem=at(4.59);
+      assert(foot && socket && tee && stem,'Missing joint at '+[x,z]);
+      assert(foot.size.distanceTo(new Vector3(.075,.01,.14))<.001);
+      assert(boxes.some(([u,y,v,w,h,d])=>x===u && v===z && w>=foot.size.x && d>=foot.size.z &&
+        Math.abs(y+h/2-foot.b.min.y)<.001 && y-h/2<=3.6065),'Plate needs a seat across the beam');
+      assert(socket.b.intersectsBox(foot.b) && Math.abs(socket.b.max.y-foot.b.min.y-.089)<.001);
+      assert(tee.b.intersectsBox(stem.b) && Math.abs(tee.c.y-stem.b.min.y-.06)<.001);
+      for(const {size} of [socket,tee,stem]) {
+        assert(size.x>.05 && size.x<.06 && size.z>.05 && size.z<.06,'Keep clearance for the 42 mm tube');
+      }
+      for(const k of sides) {
+        const bolt=at(foot.b.max.y+.003,k*.051);
+        assert(bolt && bolt.b.intersectsBox(foot.b) && bolt.size.z<.024,'Seat anchor head at '+[x,z]);
+      }
+    }
+  });
+  await t.test('No solid strips cross the perforations above the lower passage',()=>{
+    const decks=[];
+    for(const {arguments:[mat,g,opt]} of surfaces.mock.calls) {
+      if(mat!=='grating') continue;
+      const b=new Box3().setFromBufferAttribute(g.attributes.position);
+      if(Math.abs(b.max.y-3.605)>.001) continue;
+      assert(opt.worldUV*20/1024<.02,'Check the slot width above the crossing');
+      b.expandByVector(new Vector3(0,.005,0));
+      decks.push(b);
+    }
+    assert.equal(decks.length,10);
+    for(const {arguments:[g]} of details.mock.calls) {
+      if(!g.attributes.color) continue;
+      const p=g.attributes.position;
+      for(let i=0;i<p.count;i+=4) {
+        if(Math.abs(p.getY(i)-3.605)>.005) continue;
+        const strip=new Box3().setFromArray(p.array.subarray(i*3,(i+4)*3));
+        assert(!decks.some(b=>b.intersectsBox(strip)),'Solid wear or seam on open grating');
+      }
+    }
+  });
   await t.test('Steam collars and shoes take the load without cutting through the roof braces', ()=>{
     // The mains run into walls at both ends. A connected-component
     // check alone misses a hanger that hangs clear of the pipe.
@@ -295,6 +343,17 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
         .filter(p=>Math.abs(p.x-x)<w/2 && Math.abs(p.z-z)<d/2 && Math.abs(p.y-cy)<h/2);
       assert.equal(sources.length,1,'Emitter outside the diffuser at '+[x,z]);
       assert(sources[0].y>=by-bh/2,'The downlight washes its own back plate at '+[x,z]);
+    }
+  });
+  await t.test('Paired pressure lamps do not shine back onto the underside of each lock',()=>{
+    const locks=game.level.doors.filter(d=>d.name==='Turbine lock');
+    assert.equal(locks.length,3);
+    for(const {x,z,top} of locks) {
+      const [lamp,extra]=game.level.interiorLights.filter(l=>l.position.x===x && l.position.z===z);
+      assert(lamp && !extra,'Share a single point between both lamps');
+      assert(lamp.position.y>=top && lamp.position.y<top+.01,'A low source lights the underside at '+[x,z]);
+      const area=4*Math.PI*lamp.userData.lampRadius**2;
+      assert(Math.abs(area-2*1.18*.09)<.01,'Contact shadow samples must fit the two emitters');
     }
   });
   await t.test('Both air conditioner brackets bear on the isolators at each chiller', ()=>{

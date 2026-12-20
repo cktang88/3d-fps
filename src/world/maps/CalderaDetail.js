@@ -658,24 +658,26 @@ function serviceAisles(d,mark) {
       const u=x+step*(i-(n-1)/2);
       strip(u,z,step-0.036,0.738,[0x56646c,0x454d52,0x586169,0x72675c][i%4],0,y+0.006);
       for(const k of sides) {
-        strip(u+(step/2-0.128)*k,z,0.061,0.222,joint,0,y+0.009);
-        for(const t of sides) strip(u+(step/2-0.107)*k,z+t*0.287,0.052,0.052,zinc,0,y+0.009);
+        strip(u+(step/2-0.128)*k,z,.028,.105,joint,0,y+0.009);
+        for(const t of sides) strip(u+(step/2-0.107)*k,z+t*0.287,.022,.022,zinc,0,y+0.009);
       }
       for(let j=-4;j<=4;j++) {
-        strip(u+j*0.089,z,0.042,0.457,joint,0,y+0.009);
-        strip(u+j*0.089+0.027,z,0.012,0.457,0x96a3aa,0,y+0.009);
+        strip(u+j*0.089,z,.018,.457,joint,0,y+0.009);
+        strip(u+j*0.089+.012,z,.006,.457,0x96a3aa,0,y+0.009);
       }
     }
   }
-  for(let i=-7;i<=7;i++) {
-    const x=1.53*i;
-    strip(x,-10,0.024,2.949,joint,0,3.602);
-    strip(x+0.031,-10,0.019,2.949,0x899199,0,3.602);
+  // Six solid infill sheets between the grated bays. Keep the joints
+  // on these sheets so they don't show through the slots next door.
+  for(let i=-2;i<=2;i++) {
+    const x=1.365*i;
+    strip(x,-10,.01,3.03,joint,0,3.602);
+    strip(x+.009,-10,.008,3.03,0x899199,0,3.602);
   }
   for(const s of sides) {
     channel(s*5,s*5.934,0,10,1.34);
     channel(s*7.998,-8.941,3.6,6,1.302);
-    strip(0,-10+s*1.484,23.829,0.08,caution,0,3.608);
+    strip(0,-10+s*1.54,23.829,.051,caution,0,3.608);
     for(let i=0;i<84;i++) {
       const x=(i-41.5)*0.324;
       // Broken safety paint and scratches along the handling route.
@@ -686,8 +688,6 @@ function serviceAisles(d,mark) {
       strip(x,r,0.248+0.068*Math.cos(1.3*i),0.092+0.044*Math.cos(i),
         [0x5e574d,0x473e33,0x6d6252][i%3],-s*0.061*Math.cos(0.61*x),0.008);
       strip(x+0.094,r-0.061,0.118,0.021,0x92877b,-0.1,0.011);
-      strip(x*0.83,-10+s*(0.3+0.113*Math.sin(x)),0.135+0.109*Math.cos(i),0.054,
-        i%3 ? 0x464745 : 0x686460,0.151*Math.cos(i*0.3),3.608);
     }
   }
   for (const s of sides) {

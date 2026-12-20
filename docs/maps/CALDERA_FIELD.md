@@ -4,6 +4,12 @@ Review the [station](caldera.md) as a working facility from the position of
 an operator walking between the intake rooms, turbine floor, high gallery,
 cooling trench and boiler. The same openings carry combat traffic.
 
+Start with [installed scale and purpose](#installed-scale-and-purpose),
+[the 1080p inspection](#what-emerged-at-native-resolution) or
+[cost and replay](#cost-and-replay). The [first build](#first-build-notes)
+and the [camera log](#camera-log) include intermediate signs and
+fixtures removed in the scale pass.
+
 ## Checklist
 
 - [x] Trace both intake decisions and the gallery, cold, turbine and boiler routes in plan.
@@ -50,7 +56,13 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Check all approaches and contact points after narrowing the hardware.
 - [x] Check the installed metal against the actual scanned surfaces, including all eight condenser feet.
 - [x] Recheck traversal with the updated visibility data.
-- [ ] Compare close and distant views in the running game.
+- [x] Compare close and distant views in the running game.
+- [x] Inspect the A4 sheet, guard tubes, room plate and meters at native 1920 × 1080.
+- [x] Check each gallery support, bolt spacing, deck opening and lamp position against the installed structure.
+- [x] Check whether a visitor at the bottom of the flight can pick out each tread.
+- [ ] Compare the grip and the concrete behind it with installed access stairs, then check the same rail without the artificial highlight.
+- [ ] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
+- [x] Confirm the 279-frame gallery walk in the running game.
 
 ## Installed scale and purpose
 
@@ -106,6 +118,8 @@ small voltage warnings. The player route map remains available.
 | Place | Earlier | Installed | Physical check |
 | --- | --- | --- | --- |
 | Gallery and stair | 75 mm square bars, 105 mm posts, 78 mm deck grips | 42.4 mm round grip and posts, 33.7 mm knee rail | [Galvanized tube sizes 7 and 6](https://www.simplifiedbuilding.co.uk/tube/steel-tube). Same joints on both flights and deck. Bullet and body boxes follow the reduced bar diameters. |
+| Gallery connections | 149 × 64 × 93 mm top block, 212 × 192 × 34 mm base | Round tee 55 mm along the grip, 60 mm to the bottom of the socket. Oval foot 75 × 140 × 10 mm with 102 mm anchor centers | [Kee Klamp 10-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=7) and [62-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=16). Two set screws face the aisle. Both anchors bear on an 85 × 155 × 12 mm welded seat across the 65 mm stringer. |
+| Upper deck and access covers | Holes about 139 × 29.5 mm in the tread, 42 mm lid slots and 52 mm square fasteners | 82 × 17.5 mm holes, 18 mm lid slots with a 6 mm lip and 22 mm fasteners | [Lionweld Kennedy Safegrid](https://lk-uk.com/data-downloads/steel/safegrid/) distinguishes regular traffic below a walkway from occasional access by the size of sphere retained, 20 versus 35 mm. The lower aisle carries regular traffic. The model retains a solid backing. |
 | Drum inspection platform | 80 mm rails, 74 mm supports | 42.4 mm grip and posts, 33.7 mm lower bar and gate | Top edge about 1.08 m above deck. Compare [guard heights](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29). |
 | Inspection ladder | 55 × 84 mm uprights, 31 × 44 mm square-edged steps | 31 × 58 mm side channels and 25.4 mm round rungs | 463 mm clear opening and 283 mm between rungs. Compare [fixed ladder spacing and width](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.23). |
 | Gallery log | Two oversized copies with 321 × 440 mm sheets | One [A4 sheet](https://www.adobe.com/uk/creativecloud/design/discover/a4-format.html) on a 234 × 321 mm backer | 210 × 297 mm paper, 7 mm pencil and hangers, 11 mm cable. Removed floating scrape decals when the grip radius shrank. |
@@ -209,36 +223,186 @@ Allow 9 mm between parts for proud overlays. The first pass found
 39 groups. The four condenser cases, four light inserts and drum
 trim needed work. Add a sheet spanning each set of fluorescent side
 channels, return the drum bands to the shaft and seat the flange bolts.
-The repeat joined all 8,637 pieces to the slab. Reducing the allowance
+The first repeat joined all 8,637 pieces to the slab. Reducing the allowance
 to 1 mm also caught small gaps at the cable hook, valve tag, latch
 bases and gauge pivots. After correction the only remaining offsets
 at 1 mm were paper, paint, grating overlays and printed faces.
 
-All 14 fixture and signage tests pass. They include six lock names
+All 17 fixture and signage tests pass. They include six lock names
 viewed from both sides of each passage, 94 printed fronts checked
-against 4,441 upright boxes, all 57 controls with standing room, and
-8,637 opaque pieces and prop instances connected by the bounds test.
+against 4,417 upright boxes, all 57 controls with standing room, and
+8,805 opaque pieces and prop instances connected by the bounds test.
+All 32 tee and anchor sets have a seat on the landing. Restoring
+the previous joints and deck makes both new tests fail. The final
+triangle pass joins the same 8,805 pieces at a 9 mm allowance.
 There are no detected coplanar conflicts in 309 views. The 274 glass
 volleys still return 548 glass contacts and 274 openings without extra
 concrete hits. All 16 pads pass the 746,851-pair spawn check.
 
-The in-game walk in `1797740030129_graphics_intakeWalk` covered the
-first 162 inputs before this change. All nine variations of the
-continued controller walk reach the raised deck without blocked frames
-after the rail changes. The reference 279-frame path covers 41.97 m
-horizontally and ends at (−10.174, 3.619, −9.658). All foot positions
-match the previous replay exactly. The attempted new recording
-`1797740853618_graphics_intakeWalk` failed at build time during an
-unrelated map edit. The next game build succeeded. The 279-frame
-result here comes from replaying the player controller and physics.
+The early intake walk in `1797740030129_graphics_intakeWalk` covered
+162 inputs. After the rail changes all nine variations of the player
+controller replay reach the raised deck without blocked frames.
+`1797745513270_graphics_intakeWalk` then followed the entire route in
+the running game. The 279 updates at 24 Hz cover 41.97 m horizontally
+and end at (−10.174, 3.619, −9.658). Every foot position matches the
+reference. All updates report standing and grounded, no mantle, no
+blocked forward input and no errors. The feet rise past 100 mm on
+frame 203 and come within 100 mm of the landing on frame 251. The
+eye follows on frames 204 and 253. The largest eye rise in a frame
+is 85 mm. This is a simulation trace with rendering skipped. The
+camera runs and photos are separate.
 
-After the last support and lamp adjustments the contact and daylight data carry
-`2fbdd909dedbf001ac9bf2d7b714eea1` and `12becbe43ddf3c114322a640e24557cb`.
-Visibility `597ec23e` covers 102 targets. All 10 route tests passed with
+After fitting the sockets and recessing the pressure lights the contact
+and daylight data carry `262c7ac0330601969644e0e7eb8cb94b` and
+`0c30ae6a7bcd655c36c5e665d2515674`. Visibility `46a5950f` covers
+102 targets in 390 distinct rows. All 10 route tests passed with
 these data, including 10 doorways in both directions, every stair,
 51 patrol positions and the four full lane crossings. Lane lengths were
 125.1 m for Cold Run, 87.1 m for High gallery, 91.3 m for Turbine hall
 and 121.2 m for Boiler tunnel.
+
+### Matched views after removing the signs
+
+All 13 views in `1797744288330_maps_calderaSize` matched the earlier
+camera positions, angles, field of view and capture dimensions. All
+allowed standing. All 38 expected contact meshes were present.
+
+- At `westSpawn` the lamp is a single strip in the recess. The white
+  cabinet beside the opening and the blue controls in the intake now
+  read as equipment. At `westCold` a small electrical warning and a
+  rotary disconnect distinguish the two doors. At `westBranch` the
+  camera facing the old arrows now sees the ribbed metal sheet.
+  `relayEdge` shows the side of the lamp and end of the handle.
+- At `galleryEntry` the lined edges of the stair stand out against the
+  dark treads. At `turbineTurn` there is a clear way around either side
+  of the pair of vents. In `gallery` the two sets of generator louvers
+  remain visible through the round bars. From `drum` the instrument
+  housing fits between the vertical stays with clear space overhead
+  for the power leads. It takes a closer approach to read the meters.
+- In `boiler` the red headers and the spinning extract fan identify
+  the return side. At `controller` the display reads 42.0 Hz and
+  16.2 A, with the green FAN lamp lit. Both reads survive the smaller
+  face at 1088 × 612. At `ravine` the cooler valve clears the grille
+  and the water channel remains open. At `eastcold` the service
+  opening exposes six conductors next to the closed cover.
+- At `galleryLock` the small TURBINE HALL plate clears the underside
+  of the tray. The steel behind the white diffuser is also very
+  bright. Check the light on the back of the housing in isolation.
+
+The boiler changed from 85 to 97 median luma. Median saturation fell
+from 26.5 to 19.6%, close to the 20% boiler-room reference. The two
+images still differ in shadow depth and color. The gallery is cooler
+and busier than the peppermint power plant even though their median
+luma values are both about 100. Its bright pixels have a median R − B of
+−4 versus +26, and the median fine residual is 3.6 versus 2.3.
+Use the measures in **Color and texture check** below. Renderer and
+scene changes both contribute to these comparisons.
+
+### What emerged at native resolution
+
+In `1797745512635_maps_calderaPhoto1080`, all seven cameras report
+standing room and both render targets are 1920 × 1080 at scale one.
+There were no logged errors. Project the corners of the working faces
+as above, in clear daylight. At `operator` (64°) the sheet spans
+220 × 263 px. The last row reads 16:00, 10.6 bar, 86 °C and RV.
+The return-line note is due at 18:00. The loop of cable projects to
+294 × 320 px. At `controller` (65°) the fan panel spans 335 × 383 px.
+The green FAN lens and AUTO setting agree with the live readout. At
+95° the exciter at `drum` spans 110 × 171 px, the room plate at
+`galleryLock` 124 × 24 px and the disconnect at `westCold` 46 × 29 px.
+The small warning on the other leaf takes 12 × 11 px. Its triangle
+is visible across the aisle. Approach it to read the voltage.
+
+Four details broke the sense of scale on this route.
+
+- In `operator` a square connector was over three times as wide as the
+  rail. In `gallery` each outer post stood on two stacked blocks with
+  both bolts toward the aisle. The new round sockets put the bolts
+  on opposite sides of the post, along the direction of the load.
+- Inspect the lower right 520 × 550 px in `gallery`. Scraps of paint
+  crossed the holes and bright joints showed through the grate.
+  Remove those 168 scraps and put the seams in the six solid sheets
+  between the grated sections. Tighten the footprint of dirt around
+  each bolt. The 1,024 px MetalWalkway013 alpha mask has 240 complete
+  holes of 94 × 20 px at the halfway threshold. Use a repeat of
+  896 mm in place of 1,510 mm. The narrower holes still share a dark
+  backing with the rest of the upper deck.
+- From (−24.82, 1.67, −11.43) the first seven steel treads show their
+  top faces, but the next ten risers merge into a black slope. Compare
+  the welded sight bars on [Safegrid stair treads](https://lk-uk.com/products/steel/safegrid-treads/).
+  Fold bare steel 50 mm back onto each tread, 4 mm over the edge and
+  18 mm down the vertical face. Stop short of the post welds. The
+  collision ramp and foot contacts stay in place.
+- From (0, 1.67, −10.49), a bright patch between the two diffusers
+  suggests a third lamp where there is solid metal. On the steel alone
+  at (784, 688, 352, 79), median luma is 155 and 5.6% of pixels reach
+  247. The shared source sat 326 mm below that steel.
+
+For the 1920 × 1080 stair check, project 48 points across the central
+1.6 m of each lip. At each X take the brightest of six adjacent pixels
+from two rows above its projected center to three rows below. Subtract
+the luma at the same world X and Z, 91 mm below tread level. Take the
+median by step, then across steps 8–17. The old edge exceeds its riser
+by only 1.37 sRGB luma levels. The folded face projects to about
+1.9 px there. Exclude the last step where the camera sees the wall.
+
+At each pressure lock move the source 3 mm above the soffit. Model the
+two opal faces of 1.18 × 0.09 m as a sphere of equal emitting area for
+the contact shadow sampler, giving a radius of 130 mm. A separate
+estimate traced 16 directions per sample against triangles near the
+door. Use the endpoint and spread from `tools/lighting/contact.cpp`,
+the live 1.7 falloff exponent and the 0.83 shadow weight. At 25 points
+on the soffit this light's mean contribution falls from 36.64 to zero.
+At 35 floor points it drops from 2.68 to 2.17 at the gallery lock,
+from 3.04 to 2.47 at the west boiler door and from 2.98 to 2.42 at
+the east one. Leaving the default radius would reduce those floor
+values to 1.58, 1.77 and 1.74. The estimate isolates the point source.
+It excludes the other lights, surface response and exposure.
+
+### Handrail light and scale
+
+On the [Stoke Gifford access walk](https://lk-uk.com/case-studies/stoke-gifford-rail-depot/),
+inspect the [1,300 × 500 photograph](https://lk-uk.com/wp-content/uploads/2022/02/Stoke-Gifford-Rail-Depot.jpg)
+around (186, 432). There is a single small bright spot on the socket.
+At (160, 451) the dull tube is about 25 px across, measured at right
+angles to its axis. The gripping surface continues through the joint.
+At x = 5.25 in Caldera's `gallery` view, the tube projects to
+11.8 px across. The old square block projects to 46 × 27 px. The new
+round socket spans 15.3 px across on that tube.
+
+Compare the light on yellow paint to the visible concrete in the same
+view. The [grated walk](https://commons.wikimedia.org/wiki/File:Laufgitter_Treppe_und_Laufgitter-Gang_P4420737-HDR.jpg)
+has a dark worn lip, a thin strip of light and a large area of saturated
+paint. The [control room](https://commons.wikimedia.org/wiki/File:Leitwarte_in_Industriehalle_P1020980.JPG)
+has a broad highlight on the facing edge, a darker side below, and the
+strongest wear at the first turn. These references have flat-sided
+rails and different exposures. Use them to compare separation from
+the floor and concentration of the highlight.
+
+Sample 151 columns from 2 to 98% along the rail and ten rows from 5
+to 95% across it. Interpolate all three sRGB channels bilinearly, then
+take luma percentiles. For the photos the four points describe the
+rail in the original image. In game use x = 2.428–3.615 for `gallery`
+and 5.98–6.258 for `operator`. At each end project the full cross
+section at (x, 4.62, −8.3) and take the two limits perpendicular to
+the projected grip. The floor coordinates are (left, top, right,
+bottom) in pixels.
+
+| Source | Rail corners or pose | Floor | Rail p10 / median / p90 | Median floor | Difference |
+| --- | --- | --- | ---: | ---: | ---: |
+| Grated walk | 1320,589 · 1800,596 · 1800,668 · 1320,642 | 1280,721,1570,850 | 84 / 142 / 147 | 135 | 6.9 |
+| Control room | 1220,1512 · 1316,1391 · 1316,1409 · 1220,1531 | 1295,1843,1495,1896 | 135 / 161 / 211 | 138 | 22.6 |
+| First native | `gallery` | 1062,771,1128,795 | 194 / 210 / 230 | 124 | 85.7 |
+| First native | `operator` | 675,270,810,333 | 185 / 202 / 237 | 114 | 88.4 |
+
+The original finish adds emitted light along the crown and another
+highlight toward the camera. For the controlled trial keep the wear
+and roughness, turn off the emitted light, then try a darker pigment.
+The existing texture's median is RGB (253, 197, 2). Scaling by 0.66 in
+linear light places its red and green channels near (210, 164), the
+screen preview for [golden yellow](https://www.ralcolorchart.com/ral-classic/ral-1004-golden-yellow).
+That is a viewing reference. Neither a screen preview nor a
+photograph measures the reflectance of a paint sample.
 
 The camera diaries below record the work in chronological order.
 Earlier dimensions, the lettered directions and their atlas layouts
@@ -336,10 +500,10 @@ These counts are independent of GPU frame time.
 | Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings | First reduction | Installed |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Meshes | 85 | 83 | 84 | 84 | 84 | 84 | 83 |
-| Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 | 276,515 | 279,923 |
-| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 | 16,458,770 | 16,380,610 | 16,331,846 |
+| Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 | 276,515 | 284,251 |
+| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 | 16,458,770 | 16,380,610 | 16,556,914 |
 | Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 2,772,992 |
-| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 | 1,690,656 | 1,732,170 |
+| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 | 1,690,656 | 1,779,702 |
 
 The local controls now use the last 256 px of the smaller atlas. The
 animated fans remain two meshes and 480 triangles. Moving 16.58 m conduit
@@ -347,10 +511,10 @@ runs into the existing structural steel batches saved 99,470 submissions
 in a 20-view **detail-only** fallback sweep. Their bounds had included
 distant small hardware within the same draw range. Rolled door edges and
 smooth powder coat cost a separate detail batch. With window reveals,
-mullions, raised buttons, pipe bearings, clamp and tray fittings, the
-fallback detail count increased 8.0%. Static triangles rose 1.11%.
-Geometry memory fell 3.1%. Canvas area fell 11.0%. The aperture treatment
-reuses the original ridge texture.
+mullions, raised buttons, pipe bearings, tray fittings, post sockets
+and nosings, the fallback detail count increased 11.0%. Static
+triangles rose 2.67%. Geometry memory fell 1.8%. Canvas area fell
+11.0%. The aperture treatment reuses the original ridge texture.
 
 Run these from the project root. The photo commands use the
 already-running QA runner and print queued job identifiers. The glass
@@ -371,6 +535,7 @@ node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
 node tools/qa/map_photo.mjs caldera gallery galleryLock westCold operator controller galleryStairs drum --native=1080 --poses=tools/qa/scale_views.json
+node tools/qa/traverse.mjs intake --time=day --weather=clear --trace
 node tools/qa/traverse.mjs intake --stride=15 --width=768
 node tools/qa/glass_coverage.mjs caldera
 ```
@@ -851,6 +1016,7 @@ Use them to check the relative brightness of the two surfaces.
 | Gallery before, `1797728076434_maps_calderaPhoto` | Projected opening and concrete | 102 | 61 | 40 |
 | First revised gallery, `1797733483386_maps_calderaPhoto` | Projected opening and concrete | 145 | 78 | 66 |
 | Gallery with apertures, `1797737689372_maps_calderaPhoto` | Projected opening and concrete | 219 | 85 | 134 |
+| Gallery after the scale pass, `1797744288330_maps_calderaSize` | Projected opening and concrete | 238 | 96 | 141 |
 
 For the 1088 × 612 gallery views, intersect each camera ray with the
 south window plane, originally z = 13.439 and now z = 14. Use the bay

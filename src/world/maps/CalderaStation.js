@@ -199,29 +199,56 @@ export function clerestory(l) {
   return pane;
 }
 
+// 75 by 140 mm oval. Share the rim vertices along each semicircle.
+// The bottom sits flat on a welded seat and needs no second face.
+function galleryFlange() {
+  const p=[],n=[],indices=[], steps=4, rim=2*(steps+1);
+  for(const end of sides) for(let i=0;i<=steps;i++) {
+    const nx=-end*Math.cos(i*Math.PI/steps), nz=end*Math.sin(i*Math.PI/steps);
+    const x=.0375*nx, z=.0325*end+.0375*nz;
+    // Two vertices on the curved side and one on the flat top.
+    const j=p.length/3,k=(j+3)%(3*rim);
+    p.push(x,0,z, x,.01,z, x,.01,z);
+    n.push(nx,0,nz, nx,0,nz, 0,1,0);
+    indices.push(j,k,j+1, j+1,k,k+1);
+    if(j && k) indices.push(2,j+2,k+2);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+  return g.setIndex(indices);
+}
+
 function gallery(d,mark) {
-  const l = d.level;
+  const l = d.level, foot=galleryFlange();
   for (const s of sides) {
     const z = -10+s*1.7;
     for(let i=0;i<16;i++) {
       const x = 1.5*i-11.25;
-      d.box(x,3.648,z,0.212,0.034,0.192,iron,'metal');
-      d.box(x,3.691,z,0.117,0.066,0.114,0x826244);
-      d.box(x,4.58,z,0.149,0.064,0.093,0xe3a32f);
+      // Both anchors straddle the rail along the direction of loading.
+      d.add(foot.clone().translate(x,3.618,z),iron,'metal');
+      d.rod([x,3.627,z],[x,3.707,z],.0275,iron,'metal',8);
       for(const k of sides) {
-        const bx = x+0.075*k, bz = z-0.058*s;
-        d.bolt(bx,3.665,bz,0.019,0x95958c,0,1,0);
-        l.blob(bx,bz,0.062,0.073,0,3.666);
+        const bz = z+.051*k;
+        d.bolt(x,3.628,bz,.011,zinc,0,1,0);
+        l.blob(x,bz,.029,.029,0,3.629);
       }
-      l.blob(x,z-s*0.065,0.63,0.29,0,3.638);
-      if(i%3!==0) mark('grease',[x,3.61,z-s*0.113],0.293,0.275,0,0,true);
+      // A tee carries the continuous grip. Both set screws are
+      // accessible from the deck, clear of the gripping surface.
+      d.rod([x-.0275,4.62,z],[x+.0275,4.62,z],.0275,0xe3a32f,'paint',8);
+      d.rod([x,4.56,z],[x,4.62,z],.0275,0xe3a32f,'paint',8);
+      for(const y of [4.575,4.62]) d.bolt(x,y,z-.026*s,.007,iron,0,0,-s);
+      l.blob(x,z-s*.044,.218,.088,0,3.609);
+      if(i%3!==0) mark('grease',[x,3.61,z-s*.086],.165,.162,0,0,true);
     }
     // Replace the plain sheet between the removable lids and the cabinets
     // with inset grating. The solid backing remains below the treads.
     for(let i=0;i<5;i++) {
       const x = s*(4.86+1.53*i);
       const g = new THREE.PlaneGeometry(1.48,2.08).rotateX(-Math.PI/2).translate(x,3.605,-10.44);
-      l.mesh('grating',g,{worldUV:1.51,cast:false});
+      // The passage below is in constant use. A 20 texel hole in
+      // MetalWalkway013 spans 17.5 mm with this repeat.
+      l.mesh('grating',g,{worldUV:.896,cast:false});
     }
     const x = 3*s, panelZ = -10-0.67*s;
     for(const k of sides) {
