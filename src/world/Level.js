@@ -105,6 +105,18 @@ export function levelHDRI(mapId) {
  * Prop catalogue (Poly Haven CC0 and the original bay shutter, .glb with WebP textures). One BatchedMesh per
  * material part, so ~40 draw calls cover hundreds of placed props. `pick` keeps only nodes whose name matches.
  */
+// Keep Depot's full catalogue available to wrecks and the warehouse. For
+// the other sites, include collision-only objects even when a procedural
+// replacement takes over their draw. The map fixture checks every lookup.
+const siteProps = {
+  tideway: ['barrier', 'trashCan', 'trashbag'],
+  orchard: [],
+  saffron: ['aircon2', 'car', 'trashCan', 'woodCrate'],
+  keel: ['barrel1', 'barrel2', 'barrel3', 'cardboard', 'crate', 'generator',
+    'jerrycan', 'propane', 'rackCrate', 'woodCrate'],
+  caldera: ['aircon', 'barrel1', 'barrel2', 'barrel3', 'barrier', 'cardboard',
+    'fluoro', 'generator', 'jerrycan', 'propane', 'utilityBox', 'utilityBox2', 'woodCrate'],
+};
 const PROPS = {
   crate: ['old_military_crate/old_military_crate.glb'],
   barrier: ['concrete_road_barrier/concrete_road_barrier.glb'],
@@ -719,7 +731,9 @@ export class Level {
   async loadProps(assets) {
     const textures = loadMapTextures(this, assets);
     this.props = {};
-    await Promise.all(Object.entries(PROPS).map(async ([k, [path, o = {}]]) => {
+    const keys = siteProps[this.mapId];
+    const catalogue = Object.entries(PROPS).filter(([key]) => !keys || keys.includes(key));
+    await Promise.all(catalogue.map(async ([k, [path, o = {}]]) => {
       if (o.alias) return;
       const g = await assets.model('prop_' + k, 'models/props/' + path);
       if (!g) return;
@@ -758,7 +772,7 @@ export class Level {
     }));
     await textures;
     // Aliases share geometry + materials (no second download) but get their own batch/flags.
-    for (const [k, [, o = {}]] of Object.entries(PROPS)) {
+    for (const [k, [, o = {}]] of catalogue) {
       const src = o.alias && this.props[o.alias];
       if (!src) continue;
       const simp = (g) => {

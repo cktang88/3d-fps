@@ -44,8 +44,18 @@ export async function loadMap(mapId) {
   const materials = game.materials = new Materials(assets);
   const level = game.level = new Level(game, materials);
   await Promise.all([level.loadProps(assets), materials.load(), lodReady, init()]);
+  // A missing optional asset can otherwise silently drop a collider as well
+  // as its visual. Exercise direct size lookups and calls via level.prop().
+  const loaded = level.props;
+  level.props = new Proxy(loaded, {
+    get(props, key) {
+      if (typeof key === 'string') assert(Object.hasOwn(props, key), mapId + ' needs prop ' + key);
+      return props[key];
+    },
+  });
   level.build();
   level.placeProps();
+  level.props = loaded;
   if (mapId === 'depot') {
     await new Fires({ game, scene: renderer.scene, quality: 2, unify: (m) => materials.applyUnify(m, 'prop') }).load();
   }

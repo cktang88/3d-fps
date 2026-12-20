@@ -1,5 +1,30 @@
 # Performance (draw calls, triangles, load)
 
+## Map loading
+
+Each site now requests its own entries from the shared prop catalogue.
+Previously all six requested 31 models from 30 GLB files. The table counts
+unique file bytes on disk, before browser caching. It excludes map-specific
+textures, characters, weapons, procedural scenery, lighting and sound.
+
+| Map | Shared GLB files | Bytes |
+| --- | ---: | ---: |
+| Depot | 30 | 11,743,656 |
+| Caldera | 13 | 5,258,408 |
+| Orchard | 0 | 0 |
+| Keel | 9 | 3,197,488 |
+| Saffron | 4 | 2,836,468 |
+| Tideway | 3 | 1,546,456 |
+
+On Tideway the procedural bins and barriers still use the sizes or
+collision bodies from the original assets. Keep those three models.
+Orchard builds its own furnishings. A second rack crate on Keel uses
+the ordinary wood crate as its source. When adding props, update
+`siteProps` in [Level.js](../src/world/Level.js) and run
+`node --test tools/qa/map_routes.test.mjs tools/qa/map_textures.test.mjs`.
+The map fixture fails on a missing prop lookup even if the game could
+otherwise continue with a fallback dimension.
+
 ## FastRender in WebGL
 
 **Settings → Video → FastRender** is on by default at every quality level,

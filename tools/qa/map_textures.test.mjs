@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { loadMapTextures } from '../../src/world/maps/MapTextures.js';
+import { Level } from '../../src/world/Level.js';
+
+test('the terminal only requests the three collision props and the estate needs none of the depot catalogue', async () => {
+  for (const [mapId, expected] of [
+    ['tideway', ['prop_barrier', 'prop_trashCan', 'prop_trashbag']],
+    ['orchard', []],
+  ]) {
+    const keys = [];
+    await Level.prototype.loadProps.call({mapId}, {
+      model(key) { keys.push(key); },
+      texture() {},
+    });
+    assert.deepEqual(keys, expected);
+  }
+});
 
 test('local textures stay on their own map, and data channels stay linear', async () => {
   for (const mapId of ['depot','caldera','tideway','orchard','saffron','keel']) {
