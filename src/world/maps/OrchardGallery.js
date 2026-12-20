@@ -19,7 +19,9 @@ export function orchardStairs(level,d,side) {
   const bars={metal:[],wood:[]};
   for(let i=0;i<count;i++) {
     const y=(i+1)*step, x=side*(bottom-i*tread);
-    d.box(x,y-.017,z,.043,.034,width-.01,0xc0a982,'stone',.004);
+    // The 21.5 mm lip keys into the riser by 1 mm. Its bevel ends on
+    // the outside of the arris, keeping the two walking faces separate.
+    d.box(x+side*.01025,y-.017,z,.0225,.034,width-.01,0xc0a982,'stone',.003);
     d.box(x,y-.042,z,.009,.014,width-.06,0x745443,'stone');
   }
   for(const s of sides) {
@@ -31,7 +33,8 @@ export function orchardStairs(level,d,side) {
     // every three treads. The midrail and wood cap bind the five bays.
     function upright(u,y,v,h,post) {
       const a=post?.032:.014;
-      bars.metal.push(d.box(u,(y+h)/2,v,a,h-y,a,iron,'metal'));
+      const foot = y+(post?.012:0);
+      bars.metal.push(d.box(u,(foot+h)/2,v,a,h-foot,a,iron,'metal'));
       if(!post)return;
       bars.metal.push(d.box(u,y+.006,v,.082,.012,.07,0x574b41,'metal'));
       for(const k of sides)d.bolt(u+k*.029,y+.012,v,.006,brass,0,1,0);
@@ -56,7 +59,7 @@ export function orchardStairs(level,d,side) {
       }
     }
     for(let k=0;k<=13;k++)
-      upright(x,rise,z+s*(offset+k*.106),rise+heights[1],k===0||k===13);
+      upright(x,rise,z+s*(offset+k*(3.272-offset)/13),rise+heights[1],k===0||k===13);
     // A clip surface keeps bodies between the rails. It follows the stair
     // pitch and lets bullets pass through the open gaps in the ironwork.
     const guard=new THREE.BoxGeometry(run,1.074,railWidth);

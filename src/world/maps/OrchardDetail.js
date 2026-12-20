@@ -232,7 +232,7 @@ export function trellis(d,x,z,n,height) {
   }
 }
 
-export function cane(d,x,z,height,s,hang,grams) {
+export function cane(d,x,z,height,s,hang,grams,sprout) {
   const a=Math.sin(x*7+z*.9), joint=[x+.08,height-.31,z+.036];
   if(s<0) {
     const trunk=[[x,.64,z],[x+.085*a,.93,z+.046],[x+.13,height-.63,z-.044*a],
@@ -260,9 +260,12 @@ export function cane(d,x,z,height,s,hang,grams) {
   d.rod(elbow,fork,.007,0x805636,'wood',6,.0055);
   const bud=[x+.22*s,height-.13+.11*a,z+.51*s];
   d.rod(fork,bud,.0055,0x926f3e,'wood',5,.004);
-  d.rod(bud,[x+s*.32,height+.026+.12*a,z+.46*s],.004,0xa6833a,'wood',4,.002);
+  const tip=[x+s*.32,height+.026+.12*a,z+.46*s];
+  d.rod(bud,tip,.004,0xa6833a,'wood',4,.002);
   d.pipe([fork,[x+.054-.006*a,(peduncle[1]+fork[1])*.5,z+s*.468],peduncle],.0029,0xa98c3d,'wood',5,3);
-  d.rod(elbow,[x+.29*s,height+.106,z+s*.31],.006,0x8f7036,'wood',4,.003);
+  const spur=[x+.29*s,height+.106,z+s*.31];
+  d.rod(elbow,spur,.006,0x8f7036,'wood',4,.003);
+  sprout?.(bud,tip,spur,s);
   // A thin, tapering coil starts at the live spur, clear of the fruit.
   const curl=[elbow];
   for(let j=0;j<11;j++){
@@ -295,17 +298,27 @@ export function frame(d,x,y,z,rot,edge) {
       return at(s*.632+cs*a-ss*b,h,pin+ss*a+cs*b);
     };
     const leaf=(u,h,t,w,a,b,col,surface='metal')=>d.box(...point(u,h,t),w,a,b,col,surface,0,yaw);
-    // Each 602 mm leaf covers one half of the 1.20 m opening.
-    edge('shutter',...point(s*.962,0,.138),.602,1.892,.031,yaw);
+    // Each 602 mm leaf has a boarded field between two full-height
+    // stiles. Butt the edges together so each end has one exposed face.
+    const width=.602, stile=.037, field=width-2*stile;
+    edge('shutter',...point(s*.962,0,.138),field,1.892,.031,yaw);
     for(let k=-2;k<=2;k++) {
       const color=Math.sin(x+2*z+3.71*k+s)>0 ? 0x657462 : 0x556456;
       const board=new THREE.PlaneGeometry(.103,1.89).rotateY(yaw);
+      // Saw a separate strip for each board. A world projection repeated
+      // a pale diagonal check at eye level on neighbouring shutters.
+      const start=13.57*x+7.07*y+11.33*z+s*3.17+k*1.517;
+      const u=.46+.41*Math.sin(start), v=.49+.413*Math.sin(start*2.73);
+      const uv=board.attributes.uv;
+      for(let j=0;j<uv.count;j++)
+        uv.setXY(j,u+(uv.getX(j)-.5)*.103/1.72,v+(uv.getY(j)-.5)*1.89/2.24);
+      board.userData.detailUV=true;
       d.add(board.translate(...point(s*.962+k*.106,0,.155)),color,'wood');
     }
     for(const t of sides) {
-      // Strap goes straight from the pintle across both stiles.
-      leaf(s*.918,t*.62,.1585,.572,.028,.008,0x34332d);
-      leaf(s*(.962+t*.283),0,.141,.037,1.892,.033,0x475645,'wood');
+      // A 4 mm strap bears on both stiles and runs back to the pintle.
+      leaf(s*.939,t*.62,.1595,.614,.028,.004,0x34332d);
+      leaf(s*(.962+t*(field+stile)/2),0,.14,stile,1.892,.035,0x475645,'wood');
       timber(s*.632,t*.62,.15,.035,.056,.014,0x34332d,'metal');
       timber(s*.632,t*.62,pin,.018,.067,.022,0x34332d,'metal');
     }
@@ -486,8 +499,10 @@ export function flowerBox(d,x,y,z,rot) {
   d.box(...xyz(0,-.85,.304),1.238,.064,.289,0xca6636,'stone',0,rot);
   d.box(...xyz(0,-.817,.304),1.175,.006,.231,0x4d3922,'stone',0,rot);
   for(const s of sides) {
-    d.box(...xyz(s*.511,-.959,.449),.032,.222,.026,iron,'metal',0,rot);
-    d.box(...xyz(s*.511,-1.059,.302),.032,.022,.322,iron,'metal',0,rot);
+    // A 5 mm strap lands in the sill and turns up at the outer edge.
+    // Leave 2 mm in front of the pot and finish 7 mm below its lip.
+    d.box(...xyz(s*.511,-1.0515,.3665),.032,.005,.159,iron,'metal',0,rot);
+    d.box(...xyz(s*.511,-.969,.4435),.032,.16,.005,iron,'metal',0,rot);
   }
   const k=x*3+y+z*4;
   for(let i=0;i<7;i++) {

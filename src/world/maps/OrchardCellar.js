@@ -138,7 +138,7 @@ function samplingBay(d,{print,bottle},x,z,stock) {
   const a=x+.31, b=z-.04;
   stock.push(d.box(a,y+.011,b,.298,.022,.102,0x8c603f,'wood'));
   for(const s of sides){
-    stock.push(d.box(a+s*.141,y+.072,b,.016,.12,.1,0x70462c,'wood'));
+    stock.push(d.box(a+s*.141,y+.077,b,.016,.11,.1,0x70462c,'wood'));
     stock.push(d.box(a,y+.074,b+s*.042,.267,.027,.016,0x865b3b,'wood'));
   }
   for(let j=-1;j<=1;j++) {
@@ -265,7 +265,7 @@ export function serviceDoor(l,d,print,id,x,z,yaw,width,top=2.22) {
       for(let i=0;i<3;i++)d.bolt(...pos(k*width*(.209+i*.13),h,.091),.008,brass,s,0,c);
       const pivot=k*(width/2+.011);
       box(pivot+k*.028,h-.05,.122,.068,.025,.06,iron,'metal');
-      box(pivot-k*.016,h,.109,.034,.043,.054,iron,'metal');
+      box(pivot-k*.016,h,.109,.034,.039,.054,iron,'metal');
       d.rod(pos(pivot,h-.062,.134),pos(pivot,h+.049,.134),.015,iron,'metal',7);
       d.rod(pos(pivot,h+.048,.134),pos(pivot,h+.059,.134),.017,brass,'metal',7);
     }

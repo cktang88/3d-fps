@@ -1,8 +1,9 @@
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
+import { archBlock } from './OrchardAshlar.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DetailLayer } from '../DetailLayer.js';
-import { windMaterial } from './GardenWind.js';
+import { foliage } from './OrchardFoliage.js';
 import { cellarStore, serviceDoor } from './OrchardCellar.js';
 import { orchardStairs, terrace } from './OrchardGallery.js';
 import { estatePrint } from './OrchardLabels.js';
@@ -27,188 +28,6 @@ const S = [-1,1], P = Math.PI;
 const trim = { nav:false, map:false, collide:false, cast:false };
 
 const towers = [[13,-5.4,8.4],[8,-20.4,13.6]];
-
-// Layer leafy cutouts in the trellises and olive trees. A single local
-// atlas avoids a mesh per leaf and keeps the branches visible at arm's length.
-function fallbackBranches() {
-  let seed=153;
-  const rand=()=>(seed=seed*16807%2147483647)/2147483647;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1024;
-  const c = canvas.getContext('2d');
-  c.scale(2,2);
-  for (let i=0; i<4; i++) {
-    c.save(); c.translate(128+256*(i%2),128+256*Math.floor(i/2));
-    const autumn = i===1;
-    for (let j=0; j<380; j++) {
-      // A torn crown edge leaves gaps between radial sprays even when
-      // three folded cutouts overlap. Preserve the atlas gutter at mip zero.
-      const a=j*2.39996;
-      const radius = i<2 ? 84+13*Math.sin(7*a+i)+10*Math.sin(3*a-i)+6*Math.cos(14*a) : 103;
-      const r=radius*Math.sqrt(rand());
-      const x=r*Math.cos(a), y=r*Math.sin(a);
-      // Tie the fringe to interior shoots. Draw under the blades so a
-      // narrow stem survives gaps in the alpha mask at grazing angles.
-      if (i<2 && r>49) {
-        c.save(); c.globalCompositeOperation='destination-over';
-        c.strokeStyle=autumn?'#72512a':'#535221'; c.lineWidth=1.14;
-        c.beginPath(); c.moveTo(x*.41-y*.09,y*.41+x*.09);
-        c.quadraticCurveTo(x*.83,y*.75,x,y); c.stroke(); c.restore();
-      }
-      c.save(); c.translate(x,y); c.rotate(a+rand());
-      const hue = autumn ? 39+rand()*40 : (i===3?93:72)+rand()*30;
-      const light = 13+rand()*11+16*j/380-y*.079;
-      const w=(i<2?5.3:10)+rand()*(i<2?6.3:9), t=i===2?3:(i<2?3.4:6)+rand()*4;
-      c.scale(w/18,t/9);
-      const color=(bias)=>'hsl('+hue+','+(i===2?24:47)+'%,'+(light+bias)+'%)';
-      for(const s of S){
-        c.fillStyle=color(s*3);
-        c.beginPath(); c.moveTo(-16,0);
-        if(i===2) c.bezierCurveTo(-4,s*10,5,s*9,19,0);
-        else if(i===3) {
-          for(let j=0;j<7;j++){
-            c.lineTo(j*4-14,0); c.lineTo(j*4-5,s*(10-j)); c.lineTo(j*4-7,s*1.1);
-          }
-          c.lineTo(20,0);
-        } else {
-          for(const [u,v] of [[-16,8],[-10,7],[-12,12],[-4,10],[0,15],[4,9],[9,11],[8,6],[14,6],[13,3],[21,0]]) c.lineTo(u,s*v);
-        }
-        c.closePath(); c.fill();
-      }
-      c.strokeStyle='#d9e79840'; c.lineWidth=.47;
-      c.beginPath();c.moveTo(-19,0);c.lineTo(15,0);
-      if(i<2)for(const s of S)for(let k=0;k<3;k++){
-        c.moveTo(-12+7*k,0); c.lineTo(-6+8*k,s*(9-2*k));
-      }
-      c.stroke();
-      c.restore();
-    }
-    c.restore();
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy=4;
-  return map;
-}
-
-// Follow the shadow lookup of the directional sun. Local fixtures and
-// the sky already contribute to the diffuse shading of these sheets.
-function leavesInSun(chunk) {
-  const sun=chunk.indexOf('getDirectionalLightInfo(');
-  const diffuse=chunk.indexOf('RE_Direct(',sun);
-  if(sun<0 || diffuse<0)return chunk;
-  return chunk.slice(0,diffuse)+`
-    {
-      float underside = max(0.,-dot(geometryNormal,directLight.direction));
-      float through = max(0.,-dot(geometryViewDir,directLight.direction));
-      float glow = .22 * through*through*through*through;
-      vec3 backlight = directLight.color * vec3(1.,1.02,.49) * (.44*underside+glow);
-      reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution) * backlight;
-    }
-  `+chunk.slice(diffuse);
-}
-
-// The four quadrants hold two grape shoots, olive and cypress. Keep the
-// branch mesh identical in offline visibility bakes and in the browser.
-function foliage(l, detail) {
-  const map = l.branchAtlas || fallbackBranches();
-  // Store exposure in the integer part of u, one value per spray.
-  // The shadow pass uses this same sampler and sees the original cutout.
-  map.wrapS=THREE.RepeatWrapping;
-  const leaves = new THREE.MeshStandardMaterial({
-    map, side:THREE.DoubleSide, alphaTest:.36, roughness:.83,
-  });
-  leaves.name = 'vineCanopy';
-  // Small leaves transmit sunlight even with the waxy front facing away.
-  // Use shadowed incident light so the underside still responds to clouds,
-  // masonry and other sprays. Vary chlorophyll between adjacent shoots.
-  leaves.onBeforeCompile = shader => {
-    const lights=leavesInSun(THREE.ShaderChunk.lights_fragment_begin);
-    // Shade tight whorls beneath the crown, leaving sunlit fringe leaves
-    // silver. Work per vertex and let the folded surfaces interpolate it.
-    const canopy='varying vec3 vLeafTint;\n';
-    shader.vertexShader=canopy+shader.vertexShader.replace('#include <uv_vertex>', `
-      #include <uv_vertex>
-      vec2 margin=2.*fract(uv*2.)-1.;
-      float edgeLight=clamp(.5*dot(margin,margin),0.,1.);
-      float shoot=.5+.5*sin(dot(position,vec3(4.61,3.33,1.7)));
-      float oldTree=step(uv.y,.5)*step(fract(uv.x),.5);
-      float openSky=.44+.54*floor(uv.x)/15.+.09*edgeLight+.11*shoot;
-      vec3 green=vec3(1.08,1.18,.79);
-      vec3 olive=mix(vec3(.58,.67,.48),vec3(1.06,1.14,.91),shoot*.72+edgeLight*.28);
-      vLeafTint=mix(green,olive,oldTree)*openSky;
-    `);
-    shader.fragmentShader = canopy+shader.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vLeafTint;')
-      .replace('#include <lights_fragment_begin>',lights)
-      .replace('#include <lights_fragment_end>', `
-        #include <lights_fragment_end>
-        // Wax on each small blade catches light independently. Keep the
-        // glancing highlight of a single folded sheet from reading as foil.
-        reflectedLight.directSpecular *= .28 + .56*smoothstep(.04,.63,dot(geometryNormal,geometryViewDir));
-      `);
-  };
-  windMaterial(l,leaves,'vineCanopy',`
-    vec2 edge = 2.*fract(uv*2.) - 1.;
-    float flex = smoothstep(.3,3.8,position.y)*.6 + .4*dot(edge,edge)*.5;
-    float gust = sin(2.35*breezeTime - dot(position.xz,vec2(.94,.39)) + .42*position.y);
-    float flutter = sin(6.8*breezeTime - dot(position,vec3(1.73,2.02,1.41)));
-    bend.xz = wind*flex*(.028*gust + .009*flutter);
-    bend.y = strength*flex*(.043*flutter + .018*gust);
-  `);
-  return (x,y,z,w,h,i=0, angle=0, cane=false, canopy=false) => {
-    const tree = i===2, spire = i===3;
-    const close = Math.abs(x)<28 && Math.abs(z)<22.95 && y<9;
-    const count = spire ? 8 : tree ? 7 : close ? Math.min(16,Math.ceil(4+w*h*4)) : 7;
-    const seed = x*11.17+y*3.39+z*9.19+angle;
-    for (let q=0;q<count;q++) {
-      // Whorls around the local cane. Grow outward from its centre,
-      // with off-axis tips, asymmetric curl and gaps between branches.
-      const a = q*2.39996+seed, r = Math.sqrt(q/count);
-      const u = Math.cos(a)*r, t = Math.sin(a)*r;
-      const phase = seed+q*5.71;
-      const size = .93+.17*Math.sin(phase);
-      const width = size*(tree ? .476*w : spire ? .66*w : Math.min(close? .83:1.98,w*.66));
-      const height = size*(tree ? .55*h : spire ? .72*h : Math.min(close? .89:1.96,h*.91));
-      const g = new THREE.PlaneGeometry(width,height, close?2:1, close?2:1);
-      const {position:p,uv}=g.attributes;
-      const tile = i<2 && Math.sin(a*3.43)>.5 ? 1-i : i;
-      // Lower shoots sit behind the outer whorl. At a pergola the
-      // sheets are nearly horizontal, so radial distance dominates.
-      const air=.07+.66*r+(canopy?.071:.39)*t+(spire?-.08:.049);
-      const exposure=Math.round(15*THREE.MathUtils.clamp(air,0,1));
-      for (let j=0;j<p.count;j++) {
-        const s=uv.getX(j), v=uv.getY(j);
-        p.setZ(j,width*(s*(1-s)*(.36+.28*Math.cos(phase+v*4)) + (v-.45)*(s-.48)*.46));
-        const tx = Math.sin(phase)>0 ? 1-s : s;
-        uv.setXY(j, exposure+(tile%2+.006+.988*tx)*.5, (1-Math.floor(tile/2)+.006+.988*v)*.5);
-      }
-      g.computeVertexNormals();
-      const spin = spire ? -.31*u : tree ? -1.45*u : -1.76*u + (q%3===1 ? P : .54*t);
-      const depth = Math.sin(phase*3.43)*(tree ? w*.24 : .17);
-      g.rotateZ(spin).rotateX(.14+.67*Math.cos(a*3.76))
-        .rotateY(spire ? a : 1.18*Math.sin(phase)+q%2*.6)
-        .rotateX(canopy?-1.23:0)
-        .translate(w*u*.39,h*t*.37,depth).rotateY(angle).translate(x,y,z);
-      if (cane && close) {
-        // Sample the folded surface at the base of the photographed stem.
-        // Connect that particular shoot to its rail even after mirroring.
-        const stem = tile===0 ? .40:.28;
-        const col = (Math.sin(phase)>0 ? 1-stem : stem)*2;
-        const k = 6 + Math.floor(col);
-        const end = v().fromBufferAttribute(p,k).lerp(v().fromBufferAttribute(p,k+1),col%1);
-        const start = v(x+(end.x-x)*.78,y,z);
-        const axis=end.clone().sub(start);
-        if(axis.lengthSq()>.001){
-          // Both ends are embedded. Only submit the outside of the stalk.
-          const stalk=new THREE.CylinderGeometry(.008,.012,axis.length(),4,1,true);
-          stalk.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize()));
-          detail.add(stalk.translate(...start.lerp(end,.5).toArray()),0x795532,'wood');
-        }
-      }
-      l.mesh(leaves,g,{cast:canopy || q%3===0});
-    }
-  };
-}
 
 export function build(l) {
   const detail=new DetailLayer(l);
@@ -241,12 +60,25 @@ export function build(l) {
     timber.roughnessMap=l.timberRoughness;
   }
   l.mats.get('planks').color.setHex(0xf7dfbe);
-  function low(x,z,w,d,h,m='concreteDirty',plinth=.32,{solidTrim=false}={}) {
+  function low(x,z,w,d,h,m='concreteDirty',plinth=.32,{solidTrim=false,planted=false}={}) {
     b(m,x,h/2,z,w,h,d,{uv:2.2});
     const finish=solidTrim?{...trim,collide:true}:trim;
-    b(stone,x,h,z,w+0.13,0.16,d+0.13,finish);
+    const earth=h+.04;
+    if(planted) {
+      // Return the coping around the earth. The original outside bounds,
+      // curb height, movement box and navigation footprint stay fixed.
+      const lip=.136, clear=d+.13-2*lip;
+      for(const side of S){
+        b(stone,x,h,z+side*(d+.13-lip)/2,w+.13,.16,lip,finish);
+        b(stone,x+side*(w+.13-lip)/2,h,z,lip,.16,clear,finish);
+      }
+      const soil=new THREE.PlaneGeometry(w+.134-2*lip,clear+.004)
+        .rotateX(-P/2).translate(x,earth,z);
+      l.mesh('ground',soil,{worldUV:1.65,cast:false});
+    } else b(stone,x,h,z,w+0.13,0.16,d+0.13,finish);
     b('concreteWall',x,plinth/2,z,w+0.07,plinth,d+0.07,finish);
     l.blob(x,z,w+1.35,d+1.35);
+    if(planted)return earth;
   }
   function lantern(x,y,z) {
     // Frosted panes reflect the sky. Exterior lamps stay unlit in daylight.
@@ -269,6 +101,7 @@ export function build(l) {
   }
   function cypress(x,z,h,base=0,potted=base>0) {
     const phase=x*3.83+z*1.37;
+    h*=1+.033*Math.sin(phase*1.83);
     if(potted) {
       // Compact potted trees stand on the broad gate piers. Only the
       // tall cypresses outside the wall are planted in open ground.
@@ -277,31 +110,25 @@ export function build(l) {
         .map(p=>new THREE.Vector2(...p)),14);
       detail.add(pot.translate(x,base-.009,z),0x985436,'stone');
       detail.rod([x,base+.441,z],[x,base+.469,z],.34,0x4a3522,'stone',14);
-      base+=.454;
+      base+=.432;
     }
-    const girth=Math.min(.15,.021*h);
-    const trunk=c(wood,v(x,base,z),v(x,base+h*0.65,z),girth,7,{r2:girth*.45});
+    const girth=Math.min(.15,(potted ? .0094 : .015)*h);
+    const trunk=c(wood,v(x,base,z),v(x,base+h*.92,z),girth,8,{r2:girth*.16});
     trunk.userData.cypressTop=base+h;
-    sphere(green,x,base+0.53*h,z,0.061*h,0.395*h,0.06*h,1);
-    for(let j=0;j<7;j++) {
-      const w=(.33-.024*j+.018*Math.sin(phase+1.31*j))*h;
-      leaf(x+.019*h*Math.sin(j+phase),base+(.22+.109*j)*h,z+.015*h*Math.cos(2*j+phase),w,w*1.37,3,phase+j*.85);
-    }
+    leaf.cypress(x,z,h,base,phase,potted);
   }
   const bark=oliveBark(l);
   function olive(x,z) {
-    low(x,z,2.25,2.25,0.76);
+    const soil=low(x,z,2.25,2.25,.76,'concreteDirty',.32,{planted:true});
     l.game.physics.addStaticBox(v(x+0.08,1.6,z),v(0.17,0.85,0.17),null,{surface:'wood'});
     const tips=[];
     for(let j=0;j<10;j++) {
       const a=j*2.4, r=0.55+rand()*1.26;
       const p=v(x+Math.sin(a)*r,4.44-r*0.5+rand(),z+Math.cos(a)*r);
       tips.push(p);
-      leaf(p.x,p.y,p.z,2.67,1.92,2,a);
-      for(const s of S)leaf(p.x+.64*s*Math.sin(j*2.44),p.y-.17,p.z+.64*s*Math.cos(j*2.44),1.74,1.32,2,a+s);
     }
-    oliveTree(l,bark,x,z,tips);
-    for(let j=0;j<6;j++) leaf(x+0.66*Math.sin(j),0.9,z+0.66*Math.cos(j),0.9,0.68,1,j);
+    oliveTree(l,bark,x,z,tips,leaf.olive);
+    for(let j=0;j<6;j++) leaf(x+0.66*Math.sin(j),0.9,z+0.66*Math.cos(j),0.9,0.68,1,j,false,false,soil);
     l.blob(x,z,6,6);
   }
   function barrel(x,z,y=0) {
@@ -348,18 +175,18 @@ export function build(l) {
   skins.needsUpdate=true;
   const fruit=fruitMaterial(skins);
   function vine(x,z,n,height=2.24,white=false) {
-    low(x,z,n,1.02,0.65);
+    const soil=low(x,z,n,1.02,.65,'concreteDirty',.32,{planted:true});
     understory(detail,x,z,n);
     trellis(detail,x,z,n,height);
     for(let j=0;j<n;j++){
       const xx=x-n/2+j+0.5;
       const sway=Math.sin(xx*9.1+z*1.1);
-      leaf(xx,height-.10+.16*sway,z,1.86+.34*sway,.94-.21*sway,j%2,.2+.43*sway,true);
-      leaf(xx,0.94,z,1.54,0.65,0,0.5,true);
+      leaf(xx,height-.045,z,1.42,.94-.21*sway,j%2,.2+.43*sway,true);
+      leaf(xx,.65,z,1.23,.65,0,.5,false,false,soil);
       for (const s of S) {
         // The same cultivar grows on both sides of a trained cane.
         const bunch=wineBunch(xx*4.51+z*3.04+s*1.25,white);
-        const stem=cane(detail,xx,z,height,s,rand(),bunch.mass);
+        const stem=cane(detail,xx,z,height,s,rand(),bunch.mass,leaf.spur);
         hangingBunch(l,detail,fruit,bunch,stem);
       }
     }
@@ -420,35 +247,15 @@ export function build(l) {
       // The upper piers start inside their plinths above the parapet.
       b(stone,x+s*2.13,y+1.38,z,0.58,2.76,0.72,{render:y===0});
       if(y>0) b(stone,x+s*2.13,y+1.44,z,.58,2.64,.72,{...trim,cast:true});
-      for(const h of [.21,2.62])edge('concreteWall',x+s*2.13,y+h,z,.687,h<1?.288:.145,.828);
+      for(const h of [.21,2.62])edge(h<1?'concreteWall':'chalk',x+s*2.13,y+h,z,.687,h<1?.288:.145,.828);
     }
     for(let i=0;i<15;i++){
       // Adjacent stones share a radial joint. Keep the original rectangular
       // collision proxy, including the deeper central keystone.
-      const g=new THREE.BoxGeometry(i===7?0.78:0.58,0.44,0.78);
-      const proxy=g.clone().translate(2.13,0,0).rotateZ((i+.5)*P/15).translate(x,y+2.67,z);
-      const p=g.attributes.position;
-      for(let j=0;j<p.count;j++) {
-        const a=(i+(p.getY(j)>0?1:0))*P/15;
-        const r=(2.13+p.getX(j))/Math.cos(P/30);
-        p.setXYZ(j,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+p.getZ(j));
-      }
-      g.computeVertexNormals();
-      // A pale dressed face stands proud of the rough bedding. Incise
-      // the radial joints and alternate the projection of each stone.
-      l.mesh('concreteWall',g,{worldUV:1.1});
-      for(const face of facing ? [facing] : S) {
-        const cap=new THREE.BoxGeometry(1,1,.022);
-        const q=cap.attributes.position;
-        for(let k=0;k<q.count;k++) {
-          const a=(i+.5+q.getY(k)*.987)*P/15;
-          const r=2.137+q.getX(k)*(i===7?.741:.542);
-          const depth=.389+.002*Math.sin(5*i+x);
-          q.setXYZ(k,x+r*Math.cos(a),y+2.67+r*Math.sin(a),z+face*depth+q.getZ(k));
-        }
-        cap.computeVertexNormals();
-        detail.add(cap,[0xd1bc9e,0xc3aa89,0xd0b899,0xcab394][(i+Math.floor(Math.abs(x)))%4],'stone');
-      }
+      const proxy=new THREE.BoxGeometry(i===7?.78:.58,.44,.78)
+        .translate(2.13,0,0).rotateZ((i+.5)*P/15).translate(x,y+2.67,z);
+      const g=archBlock(detail,{x,spring:y+2.67,z,i,facing});
+      l.mesh('chalk',g,{worldUV:1.1});
       l.game.physics.addTrimesh(new THREE.Mesh(proxy),{surface:'concrete'});
     }
     if (y===0 && open) l.doors.push({name:'Orchard arch',x,z,nx:0,nz:1,w:3.68,y0:y,top:2.67});

@@ -9,13 +9,101 @@ import { cameraPose } from '../../src/world/MapViews.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { extractEmitters } from '../../src/world/Emitters.js';
+import { archBlock } from '../../src/world/maps/OrchardAshlar.js';
 import { ironHoop, oakBoard, oakHead, stavedShell } from '../../src/world/maps/OrchardCask.js';
 import { puncheons } from '../../src/world/maps/OrchardCellar.js';
-import { cellar, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
+import { cellar, flowerBox, frame, galleryFloor } from '../../src/world/maps/OrchardDetail.js';
 import { flight } from '../../src/world/maps/OrchardGallery.js';
 import { bailWire, drainZ, grateTop, outlet, ratchetProfile } from '../../src/world/maps/OrchardPress.js';
 import { loadMap } from './depot_fixture.mjs';
 import { orchardCameras, orchardRoutes } from './orchard_work.mjs';
+
+test('each arch face has a 6 mm mortar bed and a 2.5 mm bevel, including the key',()=>{
+  const point=(p,j)=>new Vector3().fromBufferAttribute(p,j);
+  for(const cellar of [false,true])for(const facing of [-1,1]) {
+    const z=cellar?-5.507:-9.53, spring=cellar?2.11:5.67;
+    const base=z+facing*(cellar?.19:.39);
+    for(let i=0;i<15;i++) {
+      const detail=new DetailLayer({});
+      const block=archBlock(detail,{x:-5,spring,z,i,facing,cellar});
+      const parts=detail.batches.get('stone');
+      assert.equal(parts.length,1);
+      const {position:p,normal:n}=parts[0].geometry.attributes;
+      const backing=[18,19,17,16].map(j=>point(block.attributes.position,j));
+      // Check every triangle in the cap and the return from both sides.
+      for(let k=0;k<p.count;k+=3) {
+        const normal=new Triangle(...[k,k+1,k+2].map(j=>point(p,j))).getNormal(new Vector3());
+        assert.ok(normal.dot(point(n,k))>.99999);
+        if(k<6) assert.ok(normal.z*facing>.99999);
+        else {
+          const j=Math.floor((k-6)/12);
+          const dir=backing[(j+1)%4].clone().sub(backing[j]).normalize();
+          assert.ok(normal.x*dir.y-normal.y*dir.x>.7);
+          assert.ok(normal.z*facing>=-1e-5);
+        }
+      }
+      for(let j=0;j<4;j++) {
+        const a=backing[j], b=backing[(j+1)%4];
+        const dir=b.clone().sub(a).normalize();
+        const margin=v=>dir.x*(v.y-a.y)-dir.y*(v.x-a.x);
+        const k=6+12*j;
+        for(let m=0;m<6;m++)assert.ok(Math.abs(margin(point(p,k+m))-.003)<3e-6);
+        const bevel=Array.from({length:6},(_,m)=>point(p,k+6+m));
+        const width=Math.max(...bevel.map(margin))-Math.min(...bevel.map(margin));
+        assert.ok(Math.abs(width-.0025)<3e-6);
+        const h=(p.getZ(0)-base)*facing;
+        assert.ok(h>.0075 && h<.0145);
+      }
+    }
+  }
+});
+
+test('shutter boards butt into the stiles and the trough lifts out of its bent straps',()=>{
+  const close=(a,b)=>assert(Math.abs(a-b)<.00001,a+' should meet '+b);
+  for(const rot of [0,Math.PI/2]) {
+    const window=new DetailLayer(), planter=new DetailLayer();
+    frame(window,0,4.75,0,rot,(_,x,y,z,w,h,t,yaw)=>window.box(x,y,z,w,h,t,0,'wood',0,yaw));
+    flowerBox(planter,0,4.75,0,rot);
+    const bounds=(layer,key)=>layer.batches.get(key).map(({geometry})=>{
+      geometry.rotateY(-rot).computeBoundingBox();
+      return geometry.boundingBox;
+    });
+    const cuts=window.batches.get('wood').filter(({geometry:g})=>g.userData.detailUV);
+    assert.equal(cuts.length,10);
+    assert.equal(new Set(cuts.map(({geometry:g})=>g.attributes.uv.getY(0).toFixed(4))).size,10);
+    for(const {geometry:g} of cuts) {
+      const uv=g.attributes.uv;
+      close(uv.getX(1)-uv.getX(0),.103/1.72);
+      close(uv.getY(0)-uv.getY(2),1.89/2.24);
+    }
+    const boards=bounds(window,'wood').filter(b=>Math.abs(b.max.y-b.min.y-1.892)<.00001)
+      .sort((a,b)=>a.min.x-b.min.x);
+    const straps=bounds(window,'metal').filter(b=>b.max.x-b.min.x>.5);
+    assert.equal(boards.length,6);
+    for(const i of [0,3]) {
+      const [left,field,right]=boards.slice(i,i+3);
+      close(left.max.x,field.min.x);
+      close(right.min.x,field.max.x);
+      close(right.max.x-left.min.x,.602);
+      const across=straps.filter(b=>b.min.x<left.max.x && b.max.x>right.min.x);
+      assert.equal(across.length,2);
+      for(const b of across) {
+        close(b.min.z,left.max.z);
+        close(b.min.z,right.max.z);
+      }
+    }
+    const [pot,lip]=bounds(planter,'stone');
+    const iron=bounds(planter,'metal');
+    for(const s of [-1,1]) {
+      const [seat,stop]=iron.filter(b=>b.min.x*s>0).sort((a,b)=>a.min.y-b.min.y);
+      close(seat.max.y,pot.min.y);
+      close(seat.max.y,stop.min.y);
+      close(seat.max.z,stop.max.z);
+      close(stop.min.z-pot.max.z,.002);
+      close(lip.min.y-stop.max.y,.007);
+    }
+  }
+});
 
 test('the boards in every cask size meet without cracks or overlaid faces',()=>{
   for(const [radius,boards] of [[.327,7],[.355,8],[.386,8],[.768,8],[.819,10]]) {

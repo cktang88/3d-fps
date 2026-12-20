@@ -44,7 +44,7 @@ function ratchet(l,d) {
   metal.push(d.rod([4,h-.087,5],[4,h+.089,5],.094,iron,'metal',18));
   for(const y of [h-.051,h+.035]) {
     metal.push(d.rod([4,y,5],[4,y+.016,5],.116,bright,'metal',20));
-    metal.push(d.box(...along(.176,y+.008),.076,.016,.178,0x665848,'metal',0,-yaw));
+    metal.push(d.box(...along(.176,y+.008),.076,.013,.178,0x665848,'metal',0,-yaw));
   }
   const pin=t=>[4+pivot.x,h+t,5+pivot.y];
   metal.push(d.rod(pin(-.059),pin(.054),.009,iron,'metal',12),

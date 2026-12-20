@@ -1,5 +1,6 @@
 // Masonry shared by the cellar portico and the two carriage entrances.
 import * as THREE from 'three';
+import { archBlock } from './OrchardAshlar.js';
 import { gateDetails } from './OrchardGate.js';
 import { wallVine } from './OrchardJoinery.js';
 
@@ -83,38 +84,31 @@ function pressGate(l,d,{edge,arch,lantern}) {
 
 // The barrel store opens into a single, lower passage under the gallery.
 // A shallow segmental vault keeps the view down from the upper arcade.
-function cellarPortico(l,{edge,lantern,leaf}) {
+function cellarPortico(l,d,{edge,lantern,leaf}) {
   const front=-9.42, back=-5.53;
   vault(l,0,front,back,2,2.11,.88,3.78,'plasterWhite');
   l.doors.push({name:'Cellar portico',x:0,z:back,nx:0,nz:1,w:3.86,y0:0,top:2.11});
   edge('chalk',0,3.78,-7.475,21.15,.17,4.12);
-  edge('concreteWall',0,3.48,back,21.05,.134,.24);
+  edge('chalk',0,3.48,back,21.05,.134,.24);
   // Two orders of voussoirs follow the same ellipse as the soffit.
-  for(const z of [front+.15,back+.023]) {
-    for(let j=0;j<15;j++) {
-      const block=new THREE.BoxGeometry(1,1,.38);
-      const p=block.attributes.position;
-      for(let i=0;i<p.count;i++) {
-        const a=(j+(p.getY(i)>0?1:0))*pi/15;
-        const t=p.getX(i)>0?(j===7?.44:.32):-.06;
-        p.setXYZ(i,(2+t)*Math.cos(a),2.11+(.88+t)*Math.sin(a),z+p.getZ(i));
-      }
-      block.computeVertexNormals();
-      l.mesh(j%2?'chalk':'concreteWall',block,{worldUV:1.1});
+  for(const [z,face] of [[front+.15,-1],[back+.023,1]]) {
+    for(let i=0;i<15;i++) {
+      const block=archBlock(d,{x:0,spring:2.11,z,i,facing:face,cellar:true});
+      l.mesh('chalk',block,{worldUV:1.1});
     }
   }
   for(const s of sides) {
     l.box('plaster',6.32*s,1.89,-7.475,8.64,3.78,3.89);
     for(const z of [front+.15,back+.023]) {
       edge('chalk',2.106*s,1.06,z,.35,2.12,.394);
-      for(const h of [.196,2.08])edge('concreteWall',2.106*s,h,z,.491,.222,.495);
+      for(const h of [.196,2.08])edge(h<1?'concreteWall':'chalk',2.106*s,h,z,.491,.222,.495);
     }
     edge('concreteWall',6.404*s,.214,back,8.16,.428,.179);
     edge('concreteWall',6.404*s,.18,front,8.16,.36,.153);
     // Climbing vines spill over the edge of the gallery apron.
     for(let i=0;i<4;i++) {
       const x=s*(2.82+i*1.26);
-      leaf(x,3.84+.1*Math.sin(4*x),back+.09,1.81,1.05+.46*Math.cos(x*5),i%2,.29*x);
+      leaf.ledge(x,3.865,back+.115,i);
     }
     if(s<0) {
       edge('metalDark',s*2.106,2.027,back+.37,.03,.025,.371);
@@ -191,7 +185,7 @@ export function estate(l,d,parts) {
   edge('concreteWall',3.678,3.55,13.028,1.63,.27,.529);
   leaf(3.678,3.783,12.621,2.47,2.08,0,.44);
   pressGate(l,d,parts);
-  cellarPortico(l,parts);
+  cellarPortico(l,d,parts);
   for(const s of sides) {
     outerRooms(l,s,edge);
     vinePassage(l,s,parts);

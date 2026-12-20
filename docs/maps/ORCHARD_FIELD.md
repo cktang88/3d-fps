@@ -8,6 +8,7 @@ lanes, climbable barrel groups and the long view into the central square.
 **Current build.** The two entrance screens, arches and press court are
 bare. Use the [current dimensions](#plain-entrances-and-working-hardware),
 [approach study](#approach-to-the-estate),
+[olive trees, vines and planting beds](ORCHARD_FOLIAGE.md),
 [cooperage survey](#which-vessels-belong-here) and
 [checks](#physical-verification) when reviewing the map. The camera
 log keeps the evidence that led to each change, including the abandoned
@@ -1792,4 +1793,39 @@ to inspect the working end after approaching from the side.
     [10, -8.8, -13.35]
   ]
 }
+```
+
+## Checking the stonework and shutters in raking light
+
+In the [Passignano cloister](https://commons.wikimedia.org/wiki/File:Abbazia_di_passignano,_chiostro_09.JPG)
+the joint lines describe how each arch carries its load. From the door at
+player height, the old game surface showed several miniature courses
+inside a single radial stone. This came from using a wall texture on the
+arch blocks. The same trick was visible above the cellar opening.
+
+Each ring now has 15 pieces. Trace the cut from the outline of the block
+behind it. Offset the four lines inward by 3 mm before intersecting them,
+so a pair leaves a 6 mm bed even near the spring of the elliptical arch.
+A 2.5 mm bevel picks up the edge light. Only the field and the slightly
+projecting key need a dressed face. The bearing block still runs back into
+the wall. Compare the start, crown and far end of the ring, then reverse
+the view from the courtyard. Check the seams in shade as well as in sun.
+
+The stair lip keeps its original projection. Its back now beds 1 mm into
+the step. A second close inspection showed the same dark cut repeated on
+both shutters. The five 103 mm boards on each face now sample separate
+areas of the grain with the long fibres running vertically. The divisions
+align with the construction even as the viewer moves across the window.
+
+The first extended pass found 522 pairs of visible coplanar faces,
+including the stairs, timber and planting. The final 198-eye run reported
+zero. This check measures coincident faces seen from those positions.
+It cannot certify the scale of a carving, the likeness of the wood, or
+clearance between two surfaces that cross at an angle. The route suite
+also passed all 13 checks, including 48 walks to the three scoring areas.
+
+```sh
+node tools/qa/map_overlap.mjs orchard --visible --extended --check
+node --test tools/qa/orchard_estate.test.mjs tools/qa/orchard_tree.test.mjs
+node tools/qa/map_photo.mjs orchard pressCourt entry --joins --native=1080 --camera=action
 ```
