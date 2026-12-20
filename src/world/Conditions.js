@@ -73,6 +73,10 @@ export function applyNight(level, hemi) {
   g.renderer.clearDay = false;
   g.renderer.twilight = false;
   level.sun.intensity = NIGHT.sun;
+  // Tideway always uses this night sky. Keep the direction for the haze,
+  // but a zero-energy key cannot cast a shadow. Avoid allocating, drawing
+  // and sampling the live and cached sun maps (4096² each on High).
+  level.sun.castShadow = NIGHT.sun > 0;
   level.sun.color.setRGB(0.7, 0.78, 1);
   hemi.color.setHex(NIGHT.hemiSky); hemi.groundColor.setHex(NIGHT.hemiGround); hemi.intensity = NIGHT.hemi;
   scene.environmentIntensity = NIGHT.env;

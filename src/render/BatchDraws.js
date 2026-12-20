@@ -1,4 +1,66 @@
-import { StreamDrawUsage } from 'three';
+import { Box3, Frustum, Matrix4, StreamDrawUsage, Vector3 } from 'three';
+import { wireUniforms } from './WireAA.js';
+
+// Tiles are 8 m across and sometimes span whole platforms. Their indices
+// already group adjacent pieces. Bound smaller consecutive groups in place,
+// including the simplified copies at the end of each buffer.
+function clusterBounds(index, position, step) {
+  const indices = index.array, p = position.array, v = new Vector3(), boxes = [];
+  const bounds = new Box3();
+  for (let i = 0; i < indices.length; i += step) {
+    const box = new Box3(), end = Math.min(i + step, indices.length);
+    for (let j = i; j < end; j++) box.expandByPoint(v.fromArray(p, 3 * indices[j]));
+    boxes.push(box.expandByScalar(.003));
+    bounds.union(box);
+  }
+  return { boxes, bounds, step, position, pv: position.version, iv: index.version, list: [] };
+}
+
+const clip = new Matrix4(), frustum = new Frustum();
+function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) {
+  const index = geometry.index, pos = geometry.attributes.position;
+  if (!runs.length || index.count < 12000 || !pos || pos.itemSize !== 3 ||
+      pos.isInterleavedBufferAttribute || !(pos.array instanceof Float32Array) ||
+      geometry.morphAttributes.position || object.isSkinnedMesh || object.isInstancedMesh) return runs;
+  let state = cache.get(index);
+  if (!state || state.position !== pos || state.pv !== pos.version || state.iv !== index.version) {
+    state = clusterBounds(index, pos, (wireMinPx ? 48 : 96) * 3);
+    cache.set(index, state);
+  }
+  clip.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).multiply(object.matrixWorld);
+  frustum.setFromProjectionMatrix(clip, eye.coordinateSystem, eye.reversedDepth);
+  const { boxes, bounds, step, list } = state;
+  if (wireMinPx) {
+    // WireAA expands along a unit object-space normal. Bound that offset
+    // at the greatest view depth of the batch (clip w for perspective).
+    const e = clip.elements, { min, max } = bounds;
+    const depth = e[15] + Math.max(e[3]*min.x,e[3]*max.x) +
+      Math.max(e[7]*min.y,e[7]*max.y) + Math.max(e[11]*min.z,e[11]*max.z);
+    const margin = wireMinPx * Math.max(depth,.001) / (eye.projectionMatrix.elements[5] * wireUniforms.uWireH.value);
+    if (!Number.isFinite(margin) || margin < 0) return runs;
+    for (const plane of frustum.planes) plane.constant += margin;
+  }
+  list.length = 0;
+  let removed = 0;
+  for (let i = 0; i < runs.length; i += 2) {
+    let from = runs[i], start = from;
+    const end = from + runs[i + 1];
+    // A cluster may cross a tile boundary. Only ever trim the intersection
+    // with this run, never restore a hidden tile or a second LOD.
+    while (from < end) {
+      const j = Math.floor(from / step), to = Math.min(end, (j + 1) * step);
+      if (!frustum.intersectsBox(boxes[j])) {
+        if (from > start) list.push(start, from - start);
+        removed += to - from;
+        start = to;
+      }
+      from = to;
+    }
+    if (end > start) list.push(start, end - start);
+  }
+  stats.culledTriangles += removed / 3;
+  return list;
+}
 
 // Keep the chosen tile order, including distant LODs. Reusing the same index
 // attribute lets Three retain its VAO and GPU buffer across camera changes.
@@ -39,17 +101,28 @@ function packRuns(cache, index, list, stats) {
 // draws and unprepared meshes keep Three's single draw.
 export function drawBatchRuns(direct, fastRender) {
   const cache = fastRender && new WeakMap();
+  const clusters = fastRender && new WeakMap();
   return function (eye, world, geometry, material, object, group) {
     const runs = !group && object.frustumCulled && object.userData.drawRuns;
-    if (!runs) return direct.call(this, eye, world, geometry, material, object, group);
-    const list = runs(eye), range = geometry.drawRange;
+    const whole = !runs && !group && object.frustumCulled && object.userData.clusterRun;
+    if (!runs && !whole) return direct.call(this, eye, world, geometry, material, object, group);
+    const range = geometry.drawRange;
     const start = range.start, count = range.count;
+    const batch = fastRender?.enabled && fastRender.batch && geometry.index && !material.wireframe;
+    const wirePx = whole && object.material.userData.wireMinPx;
+    const trim = batch && fastRender.cullClusters && !material.displacementMap && !material.userData.windMargin;
+    // Whole meshes have no tiled LODs. Only trim an explicitly registered
+    // full draw. The wire shader is the sole non-rigid exception.
+    if (whole && !(trim && !start && count >= whole[1] && geometry.index.count === whole[1] &&
+        (wirePx > 0 ? eye.isPerspectiveCamera : object.userData.rigidDetail && !material.transparent)))
+      return direct.call(this, eye, world, geometry, material, object, group);
+    let list = whole || runs(eye);
     let original;
     try {
-      // Only StaticBatch supplies sorted, non-overlapping runs. Keep ordinary
-      // draws for wireframe (Three caches an edge index) and other providers.
-      if (fastRender?.enabled && fastRender.batch && list.length > 2 && geometry.index &&
-          object.userData.batchRanges && !material.wireframe && !material.transparent) {
+      const pack = whole || (batch && object.userData.batchRanges && !material.transparent);
+      if (whole || (pack && trim && object.userData.rigidDetail && !material.userData.wireAA))
+        list = trimClusters(clusters, geometry, object, eye, list, fastRender, wirePx);
+      if (pack && list.length > 2) {
         original = geometry.index;
         const packed = packRuns(cache, original, list, fastRender);
         fastRender.runsMerged += list.length / 2 - 1;

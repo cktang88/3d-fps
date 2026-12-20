@@ -1,3 +1,4 @@
+import { prepareRigid } from '../RigidBatch.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WIPER } from './TidewayDetail.js';
@@ -738,11 +739,13 @@ export function streetcar(level, d, put, lit, { cx, open, number, lead }) {
   // Level.mesh drops vertex colours, so the streaked roof goes in directly.
   const roof = new THREE.Mesh(mergeGeometries(c.roof), roofCoat(level));
   roof.name = 'tramRoof';
+  prepareRigid(roof);
   roof.castShadow = roof.receiveShadow = true;
   roof.matrixAutoUpdate = false;
   level.group.add(roof);
   const paint = new THREE.Mesh(paintGeometry(coat), tramPaint(level));
   paint.name = 'tramPaint';
+  prepareRigid(paint);
   paint.castShadow = paint.receiveShadow = true;
   paint.matrixAutoUpdate = false;
   level.group.add(paint);

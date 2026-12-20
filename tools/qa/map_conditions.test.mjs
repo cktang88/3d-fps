@@ -6,6 +6,25 @@ import { Materials } from '../../src/world/Materials.js';
 import { roofMap, Weather } from '../../src/world/ambience/Weather.js';
 import { fogUniforms } from '../../src/world/LevelEnv.js';
 
+test('Tideway keeps rain and fog direction without a solar shadow', () => {
+  const scene = new Scene(), sun = new DirectionalLight(), hemi = new HemisphereLight();
+  scene.fog = new FogExp2();
+  sun.castShadow = true;
+  const renderer = { scene, setSun(dir,color) { this.sunDir=dir.clone(); this.color=color; } };
+  let rain;
+  const game = { renderer, settings:{timeOfDay:'day',weather:'clear'},
+    ambience:{weather:{setPrecipitation(on) { rain = on; }}} };
+  const level = { mapId:'tideway', game, sun, sunDir:new Vector3(1,0,0), sky:new Mesh() };
+  const begin = matchConditions(level,{phi:1},hemi,null,null,{value:new Vector4()});
+  begin();
+  assert.deepEqual(level.conditions,{time:'night',weather:'rain'});
+  assert.deepEqual(renderer.sunDir,level.sunDir);
+  assert(rain && scene.fog.density>0 && hemi.intensity>0);
+  assert.equal(sun.intensity,0);
+  assert.equal(sun.castShadow,false);
+  assert.equal(renderer.color.getHex(),0);
+});
+
 test('Rain reaches pavement under light proxies but stops at lamp heads and glass, even across a visibility reset', () => {
   const scene=new Scene(), group=new Group(), doors=new Group();
   const surface = options => new Mesh(undefined, new MeshBasicMaterial(options));

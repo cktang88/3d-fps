@@ -1,3 +1,4 @@
+import { prepareRigid } from '../RigidBatch.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rainGlass } from '../../render/RainGlass.js';
@@ -1142,7 +1143,9 @@ class Batch {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
-    if (this.uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    // The body paint uses world coordinates. Only some of its pieces
+    // have UVs, leaving a short, misaligned attribute if concatenated.
+    if (this.uv.length && this.uv.length*3 === this.p.length*2) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
     m.name = name;
@@ -1288,6 +1291,7 @@ export function forecourtCars(level, d, cars = FORECOURT_CARS) {
   mats.glow.name = 'tidewayCarGlow';
   for (const [k, b] of Object.entries(batch)) {
     const mesh = b.mesh(mats[k], 'tidewayCar-' + k);
+    if (mesh && (k === 'paint' || k === 'line')) prepareRigid(mesh);
     if (mesh) level.group.add(mesh);
   }
   if (shadows.length) {

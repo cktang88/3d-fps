@@ -17,6 +17,7 @@ export const wireUniforms = {
 export function wireAA(material, radius = 0.005, minPx = 0.8) {
   if (material.userData.wireAA) return material;
   material.userData.wireAA = true;
+  material.userData.wireMinPx = minPx;
   material.transparent = true;
   material.depthWrite = true;
   const mixed = radius === null, uWireMin = { value: minPx };

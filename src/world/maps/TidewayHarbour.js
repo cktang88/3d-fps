@@ -1,3 +1,4 @@
+import { prepareRigid } from '../RigidBatch.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Materials } from '../Materials.js';
@@ -468,6 +469,7 @@ function hullMesh(level) {
   };
   const mesh = new THREE.Mesh(mergeGeometries(hullParts.splice(0)), m);
   mesh.name = 'tideway-hull';
+  prepareRigid(mesh);
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   mesh.receiveShadow = true;
@@ -5043,6 +5045,7 @@ function cladMesh(level, parts) {
   level.mats.surfaceOf.set(m, 'metal');
   const mesh = new THREE.Mesh(mergeGeometries(parts), m);
   mesh.name = 'tideway-forecourt-cladding';
+  prepareRigid(mesh);
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   level.group.add(mesh);

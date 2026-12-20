@@ -1,3 +1,4 @@
+import { prepareRigid } from '../RigidBatch.js';
 import { PAVING_WIDTH } from '../Paving.js';
 import { bulletin, junctionCallingAt, nightLine, salesHours, stops, tramFares } from './TidewayService.js';
 import * as THREE from 'three';
@@ -1614,6 +1615,7 @@ function atlasLayer(level, atlas, name, lit) {
     mesh.name = name;
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = !lit;
+    if (!lit) prepareRigid(mesh);
     level.group.add(mesh);
   };
   return add;

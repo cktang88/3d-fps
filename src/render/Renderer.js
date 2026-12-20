@@ -545,7 +545,9 @@ export class Renderer {
       pixelCenters: true,
       // Only opt in patched shaders whose vertices keep their authored positions.
       rigid: (object, material) => {
-        if (!depot || material.transparent || material.userData.windMargin || material.userData.wireAA) return false;
+        if (material.transparent || material.userData.windMargin || material.userData.wireAA) return false;
+        if (object.userData.rigidDetail) return true;
+        if (!depot) return false;
         if (object.userData.drawRuns) return true;
         for (let p = object.parent; p; p = p.parent) if (p === this.viewScene) return true;
         return false;
@@ -555,6 +557,7 @@ export class Renderer {
       enabled: mode === '0' ? false : mode === 'batch' || mode === '1' || settings.fastRender !== false,
       triangles: mode === '1' || (mode !== 'batch' && settings.fastRenderTriangles === true),
       batch: true, batchPacks: 0, batchReuses: 0, runsMerged: 0,
+      cullClusters: true, culledTriangles: 0,
     });
     // Every pass (world, AO, probes, scope, shadows) draws only the visible
     // tile runs of merged static batches.
@@ -717,6 +720,7 @@ export class Renderer {
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
   setSun(dir, color) {
     this.sunDir = dir.clone().normalize();
+    this.darkSun = !!color && color.r === 0 && color.g === 0 && color.b === 0;
     if (color) { this.sunSource.material.color.copy(color); this.lens.uniforms.get('sunColor').value.copy(color); }
     // The level adds its light after the initial settings pass. Apply the saved
     // adaptive tier before primeShadows allocates both the live and cached maps.
@@ -935,7 +939,7 @@ export class Renderer {
   /** Called with the HDR target bound while the scene shaders compile. */
   compileGodRays() {
     const rays = this.godRays;
-    if (rays._active === false) return;
+    if (this.darkSun || rays._active === false) return;
     // The sun proxy and fullscreen passes run only when the sun enters the viewport.
     // Share their materials in an unlit scene without drawing or reparenting the proxy.
     const { copyPass, blurPass } = rays;
@@ -954,7 +958,7 @@ export class Renderer {
    */
   warmGodRays() {
     const rays = this.godRays, r = this.renderer;
-    if (rays._active === false || !this.composer.inputBuffer) return;
+    if (this.darkSun || rays._active === false || !this.composer.inputBuffer) return;
     const opacity = rays.blendMode.opacity, prev = opacity.value;
     const target = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
     try {
@@ -974,7 +978,7 @@ export class Renderer {
     rayOpacity.value = sunOn.value = 0;
     lu.get('dirtK').value = this.lensOn && this.bloom._active !== false ? 0.55 : 0;
     const raysOn = this.godRays._active !== false;
-    if (!this.sunDir || (!raysOn && !this.lensOn)) return;
+    if (this.darkSun || !this.sunDir || (!raysOn && !this.lensOn)) return;
 
     const facing = cam.getWorldDirection(this._v).dot(this.sunDir);
     if (facing <= 0) return;

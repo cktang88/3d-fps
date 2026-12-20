@@ -258,6 +258,26 @@ test('direct world depth requires a separate HDR destination across resize, FSR 
   check(false);
 });
 
+test('a black solar source skips warmup, flare and the ray pass without suppressing lens dirt', () => {
+  const color = new DirectionalLight().color;
+  const uniforms = new Map([['sunOn',{value:1}], ['sunColor',{value:color.clone()}], ['dirtK',{value:0}]]);
+  const r = Object.assign(Object.create(Renderer.prototype), {
+    sunSource:{material:{color:color.clone()}}, lens:{ uniforms }, godRays:{ blendMode:{ opacity:{value:1} } },
+    bloom:{}, lensOn:true, _applySunShadows() {},
+  });
+  const dir = new Vector3(1,0,0);
+  r.setSun(dir,color.clone().set(0));
+  assert.equal(r.darkSun,true);
+  r.compileGodRays();
+  r.warmGodRays();
+  r._updateSun();
+  assert.equal(r.godRays.blendMode.opacity.value,0);
+  assert.equal(uniforms.get('sunOn').value,0);
+  assert(uniforms.get('dirtK').value>0);
+  r.setSun(dir,color);
+  assert.equal(r.darkSun,false);
+});
+
 test('the first sun map honors the saved tier and live changes preserve the texture', t => {
   const { engine: r } = fixture({ adaptiveLevel: 3 });
   const sun = new DirectionalLight();

@@ -19,19 +19,21 @@ after an existing map selection. No separate FastRender checkout is required.
 | URL option | Work done |
 | --- | --- |
 | `?fastrender=0` | Bypass both steps. |
-| `?fastrender=batch` | Combine the selected runs of each opaque static batch into one indexed draw. |
+| `?fastrender=batch` | Combine visible tile runs and trim groups outside the camera on opted-in Tideway geometry. This is the default. |
 | `?fastrender=1` | Combine runs and filter eligible triangles. |
 
 In the console, toggle `window.__game.renderer.fastRender.enabled` to compare
 the same match. Its `batch` and `triangles` switches can isolate either operation.
-The object counts `batchPacks`, `batchReuses` and `runsMerged` separately from the
+The object counts `batchPacks`, `batchReuses`, `runsMerged` and `culledTriangles` separately from the
 triangle filter's `tested`, `removed`, `uploads` and `reused`.
 
 Batching preserves tile order, LOD selection, vertex IDs and material bindings.
 Each multi-run index buffer uses an extra index copy. When the camera selects
 different runs or the source index changes, rebuilding the copy costs CPU time
-and may require another upload. Single runs, transparent and wireframe materials
-keep their original draws.
+and may require another upload. A single surviving run can use the original
+index and draw range. Transparent materials keep their original draws except
+for the explicitly tagged wire geometry described below. Three's wireframe
+mode keeps its original draws.
 
 Triangle filtering trades CPU projection work and index uploads for fewer submitted triangles.
 Use **Run graphics benchmark** with the same settings in each mode before choosing a
@@ -39,7 +41,7 @@ default for a device. CPU-bound devices can slow down. The filter keeps the game
 postprocessing and resolution settings. It runs inside the static tile wrapper, so it
 receives the final range for each camera. It skips instancing, skinned meshes, morph
 positions, wireframes, displacement and custom shader materials. Only selected rigid
-Depot meshes opt into filtering when their material has a compile hook.
+Depot and Tideway meshes opt into filtering when their material has a compile hook.
 
 Run `node --test tools/perf/triangle_filter.test.mjs` for coverage of face winding, MSAA,
 cache invalidation, shader exclusions and draw range restoration. After `npm run build`,
@@ -48,6 +50,50 @@ to a local executable. Run again with `--ultra` to check Ultra instead of High.
 The browser check exercises the Video switches and compares canvas bytes, calls
 and triangles across all four combinations in two paused Depot views. Synchronous pixel
 readback makes this unsuitable for timing.
+
+### Tideway terminal
+
+On this map it is always night and the sun contributes zero light. Skip the
+solar shadow buffers, sun disc and god rays. The ceiling lights, local
+shadows, reflections, rain and light from the sky still work with FastRender off.
+
+An 8 m tile can include most of a platform. Inside each selected tile the
+default path tests bounds around consecutive groups of 96 triangles.
+It also tests large batches that span the whole site, including the tram
+body, cars, signs and harbour fittings. Identical vertices in these batches
+share an index only when **every** attribute agrees bit for bit, including
+normal, colour and UV seams. The renderer retains the source order. It
+clips each selection to the current tile and level of detail.
+
+The wire shader thickens distant lines to keep them visible. Testing the
+original positions at the edge of the screen could delete a visible cable.
+Use groups of 48 triangles and expand the frustum by the maximum possible
+offset at the farthest point of the batch. Keep the original blend order
+and skip this test for non-perspective cameras. Per-triangle filtering
+always excludes these wires.
+
+To reproduce the measurements, run the [capture worker](screenshots/README.md#capture-instructions)
+and submit the first command. The second command runs directly in Node.js 24.
+
+```sh
+node tools/qa/readme_views.mjs tideway --fast-render
+node tools/perf/tideway_batches.mjs
+node --test tools/qa/batch_runs.test.mjs tools/perf/triangle_filter.test.mjs
+```
+
+The WebGL job holds each view still, reads every RGBA byte, and logs draws,
+triangles and the largest submissions under `data` in the job's `result.json`.
+The `batch` row is a diagnostic with group rejection disabled. The `default`
+row corresponds to `?fastrender=batch`. The `combined` row adds triangle
+filtering. Compare the repeat against the first draw to catch a moving frame.
+
+The Node test isolates 23 batches on a sweep of 21 cameras. It omits baked
+visibility, the rest of the world, GPU work and browser overhead. With those
+limits, average submission fell from 81 draws and 636,188 triangles to 18
+draws and 388,025 triangles. During 336 movement steps the default used
+0.77 ms of CPU time per step here. Enabling triangle filtering lowered the
+count to 159,101 triangles but cost 23.10 ms per step. Leave that option off
+unless the graphics benchmark on your device shows a net benefit.
 
 ## Glass instance updates
 
