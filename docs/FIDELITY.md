@@ -37,6 +37,13 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
 - [x] Strip route boards in the plant, orchard, shipyard and market. Retain room numbers, operations and safety markings at their physical point of use.
 - [x] Remove the poster towers and 7 oversized street and pier cases, their glass and floor reflections, spill lights and colliders. Check facade continuity and navigation independently.
+- [x] Remove the practice lane arrows. Fit the distance tabs and construct the back faces, feet, plate rims and sliding target hangers. Run the two-sided scoring, sliding and reset tests, including a 10,000-step hit placement check.
+- [x] Walk the three-pallet EPAL stacks at 432 mm. Reproduce the doorway reversal when a player stands beside the new load. Recheck the bot's choice of side at different frame rates with the player still there.
+- [x] Fit the Orchard barrel bands to the swelling of the staves and compare stock and shelving. Measure the support and tilt of the Keel dial and locate the power lamp on the face of the switch.
+- [x] Check the solid Depot container wall at 4K. Use oblique rays to detect holes between ribs and rails. Check the apertures in the corner fittings against the actual rendered mesh.
+- [ ] Compare the updated steel at 4K, check the door side and inside, and look for gaps in the other three orientations.
+- [ ] Inspect bike, shutter, ticket slot, downlight, payment pad and rack detail at metre and sub-metre distance. Include a reverse view to distinguish overlap in the picture from contact in the world.
+- [ ] Check the reflection silhouette in motion across thin beams at Keel and the new stair lighting at Caldera.
 - [ ] Check the remaining hall, pier and lobby plates, the ticket terminals and reachable stair returns. Verify lighting after the cases were removed.
 - [x] Audit joins at triangle level in Depot. Classify intentionally offset paint separately. Repeat after wiring the workshop controls and attaching the notices.
 - [ ] Check brackets, cooling units, the radio mast, glazing and warehouse lighting from a playable height.
