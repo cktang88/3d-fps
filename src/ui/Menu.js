@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   // Render: FSR 1 upscaling ('off' | 'quality' | 'balanced' | 'performance' | 'dynamic'), picked by GPU tier until the
   // player chooses (upscalingAuto). sharpness drives RCAS (FSR on) or CAS (Off). Adaptive quality steps features
   // down on slow machines while qualityAuto is still true (src/render/Adaptive.js); adaptiveLevel persists.
+  fastRender: true, fastRenderTriangles: false,
   upscaling: 'off', upscalingAuto: true, sharpness: 0.8, adaptiveQuality: true, adaptiveLevel: 0,
   loadout: { primary: 'm4', secondary: 'p226', attachments: {} },
   career: { xp: 0, matches: 0, wins: 0, kills: 0, deaths: 0 },
@@ -50,7 +51,7 @@ export function loadSettings() {
       if (typeof merged.botDifficulty !== 'string' || !Object.hasOwn(DIFFICULTY, merged.botDifficulty)) {
         merged.botDifficulty = DEFAULT_SETTINGS.botDifficulty;
       }
-      for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'squadCalls']) {
+      for (const key of ['invertY', 'toggleAds', 'holdCrouch', 'squadCalls', 'fastRender', 'fastRenderTriangles']) {
         if (typeof merged[key] !== 'boolean') merged[key] = DEFAULT_SETTINGS[key];
       }
       if (!['toggle', 'hold'].includes(merged.leanMode)) merged.leanMode = DEFAULT_SETTINGS.leanMode;
@@ -528,6 +529,8 @@ export class Menu {
       ${temporaryGraphics(s)
         ? '<span style="grid-column:1/-1;color:var(--dim);font-size:14px">Temporary graphics. Quality and upscaling reset when you reload.</span>'
         : '<span data-texture-notice hidden style="grid-column:1/-1;color:var(--dim);font-size:14px">Reload to apply the new texture resolution.</span>'}
+      ${check('fastRender', 'FastRender')}
+      ${check('fastRenderTriangles', 'Triangle filtering', 'Requires FastRender')}
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
@@ -647,6 +650,14 @@ export class Menu {
     const m = this.main, s = this.s, g = this.game;
     const autoTier = g.renderer?.gpuInfo?.tier ?? DEFAULT_SETTINGS.quality;
     const refreshGraphics = () => {
+      const fast = g.renderer?.fastRender;
+      const batching = m.querySelector('[data-set="fastRender"]');
+      const triangles = m.querySelector('[data-set="fastRenderTriangles"]');
+      if (batching && triangles) {
+        batching.checked = fast?.enabled ?? s.fastRender;
+        triangles.disabled = !batching.checked;
+        triangles.checked = batching.checked && (fast?.triangles ?? s.fastRenderTriangles);
+      }
       const scale = m.querySelector('[data-set="renderScale"]');
       if (scale) scale.disabled = s.upscaling !== 'off';
       const dynamic = m.querySelector('[data-set="dynamicRes"]');
@@ -687,6 +698,14 @@ export class Menu {
         const lbl = m.querySelector(`[data-val="${key}"]`);
         if (lbl) lbl.textContent = key === 'volume' ? Math.round(v * 100) : key === 'renderScale' || key === 'sharpness' ? Math.round(v * 100) + '%' : v;
         if (key === 'volume') g.audio.setVolume(v);
+        if (key === 'fastRender' || key === 'fastRenderTriangles') {
+          // These switches only change draw submission. Leave quality, render
+          // targets and shader programs intact, even while a match is paused.
+          const fast = g.renderer.fastRender;
+          if (key === 'fastRender') fast.enabled = v;
+          else fast.triangles = v;
+          refreshGraphics();
+        }
         if (key === 'adaptiveQuality' && !v) s.adaptiveLevel = 0;
         if (['renderScale', 'sharpness', 'dynamicRes', 'adaptiveQuality'].includes(key)) { g.renderer.applySettings(); refreshRes(); }
         if (el.type === 'checkbox') g.audio.ui('click');

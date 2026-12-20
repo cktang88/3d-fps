@@ -116,3 +116,11 @@ test('invalid attachment maps recover without losing the selected loadout or exp
     assert.deepEqual(loadSettings().loadout.attachments, { p226: { optic: null } });
   }
 });
+
+test('older profiles and invalid FastRender preferences keep batching on and filtering off', () => {
+  for (const value of [undefined, 'false', 1, null, []]) {
+    saveSettings({ quality: 3, fastRender: value, fastRenderTriangles: value });
+    const s = loadSettings();
+    assert.deepEqual([s.quality, s.fastRender, s.fastRenderTriangles], [3, true, false]);
+  }
+});
