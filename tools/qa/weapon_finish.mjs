@@ -11,10 +11,13 @@ function inspectSetup(indoor) {
     q.unfreeze();
     q.releaseAll();
     q.god();
-    if (secondary || g.currentWeapon.id !== id) {
-      await q.loadoutReady(secondary ? 'm4' : id, secondary ? id : 'p226');
-      if (secondary) g.switchSlot(1);
-    }
+    // Selecting an unchanged pair leaves the active slot alone. In a
+    // pistol → rifle sequence that can strand the readiness check on
+    // the pistol forever. Request the missing model, then holster.
+    const slot = Number(secondary);
+    if (g.inventory[slot]?.id !== id)
+      await q.loadoutReady(secondary ? g.inventory[0].id : id, secondary ? id : g.inventory[1].id);
+    if (g.slot !== slot) g.switchSlot(slot);
     if (indoor) q.place([-2.4, 0.02, 30.8], Math.PI, -0.06);
     else q.place([31.5, 0.06, 3.5], 1.57, 0.12);
     q.sim(1.5, 1/60);
