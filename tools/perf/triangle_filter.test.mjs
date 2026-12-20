@@ -89,6 +89,27 @@ test('each tile run uses its own range and restores the original buffers on exce
   assert.deepEqual(g.drawRange, { start: 0, count: 12 });
 });
 
+test('packed staging reuses the draw buffer without changing tile order or selection', () => {
+  const { o, ix, renderer, draw, stats, m } = fixture();
+  Object.assign(stats, { batch: true, triangles: false, batchPacks: 0, batchReuses: 0, runsMerged: 0 });
+  renderer.renderBufferDirect = drawBatchRuns(renderer.renderBufferDirect, stats);
+  assert.equal(stats.stagingIndex(o), null);
+  o.userData.drawRuns = () => [9, 3, 0, 3];
+  o.userData.batchRanges = [];
+  m.transparent = true;
+  assert.equal(stats.stagingIndex(o), null);
+  m.transparent = false;
+  const staged = stats.stagingIndex(o);
+  assert.notEqual(staged.array, ix.array);
+  assert.equal(staged, stats.stagingIndex(o));
+  assert.equal(stats.batchPacks, 0);
+  assert.deepEqual(draw(), [6,7,8,0,1,2]);
+  assert.deepEqual([...staged.array.slice(0,6)], [6,7,8,0,1,2]);
+  assert.equal(stats.batchPacks, 1);
+  stats.enabled = false;
+  assert.equal(stats.stagingIndex(o), null);
+});
+
 test('packed tile indices preserve LOD order, invalidate on changes and restore after failure', () => {
   const { g, m, o, ix, renderer, draw, stats } = fixture();
   const runs = [0, 3, 9, 3];

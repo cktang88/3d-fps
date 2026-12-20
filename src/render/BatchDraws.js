@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, StreamDrawUsage, Vector3 } from 'three';
+import { Box3, BufferAttribute, Frustum, Matrix4, StreamDrawUsage, Vector3 } from 'three';
 import { wireUniforms } from './WireAA.js';
 
 // Tiles are 8 m across and sometimes span whole platforms. Their indices
@@ -17,16 +17,22 @@ function clusterBounds(index, position, step) {
 }
 
 const clip = new Matrix4(), frustum = new Frustum();
-function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) {
+function boundsFor(cache, geometry, object, wireMinPx) {
   const index = geometry.index, pos = geometry.attributes.position;
-  if (!runs.length || index.count < 12000 || !pos || pos.itemSize !== 3 ||
+  if (index.count < 12000 || !pos || pos.itemSize !== 3 ||
       pos.isInterleavedBufferAttribute || !(pos.array instanceof Float32Array) ||
-      geometry.morphAttributes.position || object.isSkinnedMesh || object.isInstancedMesh) return runs;
+      geometry.morphAttributes.position || object.isSkinnedMesh || object.isInstancedMesh) return;
   let state = cache.get(index);
   if (!state || state.position !== pos || state.pv !== pos.version || state.iv !== index.version) {
     state = clusterBounds(index, pos, (wireMinPx ? 48 : 96) * 3);
     cache.set(index, state);
   }
+  return state;
+}
+
+function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) {
+  const state = runs.length && boundsFor(cache, geometry, object, wireMinPx);
+  if (!state) return runs;
   clip.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).multiply(object.matrixWorld);
   frustum.setFromProjectionMatrix(clip, eye.coordinateSystem, eye.reversedDepth);
   const { boxes, bounds, step, list } = state;
@@ -65,12 +71,20 @@ function trimClusters(cache, geometry, object, eye, runs, stats, wireMinPx = 0) 
 // Keep the chosen tile order, including distant LODs. Reusing the same index
 // attribute lets Three retain its VAO and GPU buffer across camera changes.
 // StaticBatch mutates a single list per mesh, so snapshot its contents.
-function packRuns(cache, index, list, stats) {
+function batchStorage(cache, index) {
   let state = cache.get(index);
   if (!state) {
-    state = { output: index.clone().setUsage(StreamDrawUsage), runs: [], count: 0 };
+    // packRuns writes every used entry. Copying the source here doubled
+    // the traffic for the biggest index buffers before the first draw.
+    const output = new BufferAttribute(new index.array.constructor(index.array.length), 1);
+    state = { output: output.setUsage(StreamDrawUsage), runs: [], count: 0 };
     cache.set(index, state);
   }
+  return state;
+}
+
+function packRuns(cache, index, list, stats) {
+  const state = batchStorage(cache, index);
   const { output, runs } = state;
   if (state.version === index.version && list.length === runs.length &&
       list.every((value, i) => runs[i] === value)) {
@@ -102,6 +116,17 @@ function packRuns(cache, index, list, stats) {
 export function drawBatchRuns(direct, fastRender) {
   const cache = fastRender && new WeakMap();
   const clusters = fastRender && new WeakMap();
+  // A first packed draw otherwise allocates a full extra index buffer
+  // between real draws. Staging this buffer does not select any runs.
+  if (fastRender) fastRender.stagingIndex = o => {
+    if (!fastRender.enabled || !fastRender.batch || !o.frustumCulled || !o.geometry.index ||
+        o.material.wireframe || !(o.userData.clusterRun ||
+        (o.userData.drawRuns && o.userData.batchRanges && !o.material.transparent))) return null;
+    if (fastRender.cullClusters && (o.userData.rigidDetail || o.userData.clusterRun)) {
+      boundsFor(clusters, o.geometry, o, o.userData.clusterRun && o.material.userData.wireMinPx);
+    }
+    return batchStorage(cache, o.geometry.index).output;
+  };
   return function (eye, world, geometry, material, object, group) {
     const runs = !group && object.frustumCulled && object.userData.drawRuns;
     const whole = !runs && !group && object.frustumCulled && object.userData.clusterRun;

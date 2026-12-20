@@ -293,8 +293,15 @@ export class Game {
     // A warm load restores the stored capture of the same build and settings instead.
     let warm = null, captured = false;
     if (probeLayout()) {
+      // The restored atlas skips capture, but the first visible turn
+      // still needs these buffers. Get them ready in the same small groups.
+      onProgress?.(0.992, 'Preparing surfaces');
+      if (!await prepareProbeScene(this)) return false;
+      this.perf.mark('reflection inputs ready');
       await probeCache;
-      if (restoreProbes(this)) {
+      const restored = await restoreProbes(this);
+      if (this.recovery?.blocked || this.renderer.renderer.getContext().isContextLost()) return false;
+      if (restored) {
         this.perf.mark('probes restored');
         // The capture was also the first draw of every program the probes
         // see. Keep that, small and behind the menu.
@@ -305,8 +312,6 @@ export class Game {
         // one uninterrupted capture would. Slices keep the loader painting.
         onProgress?.(0.993, 'Capturing reflections');
         await paintYield();
-        if (!await prepareProbeScene(this)) return false;
-        this.perf.mark('reflection inputs ready');
         const job = probeCapture(this), r = this.renderer.renderer, gl = r.getContext(), epoch = r.info;
         const current = () => !gl.isContextLost?.() && !this.recovery?.blocked && r.info === epoch;
         const software = this.renderer.gpuInfo?.software;

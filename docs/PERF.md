@@ -106,6 +106,32 @@ WebGL. Clicking Play no longer raises the warm-up budget to 50 ms. A
 transition that bypasses the wait cancels the remaining warm-up and uses
 the complete atlas. A single GL call can still exceed the slice budget.
 
+Before either a fresh or cached Tideway load, visit each static geometry
+once. Meshes of at least 64 KiB account for about 95.6 of the 96.9 MiB in
+the fixture. Submit the large ones in groups with a 4 MiB target. One
+geometry can exceed that size. Three r186 uploads vertex attributes during
+projection and index buffers during binding, even with zero indices drawn.
+A one-pixel temporary target therefore suffices. Restore each range, index,
+target, face and mip before yielding. Wait on a nonblocking GPU fence
+before the next batch. The tests cover cancellation and throw paths.
+
+FastRender may need a second index buffer. Prepare it alongside the first,
+including the bounds used for culling. Copy only the selected runs into
+this buffer. Also visit the shader uniforms for shared maps and the two
+lamp volumes. Leaving any large transfer for the first real face can make
+it wait for the preceding draw. A cache hit decodes one cell per task and
+publishes only after the last cell.
+
+In paired cold Low runs with Chromium software WebGL, the first face task
+took 7,570 ms before staging and 361 ms after. The longest observed
+`bufferData` call fell from 7,016 to 24.9 ms. Time to first frame remained
+about 83 seconds on the CPU rasterizer. Fences let the page handle events
+while it waits. They do not make the rasterizer faster. Both runs trimmed
+11,323,786 triangles. Of 6,291,456 encoded reflection bytes, 406 RGB
+mantissas differed by one and every exponent matched (eight 128 px probes,
+two passes). No GL errors occurred. Repeat the image check on upgrades to
+Three, especially if zero-count draws no longer bind index buffers.
+
 The player requests two weapon slots. The roster requests only the variants
 bots can use. Choosing another weapon joins an existing request or starts
 one. The default loadout avoids downloading and parsing the AWM and M1911

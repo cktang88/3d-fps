@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { yieldTask } from '../core/TaskBudget.js';
 import { bootCompile } from './BootCompile.js';
 import { probeAtlas, probeCells, probeLayout, publishAtlas } from './SceneProbes.js';
 
@@ -128,35 +129,45 @@ function withTarget(r, fn) {
  * Restore the stored capture if it matches this load. Returns true when the
  * atlas now holds it (and the capture can be skipped), false otherwise.
  */
-export function restoreProbes(game) {
+export async function restoreProbes(game) {
   const record = state.record, desc = probeCacheKey(game), cells = probeCells();
   state.record = null;
   if (!record || !desc || record.desc !== desc || record.cells.length !== cells.length) return false;
   const t0 = performance.now(), r = game.renderer.renderer, atlas = probeAtlas();
   const pass = quadScene(passMaterial(DECODE));
-  const textures = [];
+  const epoch = r.info;
+  const current = () => r.info === epoch && !game.recovery?.blocked && !r.getContext().isContextLost();
   try {
-    withTarget(r, () => {
-      cells.forEach(([x, y, w, h], i) => {
-        if (record.cells[i].length !== w * h * 4) throw new Error('probe cell size');
-        const tex = new THREE.DataTexture(record.cells[i], w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
-        tex.colorSpace = THREE.NoColorSpace;
-        tex.needsUpdate = true;
-        textures.push(tex);
-        pass.quad.material.uniforms.src.value = tex;
-        pass.quad.material.uniforms.offset.value.set(x, y);
-        atlas.viewport.set(x, y, w, h);
-        atlas.scissor.copy(atlas.viewport); atlas.scissorTest = true;
-        r.setRenderTarget(atlas);
-        r.render(pass.scene, pass.camera);
-      });
-    });
+    for (let i = 0; i < cells.length; i++) {
+      // Restore the caller's render target before handing back the thread.
+      // Drop each temporary 3 MiB source as soon as the decode is queued.
+      if (i) await yieldTask();
+      if (!current()) return false;
+      const [x, y, w, h] = cells[i];
+      if (record.cells[i].length !== w * h * 4) throw new Error('probe cell size');
+      const tex = new THREE.DataTexture(record.cells[i], w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.needsUpdate = true;
+      try {
+        withTarget(r, () => {
+          pass.quad.material.uniforms.src.value = tex;
+          pass.quad.material.uniforms.offset.value.set(x, y);
+          atlas.viewport.set(x, y, w, h);
+          atlas.scissor.copy(atlas.viewport); atlas.scissorTest = true;
+          r.setRenderTarget(atlas);
+          r.render(pass.scene, pass.camera);
+        });
+      } finally {
+        tex.dispose();
+        record.cells[i] = null;
+      }
+    }
+    if (!current()) return false;
   } catch (e) {
     console.warn('Probe cache restore failed', e);
     return false;
   } finally {
     atlas.scissorTest = false; atlas.viewport.set(0, 0, atlas.width, atlas.height);
-    for (const t of textures) t.dispose();
     pass.quad.geometry.dispose(); pass.quad.material.dispose();
   }
   publishAtlas(atlas.texture, game.renderer.scene);

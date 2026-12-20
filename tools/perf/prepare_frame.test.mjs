@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BackSide, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Texture } from 'three';
+import { BackSide, BufferAttribute, BufferGeometry, DirectionalLight, DoubleSide, FogExp2, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, SRGBColorSpace, Texture } from 'three';
 import { prepareFrame, prepareProbeScene, prepareLateModel, prepareRoster, prepareStreamedProps, waitForUploads } from '../../src/render/PrepareFrame.js';
 
 test('polling yields and releases the GPU fence on completion, failure and timeout', async () => {
@@ -31,7 +31,7 @@ test('polling yields and releases the GPU fence on completion, failure and timeo
 });
 
 test('a cold probe resolves live programs and unique world maps before a face draws', async () => {
-  const group = new Group(), map = new Texture({}), target = new Texture({});
+  const group = new Group(), map = new Texture({}), volume = new Texture({}), target = new Texture({});
   target.isRenderTargetTexture = true;
   group.add(new Mesh(undefined, new MeshStandardMaterial({map,roughnessMap:map,normalMap:target})));
   const order = [];
@@ -42,15 +42,66 @@ test('a cold probe resolves live programs and unique world maps before a face dr
   const program = {program:{}, getUniforms(){order.push('program');}};
   const renderer = {
     info:{programs:[program,{program:null,getUniforms(){assert.fail('disposed');}}]},
-    getContext:()=>gl, initTexture(t){assert.equal(t,map); order.push('texture');},
+    properties: { get: () => ({ uniforms: {
+      uBakeA:{value:volume}, uShared:{value:map}, uBuffer:{value:target}, uCount:{value:4}
+    } }) },
+    getContext:()=>gl, initTexture(t){assert.ok(t===map||t===volume); order.push(t===map?'texture':'volume');},
   };
   const game = {renderer:{renderer},level:{group}};
   assert(await prepareProbeScene(game));
-  assert.deepEqual(order,['fence','program','texture','fence']);
+  assert.deepEqual(order,['fence','program','texture','volume','fence']);
   order.length = 0;
   program.getUniforms = () => { renderer.info = {}; };
   assert.equal(await prepareProbeScene(game),false);
   assert.deepEqual(order,['fence']);
+});
+
+test('cold uploads split heavy buffers, restore ranges before yielding and stop on loss', async () => {
+  for (const mode of ['ok', 'lost', 'error']) {
+    const group = new Group();
+    // An individual geometry larger than the group budget goes alone.
+    const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(1100001), 3));
+    const index = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
+    index.setIndex(new BufferAttribute(new Uint16Array(36000), 1));
+    geo.setDrawRange(3, 120);
+    const a = new Mesh(geo), b = new Mesh(index);
+    const small = new Mesh(new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(9), 3)));
+    group.add(a, a.clone(), b, small);
+    const old = {}, batches = [];
+    let target = old, released = 0;
+    function restored() {
+      assert.deepEqual(geo.drawRange, { start: 3, count: 120 });
+      assert.deepEqual(index.drawRange, { start: 0, count: Infinity });
+      assert.equal(target, old);
+    }
+    const gl = { fenceSync(){restored(); return null;}, isContextLost:()=>mode === 'lost' && batches.length };
+    const renderer = {
+      info: { programs: [] }, getContext: () => gl,
+      getRenderTarget: () => target, getActiveCubeFace: () => 3, getActiveMipmapLevel: () => 2,
+      setRenderTarget(t, face, mip) {
+        if (t === old) assert.deepEqual([face, mip], [3,2]);
+        else if (!batches.length) t.addEventListener('dispose', () => released++);
+        target = t;
+      },
+      render(scene) {
+        assert.equal(target.width, 1);
+        assert.equal(scene.children.length, 1);
+        const mesh = scene.children[0];
+        assert.ok(!group.children.includes(mesh));
+        assert.equal(mesh.geometry, batches.length ? index : geo);
+        assert.equal(mesh.geometry.drawRange.count, 0);
+        if (!batches.length) mesh.material.addEventListener('dispose', () => released++);
+        batches.push(mesh.geometry);
+        if (mode === 'error') throw Error('driver');
+      },
+    };
+    const pending = prepareProbeScene({ renderer: {renderer}, level:{group} });
+    if (mode === 'error') await assert.rejects(pending, /driver/);
+    else assert.equal(await pending, mode === 'ok');
+    assert.equal(batches.length, mode === 'ok' ? 2 : 1);
+    restored();
+    assert.equal(released, 2);
+  }
 });
 
 test('compile with world lighting, upload both player slots and defer unused bot textures', async () => {

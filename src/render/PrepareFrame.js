@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { yieldTask } from '../core/TaskBudget.js';
 import { bootCompile } from './BootCompile.js';
 import { pendingOriginalMaps } from './BotTextures.js';
 import { watchPreparation } from './FrameStalls.js';
@@ -21,6 +22,79 @@ export async function waitForUploads(gl, budget = 5000, current) {
   }
 }
 
+// Three r186 uploads vertex attributes during projection and indices at
+// binding time, even for a zero-count draw. Submit the heavy static meshes
+// before real draws can fill the GPU queue and stall the next bufferData.
+// Use fresh objects so no LOD, visibility, fast-render or material hook runs.
+async function stageBuffers(root, r, current, fastRender) {
+  const pending = new Map();
+  root.traverse(o => {
+    const g = o.geometry;
+    if (!o.isMesh || !g?.attributes.position || o.isSkinnedMesh || o.isBatchedMesh ||
+        Object.keys(g.morphAttributes).length || pending.has(g)) return;
+    let bytes = g.index?.array.byteLength ?? 0;
+    const arrays = new Set(Object.values(g.attributes).map(a => a.array));
+    for (const a of arrays) bytes += a?.byteLength ?? 0;
+    // Allow room for a second copy of the index in the packed path.
+    if (bytes >= 65536) pending.set(g, { bytes: bytes + (g.index?.array.byteLength ?? 0), object: o });
+  });
+  if (!pending.size) return;
+  const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera();
+  const material = new THREE.MeshBasicMaterial();
+  const gl = r.getContext();
+  function submit(group) {
+    const prev = r.getRenderTarget(), face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel();
+    const ranges = [];
+    try {
+      for (const g of group) {
+        const proxy = new THREE.Mesh(g, material);
+        proxy.frustumCulled = false;
+        proxy.boundingSphere = new THREE.Sphere();
+        scene.add(proxy);
+        ranges.push([g, g.drawRange.start, g.drawRange.count, g.index]);
+        g.setDrawRange(0, 0);
+        const packed = fastRender?.stagingIndex?.(pending.get(g).object);
+        if (packed) {
+          const extra = proxy.clone();
+          extra.boundingSphere = proxy.boundingSphere;
+          extra.onBeforeRender = () => { g.index = packed; };
+          scene.add(extra);
+        }
+      }
+      r.setRenderTarget(target);
+      r.render(scene, camera);
+    } finally {
+      for (const [g, start, count, index] of ranges) {
+        g.index = index;
+        g.setDrawRange(start, count);
+      }
+      scene.clear();
+      r.setRenderTarget(prev, face, mip);
+    }
+  }
+  try {
+    let bytes = 0, group = [];
+    for (const [geometry, { bytes: size }] of pending) {
+      if (bytes && bytes + size > 4 * 1024 * 1024) {
+        submit(group);
+        await yieldTask();
+        if (!current()) return;
+        await waitForUploads(gl, 5000, current);
+        if (!current()) return;
+        group = []; bytes = 0;
+      }
+      group.push(geometry);
+      bytes += size;
+    }
+    submit(group);
+    await waitForUploads(gl, 5000, current);
+  } finally {
+    material.dispose();
+    target.dispose();
+  }
+}
+
 // A cold reflection capture draws most of the level before prepareFrame.
 // Three resolves program metadata and uploads maps lazily. Do that work in
 // short groups first, so the first cube face need not also pay for all of it.
@@ -35,10 +109,11 @@ export async function prepareProbeScene(game) {
   }, current);
   if (!current()) return false;
   const textures = new Set();
-  collectTextures(game.level.group, textures);
+  collectTextures(game.level.group, textures, r);
   await inBatches(textures, texture => r.initTexture(texture), current);
   if (!current()) return false;
   await waitForUploads(gl, timeout, current);
+  if (current()) await stageBuffers(game.level.group, r, current, view.fastRender);
   return current();
 }
 
@@ -296,12 +371,21 @@ function collectMaps(mat, textures) {
   }
 }
 
-function collectTextures(root, textures) {
+function collectTextures(root, textures, renderer) {
+  function collect(mat) {
+    collectMaps(mat, textures);
+    // Material hooks install the lamp volumes and shared surface maps as
+    // shader uniforms. They have no corresponding material.map property.
+    if (!renderer) return;
+    const uniforms = renderer.properties?.get(mat)?.uniforms;
+    if (uniforms) for (const { value } of Object.values(uniforms)) {
+      if (value?.isTexture && value.image && !value.isRenderTargetTexture) textures.add(value);
+    }
+  }
   root.traverse(o => {
     if (!o.isMesh) return;
-    if (Array.isArray(o.material)) {
-      for (const m of o.material) collectMaps(m, textures);
-    } else collectMaps(o.material, textures);
+    if (Array.isArray(o.material)) o.material.forEach(collect);
+    else collect(o.material);
   });
 }
 

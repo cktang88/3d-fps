@@ -130,6 +130,55 @@ test('a program sent to the driver carries no material name', () => {
   assert.equal(sent[0][1], 's');
 });
 
+test('a cached atlas yields between cells, restores the target and only publishes a complete image', async () => {
+  globalThis.__BUILD_STAMP__ = 'restore-test';
+  const original = window.__probeCache, before = probeUniforms.uProbeAtlas.value;
+  try {
+    const cache = await import('../../src/render/ProbeCache.js?restore-test');
+    const cells = Array.from({length:3}, (_, i) => ({pos:[i,0,0], min:[-1,-1,-1], max:[3,1,1]}));
+    for (const lost of [true, false]) {
+      probeUniforms.uProbeAtlas.value = null;
+      const { w, h } = setupProbes(cells, 16);
+      const old = {};
+      let target = old, draws = 0, disposed = 0;
+      const r = {
+        info:{}, autoClear:true, getRenderTarget:()=>target,
+        getActiveCubeFace:()=>4, getActiveMipmapLevel:()=>1,
+        getContext:()=>({isContextLost:()=>false}),
+        setRenderTarget(t, face, mip) {
+          if (t === old) assert.deepEqual([face,mip],[4,1]);
+          target = t;
+        },
+        render(scene) {
+          assert.notEqual(target,old);
+          assert.equal(probeUniforms.uProbeOn.value,0);
+          scene.children[0].material.uniforms.src.value.addEventListener('dispose',()=>disposed++);
+          draws++;
+        },
+      };
+      const game = { mapId:'tideway', renderer:{ renderer:r,scene:new THREE.Scene() } };
+      window.__probeCache.state.record = {
+        desc:cache.probeCacheKey(game), cells:cells.map(()=>new Uint8Array(w*h*4)),
+      };
+      const done = cache.restoreProbes(game);
+      assert.equal(draws,1);
+      assert.equal(disposed,1);
+      assert.equal(target,old);
+      assert.equal(r.autoClear,true);
+      if (lost) r.info = {};
+      assert.equal(await done,!lost);
+      assert.equal(draws,lost ? 1 : 3);
+      assert.equal(disposed,draws);
+      assert.equal(probeUniforms.uProbeOn.value,lost ? 0 : 1);
+    }
+  } finally {
+    delete globalThis.__BUILD_STAMP__;
+    window.__probeCache = original;
+    probeUniforms.uProbeAtlas.value = before;
+    setupProbes(null);
+  }
+});
+
 test('no cache key without a build stamp', () => {
   setupProbes([{ pos: [0, 1, 0], min: [-1, -1, -1], max: [1, 1, 1] }], 16);
   try { assert.equal(probeCacheKey({ mapId: 'tideway', renderer: {} }), null); } finally { setupProbes(null); }
