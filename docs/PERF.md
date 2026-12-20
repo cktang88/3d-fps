@@ -132,6 +132,28 @@ Tideway load. Image uploads and GPU filtering have separate costs.
 node --test tools/perf/panorama.test.mjs tools/qa/{skies,sky_meter}.test.mjs
 ```
 
+### Shader submission
+
+The world compile visits the same ordered meshes, points, lines and sprites
+as Three r186, including hidden ones. A flat group presents four draws at
+a time. It adds no lights and never changes the object hierarchy. The
+third argument to `compile` supplies the original scene and its lights.
+After each group or special pass, a 5 ms budget decides when to yield.
+Poll for link completion once all the jobs are submitted. A lost or
+replaced context stops later submissions as well as status queries.
+
+In a pair of Low Tideway startup traces, the original 177 world materials
+submitted 119 new programs in one 229 ms call. The same stage took at most
+13 ms per call with batching. Total measured time in world compiles over
+2 ms was similar at 233 and 227 ms. The browser's 324 ms task during
+shader preparation disappeared, with no task reaching 50 ms between
+submission and link completion in the second run. Individual drivers can
+still block inside one compile. These are loading measurements.
+
+```sh
+node --test tools/perf/{boot_compile,compile_target}.test.mjs
+```
+
 ### Lamps and 2D canvases
 
 Lamp emission depends on each browser’s lettering and canvas pixels. Keep

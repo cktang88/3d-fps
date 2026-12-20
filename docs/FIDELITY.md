@@ -25,7 +25,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Move the [Tideway formwork](PERF.md#concrete-panels-at-the-terminal) to a worker. Compare both textures byte for byte and exercise the sliced fallback.
 - [x] [Move combat texture generation off thread](PERF.md#combat-effects) on all maps. Compare all fourteen inputs to the GPU and force a local recovery.
 - [x] [Decode the HDR sky](PERF.md#panoramas) off thread, compare both originals and the four lighting copies, and test a blocked worker.
-- [ ] Split shader submission and investigate the remaining early physics step. Repeat the movement test with the changes.
+- [x] [Split shader submission](PERF.md#shader-submission). Check hidden meshes, material order, lighting, context loss and first-person variants.
+- [ ] Investigate the remaining early physics step. Repeat the movement test with the changes.
 - [ ] Recheck complete cold and cached loads and rendered play after staging the display shaders.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

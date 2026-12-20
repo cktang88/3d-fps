@@ -1,3 +1,6 @@
+import { Group } from 'three';
+import { TaskBudget } from '../core/TaskBudget.js';
+
 export class BootCompileTimeout extends Error {
   constructor() {
     super('Shader compilation did not finish after 60 seconds.');
@@ -5,7 +8,33 @@ export class BootCompileTimeout extends Error {
   }
 }
 
-// Submit one synchronous batch with WebGLRenderer.compile. Three r186's
+// Three r186 compiles hidden renderables too. Give it the original scene
+// as the lighting target, and a flat view of each batch as the first
+// argument. The empty group contributes no extra lights during the
+// separate traverseVisible pass. We never reparent, hide or clone a mesh.
+export function* worldPrograms(r, scene, camera) {
+  const draws = [];
+  scene.traverse(o => {
+    if (o.material && (o.isMesh || o.isPoints || o.isLine || o.isSprite)) draws.push(o);
+  });
+  const size = 4;
+  if (draws.length <= size) {
+    r.compile(scene, camera);
+    yield;
+    return;
+  }
+  const group = new Group();
+  for (let i = 0; i < draws.length; i += size) {
+    const end = Math.min(i + size, draws.length);
+    group.traverse = visit => {
+      for (let j = i; j < end; j++) visit(draws[j]);
+    };
+    r.compile(group, camera, scene);
+    yield;
+  }
+}
+
+// Submit a single job or a sequence of small batches. Three r186's
 // compileAsync starts a private polling loop which cannot be cancelled.
 // Wait for every live program, including both sides of transparent materials
 // and variants no longer referenced by a material's currentProgram.
@@ -13,7 +42,14 @@ export async function bootCompile(r, submit, current = () => true) {
   const epoch = r.info, gl = r.getContext(), canvas = r.domElement, page = globalThis.document;
   const active = () => r.info === epoch && current() && !gl.isContextLost?.();
   if (!active()) return false;
-  submit();
+  const jobs = submit();
+  if (jobs?.next) {
+    const budget = new TaskBudget();
+    for (const _ of jobs) {
+      if (budget.spent) await budget.pause();
+      if (!active()) return false;
+    }
+  }
   if (!active()) return false;
 
   const parallel = r.extensions.has('KHR_parallel_shader_compile');

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mapIdFrom } from '../world/Maps.js';
-import { bootCompile, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
+import { bootCompile, worldPrograms, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
 import { assembleRoster, prepareFrame, prepareLateModel, prepareLoadout, prepareProbeScene, prepareRoster, prepareSpawnView, prepareStreamedProps, viewShadowCasters, waitForUploads } from '../render/PrepareFrame.js';
@@ -367,18 +367,21 @@ export class Game {
     const target = rr.getRenderTarget(), face = rr.getActiveCubeFace(), mip = rr.getActiveMipmapLevel();
     const { flash, vmSun, rigs } = this.viewmodel, shadows = vmSun.castShadow;
     const epoch = rr.info, current = () => !this.recovery?.blocked && rr.info === epoch;
-    const warmView = () => {
+    const game = this;
+    function* warmView() {
       rr.compile(R.viewScene, R.viewCamera);
+      yield;
       warmThrown(rr, R.viewCamera, R.viewScene, true);
       if (vmSun.castShadow && rr.shadowMap.enabled) {
         rr.compile(viewShadowCasters(rigs), R.viewCamera, R.viewScene);
+        yield;
       }
       // The secondary is already built but detached. Use the same lighting
       // and environment it will inherit on the first slot change.
       for (const rig of rigs.values()) {
         if (!rig.root.parent) rr.compile(rig.root, R.viewCamera, R.viewScene);
       }
-    };
+    }
     // Three includes output color space in its program keys. Both scene passes draw into
     // linear HDR targets, so compiling on the sRGB canvas would leave the first draw cold.
     try {
@@ -386,16 +389,21 @@ export class Game {
       // An automatic feature override can disable shadows after rig creation.
       vmSun.castShadow = this.viewmodel.vmShadowOn ?? shadows;
       flash.initTextures(rr);
-      if (!await bootCompile(rr, () => {
-        rr.compile(R.scene, R.camera);
-        // Models added to the scene from here on compile on arrival.
-        this._worldCompiled = true;
-        this.smoke.prepare(rr, R.camera, R.scene);
+      if (!await bootCompile(rr, function* () {
+        // The first batch snapshots the scene before yielding. A model
+        // that arrives after that must warm its own material variants.
+        game._worldCompiled = true;
+        yield* worldPrograms(rr, R.scene, R.camera);
+        game.smoke.prepare(rr, R.camera, R.scene);
+        yield;
         warmThrown(rr, R.camera, R.scene, false);
-        warmView();
+        yield;
+        yield* warmView();
+        yield;
         R.compileGodRays();
+        yield;
         R.compileDisplay();
-        if (R._dynFloor < 1 && (R.upscaling === 'dynamic' || this.settings.dynamicRes !== false)) {
+        if (R._dynFloor < 1 && (R.upscaling === 'dynamic' || game.settings.dynamicRes !== false)) {
           R.fsrPass.prepareScaleChange(rr);
         }
       }, current)) return false;

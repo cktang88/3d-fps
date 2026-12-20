@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import test from 'node:test';
-import { bootCompile, BootCompileTimeout } from '../../src/render/BootCompile.js';
+import * as THREE from 'three';
+import { bootCompile, BootCompileTimeout, worldPrograms } from '../../src/render/BootCompile.js';
 
 function fixture(t) {
   let now = 0, timer;
@@ -32,6 +33,7 @@ function fixture(t) {
     r, gl, program, clean,
     submit() { r.info.programs.push(program); },
     pending() { return timer; },
+    pollTime(ms) { now += ms; },
     poll(ms = timer.delay) {
       const { callback } = timer;
       timer = undefined;
@@ -125,5 +127,61 @@ test('submission and async status exceptions preserve the original error and cle
   f.program.isReady = fail;
   f.poll();
   await assert.rejects(wait, e => e === error);
+  f.clean();
+});
+
+test('world batches keep original material order, hidden objects and exactly one set of lights', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const root = new THREE.Group(), hidden = new THREE.Group(), key = new THREE.PointLight();
+  scene.add(root, hidden);
+  hidden.visible = false;
+  const nested = new THREE.Mesh();
+  root.add(nested);
+  nested.add(key, new THREE.Mesh(), new THREE.Points(), new THREE.Line());
+  hidden.add(new THREE.Mesh(new THREE.BoxGeometry(), [new THREE.MeshBasicMaterial(), new THREE.MeshStandardMaterial()]),
+    new THREE.PointLight(), new THREE.Sprite());
+  const expected = [];
+  scene.traverse(o => { if (o.material) expected.push(o); });
+  const seen = [];
+  const renderer = { compile(batch, lens, target) {
+    assert.equal(target, scene);
+    assert.equal(lens, camera);
+    const lights = [], gather = o => { if (o.isLight) lights.push(o); };
+    target.traverseVisible(gather);
+    batch.traverseVisible(gather);
+    assert.equal(lights.length, 1);
+    assert.equal(lights[0], key);
+    batch.traverse(o => seen.push(o));
+    assert.equal(key.parent, nested);
+    assert.equal(hidden.visible, false);
+  } };
+  const steps = worldPrograms(renderer, scene, camera);
+  assert.equal(steps.next().done, false);
+  assert.ok(seen.length && seen.length < expected.length);
+  // Streamed additions compile separately. They cannot disturb the iteration.
+  scene.add(new THREE.Mesh());
+  for (const _ of steps) { /* drain */ }
+  assert.deepEqual(seen.map(o => o.id), expected.map(o => o.id));
+});
+
+test('context loss between batches cancels submission before the next program', async t => {
+  const f = fixture(t);
+  let closed = false;
+  const wait = bootCompile(f.r, function* () {
+    try {
+      f.submit();
+      f.pollTime(7);
+      yield;
+      assert.fail('continued after context loss');
+    } finally {
+      closed = true;
+    }
+  });
+  assert.ok(f.pending());
+  f.gl.isContextLost = () => true;
+  f.poll();
+  assert.equal(await wait, false);
+  assert.ok(closed);
+  assert.equal(f.program.isReady.mock.callCount(), 0);
   f.clean();
 });
