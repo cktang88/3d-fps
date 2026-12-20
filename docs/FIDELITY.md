@@ -33,6 +33,8 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] Fifth release through `8631fe4`. All 953 checks passed in the archive, followed by the production build. Verified GitHub main.
 - [x] Sixth release through `9a32eab`. All 964 archive tests passed. Built the production bundle and verified GitHub main.
 - [x] Seventh release through `c633796`. All 998 tests passed alongside the route artifact and production build. Verified GitHub main. This contains the first S4 response, before selectable profiles.
+- [x] Eighth release through `ce79a12`. Verified 1,026 tests, the production build, camera, finish and foreground mesh. Confirmed GitHub main.
+- [x] Ninth release through `8b7c1ca`. Verified 1,037 tests, production build, lighting checks, camera, finish and foreground mesh. Confirmed GitHub main.
 - [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
 - [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
@@ -88,9 +90,17 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [ ] Compare the full steel retake and the inner lining with the real containers. Check rust at the fork openings and at both posts of a painted end panel.
 - [x] Follow the Tideway fan connections, wire guard and brackets in rain. Check the thin return angles. At 1088 × 612 the mesh still shows diagonal dots.
 - [x] Fit the two seaward rings against maritime dimensions and a mounted sample. Test the four independent lengths of line, bearing shelf and every band joint. Move two blocked cameras. Repeat all 276 pier and workplace eye samples.
-- [ ] Review the unobstructed front and bracket cameras on the rings, and the longer exposure in the underpass.
+- [x] Review the unobstructed front at 4K, the bracket at 1080p and the first 4K exposure in the underpass. The line reads as unlaid tubing and the old suspension clips end in space.
+- [ ] Recheck the line, shell, cable supports and all bracket attachments after revision. Compare the contrast at the seams as distance changes.
 - [x] Review the first paired jar and root checks in Saffron. Inspect the valve gauge and hose in Keel. Match the pump panel slots, gallery wear rows and upper pipe seats in Caldera to their references. See the field reports below.
-- [ ] Recheck the controller artwork and step pattern at 4K. Check point-source clipping at the grove and icy work light in shade and outside.
+- [x] Recheck the controller artwork and step pattern at 4K. The measured edge spread at the controller fell from 3.68 to 1.96 pixels. See [Caldera](maps/CALDERA_FIELD.md) for the measurement and limits.
+- [ ] Check point-source clipping at the grove and icy work light in shade and outside. Check the light falloff in the station hall.
+- [x] Test standing clearance and fall distance at every close inspection position with the player controller. Reposition the two blocked office approaches and repeat all 42 tests.
+- [x] Reproduce the blown-out pistol and striped rifle material with the actual compressed assets. Check the controlled retake under the same light. See [gun surfaces](GUN_SURFACES.md).
+- [ ] Investigate the dark discontinuity cutting through the curved intake pipe. Test a continuous transition with the live shader, measure its cost on the software rasterizer and retake the 4K view.
+- [ ] Compare direct and diffuse outdoor lighting against the hemispherical integral from raw environments. Separate haze, horizon, diffuse bounce, clipping and the sun's apparent diameter.
+- [ ] Measure real shutter and gain transitions and compare the results with the current camera in a bright turn and through a threshold.
+- [ ] Inspect the latches and the contact between the head, threshold and door at all rotations. Keep the keeper fixed to the frame and check clearance through the opening arc.
 - [x] Quantify the [first-person materials](GUN_SURFACES.md) over the triangle area actually used. Test the revised shader and the treatment of small components independently of exposure.
 - [ ] Inspect both rolls of the animated models and check the sight, hands and metal grain in the 24 Hz sequences. Review smooth and rapid changes in brightness.
 - [ ] Compare the gallery by filtering for genuinely matched camera, resolution, weather, light and materials. Keep a separate comparison of the cumulative changes at the same locations.

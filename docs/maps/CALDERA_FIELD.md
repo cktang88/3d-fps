@@ -62,7 +62,7 @@ fixtures removed in the scale pass.
 - [x] Check whether a visitor at the bottom of the flight can pick out each tread.
 - [x] Compare the grip and the concrete behind it with installed access stairs, then check the same rail without the artificial highlight.
 - [x] Repeat the gallery, stair and pressure lock views at 1920 × 1080 after the lighting refresh.
-- [ ] Recheck the five panel joints from the same gallery eye in `1797754776932_maps_calderaPhoto1080` after refreshing daylight and contact data for the darker iron finish.
+- [x] Recheck the five panel joints from the same gallery eye in `1797754776932_maps_calderaPhoto1080` after refreshing daylight and contact data for the darker iron finish.
 - [x] Confirm the 279-frame gallery walk in the running game.
 - [x] Check the visibility table in both directions at every eye position on the walk.
 - [x] Follow the [team room directions](caldera.md#team-rooms) from both sides. Check the first turn, the next gap, both choices at the low service passage and the walk back.
@@ -75,7 +75,8 @@ fixtures removed in the scale pass.
 - [x] Fit a matching family of indicators, push buttons and selectors. Check the cutouts, shoulders and inset caps in profile.
 - [x] Check the pipe penetrations, bends and cabinet fixings beside the controls. Trace the ambiguous projections seen from the stair.
 - [x] Repeat the fixture, fit and approach checks.
-- [ ] Compare `controller` and `galleryStairs` in `1797757820914_maps_calderaPhoto2160` after refreshing the light and visibility data.
+- [x] Compare `controller` and `galleryStairs` in `1797757820914_maps_calderaPhoto2160` after refreshing the light and visibility data.
+- [x] Locate the abrupt end of the scratch on the large return pipe and compare it to the projected change in texture direction.
 
 ## Installed scale and purpose
 
@@ -464,6 +465,15 @@ sheet with median 80. The 10 mm recess stays dark. Match the rolled
 luminance from 0.279 to 0.057. The lighting inputs change on exactly
 ten triangles. The same 102 targets retain visibility hash `46a5950f`.
 
+The 1080p retake `1797754776932_maps_calderaPhoto1080` matches the
+earlier gallery pose, conditions and 91 draws. The lips still show
+faint dashes when enlarged four times. At x = 1.365 m the peak
+fell to 115 and none of the 162 columns exceeded the surrounding
+deck by 40. For all five joints, repeat the projection at x offsets
+of −2.730, −1.365, 0, 1.365 and 2.730 m. Start eight columns inside
+the rounded left endpoint and stop at column 1,729. Of 612 columns,
+196 exceeded the threshold before the finish change and one after.
+
 ### Fan controls and stair materials at 4K
 
 In `1797752403393_maps_calderaPhoto2160`, both views report 3840 × 2160
@@ -534,6 +544,50 @@ of the stair climb reached the deck with zero blocked inputs. At
 279 frames the original path ends at (−10.174, 3.619, −9.658).
 The local profile reports 83 level meshes with 322,047 triangles
 and four detail batches with 152,004 triangles and no zero normals.
+
+#### Matched 4K retake
+
+In `1797757820914_maps_calderaPhoto2160` the camera poses, clear
+daylight, Mirrorless profile, High quality, scale and render device
+match the first 4K pair. Both positions allow standing and there
+are no logged errors. Draws remain 72 at the fan and 109 at the
+stairs. The refreshed contact and daylight records are
+`b3308ddfc5eca64a2803f43ff24bc396` and `0e229d7f7d98f1791d25b45b079c2896`.
+Visibility `cb6763e1` covers 102 targets in 393 distinct rows. All
+ten route tests passed. The two captures span renderer changes.
+
+- In the **fan control** crop at (1516, 873), 814 × 858 px, the
+  screw slots, AUTO pointer and separate pilot rims now read clearly.
+  The fittings sit in fields of plain enamel like those in the
+  switchgear photo. The real selectors cast longer shadows and the
+  running lamps have brighter cores. On the left edge of the H in Hz,
+  measure columns 2066–2077 on rows 1126–1154. Interpolate the first
+  10% and 90% crossings between luma 38 and 221. The median transition
+  narrows from 3.68 to 1.96 px. The display background stays near 38.
+- On the **stair**, riser luma measures 11.65, 19.51 and 25.43 at the
+  same percentiles. The first five tops reach 59.43, 78.72 and 92.65.
+  The lower faces are still dark. The upper lips remain distinct at
+  all 480 points using the six-row check above. Median edge contrast
+  across the ten steps falls from 49.18 to 42.75. The grated stair
+  photograph below shows through to the floor. Caldera has solid
+  risers, so compare the separation of the leading edges.
+- The **wear pattern** comes partly from the base steel and partly
+  from the separate world-space scratch mask.
+  On each 26 × 512 riser sample subtract a Gaussian blur with standard
+  deviations 1.5 rows and 2.8 columns. The median Pearson correlation
+  for the same step before and after is 0.973. Across all 153 different
+  step pairs it is −0.002 in each image. Scratches generally stay in
+  place when the base scan changes. Their locations vary between steps.
+
+The most visible remaining surface defect is on the 520 mm pipe left
+of the fan. The right-hand pipe now sweeps through its elbow to the
+bolted plate. On the left, a dark streak stops abruptly above
+(300, 1440). Luma drops from 36 to 26 in one row. At the point where
+`Materials.js` changes the wear projection from XY to XZ, the normal's
+vertical component is 0.5001. On the 32-sided pipe this gives
+y = 1.47947 and z = 25.42581. At column center 300.5 that projects to
+row 1439.3. Check this spot first when testing continuous wear across
+curved surfaces. Keep the plate edge and sleeve joint crisp.
 
 ### Handrail light and scale
 
