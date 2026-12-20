@@ -348,7 +348,7 @@ test('the first sun map honors the saved tier and live changes preserve the text
 });
 
 test('display compilation separates linear and screen targets and skips disabled stages', () => {
-  const { engine: r } = fixture({upscaling:'off'});
+  const { engine: r } = fixture({upscaling:'off', dynamicRes:false, qualityAuto:false});
   const hdr = r.composer.inputBuffer, calls = [];
   let target = hdr;
   Object.assign(r.renderer, {
@@ -357,7 +357,7 @@ test('display compilation separates linear and screen targets and skips disabled
       target = t;
       if (t) assert.deepEqual([face,mip], [2,1]);
     },
-    compile(scene) { calls.push([target === hdr, ...scene.children[0].material]); },
+    compile(scene) { calls.push([target === hdr, ...[scene.children[0].material].flat()]); },
   });
   const stage = (name, enabled = true, renderToScreen = false) =>
     ({ enabled, renderToScreen, fullscreenMaterial:name });
@@ -372,6 +372,22 @@ test('display compilation separates linear and screen targets and skips disabled
   assert.deepEqual(calls.splice(0),[
     [true,'hdr','grade','aa','edge','weights','lum','down','up'],[false,'sharp'],
   ]);
+  // Dynamic resolution and automatic quality can each cross from native
+  // to upscaled even with the other controller off.
+  for (const automatic of [false,true]) {
+    Object.assign(r.settings,{qualityAuto:automatic,dynamicRes:!automatic});
+    r.compileDisplay();
+    assert.deepEqual(calls.splice(0),[
+      [true,'hdr','grade','aa','sharp','edge','weights','lum','down','up'],[false,'sharp'],
+      [true,r.fsrPass.easuMat],[true,r.fsrPass.rcasMat],
+    ]);
+    assert.equal(target,hdr);
+  }
+  Object.assign(r.settings,{upscalingAuto:false,dynamicRes:false});
+  r.compileDisplay();
+  assert.equal(calls.length,2);
+  assert(!calls[0].includes('sharp'));
+  calls.length=0;
   r.fsrPass.enabled = r.fsrPass.upscale = true;
   r.aaPass.enabled = r.sharpenPass.enabled = r.bloom._active = false;
   r.hdrPass.skipRendering = true;

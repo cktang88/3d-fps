@@ -536,6 +536,15 @@ five to three. Both checks forced each step with native rendering and
 read the GL calls through the first completed frame. Changing the actual
 render resolution or replacing a shadow map still costs allocations.
 
+When a controller can switch from native to upscaled, prelink the
+former last screen pass for a linear intermediate target too. Load the
+upscaler programs before play even when dynamic scaling is off and only
+adaptive quality can reduce resolution. On Keel, forcing a native start
+and then lowering resolution linked three programs in the first live
+draw before this change and zero afterward. With the Apple Auto Medium
+features and Balanced upscaling all the steps already linked zero
+programs. The final reduction created 12 textures in that replay.
+
 ```sh
 node --test tools/perf/{resolution,adaptive,visibility,frame_recovery}.test.mjs
 ```

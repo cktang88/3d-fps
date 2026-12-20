@@ -42,7 +42,7 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Detect moving shadows fully covered by static geometry in sunlight](PERF.md#buildings-and-covered-actors), test a one-texel gap and move static building preparation to a worker. Match expanded positions on all maps.
 - [x] Recheck shadow rejection on the move on Depot. Compare both directions at seven moments over three minutes, including pixels in the rendered frame.
 - [x] Count live shader links and texture replacements during [automatic reductions](PERF.md#automatic-reductions-during-play) on Keel and Tideway. Reuse existing bloom buffers and skip inactive sunlight steps.
-- [ ] Check final scale changes with the actual Auto Medium upscaler and with upscaling switched off.
+- [x] Check final scale changes with Balanced on Auto Medium and with upscaling switched off. Prelink both drawing routes when either controller can reduce resolution.
 - [ ] Reduce late-match work on covered actors and character uploads. Check visible movement, aiming, falls, shadows and respawns.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.

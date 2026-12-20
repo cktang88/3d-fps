@@ -965,10 +965,17 @@ export class Renderer {
   // flush the graphics queue. Compile the enabled stages with the matching
   // output color space while the loader is still linking world programs.
   compileDisplay() {
+    const s = this.settings;
+    const canDrop = !this.fsrPass.upscale && this._dynFloor < 1 &&
+      (this.upscaling === 'dynamic' || s.dynamicRes !== false ||
+       (s.qualityAuto !== false && s.adaptiveQuality !== false && s.upscalingAuto !== false));
     const internal = [], output = [];
     for (const p of [this.hdrPass, this.gradePass, this.aaPass, this.sharpenPass]) {
       if (p.enabled && (!p.skipRendering || p.renderToScreen)) {
         (p.renderToScreen ? output : internal).push(p.fullscreenMaterial);
+        // After a native-to-upscaled transition the previous last pass
+        // writes to the linear target instead of the sRGB canvas.
+        if (canDrop && p.renderToScreen && !p.skipRendering) internal.push(p.fullscreenMaterial);
       }
     }
     if (this.aaPass.enabled) internal.push(this.smaa.edgeDetectionMaterial, this.smaa.weightsMaterial);
@@ -993,6 +1000,7 @@ export class Renderer {
     } finally {
       r.setRenderTarget(target, face, mip);
     }
+    if (canDrop) this.fsrPass.prepareScaleChange(r);
   }
 
   /** Called with the HDR target bound while the scene shaders compile. */
