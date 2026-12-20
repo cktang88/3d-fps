@@ -23,6 +23,7 @@
 // whole facade.
 import * as THREE from 'three';
 import { G, groups } from '../core/Physics.js';
+import { instanceUpdates } from '../render/InstanceUpdates.js';
 import { MOVE } from '../game/Player.js';
 
 // hp: strength in weapon damage. A rifle round does 17-36, a buckshot pellet
@@ -369,7 +370,7 @@ function unitTriangle() {
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), IDENTITY = new THREE.Matrix4();
 
 class InstancePool {
-  constructor(scene, geometry, material, max, name) {
+  constructor(scene, geometry, material, max, name, extra) {
     this.mesh = new THREE.InstancedMesh(geometry, material, max);
     this.mesh.name = name;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -380,7 +381,10 @@ class InstancePool {
     this.mesh.receiveShadow = false;
     this.mesh.renderOrder = 4;
     this.max = max;
-    this.dirty = true;
+    this.mesh.count = 0;
+    this.uploadMatrices = instanceUpdates(this.mesh.instanceMatrix);
+    this.uploadExtra = instanceUpdates(extra ?? this.mesh.instanceColor);
+    this.dirty = false;
     scene.add(this.mesh);
   }
 
@@ -390,15 +394,11 @@ class InstancePool {
     this.dirty = true;
   }
 
-  flush(count = this.max) {
+  flush() {
     if (!this.dirty) return;
     this.dirty = false;
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.mesh.instanceMatrix.addUpdateRange(0, count * 16);
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.clearUpdateRanges();
-    this.mesh.instanceColor.addUpdateRange(0, count * 3);
-    this.mesh.instanceColor.needsUpdate = true;
+    this.uploadMatrices(this.mesh.count);
+    this.uploadExtra(this.mesh.count);
   }
 }
 
@@ -407,22 +407,28 @@ class FallPool extends InstancePool {
   constructor(scene, geometry, material, max, name) {
     super(scene, geometry, material, max, name);
     this.items = [];
-    this.mesh.count = 0;
   }
 
   spawn(p, vel, spin, sx, sy, sz, floor, color, life) {
     if (this.items.length >= this.max) this.items.shift();
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6.3, Math.random() * 6.3, Math.random() * 6.3));
-    this.items.push({ p: p.clone(), v: vel.clone(), w: spin.clone(), q, s: new THREE.Vector3(sx, sy, sz), floor, color: color.clone(), life, age: 0, rest: false });
+    this.items.push({ p: p.clone(), v: vel.clone(), w: spin.clone(), q, s: new THREE.Vector3(sx, sy, sz), floor, color: color.clone(), life, age: 0, rest: false, slot: -1 });
   }
 
   update(dt) {
     const items = this.items;
-    let n = 0;
+    let n = 0, matrices = false, colors = false;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       it.age += dt;
       if (it.age > it.life) continue;
+      // Sleeping shards still age. Refresh their transforms when they start
+      // shrinking or when an expired or evicted piece shifts the packed slots.
+      const fade = Math.min(1, (it.life - it.age) / 1.2);
+      if (it.rest && it.slot === n && fade === 1) {
+        items[n++] = it;
+        continue;
+      }
       if (!it.rest) {
         it.v.y -= 9.81 * dt;
         it.v.multiplyScalar(Math.exp(-0.15 * dt));
@@ -442,16 +448,21 @@ class FallPool extends InstancePool {
           }
         }
       }
-      const fade = Math.min(1, (it.life - it.age) / 1.2);
       _s.copy(it.s).multiplyScalar(fade);
       _m.compose(it.p, it.q, _s);
       this.mesh.setMatrixAt(n, _m);
-      this.mesh.setColorAt(n, it.color);
+      matrices = true;
+      if (it.slot !== n) {
+        this.mesh.setColorAt(n, it.color);
+        it.slot = n;
+        colors = true;
+      }
       items[n++] = it;
     }
     items.length = n;
     this.mesh.count = n;
-    if (n) { this.dirty = true; this.flush(n); }
+    if (matrices) this.uploadMatrices(n);
+    if (colors) this.uploadExtra(n);
     return n;
   }
 
@@ -992,7 +1003,8 @@ export class GlassBreak {
           #endif`);
     };
     this.crackMat.customProgramCacheKey = () => 'glassCrack';
-    this.cracks = new InstancePool(scene, crackGeo, this.crackMat, 256, 'glassCracks');
+    // Crack colour stays white. Only transforms and atlas frames change.
+    this.cracks = new InstancePool(scene, crackGeo, this.crackMat, 256, 'glassCracks', this.crackFrames);
     this.cracks.mesh.renderOrder = 5;
     this.crackOwner = new Int32Array(256).fill(-1);
     this.crackNext = 0;
@@ -1015,7 +1027,6 @@ export class GlassBreak {
     this.cubes = new FallPool(scene, cube, this.shardMat, 640, 'glassCubes');
     this.teeth = new InstancePool(scene, tri, this.shardMat, 1024, 'glassTeeth');
     this.backing = new InstancePool(scene, tri, this.backMat, 128, 'glassBacking');
-    this.teeth.mesh.count = 0; this.backing.mesh.count = 0;
     this.teethNext = 0; this.backNext = 0;
     this.teethOwner = new Int32Array(1024).fill(-1);
     this.backOwner = new Int32Array(128).fill(-1);
@@ -1144,11 +1155,10 @@ export class GlassBreak {
       _m.compose(_p, _quat, _s.set(size, size, size));
       this.cracks.set(i, _m);
       this.crackFrames.array[i] = d.frame;
-      this.crackFrames.needsUpdate = true;
+      this.cracks.mesh.count = Math.max(this.cracks.mesh.count, i + 1);
       this.crackOwner[i] = pane.id;
       pane.decals.push(i);
     }
-    this.cracks.mesh.count = this.cracks.max;
     this.cracks.flush();
   }
 
@@ -1207,7 +1217,13 @@ export class GlassBreak {
     if (pane.attached) this._collapse(pane.attached, pane.c);
     for (const i of pane.decals) { this.cracks?.set(i, ZERO); this.crackOwner[i] = -1; }
     pane.decals.length = 0;
-    this.cracks?.flush();
+    if (this.cracks) {
+      // Leave interior holes at zero scale so ring ownership and alpha order
+      // stay intact. The next write uploads the whole prefix if it grows.
+      const mesh = this.cracks.mesh;
+      while (mesh.count && this.crackOwner[mesh.count - 1] < 0) mesh.count--;
+      this.cracks.flush();
+    }
     for (const col of pane.colliders) {
       const data = this.physics?.colliderData.get(col.handle);
       if (!data?.glassPanes || data.glassPanes.every(p => p.broken)) col.setEnabled(false);
@@ -1634,15 +1650,7 @@ export class GlassBreak {
     }
     this.shards.update(dt);
     this.cubes.update(dt);
-    for (const pool of this.pools) {
-      const live = pool === this.shards || pool === this.cubes ? pool.mesh.count > 0 : pool === this.cracks ? this._liveCracks() : pool.mesh.count > 0;
-      pool.mesh.visible = live;
-    }
-  }
-
-  _liveCracks() {
-    for (let i = 0; i < this.crackOwner.length; i++) if (this.crackOwner[i] >= 0) return true;
-    return false;
+    for (const pool of this.pools) pool.mesh.visible = pool.mesh.count > 0;
   }
 
   /** A new match: every pane whole, every collider back, no debris. */
@@ -1673,8 +1681,9 @@ export class GlassBreak {
     this.crackOwner.fill(-1); this.teethOwner.fill(-1); this.backOwner.fill(-1);
     for (const pool of [this.cracks, this.teeth, this.backing]) {
       for (let i = 0; i < pool.max; i++) pool.mesh.setMatrixAt(i, ZERO);
-      pool.dirty = true; pool.flush();
-      pool.mesh.count = pool === this.cracks ? pool.max : 0;
+      // The next write replaces the entire submitted prefix.
+      pool.mesh.count = 0;
+      pool.dirty = false;
     }
     this.crackNext = this.teethNext = this.backNext = 0;
     this.shards.clear(); this.cubes.clear();
