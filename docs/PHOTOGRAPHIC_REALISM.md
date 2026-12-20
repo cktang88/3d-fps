@@ -116,3 +116,39 @@ The replacement [air station](maps/DEPOT_AIR.md) has a 55 mm rolled gauge housin
 Compare the [bank of wall units](https://commons.wikimedia.org/wiki/File:ACFujitsu2.jpg) with the [heat pump on brackets](https://commons.wikimedia.org/wiki/File:Outunit_of_heat_pump.jpg) and [interior](https://commons.wikimedia.org/wiki/File:Ecodan_outdoor_unit_Internal_view.jpg). Thin crossbars in front of a deep circular shadow, separate intake and discharge, a folded lid and feet supported from below give the size away. These are different models. The count of crossbars and width of the pressed surround are visual references.
 
 Tideway had four heavy rings. The dark painted disc covered the rotor, which was inside a solid box. The brackets stood 16 mm off the wall and the service duct extended above the coping. The updated face has a cutout with three pitched blades in front of the coil. The 49 wires are 2.4 mm across on a 12 mm pitch. A coverage shader keeps them from dissolving into dots as the player walks away. Check `condenser` and `terrace` in `tools/qa/tideway_harbour.mjs`. Shoot 72 rays at 190 mm from each fan's axis and verify the rotor and the spaces between its blades through the opening. No fan animation or simulated airflow is involved.
+
+## What supports a pipe
+
+At 3840 × 2160, looking east along Tideway’s underpass, the old orange
+and galvanised tubes both measured 104 mm across. The solid 81 × 77 mm
+support had a single 90 mm head. There was a small air gap under both
+large tubes. The lower small run crossed the middle of the support, the
+upper one floated above it, and the ends stopped short of the stairs.
+
+Follow the attachment in the [hanger photograph](https://commons.wikimedia.org/wiki/File:StrutHanger.JPG)
+up to the beam. Compare the [open section and folded lips](https://commons.wikimedia.org/wiki/File:SpringNutInPlace.jpg),
+[a group of conduits at a wall](https://commons.wikimedia.org/wiki/File:Conduit_firestop_us.jpg)
+and [steel beside a service tray](https://commons.wikimedia.org/wiki/File:Cable_Tray_Seismic_Bracing.jpg).
+Each material changes at a joint and the walls of the cut steel remain
+thin. In the [rigid conduit table](https://www.wheatland.com/wp-content/uploads/2018/02/Rigid-Metal-Conduit-Flyer.pdf)
+the half-inch trade size measures 21.34 mm outside. The other three sizes
+chosen for this run measure 26.67, 48.26 and 60.33 mm.
+
+Each side now has eight pieces of 41 × 41 mm [strut](https://en.wikipedia.org/wiki/Strut_channel)
+with a 2.5 mm web, suspended from the transverse beams by paired M10 rods.
+The 18 × 1.6 mm bands hold the tubes against the lips. Couplings are
+spaced one 3.048 m stock length from the previous joint. Cut pieces
+stop at the risers and stair walls with a short steel sleeve and a ring
+of sealant. All fittings clear 2.38 m. The five battens have 1.5 m cases
+with 133 mm opal lenses. The ceiling carries the case, the gasket
+meets the lens and the clips close around the joint. The light source
+sits inside the joint and its baked fill points down.
+
+The real examples inform visible construction. The layout is fictional
+and does not specify an electrical or fire protection installation.
+
+```sh
+node --test tools/qa/tideway_fittings.test.mjs
+node tools/qa/map_photo.mjs tideway bracket sleeve lampSeal --poses=tools/qa/scale_views.json --native=1080 --camera=mirrorless --default
+node tools/qa/map_photo.mjs tideway underpass --native=2160 --camera=mirrorless --default
+```

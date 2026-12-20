@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
-import { ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
+import { underpassBatten } from '../../src/world/maps/tideway.js';
+import { pierConduit, ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
 import { fareKeys } from '../../src/world/maps/TidewayPrint.js';
 import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
 import { bikeStands, lifebuoys } from '../../src/world/maps/TidewayPier.js';
@@ -260,4 +261,77 @@ test('throw ring tape meets both neighbours and the four grabline lengths hang c
     const shelf=parts('metal').find(g=>size(bounds(g)).x>.14);
     near(bounds(shelf).max.y,1.27+.306-.063);
   }
+});
+
+test('both underpass runs are supported at every clear beam and sealed against risers and stair walls', () => {
+  const d=new DetailLayer();
+  pierConduit(d);
+  const parts=[...d.batches.values()].flat().map(({geometry:g})=>{
+    const b=bounds(g);
+    return {type:g.type, b, c:b.getCenter(new Vector3()), size:b.getSize(new Vector3())};
+  });
+  const near=(a,b)=>Math.abs(a-b)<.00001;
+  assert(parts.every(p=>p.b.min.y>2.38 && p.b.max.y<2.57501));
+  for (const s of [-1,1]) {
+    const bank=parts.filter(o=>Math.sign(o.c.z+20)===s);
+    const lines=bank.filter(o=>o.size.x>2);
+    const rods=bank.filter(o=>o.size.y>.18);
+    const struts=bank.filter(o=>o.size.z>.5);
+    const bands=bank.filter(o=>o.type==='ExtrudeGeometry' && o.size.x<.02);
+    assert.equal(lines.length,8);
+    assert.equal(rods.length,16);
+    assert.equal(struts.length,8);
+    assert.equal(bands.length,32);
+    const left=-2*s-.57, right=left+1.14;
+    for (const o of bank) assert(o.b.max.x<left+.00001 || o.b.min.x>right-.00001);
+    for (const beam of struts) {
+      assert(near(beam.size.x,.041) && near(beam.size.y,.041));
+      assert(near(beam.c.x/2.25,Math.round(beam.c.x/2.25)));
+      const suspension=rods.filter(o=>near(o.c.x,beam.c.x));
+      assert.equal(suspension.length,2);
+      for (const rod of suspension) {
+        assert(near(rod.b.max.y,2.575) && near(rod.size.z,.010));
+        assert(rod.b.intersectsBox(beam.b));
+      }
+      const spans=lines.filter(o=>o.b.min.x<beam.c.x && beam.c.x<o.b.max.x).sort((a,b)=>a.size.y-b.size.y);
+      assert.deepEqual(spans.map(o=>Math.round(o.size.y*1e5)),[2134,2667,4826,6033]);
+      for (const tube of spans) {
+        assert(near(beam.b.max.y,tube.b.min.y));
+        assert(suspension.every(o=>!o.b.intersectsBox(tube.b)));
+        const band=bands.find(o=>near(o.c.x,beam.c.x) && near(o.c.z,tube.c.z));
+        assert(band && near(band.size.x,.018) && near(band.b.max.y-tube.b.max.y,.0016));
+      }
+    }
+    for (const tube of lines) {
+      const seal=bank.filter(o=>near(o.c.z,tube.c.z) && near(o.size.x,.003));
+      assert(near(tube.b.min.x,-10) || near(tube.b.min.x,right));
+      assert(near(tube.b.max.x,10) || near(tube.b.max.x,left));
+      assert(seal.some(o=>near(o.b.min.x,tube.b.min.x)));
+      assert(seal.some(o=>near(o.b.max.x,tube.b.max.x)));
+      const splices=bank.filter(o=>near(o.c.z,tube.c.z) && (near(o.size.x,.072)||near(o.size.x,.048)) && tube.b.containsPoint(o.c));
+      const ends=[tube.b.min.x,...splices.map(o=>o.c.x).sort((a,b)=>a-b),tube.b.max.x];
+      for (let i=1;i<ends.length;i++) assert(ends[i]-ends[i-1]<=3.04801);
+      for (const join of splices) assert(bands.every(o=>!o.b.intersectsBox(join.b)));
+    }
+  }
+});
+
+test('sealed luminaires attach to the beam, face the route and keep the light above the opal', () => {
+  const boxes=[], lamps=[];
+  underpassBatten((...a)=>boxes.push(a), (x,y,z,tint,power)=>{
+    const lamp={x,y,z,tint,power,userData:{}};
+    lamps.push(lamp);
+    return lamp;
+  }, -4.5);
+  assert.equal(lamps.length,1);
+  const [light]=lamps;
+  assert.equal(light.userData.down,true);
+  assert(light.power>0 && light.power<10);
+  const [,x,y,z,w,h,l]=boxes.find(b=>b[0]==='lightCool');
+  const near=(a,b)=>Math.abs(a-b)<1e-6;
+  assert(light.x===x && light.z===z && light.y>y+h/2 && light.y<y+h/2+.005);
+  assert(w<=.15 && l<1.5 && h<=.04 && y-h/2>=2.48);
+  assert.equal(boxes.filter(b=>b[0]==='steel' && b[4]===.002).length,6);
+  assert(near(Math.max(...boxes.map(b=>b[2]+b[5]*.5)),2.575));
+  assert(boxes.every(b=>Math.abs(b[3]+20)+b[6]/2<=.75));
 });

@@ -378,22 +378,81 @@ function harbour(level) {
 }
 
 // The ferry, its boats and the quay bollards live in TidewayHarbour.
-function pier(d) {
+// Same datum as the transfer beams in tideway.js. Two independent banks
+// of RMC enter a riser and the closed stair abutments. All heights use
+// the underside of the conduit as datum. Trade sizes are not diameters.
+const seat = 2.445, soffit = 2.575;
+const conduit = [
+  // Offset, outside diameter in mm, coating and material.
+  [1.015, 48.26, 0xab4f29, 'powder'],
+  [1.127, 60.33, 0x979d9e, 'metal'],
+  [1.272, 26.67, 0x9b7745, 'paint'],
+  [1.366, 21.34, 0x4c5356, 'paint'],
+];
+
+// 41 mm strut. Both folded lips face up to take strap feet and channel
+// nuts. Keep the web thin enough that the cut ends read as open steel.
+function strutChannel() {
+  const path = new THREE.Shape();
+  path.moveTo(-20.5,-41).lineTo(20.5,-41).lineTo(20.5,0).lineTo(11,0)
+    .lineTo(11,-7).lineTo(13.5,-7).lineTo(13.5,-2.5).lineTo(18,-2.5)
+    .lineTo(18,-38.5).lineTo(-18,-38.5).lineTo(-18,-2.5).lineTo(-13.5,-2.5)
+    .lineTo(-13.5,-7).lineTo(-11,-7).lineTo(-11,0).lineTo(-20.5,0).closePath();
+  return new THREE.ExtrudeGeometry(path,{depth:535,bevelEnabled:false}).scale(.001,.001,.001);
+}
+
+// Straps run up both sides of the conduit and return just inside the
+// top of the slot. The steel band is 18 mm along the pipe and 1.6 mm thick.
+function strap(r) {
+  const path=new THREE.Shape(), outer=r+.0016;
+  path.moveTo(-outer,-.005).lineTo(-outer,r)
+    .absarc(0,r,outer,Math.PI,0,true).lineTo(outer,-.005)
+    .lineTo(r,-.005).lineTo(r,r)
+    .absarc(0,r,r,0,Math.PI,false).lineTo(-r,-.005).closePath();
+  return new THREE.ExtrudeGeometry(path,{depth:.018,bevelEnabled:false,curveSegments:6})
+    .translate(0,0,-.009).rotateY(halfPi);
+}
+
+export function pierConduit(d) {
+  const beam=strutChannel(), bands=conduit.map(([,mm])=>strap(mm/2000));
+  const zinc=0x969d9f;
   for (const s of sides) {
-    // Cabling is clipped to the deck soffit, clear of both passages: an
-    // orange powder-coated conduit and a galvanised one, in 2.8 m lengths
-    // joined by couplers. Smooth finishes, as a scanned finish stretches
-    // along a rod this long.
-    for(const dz of [0.89,1.11]) {
-      const z=-20+s*dz, n=7, L=19.82/n;
-      for (let k=0;k<n;k++) d.rod([-9.91+k*L,2.51,z],[-9.91+(k+1)*L,2.51,z],0.052,dz<1?orange:silver,dz<1?'enamel':'metal',12);
-      for (let k=1;k<n;k++) d.rod([-9.95+k*L,2.51,z],[-9.87+k*L,2.51,z],0.061,dz<1?0xa4521f:0x8d9598,'metal',12);
+    const Z=t=>-20+s*t, left=-s*2-.57, right=-s*2+.57;
+    const hang=[];
+    for (let i=-4;i<=4;i++) {
+      const x=i*2.25;
+      if (x>left && x<right) continue;
+      hang.push(x);
+      d.add(beam.clone().translate(x,seat,Math.min(Z(.918),Z(1.453))),zinc,'metal');
+      for (const t of [.946,1.425]) {
+        const z=Z(t);
+        // M10 hanger rod, nut, washer and the socket beneath the beam.
+        const rod=(a,b,r,n)=>d.rod([x,a,z],[x,b,z],r,zinc,'metal',n);
+        rod(seat-.058,soffit,.005,8);
+        rod(seat-.043,seat-.041,.012,10);
+        rod(seat-.051,seat-.043,.0098,6);
+        rod(soffit-.018,soffit,.010,6);
+      }
     }
-    for (let j=-4;j<=4;j++) {
-      const u = j * 2.23;
-      d.box(u,2.409,-20+s*1.176,0.081,0.077,0.85,steel,'metal');
-      d.box(u,2.58125,-20+s*1.55,0.081,0.2675,0.079,steel,'metal');
-      d.bolt(u,2.356,-20+s*1.55,0.045,brass,0,-1,0);
+    for (const [i,[offset,mm,tint,kind]] of conduit.entries()) {
+      const z=Z(offset), r=mm/2000, y=seat+r, large=mm>40;
+      const line=(a,b,r,c,m)=>d.rod([a,y,z],[b,y,z],r,c,m,large?16:12);
+      for (const x of hang) d.add(bands[i].clone().translate(x,seat,z),zinc,'metal');
+      // A ten foot length from each stair. Keep joins off the supports.
+      // Shorten the piece beside the riser, with a continuation beyond it.
+      for (const [a,b] of [[-10,left],[right,10]]) {
+        const sign=a===-10 ? 1 : -1;
+        line(a,b,r,tint,kind);
+        for (let j=1; j*3.048 < b-a-.1; j++) {
+          const x=sign*(-10+j*3.048), half=large ? .036 : .024;
+          line(x-half,x+half,r+(large ? .004 : .003),zinc,'metal');
+        }
+        // Steel sleeve and a dark annulus of sealant at each penetration.
+        for (const [wall,dir] of [[a,1],[b,-1]]) {
+          line(wall,wall+dir*.003,r+.013,0x332e29,'rubber');
+          line(wall+dir*.003,wall+dir*.018,r+.006,0x757e81,'metal');
+        }
+      }
     }
   }
 }
@@ -913,7 +972,7 @@ export function tidewayDetail(level, benches, wipers, streetcars) {
   cafe(d, put);
   waitingAreas(d, put, benches);
   harbour(level);
-  pier(d);
+  pierConduit(d);
   pierFittings(d,put);
   platformFittings(d,put);
   ticketOffice(d);

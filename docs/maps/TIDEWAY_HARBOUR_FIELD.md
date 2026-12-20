@@ -79,7 +79,7 @@ To check the rain cover, sample the loaded opaque and glazed geometry from above
 
 ## Reproduce the checks
 
-Run from the project root. The first four commands use local fixtures. The slower `--overlap` option includes the walking check. The last two submit captures to the shared QA runner.
+Run from the project root. The first four commands use local fixtures. The slower `--overlap` option includes the walking check. The last three submit captures to the shared QA runner.
 
 ```sh
 node --test tools/qa/tideway_lettering.test.mjs
@@ -88,6 +88,7 @@ node tools/qa/map_overlap.mjs --check tideway
 node tools/qa/tideway_harbour.mjs --overlap
 node tools/qa/tideway_harbour.mjs
 node tools/qa/tideway_harbour.mjs transfer elbow isolation thruster
+node tools/qa/tideway_harbour.mjs terrace condenser
 ```
 
 - [x] The lettering checks cover joins, crossings, loops, holes and retraced strokes. A [single painted face](../../src/world/maps/TidewayLettering.js) covers each intersection. Exposed boundaries form the returns of the raised terminal letters.
@@ -150,5 +151,7 @@ All eight views ran again from the same eyes at 1088 × 612 on native Medium. Ea
 | `saloon` | The gap in the yellow pole is closed and the duplicate display has gone. The diagram, cab door and view towards the other car now occupy the end wall. | From this far down the aisle, the smallest stop names are soft. Walk closer before reading them. |
 
 The proportion with all three channels at least 248 is now 0.112% in `shipDeck`, 0.344% in `bridgeWing`, 0.039% in `threshold` and 0.176% in `saloon`. The saloon strip retains more detail in this pass. Outdoor glare increased. In the `bridgeWing` mast crop (752, 71, 872, 174), near-white pixels rose from 9.9% to 12.7%. Check the lamps against the dark windows in the same frame before changing the whole [night response](../CAMERA_COLOR.md).
+
+**Look up from the east wall.** In the final `terrace` retake the old strip from (262, 313) to (670, 294) has gone. The line to its lower right is the upper trim of the cladding, 3.317 m above the pavement. In `condenser` at 41°, follow the two wall braces under the cabinet and the insulated lines from the service plate into the vertical duct. Compare the side vents and the dark fan behind the light guard in [this outdoor installation](https://commons.wikimedia.org/wiki/File:ACFujitsu2.jpg). The 2.4 mm wires on a 12 mm pitch still break up into diagonal dots at 1088 × 612 when viewed from below.
 
 A separate native 1920 × 1080 High pass shows why the viewing angle matters. In `eastPortal` and `buffer`, trace the rails beneath the yellow stops to the door threshold. The lettering in `ticketDesk` sits above the serving aperture. A highlight crosses some letters and the counter behind the glass is dim. `saloonCentre` shows the one stop display still visible from both directions. In the general `tram` view the service bay hides most of the platform. Use `threshold` for the floor joint and `saloonCentre` for the handrails. The `hall` and `underpass` views show the two approaches, with a pale polished floor indoors and exposed pipework below the deck. This pass predates subsequent changes to both interiors and the pier fittings.

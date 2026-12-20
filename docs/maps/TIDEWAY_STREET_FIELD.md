@@ -28,6 +28,7 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Trace the cold pans, serving utensils, shelf, chiller base and pulls through the loaded meshes.
 - [x] Check every drink in the grill cabinet for support. Separate the bottle and can finishes from the paper shelf tickets.
 - [x] Reduce the two price boards. Test the prices from the seats and queue and check the worktop lighting.
+- [x] Retake the grill, check the reflected tram and zoom in on the food, prices, chiller and bottle shoulders.
 
 The first set of captures predates the smaller signs and the two distinct
 return destinations. In that pass, the approaching camera sees 3 Junction
@@ -172,7 +173,7 @@ tan(45.5°) / tan(47.5°) of both dimensions and resample bicubically to
 bright centre. The tassel stays much darker.
 
 **At no. 37, the grill.** Three covered 325 × 530 mm hot wells face the
-spit and its overhead extractor. A clear wrap station separates them
+hot line. A clear wrap station separates them
 from six 265 × 325 mm filling pans. A sloped glass
 guard sits in a channel fixed to the worktop. Three brackets bear the
 12 mm shelf above. Check the handover space beside the till. The cook
@@ -189,13 +190,49 @@ Rays through the assembled shelf at x 30.736, 28.990 and 26.584 m
 find the upper face of each bracket and the underside of the shelf
 at y 1.456 m. The guard meets its channel at y 1.026 m. The six cold
 pan lips are at y 1.059 m. All five 11 mm gaps expose the worktop
-at y 1.020 m. Projecting the 19,877 triangles
-between y 0.17 and 1.94 m onto a 10 mm grid, then a 5 mm grid,
-left a path for a 660 mm circle from inside the door to the till,
-chiller, preparation surface, hot wells and spit. This slice grew by
-2,446 triangles after revising the chiller and cold wells. Both use
-existing materials. The count includes surrounding fixtures and skips
-triangles wholly above or below that height range.
+at y 1.020 m.
+
+**How the counter works.** Follow one order from the customer keypad.
+The clerk has a receipt printer behind it. The gap between the napkin
+holder and the guard leaves 580 mm clear to pass a bag over the counter.
+Two order slips hang below the packing shelf. The stacks of paper and
+foil cutter stay on the other side of a splash plate from the sinks.
+Compare the [counter in Chicago](https://commons.wikimedia.org/wiki/File:Chinese_restaurant_counter_Northside_Chicago.jpg)
+and the [hot station in Thiruvananthapuram](https://commons.wikimedia.org/wiki/File:Chicken_Shawarma_preparation_in_Thiruvananthapuram_21_37_03_246000.jpeg).
+Both concentrate supplies at the point of use.
+
+The rear wall steps back 900 mm below the menu. A 680 mm worktop
+against the old wall would have left only 140 mm to stand in.
+The [assembled shop test](../../tools/qa/tideway_takeaway.test.mjs)
+measures 1.04 m between the two lips and checks the floor, side walls,
+soffit, extraction and three recessed bowls. Look through the chiller
+window to see the [384 × 333 mm hand basin](https://www.nisbets.co.uk/basix-stainless-steel-hand-wash-basin/cc264),
+soap, towels and adjacent wash-up sink. A separate
+[430 mm inset rim](https://www.nisbets.co.uk/franke-sissons-stainless-steel-rimmed-edge-round-inset-sink-bowl-380mm/cd986)
+and green board sit beside the cold fillings. See the
+[Food Standards Agency guidance](https://www.food.gov.uk/business-guidance/setting-up-your-food-business-premises)
+on hand washing, cleanable surfaces and separate washing facilities.
+
+From the pavement outside the hot wells, look past the left end of
+the guard. A [615 × 400 mm plate](https://www.nisbets.co.uk/lincat-lynx-400-double-griddle/k160)
+serves the grilled items. The two baskets beside it are sized for a
+[560 × 505 mm fryer](https://www.nisbets.co.uk/buffalo-countertop-electric-fryer-with-timer-2x8ltr/cu621).
+The vertical spit has a lower support, a heater guard and a catch tray.
+Compare the space for slicing above the [tray in Aleppo](https://commons.wikimedia.org/wiki/File:Shawarma_preparation_in_central_Aleppo%2C_Syria.jpg).
+Follow the hood across all three appliances and the duct to the ceiling.
+The model ends there. See the [HSE ventilation guide](https://www.hse.gov.uk/pubns/cais10.htm)
+for the engineering considerations outside this scene.
+
+The loaded crop gained 6,218 triangles, from 21,791 to 28,009, using
+the existing material batches. This count includes all triangles crossing
+x 21.55–33.33, z 25.20–31.50 and y 0.10–3.40 m. Projecting the 22,984
+triangles crossing y 0.17–1.94 m onto a 10 mm grid and a 5 mm grid
+left a path for a 660 mm circle between the doorway and all 13 other
+test positions. The chiller doors are static. In a separate clearance
+check, swinging the door hinged at x 23.80 m in 5° increments reduced
+passage from a point just inside the entrance to about 560 mm near 70°.
+The person taking a drink would need to let that door close for someone
+carrying a wide load to pass.
 
 The grill and mart formerly had a single picture of the entire fridge
 stock across each door. Each cabinet now holds six physical shelves.
@@ -207,10 +244,14 @@ a broad luminous header. The handles return to the door stiles.
 At the grill, the fourth shelf up has a cola bottle set back behind
 the front row. Its base at (23.3325, 1.226, 27.8419) projects near
 (484, 308) in `grillChiller`. The pale band directly below the bottle
-is the shelf. A vertical test at eight points on each base found all
-66 containers seated on the six shelves, with nine more cans resting
-on the ones below. All 600 points reached a supporting triangle at
-the same height.
+is the shelf. The first close inspection showed weak contact even
+though all 66 bases touched the decks. The current model adds five
+containers behind the first rank. The deck itself darkens at each
+occupied base and recovers its normal finish over the next 14 mm.
+Empty slots stay clear. Each of the six upward-facing surfaces still
+measures 1.296 × 0.472 m. A vertical test at eight points per base
+found all 71 direct containers and nine stacked cans seated. All
+640 points reached a supporting triangle at the same height.
 
 The two street cabinets share a material with the printed cards.
 `chillerFinish` in [TidewayStreet.js](../../src/world/maps/TidewayStreet.js)
@@ -318,7 +359,7 @@ of the model and carry no building-code claim.
 
 The eight standing views below ran on native Medium at 1088 × 612 in
 rain at night. All eight positions passed the standing test. There were
-no browser errors. This pass prompted the final change to the grill's
+no browser errors. This pass prompted changes to the grill's
 pans and cabinet. Pixel rectangles run from the top left to the
 exclusive lower right. Near-white means all three channels reached 248
 or higher out of 255.
@@ -339,6 +380,33 @@ tan(30°) / tan(47.5°) of each dimension. This enlargement cannot recover
 the smaller print. The two matched measurements above use the original
 44° and 54° frames at full resolution. The lamp bake, glass and camera
 grade also changed between passes.
+
+### Return to the grill before the kitchen extension
+
+The four views passed the standing check at 1088 × 612 on native
+Medium in rain. The browser reported no errors. The three repeated
+views kept their camera settings. Exposure and some lighting changed.
+
+- At `grillWells` (55°), all six fillings sit below the supported shelf.
+  Two spoons and four sets of tongs reach into the food. Enlarge the
+  right half to see the sliced cucumber, tomato wedges and folded leaves.
+  The corn and olives are harder to distinguish. The [salad bar
+  photograph](https://commons.wikimedia.org/wiki/File:Salad_bar.JPG) shows
+  brighter wet cuts and less regular edges.
+- In `grillCounter` the £1.50 price fell from 24 to 11 pixels high,
+  counting rows with luma above 145 in (870, 22, 980, 72) before and
+  (775, 4, 838, 33) after. A window upright hides the mixed grill price.
+- In `grillGlass` the cabinet side at (193, 210, 285, 398) rose from
+  median luma 31 to 44. The adjacent plaster stayed near 205. The tram
+  is still faint behind the rain on the glass.
+- At `grillChiller` the top six bottles show curved highlights. In
+  (364, 65, 534, 140) the 95th percentile rose from 151 to 163.
+  The [refrigerated display](https://commons.wikimedia.org/wiki/File:Energy_drinks_in_Thailand.jpg)
+  gave 208 for six bottles at the same height in pixels. Crop the
+  2048 × 1152 photograph at (925, 305, 1306, 503) and resample to
+  144 × 75 with Lanczos. The photograph has tighter stocking and
+  stronger reflections. Lighting and packaging differ. The shadow
+  under the recessed cola still reads weakly against the pale shelf.
 
 ## Route and time
 
@@ -412,6 +480,13 @@ The estimated light loss at the grill was 0.69% at the median and
 The existing fixtures still cover both counters. This local calculation
 precedes texture quantisation, reflections, contact shadows and exposure.
 
+The kitchen extension moved the radiant panel with the spit. Exchanging
+just the six faces of the heater in the same calculation changed the
+147 readings on the front counter by −0.34% to +0.15%. The rear hot
+station saw a median gain of 2.32%. A few points immediately beside the
+heater more than doubled from a low starting value. The actual image
+also depends on the meat, guard and hood blocking light.
+
 **Rain at the window.** The invisible surfaces used to spread light from
 lamps were also catching rain. To check the [rain cover](../../src/world/ambience/Weather.js),
 run the roof pass with the loaded level, project the visible triangles
@@ -423,7 +498,10 @@ culling lowered exactly those 2,272 samples. This freed 31.16 m² above a
 Of the 270 samples in a 2.15 × 1.89 m patch centred at x −22.50, z 24.08
 outside the checkout, 67 that hit light volumes now hit pavement. All
 1,554 samples in a 9.20 × 2.67 m rectangle centred at x −19.40, z 27.07
-inside the shop have cover at 3.10 m or higher. This CPU check measures
+inside the shop have cover at 3.10 m or higher. At the grill, 1,680
+samples inside the old room and 483 across the extension all have cover
+at 3.10 m or higher. A further 207 points beyond the new rear wall
+remain open to the sky. This CPU check measures
 geometry and leaves droplet visibility to a separate screen inspection.
 
 A traced 30-eye scan originally found 199 visible triangle pairs directly
@@ -444,9 +522,9 @@ newsagent, tram or harbour builders. Work on separate hall and pier
 fittings was still in progress at the time.
 
 A further check kept the loaded triangles crossing the grill frontage
-between x 21.55 and 33.33, z 23.19 and 28.61 and y 0.10 and 2.50 m.
-The same overlap scanner found zero visible pairs in this crop at 236
-eye positions. These included the five close angles, plus standing,
+between x 21.55 and 33.33, z 23.19 and 29.21 and y 0.10 and 3.20 m.
+The same overlap scanner found zero visible pairs in this crop at 237
+eye positions. These included six close angles, plus standing,
 crouching and prone views at quarter-metre spacing along the two
 pavement lines z 23.96 and 24.84 where the player could stand.
 
@@ -454,6 +532,7 @@ Run these from the repository root.
 
 ```sh
 node --check src/world/maps/TidewayStreet.js
+node --test tools/qa/tideway_takeaway.test.mjs
 node --test tools/qa/tideway_news.test.mjs
 node tools/qa/tideway_harbour.mjs --check
 node tools/qa/map_overlap.mjs --visible tideway
@@ -488,6 +567,7 @@ horizontal field of view. Let each shot settle for eight frames.
 | Grill counter | 26, 0.14, 24.16 | 3.1416 | −0.2111 | 66° |
 | Grill reflection | 28, 0.14, 24.84 | 1.9228 | −0.0362 | 54° |
 | Cold wells | 26.82, 0.14, 24.79 | −2.7833 | −0.2849 | 55° |
+| Grill hot line | 30.53, 0.14, 24.75 | −3.0343 | −0.0509 | 61° |
 
 For the reflection angle use `node tools/qa/workplaces.mjs tideway grillGlass --rain`.
 This six-frame inspection sets its own 54° field. The two windows project
@@ -499,5 +579,5 @@ To repeat the full shop pass, use the following standing views together.
 
 ```sh
 node tools/qa/workplaces.mjs tideway grillGlass newsDoor newsRack newsRegister chiller grillChiller grillCounter frontages --rain
-node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller --rain
+node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller grillHot --rain
 ```

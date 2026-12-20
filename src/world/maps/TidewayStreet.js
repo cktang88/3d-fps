@@ -3100,7 +3100,24 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // at the backs of the mullions and the timber or tile panels.
     W.box(cx, ceiling + 0.025, zm, w + 0.04, 0.05, lining - zb, 0xe6e6e2, 'laminate');
     for (const e of [x0, x1]) W.box(e, floorY + clear / 2, zm, 0.04, clear, lining - zb, walls, 'laminate');
-    W.box(cx, floorY + clear / 2, zb + 0.02, w - 0.04, clear, 0.04, walls, 'laminate');
+    if (b.shop === 'grill') {
+      // The chiller and price case stay on the original wall. Recess the
+      // work run by 900 mm so even the 680 mm deep bench leaves a metre
+      // clear behind the counter. The hood needs the full ceiling height.
+      const end = x1 - 1.85, hot = x0 + 3.46, back = zb - 0.9;
+      W.box((x1 - 0.02 + end) / 2, floorY + clear / 2, zb + 0.02,
+        x1 - 0.02 - end, clear, 0.04, walls, 'laminate');
+      W.box((hot + end) / 2, (2.115 + ceiling) / 2, zb - 0.41,
+        end - hot, ceiling - 2.115, 0.9, walls, 'laminate');
+      W.box((x0 + 0.02 + end) / 2, floorY + clear / 2, back + 0.02,
+        end - x0 - 0.02, clear, 0.04, walls, 'laminate');
+      for (const e of [x0, end + 0.02])
+        W.box(e, floorY + clear / 2, back + 0.45, 0.04, clear, 0.9, walls, 'laminate');
+      W.box((x0 + end + 0.02) / 2, ceiling + 0.025, back + 0.45,
+        end - x0 + 0.06, 0.05, 0.9, 0xe6e6e2, 'laminate');
+      tileFloor(W, x0, end, zb, back, floorY, tile, floorTint);
+      grillKitchen(W, end, back + 0.04, floorY, ceiling);
+    } else W.box(cx, floorY + clear / 2, zb + 0.02, w - 0.04, clear, 0.04, walls, 'laminate');
     for (const e of [x0 + 0.026, x1 - 0.026]) W.box(e, floorY + 0.05, zm + 0.02, 0.012, 0.1, lining - zb - 0.04, 0x2a2a2a, 'laminate');
     // Keep panels out of the entrance fanlight and extractor duct.
     if (b.shop !== 'noodle') {
@@ -3171,18 +3188,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       for (let k = 0; k < 3; k++) W.add(drape(0.3, 0.55, new THREE.Color(0x1f2f4a), 0.15, 0.01).translate(door - 0.31 + k * 0.31, 2.6, zf - 0.82), 0xffffff, 'leaf');
     } else if (b.shop === 'grill') {
       grillCounter(W, x0, x1, zb, floorY);
-      // The doner: a cone of meat roughened by ridges, on its spit in front
-      // of the vertical grill.
-      const sx = x0 + 0.72, sz = zb + 0.45;
-      W.box(sx, (floorY + 0.95) / 2, sz, 0.68, 0.95 - floorY, 0.69, 0x737679, 'metal', 0.02);
-      W.rod([sx, 0.95, sz], [sx, 2.1, sz], 0.012, 0xc8c8c8, 'metal', 6);
-      W.turn(prof([0.09, 0], [0.16, 0.25, 1], [0.15, 0.6, 1], [0.12, 0.8], [0, 0.82]), sx, 1.02, sz, 0x8a4a24, 'paint', 18, { flutes: 9, depth: 0.06 });
-      W.box(sx, 1.4, sz - 0.25, 0.42, 0.9, 0.1, 0x3a3a3a, 'metal', 0.01);
-      W.box(sx, 1.4, sz - 0.19, 0.3, 0.7, 0.01, hdr(0xff6a20, 1.6), 'light');
       chiller(W, x1 - 1, zb, floorY, 2, 0.65);
-      // A wall-mounted extractor over the hot spit, clear of the menu.
-      W.box(sx, 2.34, zb + 0.49, 1.0, 0.24, 0.9, 0xc2c6c8, 'metal', 0.01);
-      W.box(sx, (ceiling + 2.46) / 2, zb + 0.42, 0.5, ceiling - 2.46, 0.44, 0x9c9ea2, 'metal');
       // The narrow window shelf rests on brackets fixed to the uprights.
       const wa = x0 + 0.02, wb = door - 0.57;
       W.box((wa + wb) / 2, 1.05, zf - 0.19, wb - wa, 0.05, 0.28, 0x2b2b2b, 'enamel');
@@ -3313,6 +3319,162 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     });
   }
 
+  // Work back from the service counter. At the drinks end the first
+  // station is hand washing, followed by wash-up, packing and cold prep.
+  // All offsets run from that end and the inside face of the rear wall.
+  function grillKitchen(W, end, z, floorY, ceiling) {
+    const steel = 0xaeb8bb, trim = 0x51595c, ink = 0x202629, white = 0xe5e4db;
+    const left = end - 8.6, right = end - 0.06;
+    const centre = (left + right) / 2, length = right - left;
+    W.box(centre, floorY + 0.05, z + 0.29, length - 0.08, 0.1, 0.58, trim, 'powder');
+    W.box(centre, (0.76 + floorY + 0.1) / 2, z + 0.32,
+      length - 0.02, 0.76 - floorY - 0.1, 0.64, 0x858b8c, 'metal');
+    for (const x of [left + 0.009, right - 0.009])
+      W.box(x, 0.88, z + 0.324, 0.018, 0.24, 0.648, steel, 'stainless');
+    // Flush pulls and a compressor grille on the refrigerated section.
+    const doors = [0.06, 0.61, 1.21, 1.61, 2.25, 2.86, 3.32, 3.99, 4.66, 5.32, 6.43, 7.43, 8.6];
+    for (let i = 1; i < doors.length; i++) {
+      const a = doors[i - 1], b = doors[i], x = end - (a + b) / 2;
+      W.box(x, 0.611, z + 0.651, b - a - 0.005, 0.778, 0.022, steel, 'stainless');
+      if (a === 2.86) continue;
+      W.box(x, 0.868, z + 0.664, 0.215, 0.038, 0.004, ink, 'powder');
+      W.box(x, 0.879, z + 0.676, 0.22, 0.011, 0.02, steel, 'metal');
+    }
+    for (let i = 0; i < 6; i++)
+      W.box(end - 3.09, 0.78 + i * 0.035, z + 0.664, 0.31, 0.009, 0.004, trim, 'metal');
+
+    // Cut the actual sink openings out of the worktop. The rolled lips,
+    // bowls and strainers line these holes, with a swan neck at the back.
+    const deck = new THREE.Shape(rect(length, 0.64, centre, -z - 0.34).map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const [dx, width, depth, drop] of [[0.33, 0.384, 0.333, 0.138],
+      [0.93, 0.53, 0.4, 0.2], [4.95, 0.43, 0.43, 0.16]]) {
+      const x = end - dx, cz = z + 0.402;
+      const hole = new THREE.Path();
+      hole.absellipse(x, -cz, width / 2 - 0.011, depth / 2 - 0.011, 0, PI * 2);
+      deck.holes.push(hole);
+      W.turn(prof([0.5, 0], [0.49, 0.005], [0.45, 0.005], [0.43, -0.012],
+        [0.35, -drop + 0.018], [0.29, -drop], [0, -drop]),
+      x, 1.02, cz, steel, 'stainless', 12, { sx: width, sz: depth });
+      W.rod([x, 1.02 - drop, cz], [x, 1.023 - drop, cz], 0.028, trim, 'metal', 8);
+      W.pipe([[x, 1.02, z + 0.121], [x, 1.24, z + 0.121], [x, 1.285, z + 0.18],
+        [x, 1.28, z + 0.275], [x, 1.219, z + 0.315]], 0.011, steel, 'stainless', 6, 9);
+      W.rod([x, 1.02, z + 0.121], [x, 1.093, z + 0.121], 0.023, trim, 'metal', 7);
+      W.rod([x, 1.074, z + 0.121], [x + 0.078, 1.115, z + 0.178], 0.007, steel, 'metal', 5);
+    }
+    W.add(new THREE.ShapeGeometry(deck, 6).rotateX(-PI / 2).translate(0, 1.02, 0), steel, 'stainless');
+    W.box(centre, 1.01, z + 0.67, length, 0.02, 0.02, steel, 'stainless');
+    for (let i = 0; i < 7; i++)
+      W.box(end - 1.24 - 0.047 * i, 1.022, z + 0.404, 0.009, 0.004, 0.367, steel, 'stainless');
+    // Soap and a pull-down towel pack. Wing plates keep spray off the
+    // stack of bags and separate the vegetable rinse from hot equipment.
+    W.box(end - 0.177, 1.483, z + 0.084, 0.124, 0.219, 0.128, white, 'powder', 0.012);
+    W.box(end - 0.177, 1.448, z + 0.15, 0.018, 0.092, 0.004, 0x425866, 'laminate');
+    W.box(end - 0.446, 1.652, z + 0.09, 0.257, 0.291, 0.14, 0x37434b, 'powder');
+    W.box(end - 0.446, 1.484, z + 0.092, 0.204, 0.045, 0.001, white, 'laminate');
+    for (const dx of [0.61, 1.61, 5.32])
+      W.box(end - dx, 1.183, z + 0.349, 0.006, 0.326, 0.658, steel, 'stainless');
+    // Wipeable back panels. Leave a narrow joint at each change of use.
+    const joints = [0.06, 1.61, 2.86, 4.09, 5.32, 6.43, 7.43, 8.6];
+    for (let i = 1; i < joints.length; i++) {
+      const a = joints[i - 1], b = joints[i], hot = a >= 5.32, height = hot ? 1.24 : 0.845;
+      W.box(end - (a + b) / 2, 1.02 + height / 2, z + 0.01, b - a - 0.003,
+        height, 0.02, hot ? 0x989da0 : 0xc8d0cf, hot ? 'stainless' : 'enamel');
+    }
+    // Bracketed packing shelf. A rail grips the order slips above the
+    // foil cutter, leaving the area below free for the current order.
+    const rack = end - 2.24;
+    W.box(rack, 1.517, z + 0.17, 1.2, 0.026, 0.3, steel, 'stainless');
+    for (const s of sides) {
+      const x = rack + s * 0.518;
+      W.box(x, 1.402, z + 0.03, 0.032, 0.204, 0.02, trim, 'powder');
+      W.rod([x, 1.318, z + 0.038], [x, 1.5, z + 0.294], 0.008, trim, 'metal', 4);
+    }
+    W.box(rack, 1.512, z + 0.327, 0.82, 0.024, 0.014, trim, 'metal');
+    for (const [dx, h] of [[-0.208, 0.116], [-0.113, 0.082]])
+      W.box(rack + dx, 1.5 - h / 2, z + 0.326, 0.076, h, 0.001, white, 'laminate');
+    for (let i = 0; i < 4; i++)
+      W.box(rack - 0.423 + 0.003 * (i % 2), 1.547 + 0.034 * i, z + 0.162,
+        0.245, 0.034, 0.26 - 0.005 * i, i % 2 ? 0xbe9160 : 0xc89b6b, 'laminate');
+    // Folded bags. Thin gussets fold in between front and back.
+    for (const [dx, h, n] of [[0.231, 0.267, 4], [-0.079, 0.221, 3]]) {
+      const x = rack + dx;
+      for (let i = 0; i < n; i++) {
+        const front = z + 0.046 + i * 0.033, rise = h + 0.006 * sin(i * 7);
+        const bag = [[-0.108, 0.023], [0.108, 0.023], [0.101, 0.012],
+          [0.108, 0], [-0.108, 0], [-0.101, 0.012]];
+        const path = bag.map(([u, v]) => [x + u, front + v]);
+        W.add(sweep(prof([0, 0], [0, rise], [0.001, rise], [0.001, 0]),
+          path.map(([u, v]) => [u, -v]), true).rotateX(-PI / 2).translate(0, 1.53, 0),
+        i % 2 ? 0xb48758 : 0xd3a875, 'laminate');
+        if (i === n - 1)
+          W.box(x, 1.56, front + 0.026, 0.202, 0.06, 0.006, 0xb48152, 'laminate');
+      }
+    }
+    W.box(rack + 0.19, 1.076, z + 0.126, 0.356, 0.112, 0.165, 0xe5e6da, 'powder');
+    W.box(rack + 0.19, 1.113, z + 0.212, 0.342, 0.016, 0.007, trim, 'metal');
+    W.box(rack + 0.201, 1.092, z + 0.215, 0.306, 0.026, 0.001, steel, 'stainless');
+    // Lidded replenishment tubs, stored clear of a board for vegetables.
+    W.box(end - 4.052, 1.032, z + 0.441, 0.605, 0.024, 0.39, 0x42745c, 'laminate');
+    for (const [dx, n] of [[3.07, 2], [3.41, 1]]) for (let i = 0; i < n; i++) {
+      const y = 1.02 + i * 0.142;
+      W.add(sweep(prof([-0.012, 0], [0, 0.111], [0.006, 0.113], [0.006, 0.13], [-0.012, 0.13]),
+        rect(0.301, 0.247), true).rotateX(-PI / 2).translate(end - dx, y, z + 0.227),
+      i ? 0xc9bea5 : 0xa7b4a0, 'laminate');
+      W.box(end - dx, y + 0.136, z + 0.227, 0.324, 0.012, 0.265, 0xe4e6de, 'powder');
+    }
+    grillHotLine(W, end, z, ceiling);
+  }
+
+  function grillHotLine(W, end, z, ceiling) {
+    const steel = 0xb8bec0, ink = 0x252c30, plate = end - 5.97, fryer = end - 6.81;
+    // Two-zone 615 × 400 mm plate and separate 8-litre baskets. The
+    // bucket handles face the cook and stay over the front of the bench.
+    W.box(plate, 1.085, z + 0.408, 0.615, 0.13, 0.4, steel, 'stainless');
+    W.box(plate, 1.16, z + 0.392, 0.59, 0.02, 0.31, 0x383934, 'metal');
+    W.box(plate, 1.1665, z + 0.216, 0.615, 0.033, 0.016, steel, 'stainless');
+    W.box(plate, 1.152, z + 0.578, 0.565, 0.004, 0.022, ink, 'metal');
+    W.box(fryer, 1.154, z + 0.33, 0.56, 0.268, 0.505, steel, 'stainless');
+    W.box(fryer, 1.359, z + 0.138, 0.56, 0.142, 0.118, 0x484f51, 'metal');
+    for (const s of sides) {
+      const x = fryer + s * 0.133;
+      W.box(x, 1.29, z + 0.385, 0.235, 0.004, 0.295, 0x593e1d, 'enamel');
+      W.add(sweep(prof([0, 0], [0, 0.039], [0.004, 0.039], [0.004, 0]),
+        rect(0.217, 0.274), true).rotateX(-PI / 2).translate(x, 1.292, z + 0.385), steel, 'metal');
+      W.rod([x, 1.318, z + 0.518], [x, 1.37, z + 0.572], 0.006, steel, 'metal', 5);
+      W.rod([x, 1.37, z + 0.571], [x, 1.39, z + 0.676], 0.015, ink, 'rubber', 6);
+      for (const [u, y, v] of [[x, 1.361, 0.197], [plate + s * 0.212, 1.084, 0.608]])
+        W.rod([u, y, z + v], [u, y, z + v + 0.026], 0.024, ink, 'powder', 8);
+    }
+    // Keep a clean landing between the fryer and spit. A folded tray
+    // under the skewer catches slices and drippings.
+    const sx = end - 7.98, sz = z + 0.398;
+    W.box(sx, 1.029, sz, 0.65, 0.018, 0.535, steel, 'stainless');
+    W.box(sx, 1.054, sz + 0.264, 0.65, 0.032, 0.007, steel, 'stainless');
+    for (const s of sides)
+      W.box(sx + s * 0.321, 1.054, sz - 0.0035, 0.008, 0.032, 0.528, steel, 'stainless');
+    W.box(sx, 1.502, sz - 0.26, 0.45, 0.928, 0.12, ink, 'metal');
+    W.box(sx, 1.522, sz - 0.195, 0.34, 0.77, 0.01, hdr(0xff6a20, 1.6), 'light');
+    for (const s of sides)
+      W.box(sx + s * 0.181, 1.522, sz - 0.183, 0.022, 0.802, 0.034, steel, 'stainless');
+    for (let i = 0; i < 7; i++)
+      W.box(sx, 1.204 + i * 0.106, sz - 0.176, 0.34, 0.007, 0.007, 0x7d8080, 'metal');
+    W.box(sx, 1.997, sz - 0.12, 0.117, 0.062, 0.388, 0x666c71, 'metal');
+    W.rod([sx, 1.038, sz], [sx, 1.966, sz], 0.012, steel, 'metal', 6);
+    W.rod([sx, 1.078, sz], [sx, 1.085, sz], 0.106, steel, 'stainless', 12);
+    W.turn(prof([0.09, 0], [0.16, 0.25, 1], [0.15, 0.6, 1], [0.12, 0.8], [0, 0.82]),
+      sx, 1.085, sz, 0x8a4a24, 'paint', 18, { flutes: 9, depth: 0.06 });
+    // One extractor over the entire hot line. Leave a clear throat
+    // behind the turned-down fascia and run the riser to the ceiling.
+    const hood = end - 6.95;
+    W.box(hood, 2.385, z + 0.545, 3.2, 0.21, 1.05, steel, 'metal');
+    W.box(hood, 2.25, z + 1.055, 3.2, 0.06, 0.03, steel, 'stainless');
+    W.box(hood, 2.23, z + 1.074, 3.2, 0.019, 0.008, 0x858b8e, 'stainless');
+    W.box(hood, 2.274, z + 0.475, 3.08, 0.012, 0.81, ink, 'metal');
+    for (let i = 0; i < 11; i++)
+      W.box(hood, 2.251, z + 0.106 + i * 0.073, 3.04, 0.034, 0.036, steel, 'metal');
+    W.box(hood, (ceiling + 2.49) / 2, z + 0.322, 0.72, ceiling - 2.49, 0.48, 0x9c9ea2, 'metal');
+  }
+
   function grillCounter(W, x0, x1, zb, floorY) {
     const left = x0 + 1.75, right = x1 - 2.66, mid = (left + right) / 2, width = right - left;
     const z = zb + 1.18, steel = 0xb8bec0, ink = 0x1e2527;
@@ -3365,6 +3527,50 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.rod([till, 1.04, z - 0.038], [till, 1.225, z - 0.038], 0.021, ink, 'metal', 8);
     W.box(till, 1.225, z - 0.074, 0.31, 0.21, 0.042, ink, 'laminate', 0.005, 0, 0.21);
     paymentPad(W, till - 0.186, z + 0.205);
+    // The clerk can tear off the receipt without reaching across the
+    // reader. Keep a clear landing between the napkins and glass guard.
+    const printer = till - 0.325;
+    W.box(printer, 1.077, z - 0.124, 0.127, 0.114, 0.127, 0x343a40, 'powder', 0.006);
+    W.box(printer, 1.136, z - 0.104, 0.095, 0.004, 0.014, ink, 'rubber');
+    W.box(printer, 1.149, z - 0.107, 0.079, 0.024, 0.001, 0xe2e3d9, 'laminate', 0, 0, -0.19);
+    for (let i = 0; i < 3; i++)
+      W.box(till, 1.237 + i * 0.009, z - 0.049 + i * 0.0019,
+        0.106, 0.003, 0.004, 0x0c1012, 'laminate', 0, 0, 0.21);
+    const napkins = till - 0.581;
+    W.box(napkins, 1.087, z + 0.138, 0.146, 0.134, 0.107, steel, 'stainless', 0.007);
+    W.box(napkins, 1.093, z + 0.193, 0.112, 0.048, 0.003, ink, 'rubber');
+    W.box(napkins, 1.092, z + 0.195, 0.098, 0.037, 0.001, 0xe9e5d6, 'laminate');
+    W.box(napkins, 1.077, z + 0.2, 0.096, 0.032, 0.001, 0xf3f2e5, 'laminate', 0, 0, -0.31);
+  }
+
+  // The gap under a PET base or can rim is too small for the contact
+  // grid. Shade the deck itself using the actual footprint of each item.
+  // Each ring shares an edge with the surrounding shelf. The underside,
+  // empty slots and the shelf ticket do not receive a second surface.
+  function coolerDeck(W, cx, y, z, width, liner, feet) {
+    const tray = new THREE.BoxGeometry(width, 0.012, 0.472);
+    tray.setIndex(Array.from(tray.index.array).filter(i => tray.attributes.normal.getY(i) < 0.5));
+    tray.clearGroups();
+    W.add(tray.translate(cx, y - 0.006, z), liner, 'powder');
+    const edges = rect(width, 0.472, cx, -z).map(([u, v]) => new THREE.Vector2(u, v));
+    const holes = feet.map(([u, v]) => Array.from({ length: 8 }, (_, i) => {
+      const t = i * PI / 4;
+      return new THREE.Vector2(u + 0.045 * cos(t), -v + 0.045 * sin(t));
+    }));
+    const idx = THREE.ShapeUtils.triangulateShape(edges, holes).flat(), pos = [], tone = [];
+    const add = (x, v, k) => { pos.push(x, y, -v); tone.push(k, k, k); };
+    for (const { x, y: v } of edges) add(x, v, v + z > 0 ? 0.55 : 0.96);
+    for (const loop of holes) for (const p of loop) add(p.x, p.y, 0.92);
+    feet.forEach(([u, v], n) => {
+      const outer = 4 + n * 8, inner = pos.length / 3;
+      for (let i = 0; i < 8; i++) {
+        const j = (i + 1) % 8, t = i * PI / 4;
+        add(u + 0.031 * cos(t), -v + 0.031 * sin(t), 0.095);
+        idx.push(outer + i, outer + j, inner + j, outer + i, inner + j, inner + i);
+        if (i > 0 && i < 7) idx.push(inner, inner + i, inner + j);
+      }
+    });
+    W.add(geometry(pos, idx, tone), liner, 'powder');
   }
 
   // The low compressor, liner and lit door jambs enclose actual shelves.
@@ -3403,8 +3609,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     }
     const rows = [[4,4,5], [6,7,6], [2,2,3], [0,1,0], [4,5,4], [0,1,3]];
     for (const [row, labels] of rows.entries()) {
-      const y = 0.368 + row * 0.286;
-      W.box(cx, y - 0.006, zb + 0.33, w - 0.004, 0.012, 0.472, liner, 'powder');
+      const y = 0.368 + row * 0.286, feet = [];
       W.box(cx, y - 0.01, zb + 0.571, w - 0.008, 0.032, 0.01, 0x626c70, 'metal');
       for (let i = 0; i < count; i++) {
         const k = labels[i], x = left + (i + 0.5) * pitch;
@@ -3416,10 +3621,20 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
           const u = x + (j - (n - 1) / 2) * (pitch - 0.08) / n;
           const z = zb + (seed % 7 === 1 ? 0.407 : 0.508) + 0.011 * sin(seed * 4);
           const bottle = drinkBottle(k, 8).rotateY(0.38 * sin(seed)).translate(u, y, z);
+          feet.push([u, z]);
+          // A few fuller lanes are visible at an angle behind the first
+          // rank. Skip the recessed bottles and the gaps left by sales.
+          if (count === 2 && i === row % 2 && j === 2 && seed % 7 !== 1) {
+            print.shape('fridge', drinkBottle(k, 8).rotateY(-0.47).translate(u, y, z - 0.103)
+              .applyMatrix4(W.m), drinkCrop(k));
+            feet.push([u, z - 0.103]);
+          }
           if (k >= 6 && seed % 4) print.shape('fridge', bottle.clone().translate(0, 0.123, 0).applyMatrix4(W.m), drinkCrop(k));
           print.shape('fridge', bottle.applyMatrix4(W.m), drinkCrop(k));
         }
       }
+      if (count === 2) coolerDeck(W, cx, y, zb + 0.33, w - 0.004, liner, feet);
+      else W.box(cx, y - 0.006, zb + 0.33, w - 0.004, 0.012, 0.472, liner, 'powder');
     }
     for (let i = 0; i < count; i++) {
       const x = left + (i + 0.5) * pitch, hand = i % 2 ? -1 : 1;

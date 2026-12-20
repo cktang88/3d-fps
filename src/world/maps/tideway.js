@@ -227,12 +227,31 @@ function makeSigns(level) {
   return sign;
 }
 
+// 1,500 mm sealed housing with an opal lens, a perimeter gasket and
+// three pairs of spring clips. Keep the narrow lens on the shared
+// fixture shader so its edge, end shadows and core follow the camera.
+export function underpassBatten(edge, light, x) {
+  const z=-20;
+  edge('metalDark',x,2.549,z,.152,.052,1.50);
+  edge('steel',x,2.520,z,.158,.006,1.48);
+  edge('metalDark',x,2.515,z,.144,.004,1.45);
+  edge('lightCool',x,2.498,z,.133,.030,1.438);
+  for (const s of sides) {
+    for (const t of [-.612,0,.612]) {
+      edge('steel',x+s*.080,2.522,z+t,.002,.034,.019);
+      edge('steel',x+s*.074,2.506,z+t,.010,.002,.019);
+    }
+    edge('steel',x,2.511,z+s*.728,.136,.004,.012);
+  }
+  light(x,2.515,z,0xdff0ff,6.6,5.8).userData.down = true;
+}
+
 export function build(level) {
   const box = level.box.bind(level), beam = level.beam.bind(level), cyl = level.cyl.bind(level);
   const prop = level.prop.bind(level), light = level.interiorLight.bind(level);
   const edge = (m, x, y, z, w, h, d) => box(m, x, y, z, w, h, d, trim);
   const sign = makeSigns(level);
-  const dark = 'metalDark', silver = 'steel', cool = 'lightCool';
+  const dark = 'metalDark', silver = 'steel';
   // Soft amber room light keeps the blinds legible against the lit cabin.
   const warm = level.mats.get('light').clone();
   warm.emissiveIntensity = 2.1;
@@ -812,39 +831,13 @@ export function build(level) {
   box(navy, 0, 4.25, -20, 2.5, 2.54, 1.32);
   edge(satin, 0, 5.535, -20, 2.59, 0.044, 1.4);
 
-  // Exposed utilities, bay numbers and cast-in safety lights make the
-  // alternative route underneath the crossing legible in deep shadow.
-  // Opal diffusers that only emit: no joint pattern and no shading, so
-  // nothing reads as light or shadow falling across them. The lamp bake
-  // takes each as a down-facing emitter, which gives its pool on the deck.
-  const gantryPanel = new THREE.MeshStandardMaterial({ name: 'gantryPanel', color: 0, roughness: 1, emissive: 0xdff0ff, emissiveIntensity: 8, envMapIntensity: 0 });
-  gantryPanel.userData.noUnify = true;
-  // Seen from under it the opal must read as a lit diffuser, not a clipped
-  // sheet: the face shows about a third of the rating (the bake still takes
-  // the full rating for its pool on the deck), brightest down the middle
-  // over a faint grid of LED dots, inside a 25 mm brushed aluminium rim.
-  // Panels sit on x = 4.5 m centres at z = -20; geometry is in world space.
-  gantryPanel.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vGantry;\n' + sh.vertexShader.replace('#include <worldpos_vertex>',
-      '#include <worldpos_vertex>\n  vGantry = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    sh.fragmentShader = 'varying vec3 vGantry;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      {
-        vec2 gq = vec2(vGantry.x - 4.5 * floor(vGantry.x / 4.5 + .5), vGantry.z + 20.);
-        vec2 ge = vec2(.19, .77) - abs(gq);
-        float gRim = smoothstep(.022, .03, min(ge.x, ge.y));
-        float gLed = 1. - smoothstep(.006, .012, length((fract(gq / .05) - .5) * .05));
-        float gBody = .74 + .26 * smoothstep(0., .12, ge.x) * smoothstep(0., .3, ge.y);
-        totalEmissiveRadiance *= .3 * gRim * gBody * (.93 + .1 * gLed);
-        diffuseColor.rgb = mix(vec3(.42, .44, .45), diffuseColor.rgb, gRim);
-      }`);
-  };
-  gantryPanel.customProgramCacheKey = () => 'tideway-gantry-opal';
+  // The underside of each transverse beam is 2.575 m. A sealed batten
+  // clips to every second beam. Its light source sits inside the gasket,
+  // above the visible lens. Its light pool stays below the deck.
   for (let i = -4; i <= 4; i++) {
-    edge(silver, i * 2.25, 2.66, -20, 0.12, 0.17, 5.4);
-    if (!(i % 2)) {
-      edge(dark, i * 2.25, 2.54, -20, 0.54, 0.11, 1.79);
-      edge(gantryPanel, i * 2.25, 2.46, -20, 0.38, 0.055, 1.54);
-    }
+    const x=i*2.25;
+    edge(silver, x, 2.66, -20, 0.12, 0.17, 5.4);
+    if (!(i % 2)) underpassBatten(edge, light, x);
   }
   for (const s of sides) {
     const z = -20 - s, x = 2 * s;
@@ -857,8 +850,6 @@ export function build(level) {
       edge(silver, s * 0.74, 4.29, -20 + t * 0.681, 0.076, 2.4, 0.057);
     }
     for (let j = 0; j < 5; j++) edge(silver, s * 1.26, 3.36 + j * 0.102, -20, 0.055, 0.004, 1.02);
-    for (const height of [2.53, 2.4]) cyl(height > 2.5 ? gold : silver,
-      V(-9.85, height, -20 + s * 1.46), V(9.85, height, -20 + s * 1.46), 0.019, 10, trim);
     for (const t of sides) {
       for (let i = 0; i < 15; i++) {
         const bx = (18 - i * 8 / 15) * s, top = 0.2 * (i + 1);
@@ -869,7 +860,6 @@ export function build(level) {
       edge(aquaLow, 6 * s, 3.991, -20 + t * 2.58, 6.86, 0.016, 0.023);
       for (let j = -3; j <= 3; j++) edge(silver, 6 * s + j, 3.52, -20 + t * 2.68, 0.059, 1.03, 0.194);
     }
-    light(s * 4.5, 2.26, -20, 0xe6f2ff, 25, 6);
     light(s * 15, 3.93, -20, 0xe6f2ff, 28, 9);
   }
 
