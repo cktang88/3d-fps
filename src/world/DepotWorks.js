@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shutter } from './DepotShutters.js';
 
 const at = (x, y, z) => new THREE.Vector3(x, y, z);
 const trim = { nav: false, map: false, collide: false };
@@ -49,6 +50,38 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
         }
       }
       plate(repair ? 7 : 5, end + side * 0.22, 4.6, mid, 3.05, side * Math.PI / 2);
+      // A folded drip edge and a protected strip lamp hang from the
+      // shutter head. Both end brackets return to the original jambs.
+      const edge = end + side * 0.367;
+      steel(edge, 3.95, mid, 0.494, 0.067, 4.23, zinc);
+      steel(edge + side * 0.236, 3.874, mid, 0.056, 0.122, 4.176, graphite);
+      steel(edge + side * 0.096, 3.648, mid, 0.256, 0.147, 1.734, graphite);
+      light(0xffdfb4, edge + side * 0.107, 3.562, mid, 0.184, 0.034, 1.585, 0, true);
+      for (const k of [-1, 1]) {
+        const post = mid + k * 1.87;
+        steel(edge, 3.712, post, 0.366, 0.446, 0.229, graphite);
+        steel(edge, 0.214, post, 0.103, 0.346, 0.245, zinc);
+        for (const y of [0.11, 0.319]) layer.bolt(edge + side * 0.05, y, post, 0.028, graphite, side, 0, 0);
+      }
+      // The local control stays outside the striped opening. Conduit
+      // follows the wall up to the motor at the end of the shutter box.
+      const u = end + side * 0.259, control = mid - 2.181;
+      steel(u, 1.419, control, 0.199, 0.521, 0.344, repair ? rust : 0x477573);
+      inset(u + side * 0.105, 1.44, control, 0.278, 0.355, 894, 808, 124, 157, side * Math.PI / 2);
+      for (const [j,tone] of [0x5db46a, yellow, 0xd44333].entries()) {
+        const y = 1.499 - 0.079 * j;
+        layer.rod([u + side * 0.101,y,control + side * 0.079],
+          [u + side * 0.134,y,control + side * 0.079],0.028,tone,'paint',7);
+      }
+      layer.pipe([[u,1.674,control],[u,3.531,control],[u,3.719,control + 0.076],
+        [u,3.745,control + 0.254]],0.031,zinc,'metal',7,7);
+      for (const y of [1.855,3.21]) steel(u, y, control, 0.187, 0.044, 0.108, graphite);
+      for (const k of [-1, 1]) {
+        const track = mid + k * 0.594;
+        level.groundDecal('tyre', end + side * 1.443, track, 2.334, 0.325, 0.055 * dir);
+        mark('tyre', at(end - side * 1.383,0.036,track), at(0,1,0), 2.269, 0.323, -0.067 * side);
+      }
+      level.groundDecal('crack',end + side * 0.965,mid - 1.51,1.18,0.681,side * 0.376);
       mark('leak1', at(end + side * 0.17, 2.12, mid + (mid > z ? -3 : 3)), at(side, 0, 0), 1.7, 3.94);
     }
     const daylight = [{ at: (w - 0.34) / 2, w: w - 1.94, y0: h - 1.78, y1: h - 0.47 }];
@@ -77,8 +110,7 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
     steel(work, 3.24, stop + dir * size / 2, span, 0.14, size + 0.1, graphite);
     const face = stop - dir * 0.06;
     steel(work, 1.83, face, span - 0.62, 1.94, 0.14, graphite);
-    for (let j = 0; j < 9; j++) steel(work, 1.01 + j * 0.207, face - dir * 0.08,
-      span - 0.77, 0.183, 0.048, j === 1 ? accent : zinc);
+    shutter(layer, work, 0.88, face - dir * 0.075, span - 0.77, 1.87, dir > 0 ? Math.PI : 0, accent);
     steel(work, 0.82, face, span - 0.32, 0.12, 0.38, accent);
     mark(repair ? 'st07' : 'leak2', at(x - dir * 0.265, 1.92, divider), at(-dir, 0, 0), 2.8, 1.225);
     if (!repair) plate(5, x + 0.325, 1.92, divider, 2.52, Math.PI / 2);
@@ -228,8 +260,8 @@ export function buildDepotWorks(level, layer, light, plate, inset) {
       if (i === count - 1 && count > 1 && h > 4.7) {
         const length = w / count - 0.8;
         steel(mid, 1.68, face + front * 0.046, length, 2.3, 0.14, graphite);
-        for (let j = 0; j < 12; j++) steel(mid, 0.73 + j * 0.18, face + front * 0.127,
-          length - 0.18, 0.161, 0.045, j === 2 ? accent : zinc);
+        shutter(layer, mid, 0.63, face + front * 0.121, length - 0.18, 2.18, front > 0 ? 0 : Math.PI, accent);
+        steel(mid, 0.59, face + front * 0.12, length - 0.14, 0.084, 0.07, graphite);
         steel(mid, 2.86, face + front * 0.14, length + 0.13, 0.13, 0.32, accent);
       }
       mark('leak' + (i + count) % 4, at(u + 0.94, h - 1.86, face), normal, 1.28, 3.28);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shutter } from './DepotShutters.js';
 import { depotReturns } from './SpawnBays.js';
 
 const steel=0xa9a998, iron=0x4d4d42, dark=0x282822;
@@ -9,6 +10,10 @@ const sides=[-1,1];
 // at returns and gaps so they never pass through an open route.
 export function dressApproaches(level,layer,box,plate,inset) {
   transferBays(layer,box,plate,inset);
+  serviceLane(level,layer,box);
+  lightFeed(level,layer,box);
+  precastFinish(level.mats.get('concrete'),false);
+  precastFinish(level.mats.get('concreteDirty'),true);
   const v=(x,y,z)=>new THREE.Vector3(x,y,z);
   for (const [x,zc,s] of level.spawnPanels) {
     const n=v(s,0,0);
@@ -78,6 +83,8 @@ export function dressApproaches(level,layer,box,plate,inset) {
         .translate(x-.231+i*.066,y+.022,z),i%3===0?0x84664e:0x71746a);
     }
     level.groundDecal('crack',x,z,1.638,.953,z*.62);
+    level.blob(x,z,1.43,1.17,0,y+.004);
+    level.groundDecal('oil0',x+.095,z-.051,.952,.738,z*.93);
   }
   for (const [a,b,z] of [[-57.3,-50.62,8.843],[52.22,57.357,-8.93],
     [52.2,57.398,8.861],[-56.94,-50.81,-15.42]]) {
@@ -142,13 +149,14 @@ function transferBays(layer,box,plate,inset) {
     // Painted kick rail below the sign and a keyed selector to its side.
     box(teal,-52.337,0.998,2.077*s,3.239,0.526,0.055);
     box(steel,-52.34,1.297,s*2.041,3.252,0.051,0.119);
-    layer.box(-53.628,1.61,s*2.018,0.326,0.496,0.158,rust,'paint',0.025);
-    inset(-53.628,1.617,s*1.936,0.28,0.36,894,808,124,157,s<0?0:Math.PI);
+    const stop=s<0?-53.628:-51.079;
+    layer.box(stop,1.61,s*2.018,0.326,0.496,0.158,s<0?rust:0xa2692b,'paint',0.025);
+    inset(stop,1.617,s*1.936,0.28,0.36,894,808,124,157,s<0?0:Math.PI);
     for(const [i,col] of [0x6bca86,amber,0xd13320].entries()) {
-      const u=-53.628+0.081*s;
+      const u=stop+0.081*s;
       layer.rod([u,1.679-i*0.08,s*1.943],[u,1.679-i*0.08,s*1.91],0.027,col,'paint',8);
     }
-    layer.rod([-53.628,1.819,s*2.021],[-53.628,2.464,s*2.021],0.026,steel,'metal',6);
+    layer.rod([stop,1.819,s*2.021],[stop,2.464,s*2.021],0.026,steel,'metal',6);
   }
   for(const x of [-54.08,-52.35,-50.62]) {
     box(frame,x,3.476,0,0.206,0.223,4.07);
@@ -172,34 +180,61 @@ function transferBays(layer,box,plate,inset) {
   for (const [z,number] of [[-5,0],[1,1],[7,2]]) {
     box(frame,57.72,1.431,z,0.159,2.796,4.532);
     const accent=number===1?rust:teal;
-    for(let j=0;j<13;j++) {
-      const colour=j===4?accent:j%3===1?0x89948d:0x737d79;
-      box(colour,57.618,0.214+j*0.198,z,0.071,0.178,4.243);
+    shutter(layer,57.586,0.141,z,4.272,2.512,-half,accent,true);
+    box(0x242426,57.575,0.068,z,0.105,0.121,4.284);
+    box(steel,57.583,0.142,z,0.098,0.038,4.272);
+    box(frame,57.566,1.712,z,0.018,0.775,0.798);
+    // Pressed filler panels close the recesses between shutter guides.
+    if (number > 0) {
+      box(frame,57.664,1.899,z-3,0.177,2.957,1.52);
+      for(let j=0;j<9;j++) box(0x495053,57.572,1.924,z-3.663+j*0.166,0.038,2.91,0.043);
+      box(steel,57.639,0.434,z-3,0.21,0.071,1.51);
     }
     for(const k of sides) {
       const jamb=z+k*2.192;
       box(frame,57.605,1.416,jamb,0.164,2.727,0.133);
-      box(amber,57.518,0.742,jamb,0.061,1.347,0.153);
-      box(steel,57.495,0.339,jamb,0.082,0.49,0.185);
+      box(0xffbf32,57.518,0.761,jamb,0.061,1.484,0.153);
+      box(iron,57.518,0.059,jamb,0.191,0.062,0.218);
+      for(const y of [0.177,1.362]) layer.bolt(57.489,y,jamb,0.024,iron,-1,0,0);
     }
     box(accent,57.501,2.831,z,0.527,0.381,4.643);
     box(dark,57.221,2.762,z,0.074,0.127,4.709);
     box(0xffd68d,57.193,2.661,z,0.117,0.085,1.528,0,true);
     inset(57.556,1.712,z,0.761,0.732,562+number*108,913,104,101,-half);
-    box(frame,57.509,1.298,z-2.476,0.212,0.681,0.31);
-    inset(57.397,1.372,z-2.476,0.256,0.327,894,808,124,157,-half);
-    layer.rod([57.566,1.507,z-2.476],[57.566,3.483,z-2.476],0.036,steel,'metal',6);
-    box(frame,57.649,3.391,z-2.476,0.297,0.259,0.21);
+    const control=z-2.476;
+    box(0x856438,57.509,1.298,control,0.212,0.681,0.31);
+    inset(57.397,1.372,control,0.256,0.327,894,808,124,157,-half);
+    for (const [i,col] of [0x66bb7b,amber,0xd13320].entries()) {
+      const y=1.415-i*0.075;
+      layer.rod([57.398,y,control-0.076],[57.368,y,control-0.076],0.026,col,'paint',8);
+    }
+    layer.rod([57.48,0.024,control],[57.48,3.391,control],0.033,0xcad4d5,'metal',8);
+    for(const y of [0.715,1.814,2.735]) box(0x898881,57.535,y,control,0.21,0.048,0.106);
+    layer.rod([57.48,3.391,control],[57.749,3.391,control],0.043,steel,'metal',7);
+    box(frame,57.649,3.391,control,0.297,0.259,0.21);
+    box(dark,57.521,2.165,control,0.154,0.435,0.218);
+    for(const k of sides) {
+      const y=2.165+0.103*k;
+      layer.rod([57.465,y,control],[57.409,y,control],0.098,0xb3b9b8,'metal',10);
+      layer.rod([57.41,y,control],[57.379,y,control],0.078,k>0?0xf33624:0x308e53,'paint',10,0.059);
+      layer.rod([57.38,y+0.029,control-0.014],[57.374,y+0.029,control-0.014],
+        0.021,k>0?0xffbe91:0x99c5a3,'paint',6);
+    }
   }
   // The east rack carries a pair of return pipes over the central doors.
   // Keep the lamp post in the open interval between its two bents.
   for(const z of [-2,4]) {
-    box(frame,54.763,3.694,z,6.307,0.29,0.22);
-    box(rust,54.786,3.54,z,6.172,0.095,0.316);
+    // Narrow web recessed between flanges. The cross plates carry
+    // the load from the wide pipe saddles back onto the beam.
+    layer.box(54.763,3.671,z,6.307,0.29,0.076,0xbc6240,'metal');
+    for (const y of [3.52,3.815]) box(0x7b4033,54.786,y,z,6.172,0.053,0.307);
     for (const s of sides) {
       const x=54.769+s*3.061;
       box(frame,x,3.302,z,0.305,0.776,0.411);
-      layer.box(x-s*0.324,3.276,z,0.985,0.14,0.186,steel,'paint',0,0,0,-s*0.671);
+      layer.box(x-s*0.324,3.276,z,0.985,0.14,0.186,rust,'metal',0,0,0,-s*0.671);
+      box(0x99563b,x-s*0.223,3.664,z,0.167,0.264,0.126);
+      for(const k of sides) for(const y of [3.594,3.733])
+        layer.bolt(x-s*0.223,y,z+k*0.062,0.031,steel,0,0,k);
       // The wall cap takes a sealed pair of risers. Bend each pipe into
       // its collar, keeping the tube-to-straight joins inside the clamps.
       const riser=s<0?51.52:57.72;
@@ -208,15 +243,144 @@ function transferBays(layer,box,plate,inset) {
       for (const k of sides) {
         const u=z+k*0.212;
         layer.pipe([[riser,3.55,u],[riser,3.78,u],[riser-s*0.084,3.979,u],
-          [riser-s*0.282,4.061,u],[riser-s*0.543,4.061,u]],0.162,k>0?rust:steel,'paint',10,8);
+          [riser-s*0.282,4.061,u],[riser-s*0.543,4.061,u]],0.162,k>0?rust:0xf1f5f7,'metal',12,7);
+      }
+    }
+    for(const x of [52.056,55.223,57.184]) {
+      box(frame,x,3.856,z,0.17,0.066,0.834);
+      box(0x8b4933,x,3.671,z,0.054,0.262,0.28);
+      for (const k of sides) {
+        const u=z+k*0.212;
+        layer.rod([x-0.043,4.061,u],[x+0.043,4.061,u],0.181,0x8a402c,'metal',12);
+        box(frame,x,3.944,z+k*0.376,0.125,0.146,0.077);
+        layer.bolt(x,3.95,z+k*0.413,0.032,steel,0,0,k);
       }
     }
     for (const k of sides) {
-      layer.rod([52.049,4.061,z+k*0.212],[57.191,4.061,z+k*0.212],0.162,k>0?rust:steel,'paint',10);
-      for(const x of [52.056,55.223,57.184]) {
-        box(frame,x,3.821,z+k*0.171,0.12,0.202,0.303);
-        layer.rod([x-0.064,4.061,z+k*0.212],[x+0.064,4.061,z+k*0.212],0.204,frame,'metal',10);
+      const u=z+k*0.212;
+      layer.rod([52.049,4.061,u],[57.191,4.061,u],0.162,k>0?rust:0xf1f5f7,'metal',12);
+      // Thin raised laps in the galvanised jacket, with no hidden end caps.
+      if(k<0) for(let x=52.373;x<57.12;x+=0.417) {
+        if(Math.abs(x-55.223)<0.09) continue;
+        layer.add(new THREE.CylinderGeometry(0.164,0.164,0.012,12,1,true)
+          .rotateZ(-half).translate(x,4.061,u),0xc4c7c3,'metal');
       }
+    }
+  }
+}
+
+// Continue the asphalt from the crossing to the north service gate.
+// The concrete pad ends at x=54. The kerb conceals the join at the road.
+function serviceLane(level,layer,box) {
+  level.mesh('asphalt',new THREE.PlaneGeometry(4,16.71)
+    .rotateX(-Math.PI/2).translate(56,0.02,-8.895),{worldUV:5});
+  // Keep the west crossing paved to the edge of the gate recess.
+  level.mesh('asphalt',new THREE.PlaneGeometry(8,1.66)
+    .rotateX(-Math.PI/2).translate(-54,0.02,-1.33),{worldUV:5});
+
+  // The lane line bends around the end of the service return at x=55.6.
+  // Interrupt the edges where trolley wheels scrub across the markings.
+  function wornPaint(x,y,z,len,width,yaw,seed) {
+    const paint=new THREE.PlaneGeometry(width,len,1,5);
+    const p=paint.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const wear=0.5+0.5*Math.sin(i*13.82+seed*313);
+      p.setX(i,p.getX(i)*(1-0.87*wear*wear));
+    }
+    layer.add(paint.rotateX(-Math.PI/2).rotateY(yaw).translate(x,y,z),
+      Math.sin(seed*4)>0?0xbab4a0:0x968f7d);
+  }
+  for(const [a,b] of [[-15,-0.91],[0.42,3.6],[4.52,7.8],[8.98,15.98]]) {
+    for(let z=a;z<b-0.35;z+=1.14) {
+      const len=Math.min(b-z,0.64+0.21*Math.sin(11*z));
+      const centre=z+len/2;
+      const t=THREE.MathUtils.clamp((centre-10.4)/5.6,0,1);
+      const x=54.083+2.58*t*t*(3-2*t);
+      wornPaint(x,z>8.5?0.005:0.025,centre,len,0.071,Math.atan(2.58*6*t*(1-t)/5.6),z);
+    }
+  }
+  for (const z of [-0.55,8.55]) {
+    for(let x=52.33;x<57.19;x+=0.692) {
+      wornPaint(x,0.124,z,0.504+0.14*Math.sin(x*23),0.134,Math.PI/2,x+z);
+    }
+  }
+  for(const [key,x,z,w,h,angle] of [
+    ['patch',55.75,-2.03,2.07,0.94,0.17],['oil1',56.78,-4.36,1.23,0.78,1.32],
+    ['crack',54.62,-2.57,2.74,1.12,0.62],['oil0',53.81,-3.08,0.79,0.54,-0.24],
+    ['tyre',56.05,-5.15,2.8,0.34,0.16],['tyre',56.03,-3.81,2.67,0.35,0.14],
+    ['tyre',56.04,1.78,2.61,0.34,-0.15],['tyre',56.1,0.41,2.57,0.37,-0.18],['crack',55.37,2.38,1.65,0.92,-1.3],
+    ['oil0',56.74,6.41,1.31,0.86,0.45],['patch',54.92,10.29,1.76,1.16,-0.3],
+  ]) level.decalA(key,new THREE.Vector3(x,0.031,z),new THREE.Vector3(0,1,0),w,h,angle);
+
+  // The lamp footing is already solid. Seat the shaft on a bolted plate.
+  for(const [x,z] of [[55.6,2.5],[37.8,-26.5],...[-42,-18,6,30].map(x=>[x,-1.4]),
+    ...[-30,-6,18].map(x=>[x,9.4])]) {
+    box(iron,x,0.519,z,0.357,0.042,0.357);
+    layer.rod([x,0.54,z],[x,0.76,z],0.128,0x8a918f,'metal',10,0.096);
+    for(const u of sides) for(const v of sides) {
+      layer.add(new THREE.CircleGeometry(0.027,6).rotateX(-Math.PI/2)
+        .translate(x+u*0.133,0.542,z+v*0.133),steel,'metal');
+    }
+    level.blob(x,z,1.18,1.13,0,Math.max(0.02,level.groundTop(x,z))+0.005);
+  }
+}
+
+// The two precast scans differ substantially in average brightness.
+// Bring the casts closer together and trace runoff from their 1.5 m
+// expansion joints onto the projecting foot, using the weather samples.
+function precastFinish(material, dirty) {
+  const compile=material.onBeforeCompile;
+  const key=material.customProgramCacheKey()+'|depotPanel'+dirty;
+  material.customProgramCacheKey=()=>key;
+  material.onBeforeCompile=(shader,renderer)=>{
+    compile.call(material,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('float baseWet =',`
+      float panelX = min(abs(P.x-51.5),abs(P.x+50.0));
+      if (uUnifyMode < 0.5 && abs(P.z)<34.5 && P.y<3.41
+          && panelX < (P.y>0.501 ? 0.2 : 0.54) && P.y>0.04) {
+        float seam = abs(mod(P.z+0.75,1.5)-0.75);
+        float runnel = 1.0-smoothstep(0.0,0.034+0.15*streak+0.05*n2.a,seam);
+        float splash = 1.0-smoothstep(0.0,0.045+0.32*n2.a,abs(P.y-0.5));
+        splash *= 1.0-smoothstep(0.16,0.31+0.2*n2.r,panelX);
+        float stain = clamp(0.41*runnel+0.51*splash+0.21*streak,0.0,0.85);
+        if (P.y>0.5) diffuseColor.rgb *= ${dirty?'vec3(1.24,1.32,1.45)':'vec3(0.84,0.83,0.81)'};
+        diffuseColor.rgb *= mix(vec3(1.0),vec3(0.28,0.33,0.23),stain);
+        streak = max(streak,stain);
+      }
+      float baseWet =`);
+  };
+}
+
+// The centre mast carries a sodium lamp high above the lane. A short
+// cantilever takes the supply off the south pipe bridge to the cutout.
+// Keep all the lower hardware inside the cast base.
+function lightFeed(level,layer,box) {
+  const x=55.6, z=2.5;
+  const collar=(lo,hi,r,tone)=>layer.rod([x,lo,z],[x,hi,z],r,tone,'metal',10);
+  collar(3.303,3.593,0.139,0x68737a);
+  box(frame,x,3.416,3.281,0.138,0.166,1.456);
+  box(rust,x,3.453,3.956,0.284,0.104,0.247);
+  box(iron,x-0.093,3.331,4.027,0.168,0.232,0.178);
+  // Clamps and a swept bend under the tray at the mast.
+  for(const u of [2.814,3.723]) box(steel,x-0.034,3.317,u,0.212,0.222,0.062);
+  layer.pipe([[x-0.093,3.26,4],[x-0.093,3.26,2.714],
+    [x-0.093,3.194,2.559],[x-0.093,3.083,z],[x-0.093,1.707,z]],0.034,steel,'metal',7,10);
+  for(const y of [1.758,2.746]) collar(y,y+0.047,0.132,steel);
+  layer.box(x,1.461,z,0.294,0.518,0.286,0x646c68,'metal',0.017);
+  box(iron,x,1.463,z-0.153,0.276,0.452,0.031);
+  box(amber,x,1.449,z-0.174,0.173,0.217,0.022);
+  layer.rod([x,1.449,z-0.183],[x,1.449,z-0.224],0.062,0xcf3819,'paint',10);
+  for(const s of sides) box(steel,x,1.47+s*0.168,z-0.165,0.165,0.025,0.021);
+  for(const y of [0.753,1.045]) collar(y,y+0.114,0.099,0xffba31);
+  // Reflective tape on the two sides facing approaching traffic.
+  for(const s of sides) {
+    level.decalA('tape',new THREE.Vector3(x,0.321,z+s*0.25),new THREE.Vector3(0,0,s),
+      0.47,0.178,0,{lift:0.005,flip:s<0});
+    for(const k of sides) {
+      const stripe=(u,v,len,angle)=>layer.add(new THREE.PlaneGeometry(0.097,len)
+        .rotateX(-Math.PI/2).rotateY(angle).translate(x+u,0.024,z+v),0xe1b34e);
+      stripe(0.546*k,0.252*s,0.472,0);
+      stripe(0.273*k,0.796*s,0.69,-s*k*0.74);
     }
   }
 }

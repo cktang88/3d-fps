@@ -359,25 +359,27 @@ function apronFinish(mat) {
   mat.customProgramCacheKey=()=>cache;
   mat.onBeforeCompile=(shader,renderer)=>{
     compile.call(mat,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader.replace('float rim = smoothstep(0.46, 0.55, pf);',`
-      float apron = smoothstep(16.0,22.0,P.x)*(1.0-smoothstep(-28.0,-24.0,P.z));
+    // Modify the field before the shared soaked edge and water tests.
+    // Both thresholds belong to the weather shader.
+    shader.fragmentShader=shader.fragmentShader.replace('soak = smoothstep(',`
+      float yard = 1.0-smoothstep(.03,.09,P.y);
+      float apron = smoothstep(16.0,22.0,P.x)*(1.0-smoothstep(-28.0,-24.0,P.z))*yard;
       float lane = smoothstep(51.2,52.0,P.x)*(1.0-smoothstep(57.7,58.2,P.x))
-        * (1.0-smoothstep(10.5,11.9,abs(P.z+9.0))) * (1.0-smoothstep(.03,.09,P.y));
+        * (1.0-smoothstep(16.0,17.0,abs(P.z))) * yard;
       // The concrete overlay sits 28 mm above bare ground. Ignore that
       // small height bias in the puddle mask where the materials meet.
       pf += lane * P.y * 1.5;
       float grit = clamp(.57*n2.r+.43*n2.g,0.0,1.0);
       float raised = smoothstep(.48,.64,grit)*(apron+lane);
-      // The offset footings end on either side of a 3 m gap. Water
-      // collects outboard of the gravel seam, away from the concrete.
-      float footing = smoothstep(1.33,1.63,abs(P.z+7.5));
+      // Both breaks in the plinth interrupt the sheltered strip.
+      float footing = smoothstep(1.33,1.63,min(abs(P.z+7.5),abs(P.z-9.0)));
       float edge = lane*footing*(1.0-smoothstep(51.99,52.54+.26*(n2.g-.5),P.x));
-      pf += (apron+lane)*(.42*(.5-n2.a)+.31*(.5-n2.g))-.18*raised;
-      pf -= .52*edge + lane*(.076+.29*(n2.r-.5));
-      wet *= 1.0-.43*raised-.32*edge;
+      pf += (apron+lane)*(.09*(.5-n2.a)+.06*(.5-n2.g))-.032*raised;
+      pf -= .14*edge;
+      wet *= 1.0-.22*raised-.26*edge;
       roughnessFactor = mix(roughnessFactor, .89, edge);
-      diffuseColor.rgb *= (1.0+.44*raised)*(1.0-.64*edge);
-      float rim = smoothstep(0.46, 0.55, pf);`);
+      diffuseColor.rgb *= (1.0+.21*raised)*(1.0-.31*edge);
+      soak = smoothstep(`);
   };
 }
 
