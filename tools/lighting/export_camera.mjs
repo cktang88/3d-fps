@@ -7,9 +7,13 @@ import { dayResponse, nightResponse } from '../../src/render/CameraGrade.js';
 
 const clamp = x => Math.min(1, Math.max(0, x));
 const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+function smoothstep(low, high, value) {
+  const t = clamp((value - low) / (high - low));
+  return t * t * (3 - 2 * t);
+}
 function tone(x) {
-  const n = x * (x * (x + 3.4) + 0.14);
-  return n / (n + x * (0.30 * x + 14.1) + 5.8);
+  const n = x * (x * (x + 0.09) + 0.041);
+  return n / (n + x * (0.88 * x + 3.55) + 0.95);
 }
 
 // CPU mirror of grade() at full health. Input includes the meter exposure.
@@ -17,14 +21,15 @@ function tone(x) {
 export function develop(rgb, profile) {
   const x = rgb.map(v => Math.max(v, 0) * profile.scale);
   const l = luminance(x);
-  const f = x.map(v => tone(l + 0.68 * (v - l)));
+  const f = x.map(v => tone(l + 0.63 * (v - l)));
   const neutral = tone(l);
   const m = luminance(f);
-  const center = clamp((m + 0.36 * (neutral - m)) * profile.white);
-  const t = clamp((neutral - 0.29) / (0.97 - 0.29));
-  const chroma = 1.10 - 0.75 * t * t * (3 - 2 * t);
-  const gain = 0.36 * chroma * neutral / Math.max(l, 1e-5);
-  const d = f.map((v, i) => (0.74 * (v - m) + gain * (x[i] - l)) * profile.white);
+  const center = clamp((m + 0.45 * (neutral - m)) * profile.white);
+  const chroma = 1.10 - 0.70 * smoothstep(0.29, 0.97, neutral);
+  const gain = 0.316 * chroma * neutral / Math.max(l, 1e-5);
+  const yellow = (l - x[2]) / Math.max(l, 1e-5);
+  const weight = 1 + 0.35 * smoothstep(0.33, 0.80, yellow);
+  const d = f.map((v, i) => (0.455 * (v - m) + gain * (x[i] - l)) * weight * profile.white);
   const hi = Math.max(...d) / Math.max(1 - center, 1e-6);
   const lo = -Math.min(...d) / Math.max(center, 1e-6);
   const extent = Math.max(hi, lo);

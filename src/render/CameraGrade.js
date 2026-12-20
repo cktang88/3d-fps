@@ -1,7 +1,7 @@
 // Scale sets the exposure of a neutral patch. Tideway's lamps also reach
 // display white sooner. Keep the previous low-health color ratios.
-export const dayResponse = Object.freeze({ scale: 7.2, white: 1, fade: 0.49 / 0.83 });
-export const nightResponse = Object.freeze({ scale: 8.5, white: 1.105, fade: 0.49 });
+export const dayResponse = Object.freeze({ scale: 7.48, white: 1.04, fade: 0.49 / 0.83 });
+export const nightResponse = Object.freeze({ scale: 10.56, white: 1.064, fade: 0.49 });
 
 // Shared by the world and the output-resolution FSR viewmodel. Linear sRGB
 // in and out. The canvas pass applies the display encoding once.
@@ -14,18 +14,23 @@ vec3 grade(vec3 scene) {
   vec3 x = max(scene, 0.0) * cameraResponse.x;
   float l = dot(x, Y);
 
-  // Develop three partially coupled channels and a neutral patch of
-  // the same luminance. Zero maps to black. Bright values approach one.
-  vec4 z = vec4(mix(vec3(l), x, 0.68), l);
-  vec4 n = z * (z * (z + 3.4) + 0.14);
-  vec4 f = n / (n + z * (0.30 * z + 14.1) + 5.8);
+  // Couple the channels before the curve. The fourth component tracks
+  // neutral gray. Keep a nonzero slope near black and separate midtones.
+  vec4 z = vec4(mix(vec3(l), x, 0.63), l);
+  vec4 n = z * (z * (z + 0.09) + 0.041);
+  vec4 f = n / (n + z * (0.88 * z + 3.55) + 0.95);
 
-  // Keep some of the original color direction as bright channels roll
-  // off. This keeps red paint red and lets lamps progress toward white.
+  // Keep part of the original color direction as bright channels roll
+  // off. Let very bright lamps approach white.
   float m = dot(f.rgb, Y);
-  float center = clamp(mix(m, f.a, 0.36) * cameraResponse.y, 0.0, 1.0);
-  float chroma = 1.10 - 0.75 * smoothstep(0.29, 0.97, f.a);
-  vec3 d = 0.74 * (f.rgb - m) + (x - l) * (0.36 * chroma * f.a / max(l, 1e-5));
+  float center = clamp(mix(m, f.a, 0.45) * cameraResponse.y, 0.0, 1.0);
+  float chroma = 1.10 - 0.70 * smoothstep(0.29, 0.97, f.a);
+  vec3 d = 0.455 * (f.rgb - m) + (x - l) * (0.316 * chroma * f.a / max(l, 1e-5));
+
+  // A low blue channel relative to luminance identifies many yellows,
+  // oranges and leaf greens. Keep their color without warming gray walls.
+  float yellow = (l - x.b) / max(l, 1e-5);
+  d *= 1.0 + 0.35 * smoothstep(0.33, 0.80, yellow);
   d *= cameraResponse.y;
 
   // Compress the whole color vector into the available headroom before
