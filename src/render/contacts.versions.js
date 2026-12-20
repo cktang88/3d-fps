@@ -5,5 +5,5 @@ export default {
   keel: 'e62a0dea9ce82ad6f49f8f6d4aac06bc',
   saffron: '8a980e33a04b3111b3a7172d231a55d8',
   caldera: '3392fde1831a55e79d840faed75e3d63',
-  tideway: '339a3280ea20bde17f5e5c0e435c8a9f',
+  tideway: '6a8e36443c4e36e021e9353be204d103',
 };

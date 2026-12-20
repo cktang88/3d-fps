@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { Raycaster, Vector3 } from 'three';
 import { cameraPose } from '../../src/world/MapViews.js';
+import { nativeFrame } from './native_frame.mjs';
 import { CONTACT_WIRE } from '../../src/world/maps/TidewayStreet.js';
 import { TRAM } from '../../src/world/maps/TidewayTram.js';
 
@@ -30,6 +31,9 @@ const cameras = [
   ['caseFace', -0.81, 0.25, 16.09, -2.166, 1.67, 15.75, 85],
   ['eastCab', 24.7, 0, 21.5, 19.7, 2.6, 21.5, 67],
   ['condenser', 30.5, 0, -13.22, 32.53, 4.50, -14.82, 41],
+  ['ferryTurn', -19.55, 0, -16.32, 0, 5, -37, 95],
+  ['island', 7.84, 0.25, 15.65, 9.34, 1.27, 15.65, 66],
+  ['serviceBays', 18.82, 0.25, 15.17, 15.95, 1.61, 15.55, 86],
 ];
 
 // The physics proxies intentionally omit thin grab rails. Check the loaded
@@ -95,6 +99,16 @@ async function check(overlap) {
             `${hz} Hz walk from ${start} to ${end} stopped at ${p.toArray()}`);
           walks++;
         }
+      }
+      // The adjacent bench must leave enough room to approach
+      // the centre of either screen. Test the call point, validator
+      // and map separately. The case stands on the 1:12 ramp.
+      for (const s of [-1, 1]) {
+        const u = s < 0 ? -19.16 : 15.32;
+        bothWays([8.93 * s, 0.25, 17.46], [8.93 * s, 0.25, 15.65]);
+        bothWays([9.55 * s, 0.25, 13.66], [9.55 * s, 0.25, 14.2]);
+        bothWays([9.55 * s, 0.25, 18.2], [9.55 * s, 0.25, 16.9]);
+        bothWays([u - s * 2.63, 0.0625, 11.35], [u - s * 1.31, 0.0625, 11.35]);
       }
       const aisle = x => [x, TRAM.floor, TRAM.z];
       for (const cx of [-12.6, 12.6]) {
@@ -171,6 +185,24 @@ function checkFittings(group) {
   // Each backlit menu ends inside a narrow metal case. Beyond the
   // case the sight line reaches timber battens or the plaster lining.
   const cards = group.children.filter(m => m.material?.name === 'tideway-street-lit');
+  const prints = group.children.filter(m => m.material?.name === 'tideway-street-print');
+  const solid = detail.filter(m => ['detail-stone', 'detail-paint'].includes(m.name));
+  for (const s of [-1, 1]) {
+    // Look past the rim into the open planter. Ignore the sedges.
+    measure('casting', [s * 17.3 + 0.28, 1.13, 16.05], down, 0.13, solid);
+    measure('soil', [s * 17.3 + 0.2, 1.13, 15.35], down, 0.188, solid);
+    const u = s < 0 ? -19.16 : 15.32;
+    measure('equipment door', [u + s * 0.95, 1.63, 14.67], [-s, 0, 0], 0.233);
+    measure('map', [u - s * 1.2, 1.6825, 11.35], [s, 0, 0], 0.469, cards);
+
+    // All four panels face their own approach. Check the screen,
+    // raised keypad legends and reader from the walk's endpoint.
+    measure('ticket UI', [s * 8.93, 1.329, 15.65], [s, 0, 0], 0.396, cards);
+    measure('key 1', [s * 8.93, 1.0775, 15.65 - s * 0.07], [s, 0, 0], 0.3905, prints);
+    measure('reader', [s * 8.93, 1.041, 15.65 + s * 0.176], [s, 0, 0], 0.382, prints);
+    measure('help', [s * 9.55, 1.695, 14.2], [0, 0, 1], 0.518, prints);
+    measure('validator', [s * 9.55, 1.5, 16.9], [0, 0, -1], 0.509, cards);
+  }
   const cases = detail.filter(m => m.material.name === 'detail-powder');
   for (const [x, width, wall] of [[-10.54, 2.60, 28.17], [26.17, 3.05, 28.2]]) {
     for (const side of [-1, 1]) {
@@ -191,7 +223,8 @@ function checkFittings(group) {
 const args = process.argv.slice(2);
 if (args.includes('--check') || args.includes('--overlap')) await check(args.includes('--overlap'));
 else {
-  const poses = args.length ? args.map(name => {
+  const names=args.filter(name=>!name.startsWith('--'));
+  const poses = names.length ? names.map(name => {
     const pose = cameras.find(p => p[0] === name);
     if (!pose) throw Error('Unknown Tideway view ' + name);
     return pose;
@@ -207,5 +240,6 @@ else {
       read: '[__game.renderer.camera.position.toArray(),__game.renderer.camera.fov,__game.renderer.lastFrameCalls,__game.player.canStand(),__game.level.conditions]',
     })),
   };
+  nativeFrame(job,args);
   console.log(execFileSync(process.execPath, ['tools/qa/submit.mjs', 'graphics', JSON.stringify(job), '--nowait'], { encoding: 'utf8' }).trim());
 }

@@ -301,9 +301,8 @@ export function build(level) {
     m.customProgramCacheKey = () => 'tideway-led';
     return m;
   }
-  // Linear LED lines in aluminium channels: neutral white along the quay
-  // side, warm white on the city side. Brand colour stays in the prints.
-  const aqua = glow('tidewave', 0xdcebff), pink = glow('link', 0xffdcb8, 1.35);
+  // Neutral LED lines in the quay and shelter channels.
+  const aqua = glow('tidewave', 0xdcebff);
   const beacon = glow('beacon', 0xff2414, 2.4);
   // Waist-height guide lines are dimmer than the overhead fittings.
   const aquaLow = glow('tidewaveLow', 0xdcebff, 0.65);
@@ -762,23 +761,25 @@ export function build(level) {
   // alternation. Each gives the next stretch of platform a blind corner.
   // The south bays stop a walkway short of the cars: a platform keeps at
   // least 1.5 m clear beside a tram. The two on the tram platform are clad
-  // as a station building's side by TidewayStreet (stopBays); here they
-  // keep their collider, cap, lit band and wayfinding signs.
+  // as plant enclosures by TidewayStreet. Keep the same cover with a
+  // folded coping and leave the illuminated strips to the quay side.
   const cladBays = [];
   for (const s of sides) {
-    for (const [x, start, end, height, neon] of [
-      s < 0 ? [18.35,-15.68,-10.2,3.76,aqua] : [17.1,-13.84,-10.2,3.76,aqua],
-      [8.9, -17.94, s<0?-13.38:-14.55, 2.69, aqua],
-      s > 0 ? [15.32, 10.2, 17.86, 3.76, pink] : [19.16, 10.2, 18.65, 3.76, pink],
+    for (const [x, start, end, height] of [
+      s < 0 ? [18.35,-15.68,-10.2,3.76] : [17.1,-13.84,-10.2,3.76],
+      [8.9, -17.94, s<0?-13.38:-14.55, 2.69],
+      s > 0 ? [15.32, 10.2, 17.86, 3.76] : [19.16, 10.2, 18.65, 3.76],
     ]) {
       const u = x*s, z = (start + end)/2, depth = end - start, clad = z > 0;
-      if (clad) cladBays.push({ x: u, z0: start, z1: end });
       slab(u, z, 1.32, depth, height, navy);
-      edge(silver, u, height, z, 1.46, 0.115, depth+0.06);
-      edge(neon, u, height-0.19, z, 1.37, 0.082, depth+0.028);
-      if (!clad) edge(silver, u, 0.19, z, 1.4, 0.36, depth+0.036);
-      for (const t of sides) {
-        if (!clad) {
+      if (clad) {
+        cladBays.push({ x: u, z0: start, z1: end });
+        edge(silver, u, height, z, 1.46, 0.056, depth+0.138);
+      } else {
+        edge(silver, u, height, z, 1.46, 0.115, depth+0.06);
+        edge(aqua, u, height-0.19, z, 1.37, 0.082, depth+0.028);
+        edge(silver, u, 0.19, z, 1.4, 0.36, depth+0.036);
+        for (const t of sides) {
           edge(dark, u+t*0.678, 1.405, z, 0.064, 1.89, depth-0.59);
           edge(tint, u+t*0.714, 1.504, z, 0.043, 1.45, depth-0.9);
         }
@@ -957,7 +958,7 @@ export function build(level) {
     for (const s of sides) wipers.push(...streetcar(level, d, put, street.lit,
       { cx: s * 12.6, open: s < 0 ? [-1, 1] : [-1], number: s > 0 ? 'unit0' : 'unit1', lead: s }));
     tramStop(level, d, { paving: platform(level, 'asphalt'), forecourt: platform(level, 'forecourt'), line: gold, edgeUnits: edgeStone(level) });
-    stopBays(level, d, put, street.lit, cladBays);
+    stopBays(d, cladBays);
     hallFrontage(level, d, street, cladBays);
     litterBins(level, d, stopBins);
     stopFurniture(level, d, street, { benches: [[0, 15.24], ...sides.map(s => [s * 7.58, 14.7])], bins: stopBins, bags: stopBags, bays: cladBays, screens });

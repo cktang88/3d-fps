@@ -1251,18 +1251,17 @@ function streetAtlas() {
     rect(0, 0, 8, h, '#38433f'); rect(w - 8, 0, 8, h, '#38433f');
     age(w, h, 0.35);
   });
-  // ---- Ticket machine face, 256 x 256 ----
-  // The touch screen's ticket menu (TidewayArtwork) in a black bezel under
-  // a yellow strip. The PIN pad and reader sit below the card.
-  cell('tvm', 1792, 1152, 256, 256, (w, h) => {
-    rect(0, 0, w, h, '#2a3038');
-    rect(0, 0, w, 32, '#f2c230');
-    rect(10, 6, 20, 20, '#071c30'); text('T', 20, 17, 16, '#4bf4ed');
-    text('Tideway  ·  Tickets', 38, 17, 15, '#15181b', 'left');
-    rect(12, 40, 232, 186, '#07090b'); rect(14, 42, 228, 182, '#0f1216');
-    drawTicketScreen(ctx, 20, 48, 216, 157);
-    rect(20, 210, 216, 8, '#0b0d0f');
-    text('Card  ·  contactless  ·  coins  ↓', 128, 241, 12, '#cfd6dd', 'center', 'normal');
+  // The menu and its separate hardware share the former 256 px square.
+  cell('tvm', 1792, 1152, 256, 184, (w, h) => drawTicketScreen(ctx, 0, 0, w, h));
+  cell('tvmKeys', 1792, 1336, 86, 72, (w, h) => drawKeypad(ctx, 0, 0, w, h));
+  cell('tvmReader', 1878, 1336, 56, 72, (w, h) => drawReader(ctx, 0, 0, w, h));
+  cell('tvmCoins', 1934, 1336, 114, 38, (w, h) => {
+    rect(0, 0, w, h, '#252c30');
+    text('Coins', w / 2, h / 2, 24, '#eef1f2');
+  });
+  cell('helpFace', 1934, 1374, 114, 34, (w, h) => {
+    rect(0, 0, w, h, '#185640');
+    text('Help point', w / 2, h / 2, 18, '#f1f5f2');
   });
 
   // ---- Stickers and window notices, 128 x 128 each ----
@@ -4038,9 +4037,9 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const paint = 0x1d2b3a, [fa, fc] = span(g0, t1);
     // A small desk name above the transaction window. The ferry name
     // belongs on the terminal across the platform.
-    const plaque = lx(t1 - 1.32);
-    W.box(plaque, 3.44, 0.01, 1.42, 0.27, 0.02, paint, 'enamel', 0.003);
-    letters(W, { text: 'Tram tickets', font: 'bold PX sans-serif', cap: 0.112, face: 0xf2f0df, kind: 'enamel', side: 0x797d80 }, plaque, 3.44, 0.02, 0.005);
+    const plaque = lx((g1 + t1) / 2);
+    W.box(plaque, 3.44, 0.01, 1.114, 0.203, 0.02, paint, 'powder', 0.003);
+    letters(W, { text: 'Tram tickets', font: 'bold PX sans-serif', cap: 0.084, face: 0xf2f0df, kind: 'powder', side: 0x797d80 }, plaque, 3.44, 0.02, 0.003);
     // Office window: mullions, transom and a panelled stallriser; behind,
     // the counter and the clerk's wall.
     const og = -0.03, wk = (g1 - g0) / 3;
@@ -4079,14 +4078,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     // The ticket machine set flush into the pier, under a small canopy.
     const mu = lx((m0 + m1) / 2);
     W.box(mu, 1.2, 0.02, m1 - m0, 2.0, 0.04, 0x2a3038, 'enamel', 0.01);
-    W.card(lit, 'tvm', mu, 1.42, 0.041, 0.72, 0.72);
-    level.mesh(streetGlass(level, 'cover'), new THREE.PlaneGeometry(0.74, 0.74).translate(mu, 1.42, 0.047).applyMatrix4(W.m), { cast: false });
-    W.box(mu, 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
-    W.box(mu, 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(mu - 0.2 + j * 0.05, 0.92 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal');
-    W.box(mu, 2.28, 0.13, m1 - m0 + 0.1, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
-    drip(level, W.at(mu - (m1 - m0) / 2, 0, 0.26), W.at(mu + (m1 - m0) / 2, 0, 0.26), 2.255);
-    W.box(mu, 2.25, 0.2, m1 - m0 - 0.1, 0.01, 0.06, hdr(0xfff2dc, 2.2), 'light');
+    platformMachine(level, W, lit, print, mu, 0);
+    W.box(mu, 2.27, 0.117, 0.972, 0.038, 0.242, 0x1d2b3a, 'paint', 0.004);
+    drip(level, W.at(mu - 0.486, 0, 0.238), W.at(mu + 0.486, 0, 0.238), 2.251);
+    W.add(new THREE.PlaneGeometry(0.572, 0.038).rotateX(PI / 2).translate(mu, 2.25, 0.16), hdr(0xfff2dc, 1.65), 'light');
     // Name the street at the occupied corners, above the house doors.
     W.box(lx(du), 3.59, 0.003, 0.662, 0.342, 0.006, 0x2a2a2a, 'enamel');
     W.card(print, 'streetName', lx(du), 3.59, 0.008, 0.64, 0.32);
@@ -4586,34 +4581,166 @@ export function tramStop(level, d, { paving, forecourt, line, edgeUnits }) {
 }
 
 // ---------------------------------------------------------------------------
-// The two service bays that stand on the tram platform: navy blocks 1.32 m
-// thick running from the hall frontage toward the cars. tideway.js keeps
-// their colliders, caps and lit bands. Here they are clad
-// as the side of a station building. A dark stone plinth, bronze fluted
-// cladding streaked where the sills drip, a frosted clerestory lit from the
-// staff room inside, a drip under the cap and a timetable case at eye level.
-// The lit band under the cap wraps the end, so the fluting stops below it.
-// The end toward the cars has a help point, a camera and the downpipe.
+// Wall and island machines share the menu, payment hardware and return
+// pocket. Only the display and the small reader lamp give off light.
+// Datum is the 40 mm face of the existing cabinet in wall space.
+function platformMachine(level, W, lit, print, u, floor) {
+  const steel = 0x989c9f, black = 0x181c1d, cy = floor + 1.079;
+  W.box(u, floor + 0.926, 0.043, 0.586, 0.884, 0.01, 0x767e82, 'paint', 0.004);
+  W.box(u, cy, 0.05, 0.418, 0.306, 0.006, black, 'rubber');
+  W.frame([[0, 0], [0.021, 0], [0.021, 0.015], [0.018, 0.02], [0, 0.02], [0, 0]],
+    u, cy, 0.405, 0.295, 0.048, black, 'powder');
+  W.card(lit, 'tvm', u, cy, 0.054, 0.404, 0.294, undefined, 0.51);
+  const pane = new THREE.PlaneGeometry(0.405, 0.295).translate(u, cy, 0.059).applyMatrix4(W.m);
+  level.mesh(streetGlass(level, 'cover'), pane, { cast: false });
 
-// Fluted sheet in local space: x along, y up, flutes standing out to +z,
-// each in `steps` facets. Rain streaks darken some flutes from the top down;
-// a flat sheet (depth 0, one step) carries only the streaks.
-function flutedSheet(len, y0, y1, pitch, depth, seed, color, steps = 6) {
-  const n = max(1, round(len / pitch)), cols = n * steps, rows = [y0, y0 + (y1 - y0) * 0.55, y1], fade = [0, 0.4, 1];
-  const base = new THREE.Color(color), pos = [], col = [], idx = [];
-  for (let j = 0; j < rows.length; j++) {
-    for (let i = 0; i <= cols; i++) {
-      const s = i / cols, k = floor(min(i, cols - 1) / steps);
-      const streak = max(0, abs((sin((k + seed) * 12.9898) * 43758.5453) % 1) - 0.55) * 0.9;
-      pos.push((s - 0.5) * len, rows[j], depth * (0.5 + 0.5 * cos((2 * PI * i) / steps)));
-      base.clone().multiplyScalar(1 - streak * fade[j]).toArray(col, col.length);
+  // Metal keys have printed legends. The 4 x 4 layout follows drawKeypad.
+  W.box(u - 0.025, floor + 0.79, 0.05, 0.129, 0.109, 0.006, black, 'powder');
+  for (let i = 0; i < 16; i++) {
+    const col = i % 4, row = Math.floor(i / 4);
+    const x = u - 0.07 + col * 0.03, y = floor + 0.8275 - row * 0.025;
+    W.box(x, y, 0.056, 0.026, 0.021, 0.006, 0x65686b, 'metal');
+    W.card(print, 'tvmKeys', x, y, 0.0595, 0.026, 0.021, [col / 4 + 0.018, row / 4 + 0.018, 0.214, 0.214]);
+  }
+  W.box(u + 0.176, floor + 0.791, 0.057, 0.114, 0.146, 0.02, black, 'powder', 0.004);
+  W.card(print, 'tvmReader', u + 0.176, floor + 0.791, 0.068, 0.105, 0.137);
+  W.box(u + 0.151, floor + 0.844, 0.069, 0.007, 0.003, 0.002, new THREE.Color(0x42f59c).multiplyScalar(0.82), 'light');
+  W.box(u - 0.189, floor + 0.805, 0.052, 0.086, 0.056, 0.01, steel, 'metal');
+  W.box(u - 0.189, floor + 0.805, 0.058, 0.042, 0.005, 0.004, 0x111214, 'rubber');
+  W.card(print, 'tvmCoins', u - 0.189, floor + 0.858, 0.049, 0.078, 0.026);
+
+  W.box(u, floor + 0.6, 0.051, 0.298, 0.094, 0.008, 0x0b0c0c, 'rubber');
+  W.box(u, floor + 0.549, 0.072, 0.306, 0.008, 0.051, steel, 'stainless');
+  W.box(u, floor + 0.559, 0.095, 0.305, 0.012, 0.005, steel, 'metal');
+  for (const s of sides) W.box(u + s * 0.151, floor + 0.575, 0.071, 0.004, 0.044, 0.042, steel, 'stainless');
+}
+
+// Two narrow service enclosures project from the station. Equipment is
+// exchanged through paired leaves on the outside, away from the map and
+// help point. The opening clears the planter and lands on level paving.
+// Air enters low through the doors and exits high at the track end.
+function weatherLouvre(W, x, y, w, rows, pitch, face, coating) {
+  // Folded blades in a rebated surround. In wall space +z is out. The
+  // rear edge sits higher than the front hem so water drains outside.
+  const h = rows * pitch, outer = face + pitch * 0.78, list = [];
+  W.box(x, y, face + 0.003, w, h, 0.006, 0x1f2628, 'rubber');
+  W.frame([[0, 0], [0.027, 0], [0.027, outer - face + 0.009], [0, outer - face + 0.009], [0, 0]],
+    x, y, w, h, face, coating, 'paint');
+  const tint = k => new THREE.Color(coating).multiplyScalar(k).toArray();
+  const lip = tint(1), root = tint(0.36), fold = tint(0.66);
+  for (let i = 0; i < rows; i++) {
+    const y0 = y - h / 2 + pitch * (i + 0.1), y1 = y0 + pitch * 0.65;
+    const a = x - w / 2, b = x + w / 2, inner = face + 0.008;
+    const p = [a, y0 + 0.008, outer], q = [b, y0 + 0.008, outer];
+    list.push({ p: [p, q, [b, y1, inner], [a, y1, inner]], n: [0, 1, 1], c: [lip, lip, root, root] });
+    list.push({ p: [[a, y0, outer], [b, y0, outer], q, p], n: [0, 0, 1], c: [fold, fold, lip, lip] });
+    list.push({ p: [[a, y0, outer], [b, y0, outer], [b, y1 - 0.006, inner], [a, y1 - 0.006, inner]],
+      n: [0, -1, -1], c: [fold, fold, root, root] });
+  }
+  W.add(quads(list), 0xffffff, 'paint');
+}
+
+function equipmentDoor(W) {
+  const steel = 0x68767b, paint = 0x8a9698;
+  // The frame is set into the cladding. The two leaves meet at a narrow
+  // seal, with three exposed hinge barrels each and a single keyed latch.
+  W.box(0, 1.336, 0.014, 1.56, 2.152, 0.028, 0x212527, 'rubber');
+  W.box(0, 0.262, 0.036, 1.58, 0.023, 0.072, 0x909391, 'metal');
+  W.box(0, 2.389, 0.034, 1.58, 0.052, 0.068, steel, 'paint');
+  for (const s of sides) {
+    W.box(s * 0.765, 1.318, 0.034, 0.05, 2.09, 0.067, steel, 'paint');
+    W.box(s * 0.37, 1.319, 0.042, 0.731, 2.075, 0.03, paint, 'paint', 0.003);
+    weatherLouvre(W, s * 0.37, 0.719, 0.51, 8, 0.05, 0.057, steel);
+    for (const y of [0.485, 1.353, 2.17]) {
+      W.rod([s * 0.738, y - 0.049, 0.069], [s * 0.738, y + 0.049, 0.069], 0.011, 0xabb0b2, 'metal', 8);
     }
   }
-  for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < cols; i++) {
-    const a = j * (cols + 1) + i, b = a + 1, c = a + cols + 1, e = c + 1;
-    idx.push(a, b, c, b, e, c);
+  W.box(0.076, 1.341, 0.062, 0.055, 0.218, 0.012, 0x333738, 'powder', 0.003);
+  W.box(0.076, 1.363, 0.077, 0.026, 0.128, 0.024, 0xa6abad, 'stainless', 0.004);
+  W.rod([0.076, 1.261, 0.068], [0.076, 1.261, 0.073], 0.011, 0xb7ae90, 'metal', 8);
+  W.box(0.076, 1.261, 0.074, 0.002, 0.012, 0.002, 0x1e2021, 'rubber');
+  // A weather hood over the joint. Only its recessed underside emits.
+  W.box(0, 2.509, 0.105, 0.334, 0.074, 0.172, 0x41494a, 'paint', 0.009);
+  W.add(new THREE.PlaneGeometry(0.279, 0.078).rotateX(PI / 2).translate(0, 2.471, 0.13), new THREE.Color(0xffe6c9).multiplyScalar(3.2), 'light');
+  W.box(0, 2.472, 0.182, 0.324, 0.012, 0.014, 0x343a3b, 'paint');
+}
+
+export function stopBays(d, bays) {
+  const half = 0.66, plinth = 0.48, top = 3.732;
+  const stone = 0x494a48, folded = 0x626e72, zinc = 0x969995;
+  for (const { x: u, z0, z1 } of bays) {
+    const zc = (z0 + z1) / 2, len = z1 - z0, access = 14.41;
+    for (const t of sides) {
+      const W = wallSpace(d, u + t * half, zc, t * PI / 2);
+      const at = z => (zc - z) * t, outer = t === sign(u);
+      const panel = (a, b, y0, y1, count) => {
+        const w = (b - a) / count;
+        for (let i = 0; i < count; i++) {
+          const z = a + w * (i + 0.5), tint = 0.96 + 0.054 * sin(z * 17 + u);
+          const c = new THREE.Color(zinc).multiplyScalar(tint);
+          const edge = w / 2 - 0.006;
+          const profile = [[-edge, 0], [edge, 0], [edge, 0.018], [edge - 0.006, 0.024],
+            [0.006 - edge, 0.024], [-edge, 0.018], [-edge, 0]];
+          W.bar(profile, [at(z), y0], [at(z), y1], 0, c, 'paint');
+        }
+      };
+      // Cladding joints follow the framing. Continue the plinth over the
+      // ramp, breaking it only at the double doors on the level run.
+      const a = access - 0.79, b = access + 0.79, end = z1 - 0.02;
+      const wall = (z, z2, n) => {
+        W.box(at((z + z2) / 2), (plinth - 0.02) / 2, 0.016, z2 - z, plinth + 0.02, 0.032, stone, 'stone');
+        panel(z, z2, plinth + 0.006, 2.409, n);
+        panel(z, z2, 2.421, top, n);
+      };
+      wall(z0 + 0.004, a, 3);
+      if (outer) {
+        equipmentDoor(wallSpace(d, u + t * half, access, t * PI / 2));
+        panel(a, b, 2.421, top, 2);
+      } else {
+        wall(a, b, 2);
+      }
+      wall(b, end, 2);
+      // Top extract bank, divided at a mullion to span the two panels.
+      const w = (end - b) / 2;
+      for (const s of sides) weatherLouvre(W, at(b + w * (1 + s * 0.5)), 2.953, w - 0.163, 11, 0.075, 0.024, folded);
+      W.box(at(z0 + 0.036), 1.887, 0.025, 0.068, 3.68, 0.038, 0x787c7a, 'paint');
+      W.box(0, top - 0.024, 0.026, len - 0.004, 0.048, 0.052, folded, 'paint');
+      W.box(at(z1 + 0.002), (top - 0.02) / 2, 0.014, 0.058, top + 0.02, 0.037, folded, 'paint');
+      if (outer) {
+        // A flush, key-operated disconnect at arm height on the same
+        // approach as the service doors, beyond the planter footprint.
+        const x = at(z1 - 0.55);
+        W.box(x, 1.54, 0.029, 0.49, 0.632, 0.014, 0x374041, 'rubber');
+        W.box(x, 1.54, 0.04, 0.476, 0.617, 0.014, 0x79858a, 'paint', 0.003);
+        for (const y of [1.352, 1.728]) {
+          W.rod([x + 0.197, y, 0.047], [x + 0.197, y, 0.053], 0.013, 0xbabeb7, 'stainless', 8);
+          W.box(x + 0.197, y, 0.054, 0.002, 0.014, 0.002, 0x242424, 'rubber');
+        }
+      }
+    }
+    // Help point, camera and rainwater pipe share the short end. A shoe
+    // takes runoff proud of the plinth and the high scupper feeds the hopper.
+    const W = wallSpace(d, u, z1, 0);
+    W.box(0, (plinth - 0.02) / 2, 0.016, 1.314, plinth + 0.02, 0.032, stone, 'stone');
+    W.box(0, (top + plinth) / 2, 0.012, 1.32, top - plinth - 0.012, 0.024, zinc, 'paint');
+    W.box(0, top - 0.024, 0.027, 1.32, 0.048, 0.054, folded, 'paint');
+    W.box(0.2, 1.35, 0.05, 0.24, 0.38, 0.06, 0xc9ced1, 'stainless', 0.008);
+    W.box(0.2, 1.47, 0.081, 0.16, 0.05, 0.004, 0x1a1c1e, 'laminate');
+    W.rod([0.2, 1.36, 0.08], [0.2, 1.36, 0.095], 0.026, 0xd23a2a, 'enamel', 14);
+    W.box(0.2, 1.22, 0.081, 0.12, 0.012, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(0.36), 'light');
+    W.box(-0.27, 3.5, 0.102, 0.046, 0.05, 0.164, 0x424849, 'metal');
+    W.rod([-0.27, 3.464, 0.171], [-0.27, 3.492, 0.171], 0.071, 0xa7a6a1, 'paint', 12);
+    W.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(-0.27, 3.464, 0.171), 0x16181a, 'laminate');
+    const x = -0.54, z = 0.085, floorY = stopFloor(u + x, z1 + 0.1);
+    W.box(x, 3.609, 0.054, 0.086, 0.212, 0.078, 0x6f7b80, 'paint');
+    W.box(x, 3.43, z, 0.157, 0.173, 0.132, folded, 'paint', 0.008);
+    W.rod([x, 3.351, z], [x, floorY + 0.2, z], 0.04, folded, 'paint', 12);
+    W.pipe([[x, floorY + 0.2, z], [x, floorY + 0.08, z + 0.04], [x, floorY + 0.05, z + 0.14]], 0.04, folded, 'paint', 12, 6);
+    for (const y of [0.9, 1.9, 2.9]) {
+      W.box(x, y, 0.043, 0.041, 0.022, 0.042, folded, 'metal');
+      W.rod([x, y - 0.011, z], [x, y + 0.011, z], 0.044, 0xa2a4a2, 'metal', 10);
+    }
   }
-  return geometry(pos, idx, col);
 }
 
 // One frosted clerestory pane seen from outside, facing +z, as horizontal
@@ -4637,63 +4764,6 @@ function pane(w, lo, hi, h) {
   band(shelf, cut, glow(shelf), glow(cut));
   for (let y = cut; y < hi - 0.01; y += 0.045) band(y, min(hi, y + 0.045), 0.38, 0.22);
   return geometry(pos, idx, col);
-}
-
-export function stopBays(level, d, put, lit, bays) {
-  const half = 0.66, plinth = 0.57, sill = 2.42, head = 3.25, fascia = 3.66;
-  const bronze = 0x4f473d, steelC = 0xb9bec2, frame = 0x3b352e;
-  for (const [b, { x: u, z0, z1 }] of bays.entries()) {
-    const zc = (z0 + z1) / 2, len = z1 - z0;
-    // Boxes on a long face (t = +-1, along z) or on the end (along x).
-    const side = (t, z, y, out, l, h, dep, color, kind, r = 0) => d.box(u + t * (half + out), y, z, dep, h, l, color, kind, r);
-    const end = (x, y, out, l, h, dep, color, kind, r = 0) => d.box(x, y, z1 + out, l, h, dep, color, kind, r);
-    // Sheets stand 3 mm off the block so their troughs never touch its face.
-    const sheet = (g, t) => d.add(t ? g.rotateY((t * PI) / 2).translate(u + t * (half + 0.003), 0, zc) : g.translate(u, 0, z1 + 0.003), 0xffffff, 'metal');
-    for (const t of sides) {
-      side(t, zc, (plinth - 0.02) / 2, 0.015, len, plinth + 0.02, 0.03, 0x3a3b3c, 'stone', 0.006);
-      sheet(flutedSheet(len, plinth, sill - 0.03, 0.15, 0.022, b * 50 + t * 20, bronze), t);
-      sheet(flutedSheet(len, head + 0.03, fascia, 0.3, 0, b * 50 + t * 20 + 7, bronze, 1), t);
-      // Clerestory: a bronze frame of sill, head and mullions round frosted
-      // panes lit from inside; a blind is half down in some of them.
-      for (const y of [sill, head]) side(t, zc, y, 0.03, len - 0.1, 0.06, 0.06, frame, 'metal');
-      const panes = max(2, round((len - 0.1) / 1.25)), w = (len - 0.1) / panes;
-      for (let i = 0; i <= panes; i++) side(t, z0 + 0.05 + i * w, (sill + head) / 2, 0.03, 0.05, head - sill - 0.06, 0.06, frame, 'metal');
-      for (let i = 0; i < panes; i++) {
-        const z = z0 + 0.05 + (i + 0.5) * w, h = abs((sin((i + b * 7 + t * 3) * 78.233) * 43758.5453) % 1);
-        const g = pane(w - 0.05, sill + 0.03, head - 0.03, h).rotateY((t * PI) / 2);
-        d.add(g.translate(u + t * (half + 0.012), 0, z), 0xffffff, 'light');
-      }
-      // A drip under the cap, and road spray dried on the plinth.
-      side(t, zc, fascia + 0.035, 0.035, len, 0.015, 0.07, 0x8a9094, 'metal');
-      for (const k of [0.27, 0.73]) put('spray', u + t * (half + 0.031), 0.3, z0 + len * k, len * 0.42, 0.5, (t * PI) / 2, { mirror: t * k > 0.5 });
-      // One paper map and fare list per bay, on the face seen from
-      // the boarding line. The reverse faces the far pavement.
-      if (t === -sign(u)) {
-        const tz = z1 - 1.1, face = u + t * (half + 0.049), yaw = (t * PI) / 2;
-        side(t, tz, 1.53, 0.031, 0.83, 0.735, 0.032, steelC, 'stainless', 0.004);
-        lit('netmap', face, 1.68, tz, 0.78, 0.39, yaw, undefined, 0.65);
-        lit('fares', face, 1.33, tz, 0.29, 0.29, yaw, undefined, 0.65);
-      }
-    }
-    // The end toward the cars: plinth, fluting, a help point, a camera and
-    // the downpipe with its hopper and shoe.
-    end(u, (plinth - 0.02) / 2, 0.015, 2 * half + 0.06, plinth + 0.02, 0.03, 0x3a3b3c, 'stone', 0.006);
-    sheet(flutedSheet(2 * half, plinth, head, 0.15, 0.022, b * 50 + 3, bronze));
-    sheet(flutedSheet(2 * half, head, fascia, 0.3, 0, b * 50 + 9, bronze, 1));
-    end(u, fascia + 0.035, 0.035, 2 * half + 0.14, 0.015, 0.07, 0x8a9094, 'metal');
-    const hx = u + 0.2;
-    end(hx, 1.35, 0.05, 0.24, 0.38, 0.06, 0xc9ced1, 'stainless', 0.008);
-    end(hx, 1.47, 0.081, 0.16, 0.05, 0.004, 0x1a1c1e, 'laminate');
-    d.rod([hx, 1.36, z1 + 0.08], [hx, 1.36, z1 + 0.095], 0.026, 0xd23a2a, 'enamel', 14);
-    end(hx, 1.22, 0.081, 0.12, 0.012, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
-    end(u - 0.3, 3.5, 0.08, 0.04, 0.05, 0.16, 0x2a2d30, 'metal');
-    d.add(new THREE.SphereGeometry(0.065, 12, 6, 0, 2 * PI, PI / 2, PI / 2).translate(u - 0.3, 3.47, z1 + 0.17), 0x16181a, 'laminate');
-    const px = u - 0.56, pz = z1 + 0.07, floorY = stopFloor(px, z1 + 0.1);
-    end(px, 3.42, 0.07, 0.14, 0.16, 0.12, bronze, 'powder', 0.01);
-    d.rod([px, 3.34, pz], [px, floorY + 0.2, pz], 0.04, bronze, 'powder', 12);
-    d.pipe([[px, floorY + 0.2, pz], [px, floorY + 0.08, pz + 0.04], [px, floorY + 0.05, pz + 0.14]], 0.04, bronze, 'powder', 12, 6);
-    for (const y of [0.9, 1.9, 2.9]) end(px, y, 0.07, 0.1, 0.03, 0.1, bronze, 'powder');
-  }
 }
 
 // ---- The hall's street frontage ----
@@ -4722,7 +4792,7 @@ export function hallFrontage(level, d, { print, rooms }, bays) {
   };
   const posts = platformPosts.map(x => [x - 0.28, x + 0.28]);
   const service = bays.map(b => [b.x - 0.68, b.x + 0.68]);
-  // Solid bays back the two service rooms and the ends of the hall.
+  // Solid bays back the equipment enclosures and the ends of the hall.
   const solid = [7.9, 12.98].flatMap(u => [[u - 1.46, u + 1.46], [-u - 1.46, -u + 1.46]]);
   const door = [-gateOffset - 1.42, -gateOffset + 1.42], timetable = [-1.65, -1.19];
   const low = free([...posts, ...service, ...solid, door, timetable]);
@@ -5163,67 +5233,83 @@ function crispPacket(print, x, y, z, yaw) {
   print.shape('crisps', g.rotateY(yaw).translate(x, y, z));
 }
 
-// A precast concrete planter, long along z: battered walls of exposed
-// aggregate on a shadow-gap plinth, a weathered cap with a drip edge, rain
-// stains run down from the cap, bark over the soil and three clipped
-// evergreen mounds, with a can lost in the bark.
+// Battered precast trough on the same footprint as the platform barrier.
+// The coping is an open ring. Wet streaks run in the surface of each
+// casting from the drip edge, fading as they approach the plinth.
 function planter(d, x, y, z, seed) {
-  const taper = (w0, d0, w1, d1, h) => {
-    const g = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0.5; p.setXYZ(i, p.getX(i) * (top ? w1 : w0), p.getY(i) * h, p.getZ(i) * (top ? d1 : d0)); }
-    g.computeVertexNormals();
-    return g;
-  };
-  const stone = 0x8d8a83, cap = 0x9a978f;
-  d.add(taper(0.5, 1.4, 0.5, 1.4, 0.05).translate(x, y, z), 0x2e2d2a, 'stone');
-  d.add(taper(0.56, 1.46, 0.6, 1.5, 0.64).translate(x, y + 0.05, z), stone, 'stone');
-  d.add(taper(0.64, 1.54, 0.63, 1.53, 0.06).translate(x, y + 0.69, z), cap, 'stone');
-  d.box(x, y + 0.694, z, 0.645, 0.012, 1.545, 0x6f6c66, 'stone');
-  // Rain stains: dark runs down each face from the cap's drip.
   let r = 91 + seed * 17;
   const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 16; k++) {
-    const side = k % 4, len = 0.15 + rnd() * 0.4, t = (rnd() - 0.5) * 0.9, w = 0.015 + rnd() * 0.05;
-    const along = side < 2, f = side % 2 ? 1 : -1, yy = y + 0.69 - len / 2;
-    if (along) d.box(x + f * (0.29 + 0.02 * (yy - y) / 0.64 + 0.002), yy, z + t * 1.4, 0.002, len, w, 0x4a4842, 'stone');
-    else d.box(x + t * 0.5, yy, z + f * (0.74 + 0.02 * (yy - y) / 0.64 + 0.002), w, len, 0.002, 0x4a4842, 'stone');
-  }
-  // Bark mulch, three clipped evergreens and a lost can. Each shrub is a
-  // dark, shaded core with leaf clusters over it: small glossy leaves on
-  // short twigs, in sprays that stand proud of the clipped outline and
-  // leave gaps, lighter and yellower toward the light on top.
-  d.box(x, y + 0.68, z, 0.52, 0.02, 1.42, 0x2b1f16, 'paint');
-  for (let k = 0; k < 3; k++) {
-    const sx = x + (k - 1) * 0.03, sy = y + 0.71, sz = z + (k - 1) * 0.44, R = 0.25 + 0.03 * rnd(), Hh = 0.2 + 0.04 * rnd();
-    const core = new THREE.SphereGeometry(1, 12, 8), cp = core.attributes.position;
-    for (let i = 0; i < cp.count; i++) cp.setXYZ(i, cp.getX(i) * R * 0.82, max(cp.getY(i), -0.2) * Hh * 0.85, cp.getZ(i) * R * 0.82);
-    core.computeVertexNormals();
-    d.add(core.translate(sx, sy, sz), 0x142410, 'leaf');
-    const leaves = [];
-    for (let c = 0; c < 46; c++) {
-      // A spray: a point on the clipped dome and a few leaves round it.
-      const th = rnd() * 2 * PI, ph = Math.acos(0.15 + 0.85 * rnd()), out = 0.95 + 0.14 * rnd();
-      const cx = sin(ph) * cos(th) * R * out, cy = cos(ph) * Hh * out, cz = sin(ph) * sin(th) * R * out;
-      const top = cos(ph), tone = new THREE.Color().setHSL(0.24 + 0.05 * rnd() + 0.03 * top, 0.45 + 0.15 * rnd(), 0.13 + 0.07 * top + 0.04 * rnd());
-      for (let l = 0; l < 7; l++) {
-        const len = 0.028 + 0.016 * rnd(), wid = len * 0.48;
-        const leaf = new THREE.BufferGeometry();
-        leaf.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, wid / 2, 0.006, len * 0.45, 0, 0.004, len, -wid / 2, 0.006, len * 0.45], 3));
-        leaf.setIndex([0, 1, 2, 0, 2, 3]);
-        leaf.computeVertexNormals();
-        // Leaves fan out from the spray, tilted up toward the light.
-        const nrm = new THREE.Vector3(cx / R, cy / Hh + 0.6, cz / R).normalize();
-        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3((rnd() - 0.5), 0.3 + 0.5 * rnd(), (rnd() - 0.5)).add(nrm).normalize());
-        leaf.applyQuaternion(q).translate(cx + (rnd() - 0.5) * 0.05, cy + (rnd() - 0.5) * 0.035, cz + (rnd() - 0.5) * 0.05);
-        const col = tone.clone().offsetHSL(0, 0, (rnd() - 0.5) * 0.04), arr = [];
-        for (let v = 0; v < 4; v++) arr.push(col.r, col.g, col.b);
-        leaf.setAttribute('color', new THREE.Float32BufferAttribute(arr, 3));
-        leaves.push(leaf.toNonIndexed());
+  d.box(x, y + 0.025, z, 0.5, 0.05, 1.4, 0x393731, 'stone');
+  const stone = new THREE.Color(0x99968d), list = [];
+  for (const side of sides) for (const long of [false, true]) {
+    const n = long ? 24 : 10;
+    const sample = (i, k) => {
+      const w = 0.28 + 0.02 * k, t = 2 * i / n - 1;
+      return [long ? side * w : t * w, 0.05 + 0.63 * k, long ? t * (w + 0.45) : side * (w + 0.45)];
+    };
+    const shade = () => {
+      const wash = 0.06 + 0.36 * rnd() ** 3;
+      return [0.64 + 0.13 * rnd(), 1 - wash * 0.24, 0.96 - wash].map(k => stone.clone().multiplyScalar(k).toArray());
+    };
+    let c = shade();
+    for (let i = 0; i < n; i++) {
+      const next = shade();
+      for (const [j, lo, hi] of [[0, 0, 0.36], [1, 0.36, 1]]) {
+        list.push({ p: [sample(i, lo), sample(i + 1, lo), sample(i + 1, hi), sample(i, hi)],
+          n: long ? [side, 0, 0] : [0, 0, side], c: [c[j], next[j], next[j + 1], c[j + 1]] });
       }
+      c = next;
     }
-    d.add(mergeGeometries(leaves).translate(sx, sy, sz), 0xffffff, 'leaf');
   }
-  crushedCan(d, x + 0.15, y + 0.69, z + 0.62, 2.1 + seed, 0x1f8a4c);
+  d.add(quads(list).translate(x, y, z), 0xffffff, 'stone');
+  const lip = [[-0.042, 0.68], [0.014, 0.68], [0.02, 0.686], [0.02, 0.742], [0.012, 0.75],
+    [-0.036, 0.75], [-0.042, 0.744], [-0.042, 0.68]];
+  d.add(sweep(lip, rect(0.6, 1.5), true).rotateX(-PI / 2).translate(x, y, z), 0xaca89e, 'stone');
+  d.box(x, y + 0.667, z, 0.546, 0.05, 1.446, 0x3b2b1e, 'paint');
+
+  // Split bark. The low ridges sink into the soil at either end.
+  const chips = [];
+  for (let i = 0; i < 89; i++) {
+    const a = rnd() * PI, u = 0.462 * (rnd() - 0.5), v = 1.344 * (rnd() - 0.5), w = 0.005 + rnd() * 0.012;
+    const l = 0.009 + 0.016 * rnd(), h = 0.695 + 0.009 * rnd();
+    const c = new THREE.Color(0x69492e).multiplyScalar(0.48 + 0.64 * rnd()).toArray();
+    const p = (dx, dy, dz) => [u + dx * cos(a) - dz * sin(a), dy, v + dx * sin(a) + dz * cos(a)];
+    for (const s of sides) chips.push({ p: [p(0, h, 0), p(-l, 0.69, 0), p(0, 0.69, s * w), p(l, 0.69, 0)],
+      n: [0, 1, 0], c: [c, c, c, c] });
+  }
+  d.add(quads(chips).translate(x, y, z), 0xffffff, 'paint');
+
+  // Hardy sedges in two staggered rows, with older outer leaves bending
+  // low. Every ribbon narrows from its buried root to a free tip.
+  const pos = [], col = [], idx = [];
+  for (let j = 0; j < 13; j++) {
+    const x0 = (j % 2 ? 0.074 : -0.074) + (rnd() - 0.5) * 0.094, z0 = (j - 6) * 0.093 + (rnd() - 0.5) * 0.081;
+    const size = 0.7 + 0.41 * rnd(), wind = -0.038 + 0.036 * rnd();
+    const young = rnd() > 0.55, count = 31 + floor(25 * rnd());
+    for (let i = 0; i < count; i++) {
+      const a = rnd() * 2 * PI, twist = rnd() - 0.5, spread = sqrt(rnd()), age = spread * spread;
+      const height = size * (0.26 + 0.056 * rnd() - 0.078 * age);
+      const width = 0.003 + 0.003 * rnd(), reach = size * (0.036 + 0.156 * spread);
+      const tone = new THREE.Color(age > 0.84 && rnd() < 0.55 ? 0xa48a52 : young ? 0x98a55e : 0x647846).multiplyScalar(0.56 + 0.62 * rnd());
+      const base = pos.length / 3;
+      const section = (s, w, light) => {
+        const r = reach * (0.14 + 0.86 * s ** 1.65), b = a + twist * 1.65 * s;
+        for (const k of w ? sides : [0]) {
+          pos.push(x0 + cos(a) * r + wind * s * s - k * width * w * sin(b),
+            0.686 + height * (s - 0.42 * age * s ** 3), z0 + sin(a) * r + k * width * w * cos(b));
+          tone.clone().multiplyScalar(light).toArray(col, col.length);
+        }
+      };
+      section(0, 1, 0.24);
+      section(0.4, 0.91, 0.6);
+      section(0.78, 0.58, 1);
+      section(1, 0, 1.27);
+      for (const v of [base, base + 2]) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+      idx.push(base + 4, base + 5, base + 6);
+    }
+  }
+  d.add(geometry(pos, idx, col).translate(x, y, z), 0xffffff, 'leaf');
+  if (seed > 0) crushedCan(d, x + 0.15, y + 0.692, z + 0.616, 2.1 + seed, 0x1f8a4c);
 }
 
 // A knotted black refuse sack: a lumpy body slumped on a flat base, gathered
@@ -5399,7 +5485,7 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
 
   // The concrete road barriers standing out on the platform (tideway.js
   // keeps their colliders, 1.54 x 0.64 x 0.83 m along z) are drawn instead
-  // as precast planters of clipped evergreens, the kind set out on newer
+  // as precast sedge planters, the kind set out on newer
   // platforms, so the cover stays where it was.
   const barriers = level.propInst?.barrier;
   for (const s of sides) {
@@ -5462,36 +5548,23 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     for (const e of sides) level.mesh(screenGrime(level), new THREE.PlaneGeometry(dep - 0.06, 0.34).rotateY(e * PI / 2).translate(x + e * (w / 2 + 0.002), y - h / 2 + 0.2, z), { cast: false });
   }
 
-  // A ticket machine's face, on a plane at local z 0.04 of W: screen behind
-  // a wet glass cover, keypad, card reader with its contactless mark and
-  // lamp, coin slot and the ticket tray.
   const cover = streetGlass(level, 'cover');
-  const tvmFace = (W, y0) => {
-    W.card(lit, 'tvm', 0, y0 + 1.42, 0.041, 0.72, 0.72);
-    level.mesh(cover, new THREE.PlaneGeometry(0.74, 0.74).translate(0, y0 + 1.42, 0.047).applyMatrix4(W.m), { cast: false });
-    W.box(0, y0 + 0.62, 0.035, 0.6, 0.16, 0.03, 0x1a1e22, 'enamel', 0.006);
-    W.box(0, y0 + 0.6, 0.051, 0.4, 0.04, 0.004, 0x050607, 'laminate');
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) W.box(-0.28 + j * 0.05, y0 + 0.98 - i * 0.04, 0.046, 0.038, 0.03, 0.01, 0xb7bdc2, 'metal', 0.003);
-    W.box(0.27, y0 + 0.95, 0.05, 0.14, 0.17, 0.03, 0x15181b, 'enamel', 0.01);
-    for (let r = 1; r <= 3; r++) W.add(new THREE.TorusGeometry(0.014 * r, 0.0025, 3, 8, PI / 2).rotateZ(-PI / 4).translate(0.25, y0 + 0.95, 0.067), 0xe8eef0, 'metal');
-    W.box(0.27, y0 + 1.05, 0.066, 0.1, 0.008, 0.003, new THREE.Color(0x6fffb0).multiplyScalar(1.4), 'light');
-    W.box(0.1, y0 + 0.82, 0.045, 0.07, 0.012, 0.01, 0x050607, 'laminate');
-  };
   // Each half of the platform has one ticket machine, on its island. The
   // platform-facing side of each service bay carries the network map and
   // fares in a lit case under a hood, where people come off the forecourt.
   for (const { x: u, z0 } of bays) {
     const t = -sign(u), mz = z0 + 1.15, W = wallSpace(d, u + t * 0.69, mz, (t * PI) / 2), y0 = stopFloor(u + t * 0.7, mz);
-    W.box(0, y0 + 1.1, 0.02, 0.9, 2.2, 0.04, 0x2a3038, 'enamel', 0.01);
-    W.card(lit, 'netmap', 0, y0 + 1.62, 0.041, 0.8, 0.4, undefined, 0.85);
-    W.card(lit, 'fares', 0, y0 + 0.98, 0.041, 0.56, 0.56, undefined, 0.85);
+    W.box(0, y0 + 1.3, 0.017, 0.9, 1.4, 0.046, 0x2a3038, 'paint', 0.005);
+    W.card(lit, 'netmap', 0, y0 + 1.62, 0.041, 0.8, 0.4, undefined, 0.48);
+    W.card(lit, 'fares', 0, y0 + 0.98, 0.041, 0.56, 0.56, undefined, 0.48);
     level.mesh(cover, new THREE.PlaneGeometry(0.86, 1.32).translate(0, y0 + 1.3, 0.047).applyMatrix4(W.m), { cast: false });
-    W.box(0, y0 + 2.28, 0.13, 1.0, 0.05, 0.26, 0x1d2b3a, 'enamel', 0.01);
-    drip(level, W.at(-0.5, 0, 0.26), W.at(0.5, 0, 0.26), y0 + 2.255);
-    W.box(0, y0 + 2.25, 0.2, 0.8, 0.01, 0.06, new THREE.Color(0xfff2dc).multiplyScalar(2.2), 'light');
+    W.box(0, y0 + 2.115, 0.115, 0.98, 0.038, 0.243, 0x344044, 'paint', 0.004);
+    drip(level, W.at(-0.49, 0, 0.236), W.at(0.49, 0, 0.236), y0 + 2.096);
+    W.add(new THREE.PlaneGeometry(0.72, 0.038).rotateX(PI / 2).translate(0, y0 + 2.095, 0.161),
+      new THREE.Color(0xfff2dc).multiplyScalar(1.65), 'light');
   }
   // A ticket island on each half of the platform. The side facing the
-  // shelter carries the platform name, machine and help point. Staff
+  // shelter carries the platform name and ticket machine. Staff
   // service the equipment through the rear access panel.
   const graphite = 0x2a3038;
   for (const s of sides) for (const [ix, iz] of ticketIslands(s)) {
@@ -5501,17 +5574,21 @@ export function stopFurniture(level, d, { lit, print }, { benches, bins, bags, b
     d.box(ix, y0 + 2.68, iz, 0.45, 0.54, 1.54, 0x1d2b3a, 'powder', 0.03);
     const header = 'platform' + tramService(s).platform;
     notice(level, header, [ix + out * 0.2265, y0 + 2.68, iz], 0.94, 0.206, out * PI / 2);
-    // Recesses: the machine toward the hall, the help point toward the cars.
-    const W = wallSpace(d, ix + out * 0.17, iz - 0.33, (out * PI) / 2);
-    tvmFace(W, y0);
-    const H = wallSpace(d, ix + out * 0.17, iz + 0.42, (out * PI) / 2);
-    H.box(0, y0 + 1.45, 0.035, 0.5, 0.7, 0.03, 0xc9ced1, 'stainless', 0.01);
-    H.box(0, y0 + 1.72, 0.051, 0.46, 0.09, 0.004, 0x1f8a4c, 'enamel');
-    for (let i = 0; i < 6; i++) H.box(0, y0 + 1.58 - i * 0.02, 0.051, 0.22, 0.007, 0.004, 0x1a1c1e, 'laminate');
-    H.rod([-0.09, y0 + 1.3, 0.05], [-0.09, y0 + 1.3, 0.066], 0.03, 0x2fa35a, 'enamel', 14);
-    H.rod([0.09, y0 + 1.3, 0.05], [0.09, y0 + 1.3, 0.066], 0.034, 0xd23a2a, 'enamel', 14);
-    H.box(0, y0 + 1.16, 0.052, 0.14, 0.012, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(1.2), 'light');
-    H.card(lit, 'validator', 0, y0 + 0.95, 0.051, 0.16, 0.16);
+    // Keep the whole payment face beyond the nearest bench. A user
+    // can approach the screen straight on, with room for their feet.
+    const W = wallSpace(d, ix + out * 0.17, iz + 0.15, out * PI / 2);
+    platformMachine(level, W, lit, print, 0, y0);
+    // The help station faces the hall walkway. The short return leaves
+    // room for it to work independently of both payment and validation.
+    const H = wallSpace(d, ix, iz - 0.75, PI);
+    H.box(0, y0 + 1.262, 0.015, 0.307, 0.522, 0.032, 0xb7bdbd, 'paint', 0.006);
+    H.card(print, 'helpFace', 0, y0 + 1.445, 0.032, 0.228, 0.068);
+    for (let i = 0; i < 5; i++) H.box(0, y0 + 1.353 - i * 0.014, 0.032, 0.114, 0.005, 0.004, 0x16191b, 'rubber');
+    for (const k of sides) {
+      H.rod([k * 0.067, y0 + 1.18, 0.031], [k * 0.067, y0 + 1.18, 0.045], 0.026,
+        k < 0 ? 0x2f9a57 : 0xb63728, 'enamel', 12);
+    }
+    H.box(0, y0 + 1.075, 0.032, 0.044, 0.006, 0.004, new THREE.Color(0x6fffb0).multiplyScalar(0.45), 'light');
     // Card reader on the end toward the cars.
     const ez = iz + 0.77;
     d.box(ix, y0 + 1.2, ez + 0.06, 0.12, 0.34, 0.12, 0xf2c230, 'powder', 0.015);

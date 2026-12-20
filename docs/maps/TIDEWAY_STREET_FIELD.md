@@ -43,6 +43,69 @@ recognisable packets. The closed booth borrowed its bookcase from the
 flats above the shops. Those two views prompted a second pass at the
 checkout and the ticket office.
 
+## The tram platform and service enclosures
+
+Two narrow wings carry equipment between the hall and the trams. The first
+1920 × 1080 `tram` frame showed a bright clerestory above a near-black wall.
+Its 1.32 m wide enclosure had no visible service door. The panel at
+(1092, 284)–(1189, 380) measured 220 median display luma, with a standard
+deviation of 4.4. The wall at (711, 470)–(1870, 759) measured 14, with a
+standard deviation of 3.5. The planted trough looked sealed because its
+solid lid stood 60 mm above the soil.
+
+- [x] Fit locked paired doors on the outer face, away from passengers
+  reading the map. Both 731 mm leaves open toward level paving. At
+  z 15.20 the jamb clears the nearest trough end at z 15.28 by 80 mm.
+  The service doors are fixed scenery. The working public exits remain
+  in the hall.
+- [x] Give incoming air low grilles, warm air a high outlet, and water a
+  pitched path over folded blades into the street. At the roof, the
+  scupper feeds a hopper and a clipped pipe with a shoe. A hood lights
+  the lock from below its lip. These small sources share existing batches.
+- [x] Keep a single fare and network case on each arrival ramp. The
+  duplicate at the far end of each wing and the continuous bands of light
+  are gone. The ticket office plaque now sits over the serving aperture
+  on a satin backing. Check the reader and lettering for glare in the
+  next night capture.
+- [x] Leave an opening of 516 × 1416 mm in the coping, down to bark
+  58 mm below the rim. The roots of the sedges enter the substrate.
+  Staining follows the tapered faces of the concrete. Each trough keeps
+  its original cover footprint.
+- [x] Move the machine screen from z 15.17 to 15.65 on the same island.
+  A standing player could only approach straight on beyond z 15.30,
+  past the bench. The 404 × 294 mm screen has a separate wet cover.
+  Sixteen raised keys carry the same legends as the hall machines.
+  Approach the help point from the hall and the validator from the track.
+  The machines show the service and payment controls as scenery.
+
+The installed [Metador door](https://www.metador.com/steel-doors/steel-louvred-doors/)
+and [Lang+Fulton façade](https://langandfulton.co.uk/architectural-grating-louvres/louvre-facades-screens/)
+show the depth of a framed bank of louvres, clear thresholds and
+horizontal folded edges. [Gilberts](https://gilbertsblackpool.com/architectural-and-external-louvres/)
+lists both 50 and 75 mm pitches, used here on the doors and high outlets
+respectively. At [Edinburgh Trams](https://www.iotagarden.com/projects/edinburgh-trams)
+and [Latimer Road](https://www.iotagarden.com/projects/latimer-road-underground-station-london-w10),
+plantings read as a continuous bed with a few distinct crowns. The
+[South Oxhey station planters](https://www.iotagarden.com/projects/south-oxhey-station-square-herts-wd19-2)
+are 720 mm tall. Tideway uses 750 mm precast troughs in the existing space.
+
+Direct counts for the two enclosures and planters together went from
+16,062 to 14,338 detail triangles before culling. This excludes ticket
+machines, atlas cards and the main level shell. An isolated geometric
+projection at 864 × 486 from `tram` put 10.83% of the picture on
+self-lit bay surfaces before the change and 0.0055% afterward. That
+measures projected area. The game also renders reflected and scattered
+light, rain, exposure and occlusion by the tram. Recheck the full scene
+from the opposite track on foot and at reading distance.
+
+Run `node tools/qa/tideway_harbour.mjs --check` to test the approaches,
+service panels and planter opening. For a closer look use
+`node tools/qa/tideway_harbour.mjs serviceBays island ticketDesk --native=1080`.
+The default `tram` view starts at (20, 0.27, 16). Look left along the
+cars after inspecting the planter, then back toward the fare case.
+The arithmetic uses display luma 0.2126 R + 0.7152 G + 0.0722 B with
+8-bit sRGB components.
+
 ## Photographic checks
 
 | Evidence | What to look for on the walk |
