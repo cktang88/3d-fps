@@ -16,6 +16,8 @@ The two service lanes meet the loading yard. The west roof has openings over the
 | Parcel entrance | Repair shop |
 | [![Dispatch entrance at standing height](depot/dispatch.webp)](depot/dispatch.webp) | [![Repair bay and lit work floor](depot/repair.webp)](depot/repair.webp) |
 
+Look past the pipe bridge from the receiving yard. [The elevated tank](depot/tankGround.webp) sits on a flared concrete pedestal. Across the yard, [the grain conveyors](depot/grainBridge.webp) run down to the two outer bins.
+
 [Enter the warehouse](warehouse.jpg) · [Climb to the catwalk](catwalk.jpg) · [Take the bridge](sun.jpg) · [Cross the control zone](courtyard.jpg) · [Take cover](action.jpg) · [Approach the container stack](containers.jpg)
 
 ## Orchard
@@ -94,6 +96,7 @@ In a second terminal, submit the desired jobs. Both commands accept a map name. 
 node tools/qa/map_photo.mjs keel --study --native=1080 --camera=action
 node tools/qa/map_photo.mjs keel --joins icegate bluepass eastice northface --native=1080 --camera=action
 node tools/qa/readme_views.mjs depot
+node tools/qa/map_photo.mjs depot --joins tankGround grainBridge --native=1080 --camera=action
 node tools/qa/readme_views.mjs tideway --fast-render
 node tools/qa/traverse.mjs cooperage --quality=2 --width=1280 --camera=action
 node tools/qa/traverse.mjs range --quality=2 --width=1280 --camera=action
