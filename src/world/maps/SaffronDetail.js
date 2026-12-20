@@ -353,33 +353,26 @@ function dome(d) {
 // A hood moulding protects the recessed fanlight above each shutter.
 export function fanlight(d,x,y,z,yaw,scale=1) {
   const face = (g,c,kind='stone') => d.add(g.scale(scale,scale,scale).rotateY(yaw).translate(x,y+1.115*scale,z),c,kind);
-  const r=0.658;
-  face(new THREE.CircleGeometry(r,13,0,pi).translate(0,0,0.036),lapis,'glass');
-  face(new THREE.TorusGeometry(r+0.038,0.082,5,14,pi).translate(0,0,0.085),ivory);
+  const r=.621;
+  face(new THREE.CircleGeometry(r,22,0,pi).translate(0,0,.024),0x34372f,'glass');
+  face(new THREE.TorusGeometry(r+.023,.041,6,22,pi).translate(0,0,.046),ivory);
   for(let i=1;i<6;i++) {
     const a=i*pi/6;
-    face(new THREE.BoxGeometry(r-0.09,0.034,0.046).translate((r+0.09)*0.5,0,0.079).rotateZ(a),brass,'metal');
+    face(new THREE.BoxGeometry(r-.037,.016,.021).translate((r+.037)*.5,0,.052).rotateZ(a),0x493b2e,'metal');
   }
-  face(new THREE.BoxGeometry(0.171,0.216,0.201).translate(0,r+0.036,0.073),umber);
-  face(new THREE.CircleGeometry(0.155,8,0,pi).translate(0,0,0.112),brass,'metal');
+  face(new THREE.BoxGeometry(.098,.119,.109).translate(0,r+.023,.041),umber);
+  face(new THREE.CircleGeometry(.056,12,0,pi).translate(0,0,.069),0x443933,'metal');
 }
 
 export function bellTower(d) {
   dome(d);
-  // Turned limestone rosette over the entrance. Radial bronze tracery
-  // catches the light independently of the recessed blue glass.
+  // A deep round stair light under the belfry. The stone rebate sheds
+  // rain in front of the iron grille, with the glazing at the inner edge.
   const front = (g,c,kind='stone') => d.add(g.translate(0,4.87,-7.2),c,kind);
-  front(new THREE.CircleGeometry(1.16,28).translate(0,0,0.029),lapis,'glass');
-  for(const [r,rim,color] of [[1.18,0.087,ivory],[1.05,0.027,brass],[0.31,0.039,ivory]]) {
-    front(new THREE.TorusGeometry(r,rim,5,28).translate(0,0,0.114),color);
-  }
-  for(let i=0;i<12;i++) {
-    const a = pi*i/6;
-    const rose = new THREE.TorusGeometry(0.339,0.032,4,10);
-    front(rose.scale(1,0.435,1).translate(0.68,0,0.126).rotateZ(a),brass,'metal');
-    front(new THREE.BoxGeometry(0.23,0.139,0.211).translate(1.21,0,0.04).rotateZ(a),ivory);
-  }
-  front(new THREE.SphereGeometry(0.218,12,7).translate(0,0,0.074),brass,'metal');
+  const rebate=[[.711,-.026],[.711,.038],[.694,.06],[.66,.06],[.658,.041],
+    [.611,.041],[.604,.052],[.58,.052],[.556,.027],[.55,-.283],[.517,-.293],[.517,-.327]];
+  front(new THREE.LatheGeometry(rebate.map(([r,z])=>new THREE.Vector2(r,z)),40)
+    .rotateX(pi/2),ivory);
   for (const s of sides) {
     // Hooded corner corbels and staggered teeth below the bell chamber.
     for (let j=-6;j<=6;j++) {

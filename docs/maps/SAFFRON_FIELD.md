@@ -4,9 +4,15 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
-Start with [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+Start with [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
 
 ## Checklist
+
+- [x] Compare the same 4K covered stall lamp after the lighting revision. Measure the diffuser, its surround and a nearby patch of plaster.
+- [x] Review the shutters, store lofts, gallery links and tower from the street against inhabited Sicilian frontages. Remove balconies and windows without space for a room.
+- [x] Fit a room behind each exposed sash and glazed shop door, a stair behind the round opening and a landing or plausible floor line for every balcony.
+- [x] Check folded leaf clearance, flower boxes, shelf support, sales aisles, room depth, breakable glazing, edges and center rails. Compare static cost and standing camera access.
+- [ ] Revisit the new windows and stair in native daylight and in motion once the updated lighting and visibility data are ready. Check glass highlights, visibility through linen and shimmer at the high shutters.
 
 - [x] Compare preserve shoulders, lids, syrup and rind with close Italian and market photographs. Check the wall clearance at every ring of the filling.
 - [x] Check the palm's soil line against photographs of the root crown. Preserve the coping height and all 189 flower stems.
@@ -67,6 +73,45 @@ Start with [the street changes](#what-remains-on-the-streets), [the standing ret
 - [x] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
 
+## Upper rooms and shop glazing
+
+### Reading a house from the pavement
+
+A repeated shutter had become a weak indication of where anybody could live. At the pottery gates the proposed houses were only 640 mm thick. A store band 1.60 m deep had domestic balconies over the delivery shutters. The arcade links had repeated sets of windows on opposite sides of a 1.90 m corridor. Removing the unsupported or redundant sets eliminates 18 of the 190 window pairs and three balconies. Four fixed 889 × 444 mm timber grilles now ventilate the stores above their loading bays. The two missing balcony drapes account for the change from 111 hanging textiles to 109. The 15 home doors and 12 delivery shutters retain their original uses.
+
+On the red pair in [Ballarò](https://commons.wikimedia.org/wiki/File:Ballar%C3%B2%2C_gente_en_el_mercado%2C_Palermo%2C_Sicilia%2C_Italia%2C_2015.JPG), about 17 blades fit in 76 pixels. The nearby guard is about 75 pixels high. Taking the guard as 1 m gives roughly 60 mm between blades. The metal grille on the double door in [Stone Alley 03](https://polyhaven.com/a/stone_alley_03) has 24–26 lines in 155 pixels against an estimated 1.4 m door width of 350 pixels, about 24–26 mm pitch. The two sections serve different purposes. These are estimates from oblique photographs. They helped set the size of the fittings and distinguish a ventilated store from a home.
+
+| Part | Construction and use |
+| --- | --- |
+| Domestic shutters | 143 pairs closed, 14 with one leaf tied back, 15 with both leaves folded against the wall. A folded leaf needs room beyond its jamb. Near the street and raised walk each blade has a turned lip and about 52 mm pitch. High leaves use a mipmapped image of 24 or 36 blades with the same frame width. Paint matches within a pair. |
+| Upper floors | Ordinary upper windows measure 0.80 × 1.35 m with an 800 mm sill above the inferred floor. Doors to the 19 balconies measure 1.08 × 1.94 m. The raised walk has a separate floor line. The two fruit shops each keep one flower box. Even the highest plant tip clears the swinging shutter by 53 mm. |
+| Inhabited rooms | Behind the 44 exposed sashes, 29 real recesses have a 273 mm wall return, plaster sides, back wall, floor, ceiling and gathered linen on a rod. Each room spans 2.32 m and reaches 1.93 m in from the outside face. The curtain and closing wall prevent a false view through the block at grazing angles. |
+| Public shops | [Palermo Sidewalk](https://polyhaven.com/a/palermo_sidewalk) shows the distinction between a shuttered dwelling and a glazed business. All 11 merchant entries have separate upper panes, timber lower panels and paired pulls. The 2.32 × 2.86 m sales rooms have a short counter with 1.02 m beside it and 0.90 m behind it, shelves, stock appropriate to the trade and a staff door. These visual rooms keep their original solid player boundary. |
+
+### Where the stair goes
+
+The small circles at [Piazza Pretoria](https://commons.wikimedia.org/wiki/File:Palermo-Piazza-Pretoria-bjs2007-02.jpg) measure roughly 50 pixels across beside a 50 × 120 pixel window. The 2.65 m brass-ticked rose on the bell tower had filled half its face. Its replacement is a 1.42 m limestone surround with a 1.15 m opening lighting a stair. Four individually glazed lights sit 322 mm inside the wall. Iron fills the corners around the panes. Behind them five returning flights of eleven 182 mm risers with 265 mm treads reach the bell level at 10.09 m. Entry is under the second run. The dividing wall and landings carry the flights in a 4.40 × 2.74 m shaft.
+
+For the private homes, a plan check fitted a stair envelope around the visible rooms at each of 47 upper storey sites. A 1.91 m wide return fitted in 43. Two shallow houses had space for a straight flight 0.91 m wide. The other two are galleries over the arcades and connect to the buildings at their ends. The check used the private stair proportions in [DM 236/1989 §8.1.10](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm), allowing at least 800 mm width and 250 mm going and aiming for a going plus two rises of 630 mm. Only the visible tower stair is modeled. The footprint check leaves headroom, access on every landing and structural design unverified.
+
+### Sightlines, collision and cost
+
+- The shop leaves have 44 panes, exposed sashes 132 and stair light four. Each has its own break boundary and all use one thin glass material. The face of each house is cut only where the room is exposed. The solid navigation hull remains intact. No pane admits a standing or vaulting player.
+- All 19 checks in `node --test tools/qa/saffron_trade.test.mjs` passed. The tests include the folded shutters, 66 views through shop and window lights, the deep stair reveal, one broken shop light and the four broken tower panes. A separate geometry check cast 44,361 rays through 40 rectangular openings and the circular stair opening, including oblique views. Every ray reached an opaque surface.
+- The offline player and ballistics fixture shattered, opened to sight and reset all 180 panes individually. Each shot stopped inside its room. From 620 mm in front of the lower western shop pane, the stop is 3.472 m away at Z = −9.36 m. At the upper window on the same street the stop is 2.389 m away at Z = −8.43 m. All 1,440 probes 12 and 21 mm outside the four pane edges stayed blocked. The crossbar and filled corners of the round surround still block sight after breaking all four panes. A synthetic ray starting inside the sealed collision hull remains blocked in reverse. A player cannot stand there.
+- In the same headless fixture the direct level meshes went from 55 to 56, indexed triangles from 393,022 to 387,636 and geometry buffers from 20,376,168 to 20,019,956 bytes. The generated 256 × 512 RGBA shutter texture needs about 683 KiB with mipmaps. The navigation signature stayed `f02624ed`. These counts exclude native renderer passes. The software comparison established scale and alignment. Glare, curtain shading and distant blade stability still need a native retake.
+
+These views use feet and target coordinates in metres. All passed the player standing check with a nearest navigation point within 0.01 mm horizontally. Use the name `stairLight` for the tight tower view to distinguish it from the earlier walk to the cistern.
+
+| Camera | Feet XYZ | Target XYZ | Horizontal FOV |
+| --- | --- | --- | --- |
+| westFruit | −16.87, 0, −2.31 | −18.18, 2.18, −6.32 | 89° |
+| entry | −17.98, 0, −5.18 | −18.06, 1.578, −6.50 | 76° |
+| near | −19.63, 0, −5.20 | −20.38, 2.195, −6.50 | 76° |
+| cisternRow | −9.63, 2.80, −20.88 | −3.95, 6.75, −24.50 | 93° |
+| stairLight | −0.56, 0, 0.21 | 0, 4.87, −7.20 | 29° |
+| iron | 3.10, 0, −3.80 | 0, 5.02, −7.20 | 40° |
+
 ## What remains on the streets
 
 Stand at the gates and follow the open arch and the succession of stalls. On the silk side a projecting awning and the hanging stock distinguish the shop. At the stair the pitchers and the tap give the landing a reason to be there. Removing the trade names, arrows and frames left these objects in view. The tower doors now have two ring knockers in place of a large emblem. The ceramic orange disappeared from both sides of the arch.
@@ -75,7 +120,7 @@ Only two signs serve the public beyond house numbers and the labels and prices o
 
 At the pottery corner, from (−28.22, 1.67, −4.10), the street name subtends 10.74°. From the long `pottery` view it subtends just 0.76° at a grazing angle. At (0, 4.47, −22.6) the water warning subtends 6.35°. The frontage test traces rays to both printed faces from these readers. From the closer 77° `waterTap` view the warning projects to 79 pixels across a 1088-pixel frame.
 
-* **Balconies.** In [DM 236/1989, §8.1.8](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm), a balcony guard is at least 1 m high and excludes a sphere 100 mm in diameter. This modern comparison helped size the ironwork. The 22 balcony guards reach 1 m above the slab, with 12 mm bars, 22 mm posts and 42 × 30 mm rails. Maximum clear gaps measure 94.7 mm across the front and 92.5 mm at the ends. Door knobs are 48 mm across. The stone doorsteps rise 56 mm. The shutter relief is 62% of its earlier depth.
+* **Balconies.** In [DM 236/1989, §8.1.8](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm), a balcony guard is at least 1 m high and excludes a sphere 100 mm in diameter. This modern comparison helped size the ironwork. The 19 remaining balcony guards reach 1 m above the slab, with 12 mm bars, 22 mm posts and 42 × 30 mm rails. Maximum clear gaps measure 94.7 mm across the front and 92.5 mm at the ends. Door knobs are 48 mm across. The stone doorsteps rise 56 mm. The earlier relief was replaced by louvres and painted board shutters.
 * **Lights and lines.** The two cage sizes now match the 220 × 310 and 230 × 380 mm examples below. A suspension rod measures 8 mm across, a cage strip 5 mm. The drying lines, service cables and festival strings shrank from 32, 46 and 34 mm to 6, 10 and 5 mm. The 30 remaining flags hang over the market. They measure 144 mm across and 204–236 mm down.
 * **Stalls.** Citrus posts measure 58 mm square. Textile posts measure 62 × 71 mm. The loose edge drops 148 mm, without a row of tassels. Two subtly striped cloths alternate with two plain cloths. Stripes measure about 120 mm on a 4 m span.
 * **Water.** Downpipes measure 80 mm across with 22 mm retaining collars and brackets that reach the wall. The tap body measures 30 mm across, the handle 88 mm end to end.
@@ -262,7 +307,11 @@ Compare equal-size crops in the two 1080p builds. At `seedling` the raised bank 
 
 At `waterTap` the four fasteners and both lines of the small Italian warning resolve against the stone. The handle spans about 131 pixels and the printed face about 278. The stone texture softens at this distance. A dark band below the basin initially looked like a gap. Downward rays from 3.96 m at twelve positions, including both front corners, found the limestone cap at 3.735 m. The basin slab begins at 3.7315 m, bedding it 3.5 mm into the cap. A probe beginning at 3.73 m starts inside the limestone and finds the plaster beneath it, giving a false indication of separation.
 
-The 4K `grove` also shows the shutter catch, stacked slats and the rail carrying the cloth. The ends of the rolls look like solid polygons. The lamp under the awning clips to white on all three channels in 3,060 of 3,740 pixels at (1736, 289, 55, 68). The nearby wall at (1980, 314, 120, 116) has median luma 236 with no all-white pixels. The slanting brace appears to end abruptly against the bright plaster. Rays at heights 2.476 and 2.816 m reached the wall faces at X = ±16.49 m, within 0.001 mm of the intended mount on both sides of town.
+The earlier 4K `grove` (`1797752404400`) also shows the shutter catch, stacked slats and the rail carrying the cloth. The ends of the rolls look like solid polygons. The lamp under the awning clips to white on all three channels in 3,060 of 3,740 pixels at (1736, 289, 55, 68). The nearby wall at (1980, 314, 120, 116) has median luma 236 with no all-white pixels. The slanting brace appears to end abruptly against the bright plaster. Rays at heights 2.476 and 2.816 m reached the wall faces at X = ±16.49 m, within 0.001 mm of the intended mount on both sides of town.
+
+In the matching 3840 × 2160 Mirrorless retake `1797758958964`, before the residential window work, all 3,060 fully clipped pixels in the lamp sample have recovered. Median RGB changed from 255/255/255 to 250/232/214. The hood, ribs and warm pane gradient are clear. The same plaster sample changed from median luma 235.5 to 236.0. The 26 × 26 pixel patch at (1737, 367) on the bottom metal cap still has 58 fully white pixels. The hanging rolls remain visibly faceted.
+
+A 57 × 12 strip across the lamp at (1734, 331) had 77.2% pure white before and zero after. Median linear luminance in the inner 60% of the strip was 1.000 and then 0.907. In a band 5–30% of a lamp width outside the left edge, the excess over the nearby wood at 45–72% of a width fell from 0.347 to 0.174 of the center excess. This comparison includes light on the wood. It measures the visible result across builds and cannot isolate a shader coefficient. The distinct frame of the [Palermo pair](https://commons.wikimedia.org/wiki/File:Palermo-Sicily-Italy_-_Creative_Commons_by_gnuckx_(3491673005).jpg) is a useful daylight reference even though reflections may account for much of the brightness in that photograph.
 
 ### Cost and placement
 

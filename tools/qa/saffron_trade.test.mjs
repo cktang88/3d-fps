@@ -4,6 +4,7 @@ import { Box3, FrontSide, Mesh, Raycaster, ShaderLib, Vector3 } from 'three';
 import { MOVE, Player } from '../../src/game/Player.js';
 import { underRoof } from '../../src/world/ambience/PlaceAudio.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
+import { GlassBreak } from '../../src/world/GlassBreak.js';
 import { Level } from '../../src/world/Level.js';
 import { produce } from '../../src/world/maps/SaffronDetail.js';
 import { citrusFront } from '../../src/world/maps/SaffronFronts.js';
@@ -150,7 +151,7 @@ test('case floors, lid boards, jars and scale feet bear on solid supports', () =
 });
 
 test('Saffron market access, sightlines and support', async t => {
-  const surrounds = [], thresholds = [], hangers = [], globes = [], hoods = [];
+  const surrounds = [], glazing = [], vines = [], thresholds = [], hangers = [], globes = [], hoods = [];
   const boards = [], plaques = [], rugs = [], mounts = [], pegs = [], guards = [], bars = [];
   const beds = [], mounds = [], stems = [], tips = [], heads = [], trunks = [];
   let preserves=0;
@@ -164,6 +165,15 @@ test('Saffron market access, sightlines and support', async t => {
   const mesh = Level.prototype.mesh;
   t.mock.method(Level.prototype,'mesh',function (m,g,...rest) {
     const name = typeof m==='string'?m:m?.name;
+    if (name==='bougainvillea') {
+      g.computeBoundingBox();
+      vines.push(g.boundingBox.clone());
+    }
+    if (name==='saffronGlazing' && g.type==='PlaneGeometry') {
+      g.computeBoundingBox();
+      glazing.push({center:g.boundingBox.getCenter(new Vector3()),
+        normal:new Vector3().fromBufferAttribute(g.attributes.normal,0),width:g.parameters.width,height:g.parameters.height});
+    }
     if (name==='prices') {
       // Only the preserves should receive the edge transmission term.
       const gel=g.type==='LatheGeometry', {uv}=g.attributes;
@@ -221,9 +231,12 @@ test('Saffron market access, sightlines and support', async t => {
   t.mock.method(Level.prototype,'box',function (...args) {
     const [mat,x,y,z,w,h,d,options] = args;
     if (mat==='ground' && y>0) beds.push({x,z,w,d,top:y+h/2});
-    const scale=h/2.12;
-    if (mat==='limestone' && Math.abs(w-1.48*scale)<1e-6 && Math.abs(d-.12*.62*scale)<1e-6)
-      surrounds.push({x,y,z,yaw:options.rot,scale});
+    // The lintel remains in place whether the shutters are tied back or shut.
+    const scale=h/.078;
+    if (mat==='limestone' && Math.abs(w-1.475*scale)<1e-6 && Math.abs(d-.246*.62*scale)<1e-6) {
+      const yaw=options.rot, v=.107*.62*scale;
+      surrounds.push({x:x-Math.sin(yaw)*v,y:y-1.045*scale,z:z-Math.cos(yaw)*v,yaw,scale});
+    }
     const g=original.apply(this,args);
     if (options?.render!==false && ['woodDark','celadon','metalDark'].includes(mat)) {
       g.computeBoundingBox();
@@ -275,7 +288,8 @@ test('Saffron market access, sightlines and support', async t => {
       assert(mounts.some(b=>b.distanceToPoint(p)<.003),'unbacked notice at '+p.toArray());
   });
   await t.test('each textile meets its rail or the two pegs on a drying line', () => {
-    assert.equal(rugs.length,111);
+    // Two former loft balconies carried drapes. Neither belongs on the store vents.
+    assert.equal(rugs.length,109);
     for (const {width,height} of rugs) assert(width<=1.2 && height<=2);
     let onLine=0;
     for (const {top} of rugs) {
@@ -476,7 +490,8 @@ test('Saffron market access, sightlines and support', async t => {
     printedFace([-28.22,1.67,-4.1],[-29.834,2.68,-4.69]);
   });
   await t.test('slender ironwork closes all three open edges of each balcony', () => {
-    assert.equal(guards.length,22);
+    assert.equal(guards.length,19);
+    assert(!guards.some(g=>Math.abs(Math.abs(g.x)-33.62)<.01),'a loading loft has a balcony');
     for (const {x,y,z,yaw} of guards) {
       const s=Math.sin(yaw), c=Math.cos(yaw);
       const near=bars.filter(b=>Math.abs(b.y-b.h/2-y)<.003).map(b=>({
@@ -548,8 +563,13 @@ test('Saffron market access, sightlines and support', async t => {
     }
   });
   await t.test('window corners have backing and clear the adjoining roofs', () => {
-    assert.equal(surrounds.length,190);
-    assert(surrounds.every(({scale})=>Math.abs(scale-.84)<1e-6 || scale===1));
+    assert.equal(surrounds.length,172);
+    for (const {x,y,z} of surrounds) {
+      assert(Math.abs(Math.abs(x)-36.79)>.01,'window in a gate return');
+      if (Math.abs(Math.abs(x)-34.2)<.01) assert(y<3.5,'window over a loading shutter');
+      if (Math.abs(Math.abs(x)-13.5)<.01 && Math.abs(z)<6) assert(y<4.8,'two-sided upper passage');
+    }
+    assert(surrounds.every(({scale})=>Math.abs(scale-.84)<1e-6 || Math.abs(scale-.74)<1e-6 || scale===1));
     for (const {x,y,z,yaw,scale} of surrounds) {
       const sin = Math.sin(yaw), cos = Math.cos(yaw);
       const point = (u,h,v) => new Vector3(x+u*cos+v*sin,y+h,z+v*cos-u*sin);
@@ -559,6 +579,77 @@ test('Saffron market access, sightlines and support', async t => {
         assert(!solid(p),'window inside building at '+p.toArray());
       }
     }
+  });
+  await t.test('the fruit seller can swing each shutter over its trough', () => {
+    for (const side of [-1,1]) {
+      const {windows}=citrusFront(side);
+      for (const [i,x] of windows.entries()) {
+        const flowers=vines.filter(b=>b.max.z< -5.75 && b.min.z> -6.36 &&
+          b.max.y<2.4 && b.min.x<x+.62 && b.max.x>x-.62);
+        const folded=(side<0)===(i===0);
+        assert.equal(flowers.length,folded?0:4);
+        const window=surrounds.find(w=>Math.abs(w.x-x)<.01 && Math.abs(w.z+6.5)<.01 && w.y<3);
+        const bottom=window.y-.914*window.scale;
+        for (const flower of flowers) assert(bottom-flower.max.y>.05,'leaves foul a shutter at '+x);
+      }
+    }
+  });
+  await t.test('shop doors and casements reveal sealed rooms through separate lights', () => {
+    const [batch,...others]=level.group.children.filter(o=>o.material?.name==='saffronGlazing');
+    assert(batch && !others.length && batch.material.transparent && !batch.material.transmission);
+    assert(batch.userData.treatAsOpaque && !batch.castShadow && !batch.material.depthWrite);
+    const stairs=glazing.filter(g=>g.width===.329);
+    assert.equal(stairs.length,4);
+    const windows=glazing.filter(g=>g.width!==.49 && g.width!==.329);
+    assert.equal(glazing.length-windows.length-stairs.length,11*4,'shop lights');
+    assert.equal(windows.length,44*3,'exposed casement leaves');
+    let tested=0;
+    for (const {center,normal,width,height} of glazing) {
+      if (width===.329) continue;
+      const shop=width===.49;
+      // Sample the middle light of each exposed sash and the larger
+      // lower light of each shop leaf. Keep the rays between the rails.
+      if (shop && height<.6) continue;
+      if (!shop && !windows.some(other=>other.center.x===center.x && other.center.z===center.z &&
+        other.center.y<center.y && other.height<height)) continue;
+      tested++;
+      const across=new Vector3(normal.z,0,-normal.x);
+      const at=(u,v)=>center.clone().addScaledVector(across,u).addScaledVector(normal,v);
+      assert(solid(at(0,-.42)),'walkable space through a closed pane');
+      const hit=sightline(at(0,.24).toArray(),at(0,-3.03).toArray());
+      assert(hit && hit.distance>.24+(shop ? .93 : .14),'missing depth at '+center.toArray());
+      if (shop) assert(sightline(at(-.136,.24).toArray(),at(1.71,-3.03).toArray()));
+    }
+    assert.equal(tested,44+22);
+    const light=sightline([.177,4.7455,-6.93],[.177,4.7455,-11.93]);
+    assert(light && light.point.z< -7.62,'stair light lacks its deep stone return');
+  });
+  await t.test('breaking one light leaves the timber partition and body barrier in place', () => {
+    const glass=new GlassBreak(game);
+    const group=glass.panes.filter(p=>p.material.name==='saffronGlazing');
+    assert.equal(group.length,glazing.length);
+    assert(group.every(p=>p.hosts?.size===1 && p.openings?.length===1));
+    const pane=group.find(p=>Math.abs(p.c.x+17.72)<.001 && Math.abs(p.c.z+6.508)<.001 && p.c.y<1.5);
+    assert(pane,'west fruit door lacks its lower light');
+    const point=distance=>pane.c.clone().addScaledVector(pane.n,distance);
+    const eye=point(.62), behind=point(-.4);
+    assert(!physics.lineOfSight(eye,behind));
+    glass.damage(pane,150,pane.c.clone(),pane.n.clone().negate(),{silent:true});
+    assert(pane.broken && physics.lineOfSight(eye,behind));
+    const rear=physics.raycast(eye,pane.n.clone().negate(),12,1);
+    assert(rear?.data?.backstop && Math.abs(rear.point.z+9.36)<.01,'shot crossed a visible stockroom wall');
+    assert(!physics.lineOfSight(eye,point(-4)));
+    assert(!glass.climbs.length && solid(behind));
+    assert(!physics.lineOfSight(eye.clone().setY(1.945),behind.clone().setY(1.945)));
+    // The upper rail and corner spandrels are solid, even if all four
+    // lights on the private stair have shattered.
+    const lights=group.filter(p=>Math.abs(p.c.z+7.522)<.001);
+    assert.equal(lights.length,4);
+    for (const p of lights) glass.damage(p,150,p.c.clone(),p.n.clone().negate(),{silent:true});
+    const clear=(x,y)=>physics.lineOfSight(new Vector3(x,y,-6.9),new Vector3(x,y,-7.8));
+    assert(clear(.177,4.7455) && !clear(.177,4.977) && !clear(.46,5.33));
+    glass.reset();
+    assert(!pane.broken && !physics.openings.size && !physics.lineOfSight(eye,behind));
   });
   await t.test('window trim leaves masonry between openings on the same wall', () => {
     // Rapier sees the wall behind both windows. Test the actual reveal

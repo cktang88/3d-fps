@@ -1,17 +1,40 @@
 import * as THREE from 'three';
+import { cutWall, shopInterior } from './SaffronApertures.js';
 
 const sides = [-1, 1], stone = 0xe4c294, iron = 0x403a32, brass = 0xc09855;
 
 // Neighbouring plots meet at different heights. Defer the apertures
 // until both sides of each party wall have been laid out. Test the full
 // surround and landing so a shutter cannot end half-way through a roof.
-export function streetPlan(level) {
+export function streetPlan(level,glass) {
   const buildings = [], windows = [];
   function box(material,x,y,z,w,h,d,options = {}) {
     if (options.collide!==false && !options.rot && !options.baseGround) {
-      buildings.push({ x,y,z, rx:w/2, ry:h/2, rz:d/2 });
+      const wall = { material,x,y,z, rx:w/2, ry:h/2, rz:d/2 };
+      buildings.push(wall);
+      if (options.render!==false && h>3 && Math.min(w,d)>2.3 &&
+          ['plaster','plasterGreen','plasterWhite','ochre','rose'].includes(material)) {
+        const geometry=level.box(material,x,y,z,w,h,d,{...options,render:false});
+        Object.assign(wall,{geometry,options,openings:[]});
+        return geometry;
+      }
     }
     return level.box(material,x,y,z,w,h,d,options);
+  }
+  function support(x,y,z,yaw,full=true) {
+    const nx=Math.round(Math.sin(yaw)), nz=Math.round(Math.cos(yaw));
+    return buildings.find(b=>(!full || b.openings) &&
+      Math.abs(nx*(x-b.x)+nz*(z-b.z)-(nx?b.rx:b.rz))<.001 &&
+      Math.abs(nz*(x-b.x)-nx*(z-b.z))+(full?1.18:.61)<(nx?b.rz:b.rx) &&
+      Math.abs(y-b.y)+1.075<b.ry);
+  }
+  function cut(pane) {
+    const wall=support(pane.x,pane.y,pane.z,pane.yaw);
+    if (!wall) throw new Error('No full-depth wall at '+pane.x+', '+pane.z);
+    wall.openings.push(pane);
+  }
+  function entrance(d,print,x,z,face,number,style='home',sideWall=false) {
+    door(d,print,x,z,face,number,style,sideWall,glass,cut);
   }
   function window(...args) { windows.push(args); }
   function finish(attach) {
@@ -27,10 +50,15 @@ export function streetPlan(level) {
       };
       if (!clear(.846,-1.108,1.14,.337)) continue;
       attach(x,y,z,yaw,balcony&&clear(1.259,-1.985,.056,1.327),n,
-        clear(.788,-1.594,-.44,.875));
+        clear(.788,-1.594,-.44,.875),
+        clear(1.22,-1.067,1.138,.153) && !!support(x,y,z,yaw),
+        support(x,y,z,yaw,false)?.material);
+    }
+    for (const wall of buildings) {
+      if (wall.geometry) cutWall(level,wall);
     }
   }
-  return { box, window, finish };
+  return { box, window, finish, entrance, cut };
 }
 
 // Center the door and shade on the exposed part of each plot. The
@@ -42,7 +70,7 @@ export function citrusFront(side) {
 
 // Local u runs to the viewer's right. All ground floor openings here are
 // closed and their fittings are shallower than the adjoining window sills.
-export function entrance(d, print, x, z, face, number, style = 'home', sideWall = false) {
+function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
   const yaw = sideWall ? face*Math.PI/2 : face<0 ? Math.PI : 0;
   const nx = Math.sin(yaw), nz = Math.cos(yaw);
   const storage = style === 'goods', shop = style === 'shop';
@@ -59,7 +87,14 @@ export function entrance(d, print, x, z, face, number, style = 'home', sideWall 
   const pin = (u, y, v, size = .007) => d.bolt(...p(u,y,v), size, brass, nx, 0, nz);
 
   d.box(...p(0,.028,.126),w+.24,.056,.181,0xb19778,'stone',0,yaw);
-  box(0, h/2, .052, w + .05, h, .059, 0x281f18);
+  if (shop) {
+    shopInterior(d,glass,cut,x,z,yaw,number);
+    for (const s of sides) box(s*.662,1.526,.052,.098,1.194,.059,0x281f18);
+    box(0,1.172,.042,.061,2.227,.149,paint);
+    box(0,.465,.052,w+.05,.93,.059,0x281f18);
+    box(0,2.216,.052,w+.05,.188,.059,0x281f18);
+    box(0,h-.034,.131,w-.036,.069,.045,paint);
+  } else box(0, h/2, .052, w + .05, h, .059, 0x281f18);
   for (const s of sides) {
     box(s * (w/2 + .043), h/2 + .029, .083, .094, h, .19, stone, 'stone');
     box(s * (w/2 + .043), .142, .108, .119, .178, .198, 0xc69b6c, 'stone');
@@ -95,13 +130,29 @@ export function entrance(d, print, x, z, face, number, style = 'home', sideWall 
     const leaves = shop ? 2 : 1, span = w/leaves - .036;
     for (let i=0; i<leaves; i++) {
       const u = shop ? (i-.5)*w/2 : 0;
-      box(u,h/2+.037,.092,span-.016,h-.115,.048,paint);
-      for (const s of sides) box(u+s*(span/2-.042),h/2+.035,.134,.084,h-.121,.051,paint);
+      if (shop) {
+        box(u,.509,.092,span-.016,.826,.048,paint);
+        for (const s of sides) {
+          box(u+s*(span/2-.092),1.526,.064,.018,1.196,.177,paint);
+          box(u,1.526+s*.58,.064,span-.196,.027,.177,paint);
+        }
+        box(u,1.78,.065,span-.197,.029,.18,paint);
+      } else box(u,h/2+.037,.092,span-.016,h-.115,.048,paint);
+      for (const s of sides) box(u+s*(span/2-.042),h/2+.035,shop ? .068 : .134,.084,h-.121,shop ? .184 : .051,paint);
       for (const y of [.184,.866,h-.133]) box(u,y,.133,span-.169,.142,.049,paint);
-      for (const [y,height] of [[.553,.456],[(h+.734)/2,h-1.252]]) box(u,y,.11,span-.252,height,.056,paint);
+      box(u,.553,.11,span-.252,.456,.056,paint);
+      if (!shop) box(u,(h+.734)/2,.11,span-.252,h-1.252,.056,paint);
       const grip = u+(shop ? (i? -1:1) : 1)*(span/2-.054);
-      box(grip,1.038,.169,.041,.159,.023,iron,'metal');
-      d.rod(p(grip,1.073,.169),p(grip,1.073,.254),.011,brass,'metal',10,.024);
+      if (shop) {
+        // Vertical pull, screwed through the lock stile at both returns.
+        box(grip,1.082,.169,.039,.264,.021,iron,'metal');
+        for (const y of [1.044,1.192])
+          d.rod(p(grip,y,.172),p(grip,y,.244),.009,brass,'metal',7);
+        d.rod(p(grip,1.034,.244),p(grip,1.202,.244),.011,brass,'metal',9);
+      } else {
+        box(grip,1.038,.169,.041,.159,.023,iron,'metal');
+        d.rod(p(grip,1.073,.169),p(grip,1.073,.254),.011,brass,'metal',10,.024);
+      }
       pin(grip,.979,.188);
     }
     if (!shop) {
@@ -117,9 +168,9 @@ export function entrance(d, print, x, z, face, number, style = 'home', sideWall 
 }
 
 // Wall plate, hinge and the diagonal stay all meet the same outer beam.
-export function shadeStays(d, x, z, face, width, y, reach) {
+export function shadeStays(d, x, z, face, width, y, reach, end = .173) {
   for (const s of sides) {
-    const u = x+s*(width/2-.173), p = (h,v) => [u,y+h,z+face*v];
+    const u = x+s*(width/2-end), p = (h,v) => [u,y+h,z+face*v];
     d.box(...p(-.175,.012),.041,.792,.032,iron,'metal');
     d.rod(p(-.48,.023),p(0,reach),.011,iron,'metal',6);
     d.rod(p(0,.023),p(0,reach),.011,iron,'metal',6);

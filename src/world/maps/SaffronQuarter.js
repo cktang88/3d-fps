@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { eaves, exposedStone, plank } from './SaffronMarket.js';
 import { fanlight, vine, waterShelf } from './SaffronDetail.js';
-import { entrance, shadeStays } from './SaffronFronts.js';
+import { shadeStays } from './SaffronFronts.js';
 
 const sides = [-1, 1], back = Math.PI;
 const trim = { collide: false, nav: false, map: false, cast: false };
@@ -73,7 +73,7 @@ function potteryLane(level, d, s, { fabric, lantern, mosaic }) {
 }
 
 function gateTrim(d, s, roof) {
-  // Carry the lintel over the side arch and the narrow window bay.
+  // Carry the lintel over the side arch and the masonry return.
   for (const f of sides) {
     const z = 9.2 * f, x = 38.9 * s;
     d.box(x, 4.826, z, 6.18, .178, .798, sandstone, 'stone');
@@ -85,7 +85,7 @@ function gateTrim(d, s, roof) {
     d.box(40.16 * s, .494, 13 * f, 3.642, .089, .222, sandstone, 'stone');
   }
 
-  // The upper flats project over both arches. Land a continuous timber
+  // The covered link projects over both arches. Land a continuous timber
   // beam on the piers and step the stone string course out over the beam.
   d.box(11.696 * s, 4.893, .25, .69, .251, 13.45, walnut, 'wood');
   d.box(11.631 * s, 5.089, .25, .728, .155, 13.47, sandstone, 'stone');
@@ -100,7 +100,7 @@ function gateTrim(d, s, roof) {
 
 // The streets follow the outside faces of these adjoining plots. The lower
 // storey is divided separately wherever a lane runs under an occupied loft.
-export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, print, window }) {
+export function oldTown(level, ornaments, { arch, box, entrance, fabric, lantern, mosaic, print, window }) {
   function block(wall, left, right, north, south, top, base = 0) {
     return box(wall, (left + right) / 2, (base + top) / 2, (north + south) / 2,
       Math.abs(right - left), top - base, south - north, base ? above : { uv: 3.2 });
@@ -296,7 +296,7 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     row('plasterWhite', 13.5 * s, 16.49 * s, start, end, 7.22, s);
     window(16.49 * s, 2.23, -s * 2.77, s * back / 2, false, 2);
     window(14.99 * s, 2.23, .12 * s, s > 0 ? 0 : back, false, 1);
-    // A pair of upper flats over the existing two-arch colonnade.
+    // A narrow covered link over the colonnade, daylit from the plaza.
     block('plasterWhite', s * 11.71, s * 13.5, -8.08, -6.06, 4.8);
     block('plasterWhite', s * 11.71, s * 13.5, 6.06, 8, 4.8);
     const roof = s < 0 ? 8.73 : 9.41;
@@ -306,7 +306,6 @@ export function oldTown(level, ornaments, { arch, box, fabric, lantern, mosaic, 
     box('terracotta', s * 12.55, roof + .09, .25, 2.26, .18, 13.5, trim);
     for (const z of [-4.85, -.5, 4.33]) {
       window(11.6 * s, 7.03, z, -s * back / 2, false, s + 1);
-      window(13.5 * s, 6.95, z, s * back / 2, false, s + 2);
     }
     vine(ornaments, s * 11.47, 7.94, 1.82, -s * back / 2, 1.53, 2.04, s);
   }
