@@ -5,6 +5,12 @@ arriving at the gate for the first time. The cellar, loading court and
 vineyards share a production story. Gameplay still depends on clear through
 lanes, climbable barrel groups and the long view into the central square.
 
+**Current build.** The two entrance screens, arches and press court are
+bare. Use the [current dimensions](#plain-entrances-and-working-hardware)
+and [checks](#physical-verification) when reviewing the map. The camera
+log keeps the evidence that led to each change, including the abandoned
+plans, direction boards and oversized fittings.
+
 ## Checklist
 
 - [x] Compare each gate, press and cellar from the lane and the working side.
@@ -26,7 +32,7 @@ lanes, climbable barrel groups and the long view into the central square.
 - [x] Compare paving at the same sun angle and estimate the effect of sharpening.
 - [x] Verify the office, reception and rooflines. Check the shape of the
   plaster stains against shaded masonry in the photographs.
-- [ ] Repeat the two sheltered office views with their revised limewash.
+- [x] Repeat the two sheltered office views with their revised limewash.
   Check dry and wet weather and compare an exposed wall at the pier.
 - [x] Verify the reflection above the terrace, the glass feet and the bloom
   on the shaded grapes.
@@ -34,11 +40,33 @@ lanes, climbable barrel groups and the long view into the central square.
   approach to the outdoor tuns against a cooper's drawings.
 - [x] Replace the dashed joints on the terrace with fitted board edges.
   Check which beams carry the end joints and where the fixings go.
-- [ ] Check the clear stems and feet against bright stone and shadow.
+- [x] Check the clear stems and feet against bright stone and shadow.
   Compare the measured draw cost at Low and Medium quality.
 - [ ] Isolate the black pixels between berries. Compare the nearest bunch
   and its shaded neighbour with the same pose and rendering settings.
 - [ ] Compare final movement and close shots. List remaining limits.
+
+### Second scale and occupancy review
+
+- [x] Measure signs relative to doors in estate photography, then compare
+  angular widths at equal player distance and local contrast in game.
+- [x] Reduce directional boards, visitor plan, badges, door and window
+  fittings and vessel tags. Check where each visitor can actually see them.
+- [x] Give cellar staff a place to keep samples, a ledger and transfer gear.
+  Check support, workflow, headroom, cask access and ceiling bounce.
+- [x] Recheck standing close views, movement, cover, shot contact, fixture
+  alignment and draw cost. Distinguish findings made before this pass.
+
+### Plain approaches and thin fittings
+
+- [x] Strip printed navigation, promotions and decorative badges. Account
+  for every mark a visitor, worker or buyer would still need to read.
+- [x] Check hand clearance and grip size, spindle, press straps and
+  pail fittings against real equipment and dimensional guidance.
+- [x] Review stair ironwork, baluster spacing, shutter hinges, glazing
+  bars, vines, hose routing, eaves, shelf edges and light supports.
+- [x] Follow the existing entrances and working routes with the final
+  collision model. Confirm each retained view fits a standing player.
 
 ## Baseline
 
@@ -88,10 +116,10 @@ scale only supply proportions and evidence of use.
 
 | Approach | What a player should find |
 | --- | --- |
-| Carriage gates | A rotated plan on each 0.67 m garden screen, oriented to the entering player. Smaller 2.25 m destination boards under the arbour. Two ties bear on each end of the eave. An inward-opening 1.06 × 2.25 door separates the two rear office windows. Reception is west, administration east. Only the cellar needs its pendants on during the day. |
-| Loading road | A 2.65 × 2.86 double door opens between posts. Neither leaf would sweep through the staged casks beside the door. The right-hand handle turns toward the hinge. The workshop plate sits on that leaf, clear of the joint. A separate 1.14 × 2.22 staff entrance gives the enclosed side path a destination. Exterior tuns have individual numbers, tap handles and slotted drip trays. |
-| Press court | An iron ratchet and angled extension put the grip about 1.34 m up on the working side. A broad follower fits inside the split oak basket. The corner channel leads to a removable pail about 38 cm tall. Rinse water can reach the grate. A maker's plate sits to one side of the latches. |
-| Cellar | The approach sign faces the route decision. Six 1.10 m long horizontal puncheons stand on paired sleepers and chocks, with bungs at the top, a recessed head on each end and serials facing the aisle. The last on each side clears a pier. A 1.17 m staff door opens between the racks. The existing wall remains solid. Additional roof covers the narrow strip over the stock. |
+| Carriage gates | Screens divide the two paths. A pair of ties bears on each end of the eave. A 1.06 × 2.25 inward-opening door separates the two rear office windows. Reception is west, administration east. The only labels here sit on the two doors. |
+| Loading road | The 2.65 × 2.86 double door opens between posts and clears the staged casks. Its right-hand handle turns toward the hinge. A separate 1.14 × 2.22 staff entrance gives the enclosed side path a destination. Exterior tuns have individual numbers, tap handles and slotted drip trays. |
+| Press court | A forged yoke and lever put the middle of the grip 1.41 m above the working side. The follower fits inside the oak basket. The corner channel leads to a removable pail about 38 cm tall. Rinse water can reach the grate. |
+| Cellar | A pair of lights covers the handling aisle. Six 1.10 m long horizontal puncheons have top bungs, recessed heads and serials facing the aisle. Five use paired sleepers and chocks. One has rolled out on a transfer cradle. The last on each side clears a pier. A 1.17 m staff door opens between the racks. The existing wall remains solid. Additional roof covers the narrow strip over the stock. |
 | Storage racks | Bodies stop at the cabinet face. Rounds pass through open shelf space and stop at the timber back. Staggered bottle rows rest on two rails. Wine, case markings and capsules correspond to either Réserve 2017 lot 08 or Blanc 2019 lot 21. |
 | Stairs and terrace | Both 4 m wide flights keep the original 7 m run, 3 m rise, 15 treads and smooth player ramps. Rails return into the parapets at the landings. Retired barrels carry pinned table tops on the terrace. |
 | Tasting | Bottles are 30.2–31.6 cm tall, with two open for samples, corks on the bench, glassware, a price card and a spittoon. Two pours match the listed 2 × 5 cl. The 44 cm bronze dish carries two picked bunches. The host has a narrow lane behind the counter. |
@@ -124,7 +152,7 @@ the bars and the inspection screw catch light.
 
 Each outdoor head now has iron-ended oak braces between the inside edges
 of the rim and a 42 × 57 cm oval cover held by a yoke and hand screw.
-The number plate fits between the two braces. Move 43 cm to the right
+The upper brace carries a small lot stamp. Move 43 cm to the right
 of the hatch to draw a sample. Under the outlet at y 1.086 the slotted
 tray at y 0.584 leaves 50 cm for a jug. The outlet stands directly over
 a slat. This is a sampling point. The map omits the separate bottom
@@ -144,13 +172,13 @@ bridge pier. Ray tests measured 0.78 m between the glass and the pier. An
 offset, louvered air inlet now serves each lower store. From the rear of
 the carriage court the initial three identical windows gave no clue where
 people could get into the room. The reception and office doors now face
-the gate maps, with a window on either side. The office ranges and upstairs
+the bare garden screens, with a window on either side. The office ranges and upstairs
 stores extend beyond the old boundary wall to their own hipped eaves. They
 are closed volumes. Their interiors are outside play.
 
-The raised office and cellar plates are on the route a visitor would take.
-The tasting counter has a single smaller sign facing the guests. The host
-can get to the storage side without a second sign at knee height.
+Room identifiers sit at eye level on the four relevant doors.
+The tasting counter has a single price card facing the guests. The host
+can reach the order pad, pencil and open bottles from the other side.
 
 ### Code references and checks
 
@@ -187,10 +215,11 @@ can get to the storage side without a second sign at knee height.
 
 | Check | Result |
 | --- | --- |
-| `node tools/qa/map_routes.test.mjs orchard --all-starts` | 13 passing with the regenerated nav, plan and visibility data. 10,166 standing positions on ground, 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
+| `node tools/qa/map_routes.test.mjs orchard --all-starts` | All 13 checks passed after the rail change and rebuild, including the shipping data. There were 10,168 ground positions and 674 upstairs. Both loops, all 48 objective walks, nine doorways in both directions, stair flights, patrols, loft and arbour crossings and the southern boundary test pass. |
 | `node --test --test-name-pattern='orchard:' tools/qa/spawn_zones.test.mjs` | Both protected rooms admit 0.00 m of enemy floor. Approach paths stop the opposing bot at 5.3 m from either team's start. |
-| `node --test tools/qa/orchard*.test.mjs` | Twenty-two passing. The new fixture walks eleven sequences in each direction and turns down both rack aisles at 60 Hz. It checks all 33 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams, batten grain, the glass profile and the floorboards over the joists. |
-| `node tools/qa/map_detail.mjs --profile orchard` | 376,246 triangles (+10.2%), 49 meshes, 19,384,020 buffer bytes (+8.5%), 1,052,672 canvas pixels. Six detail batches, 216,074 triangles, 12,255,268 detail buffer bytes, zero degenerate normals. The extra mesh carries five glasses. The larger sign canvas adds the visitor plans and work labels. |
+| `node --test tools/qa/orchard*.test.mjs` | Twenty-five passing. The fixture walks eleven sequences in each direction and turns down both rack aisles at 60 Hz. It checks all 42 standing poses, 29 vaults and climbs, a delivery by cart, shots at the press, doors, tuns, deck, casks and shelves, sight through railing gaps on each slope, direct hits on both rails, coverage over the racks, every canopy triangle's atlas coordinates, cask board seams, batten grain, the glass profile and the floorboards over the joists. |
+| `node tools/qa/map_detail.mjs --profile orchard` | 403,840 triangles (+18.3% from baseline), 47 meshes, 21,051,482 buffer bytes (+17.9%), 528,384 canvas pixels. Six detail batches, 242,852 triangles, 14,027,274 detail buffer bytes, zero invalid normals. The two-sided glass uses one transparent mesh and the print canvas has halved since the earlier review. |
+| Read-only lighting and visibility checks | Nav `18b8867f` and the overhead plan matched. PVS `d8c9ae02` matched 6/6 sampled cells across 32 targets. The contact and daylight checks matched `b82c4334` and `c4438ca2` respectively. |
 
 In the first collision audit a shot at the screw passed through the press
 and the service door hit concrete. The corrected press has a cylindrical
@@ -245,22 +274,24 @@ stone counter.
 The press and pail, cask ends and hoops, storage, tuns and door plates
 now reuse [drawn parts for collision](../../src/world/maps/OrchardCollision.js).
 The open top of the pail admits a vertical ray to y 0.0705. The cask
-heads sit 0.516 m from the centre with a separate card 18.5 mm farther
+heads sit 0.516 m from the centre with a separate card 4 mm farther
 out. Filled casks and the press basket have solid cores inside the shells.
-The plated end of the press handle reports metal, while the grip reports
-wood. The enlarged counter cap retains clearance behind the host.
+The end ferrule of the press lever reports metal. The grip reports wood.
+The thin stone cap retains clearance behind the host.
 
 The [regression test](../../tools/qa/orchard_estate.test.mjs) fires
 actual game projectiles with the named camera's yaw, pitch and player
 eye position, then compares each impact against an independent triangle
-ray including the first 60 Hz step of drop. All 17 first contacts are
-within 7 mm of the drawn surface. These cover `turn`, `welcome`, `bureau`,
-`deliveries`, `private`, `stamp`, `rackEnd`, `bung`, `basket`, `pressHandle`,
-`ratchet`, `tap`, `pail`, `host`, `hatch`, `draw` and `deck`. A repeat of the glass coverage
-script in the local map fixture repeated all 136 hits and resets.
-The map has 204 collision meshes comprising 29,744 triangles and
-748,068 bytes of vertex and index data before physics engine overhead.
-The existing route geometry remains unchanged.
+ray including the first 60 Hz step of drop. All 25 first contacts are
+within 7 mm of the drawn surface. These cover `turn`, `plan`, `arrow`,
+`welcome`, `bureau`, `deliveries`, `private`, `stamp`, `rackEnd`, `bung`,
+`ledger`, `hose`, `cradle`, `cellarPlate`, `wheel`, `grip`, `spindle`,
+`pressHandle`, `ratchet`, `tap`, `pail`, `host`, `hatch`, `draw`, `deck`.
+The old `pressHandle` ray misses the slimmer spindle and reaches masonry.
+The centred `spindle` ray hits iron. Another run of the glass coverage
+script in the local fixture reproduced all 136 hits, breaks and resets.
+The map has 204 collision meshes comprising 42,972 triangles and
+1,079,880 bytes of vertex and index data before physics engine overhead.
 
 The first attempt to climb a cask from the aisle failed. The controller
 found the shoulder at 1.09 m, but its landing a quarter metre farther in
@@ -315,13 +346,12 @@ paper and variation from cask to cask warrant separate attention.
 - Keep only one work lamp above the two draw taps. The separate lamps
   under the loggia identify the covered door approach. The drive straps
   on the press now end at paired iron discs with a raised bolt head.
-  Taking 1.46 m as an example shoulder height at the `ratchet` camera,
-  the leather grip at 1.4 m radius is 57 cm away. Moving the grip by
-  one of the 22 teeth either way would put it 72–76 cm away, within
+  For the current 26-tooth wheel, take a shoulder at y 1.46 m at the
+  `ratchet` camera. The middle of the grip is 66 cm away. Moving it by
+  one tooth either way puts it 75–78 cm away, which would require
   a short lean. The projected drip point at (3.00, 6.08) lies 85 mm
   from the pail axis, inside its 166 mm rim radius.
-- Keep the names on the visitor plan between the buildings and vine rows.
-  Form the flower boxes from actual stems, groups of cupped florets and
+- The visitor plan was removed in the final review. Form the flower boxes from actual stems, groups of cupped florets and
   curved leaves growing out of the terracotta boxes. The same flowers
   grow in the arbour containers.
 - Shade the clear glass with view-dependent edge reflection. A 22 mm
@@ -381,11 +411,11 @@ the empty glass and the stone through it. `ratchet` shows the wooden arm
 entering the socket. `pail` confirms the channel terminates inside the
 opening, clear of the swing handle.
 
-### Gates, vines, weather and breakage
+### Early gates, vines, weather and breakage
 
 At the two spawn views `westSpawn` and `eastSpawn` in 1797734011023 the
 vine and cellar arrows point opposite ways, as expected when entering
-from opposite sides. Neither exterior lantern glows in daylight.
+from opposite sides. The final map omits these boards. Neither exterior lantern glows in daylight.
 `eastGallery` looks under the arbour and back at a shaded loading door.
 The three posts read against the light on the thresholds. The foliage in
 `olive` retains its darker core. In `arbour` and `harvest` the canopy
@@ -467,6 +497,13 @@ With the 1088 × 612 view this gives 19,864 px at `grapevine`, 16,416 at
 is at most 2.98%, 2.47% and 2.12% of the frame respectively in this
 geometric estimate. This ignores occlusion, fragment grouping and early
 depth rejection. No triangles, textures or passes were added by the fix.
+
+The Low retake 1797740342991 showed continuous skins on the near bunch
+and a softer edge in shade. It rendered at 816 × 459 before enlargement.
+That changes which pixels share derivatives, so it is excluded from
+the table. The Medium retake 1797740992577 reached the camera, but the
+browser timed out during capture and returned no image. Recheck with
+`node tools/qa/orchard_berry_edges.mjs` on the matching native retake.
 
 ### Checking what the terrace windows face
 
@@ -552,6 +589,25 @@ sample (x 791–823, y 365–375), the corresponding ratio changes from
 54% to 88% compared with the stone in x 784–838, y 414–427. These
 ratios include contact shadows on the slab.
 
+The later `glass` and `pour` pair 1797740342898 loaded all 28 contact
+groups. At the same exposure and crops the empty foot measures 145.20
+on stone at 163.48 (89%). The filled foot measures 139.13 on 154.48
+(90%). The rim is darkest at the sides and the stone can be seen through
+the stem. For the draw check, hide only the transparent material and
+render the identical pose. The red and white sample surfaces remain.
+
+| `pour` | Internal resolution | With stemware | Without | Difference |
+| --- | ---: | ---: | ---: | ---: |
+| Medium, 1797740342898 | 1088 × 612 | 59 | 57 | 2 |
+| Low, 1797740342991 | 816 × 459 | 46 | 45 | 1 |
+
+The extra Medium draw agrees with the [AO transparency mask](../../src/render/Renderer.js)
+for transparent surfaces without depth writes. Low omits that pass.
+In both cases the appearance of the thin empty stem still depends on
+the background. The Low image loses some rim continuity after upscaling.
+The two comparisons predate the narrower counter edge and removals
+listed below. These are draw counts, independent of display speed.
+
 ### Office light and protection from rain
 
 `node tools/qa/orchard_work.mjs bureau welcome pier ridgeline` gave four
@@ -589,6 +645,25 @@ toward the open edge, below about 1.18 m and above the eaves. The contact
 at the foot and the original texture normals remain. This uses the two
 existing materials, with no extra draw or texture lookup.
 
+The retake at 1088 × 612 Medium passed strict pose matching for `bureau`,
+`welcome`, `pier` and `ridgeline`. Jobs 1797738660684 and 1797738660878
+covered dry and wet conditions. Both installed 28 of 28 contact maps.
+All seven positions stood clear. Before and after exposure stayed at
+1.6764 in the office, 1.7077 at reception and 1.7147 on the pier.
+These runs precede the smaller trim and the revised cellar lighting.
+
+| Crop, x then y | Median luma before / dry / wet | Fine residual before / dry / wet |
+| --- | --- | --- |
+| Office 80–432, 195–438 | 54.47 / 73.89 / 80.71 | 1.77 / 1.04 / 1.02 |
+| Reception 44–416, 179–419 | 59.11 / 79.11 / 81.84 | 2.54 / 1.39 / 1.34 |
+| Exposed pier 302–449, 157–362 | 209.60 / 218.94 / — | 3.25 / 3.15 / — |
+
+In both dry views the upper plaster showed less contrast between worn
+and sound patches and the damp base remained distinct. In rain the office
+wall's R − B fell from 30 to 6 with nearly identical fine contrast. Pools
+were visible beyond the canopy on the reception side. The exposed pier
+retained the coarse grain and mineral distress under its louvres.
+
 ### Movement and capture
 
 The [named routes](../../tools/qa/orchard_work.mjs) use feet in [x, z, y]
@@ -598,9 +673,9 @@ corners. These are movement checks. Video needs a separate camera track.
 
 | Route | Walk time and distance | Where to look |
 | --- | --- | --- |
-| `welcome` | 2.1 s · 9.4 m | From the reception threshold turn south at the west gate diagram, then round the screen toward the vineyard board. |
-| `office` | 2.3 s · 10.6 m | From the office threshold pass the north window, then leave the sheltered east court toward the cellar board. |
-| `gate` | 8.1 s · 37.5 m | West gate map and split signs, then the tasting room. The first straight take hit the olive bed. Pass its southern edge at z 15.68. |
+| `welcome` | 2.1 s · 9.4 m | From the reception threshold turn south, round the white screen, then look up at the vines over the path. |
+| `office` | 2.3 s · 10.6 m | From the office threshold pass the north window and leave the sheltered east court toward the cellar. |
+| `gate` | 8.1 s · 37.5 m | From the west gate head to the tasting bench. The first straight take hit the olive bed. Pass its southern edge at z 15.68. |
 | `behind` | 3.1 s · 13.5 m | Enter the 0.81 m aisle behind the tasting bench (0.745 m at the coping), look past the samples to the gate, then pass between the cask and the trellis. |
 | `delivery` | 9.0 s · 41.3 m | From the workshop doors go south under the loggia, round the two tuns and approach the counter along the west return. |
 | `staff` | 7.5 s · 34.5 m | From the counter approach the private door, turn back through the arch toward the hand press, ending at its grip. |
@@ -630,9 +705,10 @@ acceleration. The local controller check uses the same frame count, yaw
 and pitch interpolation and starts with 14 settling frames.
 
 - `cooperage` goes 13.35 m in 113 frames. At frame 64, before camera bob,
-  the centre ray strikes the number plate at (−4.008, 0.704, −15.097).
-  The player passes through the cask aisle and stops at (−2.727, −16.655)
-  looking down at the 2017 cases, between the shelf and the cask.
+  the centre ray now strikes oak at (−4.033, 0.686, −15.116), just below
+  the smaller tag. The player passes through the cask aisle and stops at
+  (−2.727, −16.655) in front of the sampling bench. At the original −29°
+  pitch the ray passes over the book. A final −41° tilt centres it.
 - `press` goes 7.61 m in 105 frames. The first attempt walked onto the
   press plinth. Slow side steps keep the camera on the paving around the
   ratchet, basket and outlet. At frame 93 the central ray meets the
@@ -680,3 +756,218 @@ R − B values are 8 and 42, down from 14 and 50 respectively. The new
 seams and the abrupt shadow at the court entrance. The small-scale
 contrast in shade remains higher than either photograph. Renderer and
 lighting changes also contribute between jobs.
+
+## Scale and occupancy study before removing the directions
+
+The entrance can tell a visitor where to go without covering its two
+approaches in the name of the estate. In [Pétrus, Pomerol](https://commons.wikimedia.org/wiki/File:P%C3%A9trus_(ch%C3%A2teau)_02.jpg)
+the tiny contrast above the central opening is easy to miss. In a
+1200 × 900 copy, the stone at x 341–372, y 414–428 has median display luma
+83.5. Just above it the value is 77.6. The dark arch itself is obvious.
+At [Corton Grancey](https://commons.wikimedia.org/wiki/File:Cuverie_Corton_Grancey_-_Louis_Latour_-_Aloxe-Corton.jpg)
+two rows of shutters give scale to the receiving building. The flanking
+wings, wall and narrow track lead to the entrance. There is no legible
+promotion on its central elevation at this distance. There is a logo on
+the photograph in the lower left corner. At [Romanée-Conti](https://commons.wikimedia.org/wiki/File:Vosne-Roman%C3%A9e,_le_Domaine_de_la_Roman%C3%A9e-Conti.jpg)
+the road wall, field cross and rows are enough to orient the viewer.
+
+For a pedestrian example, in [the courtyard of the Hôtel-Dieu in Beaune](https://commons.wikimedia.org/wiki/File:Beaune_-_H%C3%B4tel-Dieu_-_Cour_-_02.jpg)
+at 1200 × 815 the board at the far left covers about 52 × 10 px. The
+door beneath it spans about 48 px. Its neighbours measure 45–54 px.
+The board's median display luma is 38.6 at x 18–68, y 678–685, versus
+110.6 in the strip of plaster immediately above. Its lettering is barely
+resolved. [Gevrey-Chambertin's town boundary](https://commons.wikimedia.org/wiki/File:Panneau_Gevrey_Chambertin.JPG)
+shows long-distance type where a driver has to read it. Orchard's route
+decisions are on foot. Under the original canopy in wet `turn`, the
+brand alone occupied more than 300 px in a 1088 px image. The central
+area of the board, x 403–680, y 80–132, had 10th to 90th percentile
+display luma from 74 to 197. Its lettering competed directly with the
+exits. In dry `bureau`, the 40 px door plate filled almost two fifths of
+the leaf width. Its median luma was 81.6 against nearby timber at 46.7.
+
+These are image proportions and local samples. The original lenses and
+exposures are unknown. For the level itself, calculate the angular width
+of a front-facing panel at a fixed distance as `2 atan(width / (2 distance))`.
+Changing player FOV changes pixel coverage, while these angles stay fixed.
+
+| Object | Player distance | Earlier width → intermediate | Angle before → intermediate |
+| --- | ---: | ---: | ---: |
+| Direction board | 5 m | 2.25 → 0.88 m | 25.4° → 10.1° |
+| Plan | 3.30 m | 1.814 → 0.82 m | 30.7° → 14.2° |
+| Office plate | 4.72 m | 0.424 → 0.235 m | 5.1° → 2.9° |
+| Cellar arch | 6.40 m | 1.39 → 0.70 m | 12.4° → 6.3° |
+| Inventory tag | 3 m | 0.26 → 0.112 m | 5.0° → 2.1° |
+| Tun number | 4.40 m | 0.68 → 0.29 m | 8.8° → 3.8° |
+| Price card | 1.50 m | 0.386 → 0.215 m | 14.7° → 8.2° |
+
+The first reduction left a smaller wall map and arrows. The mounting
+height of 1.563 m was plausible, yet these panels still dominated the
+first turn. The title over the cellar, branded pennants, a workshop
+plate, a crest and a maker's mark also remained in the way. This version
+had 70 printed faces. The [final pass](#plain-entrances-and-working-hardware)
+removed the boards and badges, then checked what still needed a label.
+
+The first shutter review gave the 602 × 1892 mm leaves 44 mm bodies,
+down from 151 mm. Both close over a 1200 × 1870 mm opening in elevation.
+The open edge at 1.263 m turns around a pivot at 632 mm, leaving 1 mm per
+side at the meeting line in plan. The casing, transoms and flower-box
+irons became narrower. The glazing seats stayed put. A kick plate protects
+the foot of each inward-opening door and a 132 mm lever works against the
+latch. Gate pulls are 154 mm across. The fountain spout has a valve,
+a 38 mm throat and a mouth over the grate at hand height. The two tun
+handles span 164 mm and their outlets remain over the collection trays.
+
+### Cellar and sampling
+
+The [Solera cellar](https://commons.wikimedia.org/wiki/File:Sherry_cellar,_Solera_system,_2003.jpg)
+shows tight storage with a clear work lane, discreet chalk and small
+lights between dark ceiling timbers. The [Schramsberg racks](https://commons.wikimedia.org/wiki/File:Schramsberg_Vineyards,_July_2019-7579%2B7580.jpg)
+show the density of bottle storage. Orchard has to retain the centre
+cart path, both rack aisles and side vaults. It reads as a transfer and
+sampling room. An actual bulk ageing room could fit many more vessels.
+
+- Keep the measured cask dimensions above. Five rest on timbers. The
+  second white-wine puncheon sits forward on a four-wheel cradle with
+  108 mm wheels, iron rails and chocks. The wide stance supports the
+  bilge and the bung stays upright. This prop is fixed in play.
+- Keep serials at the stocktaking end. In the earlier `bin` view the
+  left paper patch x 279–314, y 420–436 measured 187 median display luma
+  while the wood above was 102. The final tag is about 96 × 51 mm,
+  fixed with one pin high on the head. The centre is clear oak.
+- Give the west worker a sampling bay. The standing surface at y 0.861
+  carries the open 370 × 222 mm cellar book, a pencil, two comparison
+  bottles and a carrier for small sample bottles. The serials, check dates
+  and temperature columns correspond to the two lots. The east bay loses
+  its middle shelf for a 46 mm transfer hose on an iron hanger, with
+  capped ends off the floor. Adjacent bottle stacks now start nine wide
+  and reach up to six rows deep in elevation.
+- Put each 364 mm reflector over an accessible gap. Junction boxes lead
+  to a feed above the gallery. The two opal faces have mean downward
+  facing of 0.835 in the game's [emitter extraction](../../src/world/Emitters.js).
+  Each fill uses the [lamp bake](../../src/world/LampBake.js) downward
+  cosine falloff, a 6 m range and intensity 7.1 in place of the old
+  omnidirectional 16. The lens bottoms are at 2.291 m.
+- The [Stryker working counter](https://commons.wikimedia.org/wiki/File:Stryker_tasting_room.jpg)
+  has clear guest and staff sides and things within arm's reach. The
+  guest sees the prices and the poured glasses. The order pad and pencil
+  face the host. On the upper terrace bottles sit inside a 16 mm tray bed
+  with low retaining rails and lifting handles.
+
+### Second pass verification
+
+`node --test tools/qa/orchard*.test.mjs` passed 24 checks. Added tests
+verify all printed widths, gate heights, lamp direction and access,
+the dolly wheel, the opening through the hose and the capped union.
+The named projectile comparisons now include `ledger`, `hose`, `cradle`,
+`plan` and `arrow`. A downward hit at the ledger meets the backing
+within 2 mm of the page. A shot through the hose centre reaches the shelf
+back. Further right, the fitting stops it. Some small loose utensils,
+bottles and paper are scenic. The regular projectile comparison covers
+the substantial supports and mounted equipment.
+
+The Orchard detail profile reports 49 meshes, 388,244 triangles, 19,991,662
+bytes of vertex and index buffers and 1,052,672 canvas pixels. The prior
+checkpoint was 376,246 triangles at the same mesh and canvas counts.
+The extra geometry is mostly stacked bottles, working hardware and the
+open coil. The six detail batches have 224,230 triangles and zero invalid
+normals. The 20 visibility checks submitted 2,101,022 of 4,482,488 triangles.
+This is a fixture count. It does not measure GPU frame time.
+
+The first post-change route run cleared 48 walks to the three objectives
+from all starts, nine doorway crossings each way and all three lane
+crossings. Both teams kept the spawn exclusion and enemy floor depth at
+0.00 m. All 136 panes took hits and shattered, collapsed and reset in
+the map fixture. The relocated cradle required a new nav hash and plan.
+After rebuilding, all 13 route checks passed. The six visibility samples
+and both lighting checks passed before the further changes below.
+
+## Plain entrances and working hardware
+
+### Remaining print
+
+The yard itself should explain the route. The carriage screens split
+the path, the loading doors face the cart road, the powered reflectors
+identify the cellar aisle, and the glasses on the counter face guests.
+At `turn`, `plan`, `arrow` and `cellarPlate` the old sight lines now
+terminate on real wall surfaces. The garden screens and arches have
+no titles or directional print. A small zinc cap finishes each tower.
+The fountain, gates, press and loading doors are also bare.
+
+The [print atlas](../../src/world/maps/OrchardLabels.js) is 512 × 1024
+and non-emissive. The loaded level has 61 printed surfaces.
+
+| Location | Count | Width | Reason |
+| --- | ---: | ---: | --- |
+| Reception and office | 2 | 160 mm | Distinguish the otherwise similar doors at 1.564 m above grade. At 4.72 m each spans 1.94°. |
+| Staff doors | 2 | 125 mm | Keep guests out of the cellar store and the side entrance. |
+| Cask tags and tun stamps | 6 + 2 | 96 and 134 mm | Identify vessels during checks and sampling. These cover 1.83° at 3 m and 1.74° at 4.4 m. |
+| Bottle wraps and case marks | 31 + 15 | 109 mm | Let a worker match the wine, year and lot to the register. The bottle measurement follows the arc. |
+| Guest price card | 1 | 150 mm | State which two wines are poured, the quantities and cost. Width is 5.72° at 1.5 m. |
+| Register and order pad | 1 + 1 | 370 and 118 mm | A cellar check has a date, vessel and temperature. The host takes orders for cases by lot. Both lie flat at the working edge. |
+
+### Reaching, holding and fastening
+
+[CCOHS hand-tool guidance](https://www.ccohs.ca/oshanswers/ergonomics/handtools/tooldesign.html)
+gives 30–50 mm for a power grip. The [Access Board stair guidance](https://www.access-board.gov/ada/guides/chapter-5-stairways/)
+and [§505.7.1](https://www.access-board.gov/ada/#ada-505_7_1) give
+32–51 mm for circular handrails. These are dimensional references only.
+No building-code certification is implied. In the
+[press photograph](https://commons.wikimedia.org/wiki/File:Wine_Press.jpg)
+the rod, socket and screw have different sections. The lead screw
+carries the axial load. The lever needs a reinforced root and a much
+narrower free end. A uniform pole erased that distinction.
+
+| Part | Earlier | Current | What to inspect |
+| --- | ---: | ---: | --- |
+| Press grip | Ø102 mm | Ø38–43 mm | `grip` looks up the leather wrap toward the yoke. There is room above and below the hand. |
+| Press screw | Ø378 mm, 158 mm lead | Ø118 mm, 36 mm lead | `spindle` aims at the thread. Its 96 mm root closes the valleys. |
+| Ratchet | Ø622 mm, 22 teeth | Ø412 mm, 26 teeth | `wheel` and `ratchet` show the pawl between two cheeks. The brace is 13 mm thick. |
+| Pail | Ø14 mm bail | Ø7 mm bail | `pail` looks inside the rolled edge. The wire carries a 26 mm wooden sleeve. |
+| Stair cap and infill | 68 mm, 34 mm | Ø42 mm, 14 mm | `flight` and `landing` look across the slope. The 60 uprights each side include five 32 mm newels. Maximum clear gap along the flight is 103 mm. |
+| Gate straps | 69 mm thick | 12 mm thick | Each taper widens from 39 mm to 65 mm at the jamb. The lower bearing shares its axis with the knuckle. |
+| Open shutters | 151 mm thick | 31 mm thick | `bureau` looks at the offset pintles, 18 mm bars and 36 mm centre mullion. |
+| Tasting slab | 164 mm | 51 mm | `host` shows a 6 mm eased edge on the stone. The cabinet rises to meet it. |
+
+For the [shutter hinges and stays](https://www.thisoldhouse.com/windows/21016400/how-to-hang-exterior-shutters)
+the strap changes depth so the leaf can clear the raised glazing bars.
+The lower stay catches the open shutter. The two exterior corridors
+have a single light each. A small lamp hangs beside each courtyard
+window, with 8 mm corner bars and two brackets to the masonry. The
+cooperage rain pipe is 86 mm across with three 32 mm collars. Slate
+lips are 8 mm thick on the roof over the closed double doors.
+
+The [grape training reference](https://extension.umn.edu/fruit/growing-grapes-home-garden)
+shows why the supporting wire runs through a row and canes are trained
+along it. In `wires` two 3 mm wires fasten to both end posts beneath a
+54 × 111 mm timber. The cane is tied to the lower wire. At `riser` the
+supply is 28 mm across, the hose 20 mm and the valve crossbar 16 mm.
+The separate 46 mm hose in the cellar is for transferring wine.
+
+### Checks after thinning
+
+The clearance test turns each outward-opening leaf around a pivot
+11 mm past the edge and 53 mm forward of the outer planks. It checks
+the 864 swept positions described above. A pair of transverse rays
+measures actual grip width between 37 and 44 mm. Rays 56 mm higher
+pass through. Six rays find the thread or root from opposite sides.
+At a 68 mm offset they miss. On each stair slope, shots strike the wood
+at a lateral offset of 1.867 m. A shot through a picket centre hits iron.
+Moving just 10 mm to the side clears that picket. Clip surfaces keep
+players on the stairs throughout.
+
+A fresh 24 Hz controller run covered 13.350 m through the cellar and
+7.609 m around the press. All 218 frames retained standing clearance.
+At the last frame the cellar ray reached the register backing at
+(−2.601, 0.880, −17.554) and the press ray the bottom of the pail at
+(3.082, 0.070, 6.115). Earlier browser traces 1797740853774 and
+1797740853912 gave 113 and 105 frames respectively. Every recorded frame
+had a 1.8 m standing stance and ground contact. The traces only record
+movement. They provide no images of the revised hardware.
+
+These changes preserve the existing traversal and interaction model.
+The hooped basket, levers, transfer hose, doors, bottles and book remain
+fixed scenery. Fine loose parts can lack their own collision. Shots
+still find the substantial fittings, shelves, vessels and backing.
+Review `grip`, `spindle`, `wheel`, `flight`, `wires`, `bureau`,
+`turn`, `bin` and `ledger` at native size to judge the final silhouette,
+fine aliasing and contrast after the next lighting build.

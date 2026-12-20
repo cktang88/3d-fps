@@ -4,8 +4,23 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
+Start with [the street changes](#what-remains-on-the-streets), [the current planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+
 ## Checklist
 
+- [x] Replace the palm's geometric rows of cut fronds and the flowers' pointed paper leaves. Check for a source with the right growth habit, silhouette and scale.
+- [x] Check stem contact, bark seams and UVs. Measure the change in triangles, draw calls and texture memory.
+- [ ] Verify the crops at the trunk and the flower bed on the new surfaces.
+- [x] Clear the route arrows, large workshop names, repeated trader emblems and their frames. Add back only signs with an actual reader and an actual use.
+- [x] Recheck the balcony bars, rail spacing, canopy cloth, ties and mounting iron, downpipes, cistern tap, lanterns and door hardware against ordinary construction sizes.
+- [x] Check mounting and sightlines at the smaller sizes, then repeat route, overlap and cost checks.
+- [x] Audit sign frames, lettering and route arrows against street photographs at player height. Check both team approaches, the side gates and every display board.
+- [x] Measure the street, shop and balcony openings and the depth of working shutters. Verify their hardware after resizing.
+- [x] Verify the sizes of the unlit wall lanterns and covered lamps, their suspension arms, and the scale of the seller's posts and stone trim.
+- [x] Compare the large ceremonial rugs and stock samples with real retail sizes. Check where each smaller cloth hangs and how far it clears the ground.
+- [x] Reduce continuous tile strips and oversized repeated motifs, especially along the outer residential walls.
+- [x] Check that the rails and pegs touch every rug and all four corners of each rigid panel have a backing.
+- [ ] Test the revised sign sightlines and supports and inspect daylight, reverse and zoomed views after the scale pass.
 - [x] Read the original route brief, reference studies and prior surface checks.
 - [x] Inspect the current town plan and the approaches, back and close views of the stalls, tower and arcades. Record the unmodified cameras.
 - [x] Check the reveals of neighboring shutters against one another as well as against the roofs. Revisit the staggered pair above the pottery bend.
@@ -27,21 +42,75 @@ This review follows the player and the people who would use the market. For each
 - [x] Check the whole rim of the citrus marker at both approaches to the arch. Correct the interference with the corner of the building.
 - [x] Recheck both sides of the new trays in native color and compare the buyer's view in clay. Measure peel color against the photographs.
 - [x] Read the Three.js bump shader and compile a shallow peel relief using the existing mipmapped sample.
-- [ ] Check the peel in clear light, at the two closest inspection angles, and in the sunlit arcade.
+- [x] Check the peel in clear light, at the two closest inspection angles, and in the sunlit arcade.
+- [x] Break the repeated pattern of stem marks. Keep a calyx under every attached leaf.
+- [ ] Inspect the six matching peel views after the last texture adjustment.
 - [x] Check the final scale finish, roller shutter and mounted ceramic marker in the running game.
 - [x] Study preserve jars and measure the projected headspace and the faceting of the scale at player height.
-- [x] Check the new glass, jam, labels and caps separately. Verify one added draw or less and no transmission pass.
-- [ ] Compare matching game frames with only the transparent wall of each jar hidden. Count actual submissions.
-- [ ] Recheck the scale, preserves and bench at the two stalls after the new jar pass.
+- [x] Check the new glass, jam, labels and caps separately.
+- [x] Compare matching game frames with only the transparent wall of each jar hidden. Count actual submissions.
+- [x] Recheck the scale, preserves and bench at the two stalls after the new jar pass.
+- [ ] Confirm one added draw or less on a second controlled capture after excluding the jar walls from the ambient occlusion mask.
 - [x] Check that the cloth roofs keep rain off a customer's order and that the uncovered aisle still receives rain.
 - [x] Inspect a separate rainy retake at the working surfaces, shops, delivery door and cistern.
 - [ ] Repeat the rain check with all contact patches present.
 - [x] Revisit the two planters under the citrus shop signs. Check blossom dimensions, leaf shape and the palm trunk at close range.
 - [x] Recess the flower beds below the stone rims, root the stems in soil and put a board top over each packing bench.
-- [ ] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
+- [x] Compare the corrected flower beds and the seller's packing strip with the first native close-ups.
 - [x] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
-- [ ] Check the full stair walk in the live game, from the porch to the water notice.
+- [x] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
+
+## What remains on the streets
+
+Stand at the gates and follow the open arch and the succession of stalls. On the silk side a projecting awning and the hanging stock distinguish the shop. At the stair the pitchers and the tap give the landing a reason to be there. Removing the trade names, arrows and frames left these objects in view. The tower doors now have two ring knockers in place of a large emblem. The ceramic orange disappeared from both sides of the arch.
+
+Only two signs serve the public beyond house numbers and the labels and prices of goods. A 392 × 172 mm street name, `Vicolo dei Vasai`, identifies the real pottery turn at (−29.834, 2.68, −4.69). A 192 × 124 mm `Acqua non potabile` warning serves the person at the tap at (0, 4.487, −24.33). Together these use 0.091 m², down 99.7% from the 28 original boards. The house plates measure 150 × 100 mm. The 126 × 76 mm price prints sit on 2 mm stock clipped over each variety.
+
+At the pottery corner, from (−28.22, 1.67, −4.10), the street name subtends 10.74°. From the long `pottery` view it subtends just 0.76° at a grazing angle. At (0, 4.47, −22.6) the water warning subtends 6.35°. The frontage test traces rays to both printed faces from these readers. From the closer 77° `waterTap` view the warning projects to 79 pixels across a 1088-pixel frame.
+
+* **Balconies.** In [DM 236/1989, §8.1.8](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm), a balcony guard is at least 1 m high and excludes a sphere 100 mm in diameter. This modern comparison helped size the ironwork. The 22 balcony guards reach 1 m above the slab, with 12 mm bars, 22 mm posts and 42 × 30 mm rails. Maximum clear gaps measure 94.7 mm across the front and 92.5 mm at the ends. Door knobs are 48 mm across. The stone doorsteps rise 56 mm. The shutter relief is 62% of its earlier depth.
+* **Lights and lines.** The two cage sizes now match the 220 × 310 and 230 × 380 mm examples below. A suspension rod measures 8 mm across, a cage strip 5 mm. The drying lines, service cables and festival strings shrank from 32, 46 and 34 mm to 6, 10 and 5 mm. The 30 remaining flags hang over the market. They measure 144 mm across and 204–236 mm down.
+* **Stalls.** Citrus posts measure 58 mm square. Textile posts measure 62 × 71 mm. The loose edge drops 148 mm, without a row of tassels. Two subtly striped cloths alternate with two plain cloths. Stripes measure about 120 mm on a 4 m span.
+* **Water.** Downpipes measure 80 mm across with 22 mm retaining collars and brackets that reach the wall. The tap body measures 30 mm across, the handle 88 mm end to end.
+
+All 22 Saffron tests and all 10 route tests passed, including all starts, after this geometry refresh. The extended visible overlap test found no coplanar pairs. The first pass had 40 conflicts where narrower rail components met. The 20-view profile measured 58 level meshes with 387,022 triangles and seven detail batches with 202,981 triangles. The figures precede the planter close-up work.
+
+## Provisional scale check
+
+These are the intermediate measurements from the first scale pass. The streets above supersede this version of the signs, lanterns and canopy fittings. Retaining the figures gives a way to distinguish an object at a plausible retail size from one that belongs at a particular corner.
+
+The first round of work gave more objects a purpose but made several of them too conspicuous. From the west entrance at normal standing height, a direction arrow almost filled a third of the screen. The light above the corner would have been over twice the height of a small Italian wall lantern. Even a quiet house had a broad strip of painted tile.
+
+### The photographic checks
+
+* In [Stone Alley](https://polyhaven.com/a/stone_alley), the hanging fixture beside the dark double doors is about 25 pixels tall. The near edge of the door spans about 155 pixels in the 832 × 468 projection. The lamp to door ratio is about 0.16, subject to perspective. A 720 mm cage beside a 2.17 m door gives 0.33. The new outside cage gives 0.156. [Fumagalli Anna](https://www.fumagalli.it/prodotto/anna/) is 220 × 310 mm and [Cefa](https://www.fumagalli.it/prodotto/cefa/) is 230 × 380 mm in width and height. The two Saffron lamps are slightly broader at the eaves. The outside lamp is 258 × 331 mm, and the covered pendant 297 × 382 mm. Their rods are 18 mm across.
+* At [Ballarò](https://commons.wikimedia.org/wiki/File:Ballar%C3%B2%2C_gente_en_el_mercado%2C_Palermo%2C_Sicilia%2C_Italia%2C_2015.JPG), the rail on the top central balcony comes up about 16 pixels against a 35-pixel opening in the 1000 × 750 image. The next rail down rises about 18 pixels against 37. Keep full-height openings there. In the game the rail reaches about half the height of its shutters. The smaller ground-floor openings in [Palermo Sidewalk](https://polyhaven.com/a/palermo_sidewalk) serve distinct purposes. A broad metal shutter rolls up beside a one-person door. [ECLISSE](https://www.eclisse.it/blog/come-prendere-le-misure-delle-porte-interne/) gives 2.10 m as the usual height of an interior door in Italy. This is a human scale reference. Exterior entrances and loading shutters vary.
+* The façades at Ballarò have space between the text, the merchandise and the shutters. Shop names belong over working entrances. Price tickets belong on the trays. [Number plates](https://www.targheinsegne.com/94-targhe-numero-civico) include 150 × 100 mm stock, and a [small street plaque](https://www.cartellimax.it/cartelli/cartelli-stradali) can be as little as 400 × 100 mm. Saffron's numbered plates measure 152 × 109 mm including the mount. The arrows are larger because the player first sees them across the lane. Reducing the nominal size of the lettering on the arrow from 29 to 26 pixels within a 60-pixel print region and reducing the panel height brings the Mercato title from a 259 mm to a 99 mm type size. Actual ink height depends on the font.
+* [Small rugs and runners](https://www.ikea.com/it/it/cat/tappeti-piccoli-e-passatoie-10689/) come in 60 × 150, 80 × 150 and 80 × 200 cm sizes. [TIPHEDE](https://www.ikea.com/it/it/p/tiphede-tappeto-tessitura-piatta-naturale-nero-40456757/) gives a 120 × 180 cm comparison for a larger flat weave. [LOHALS](https://www.ikea.com/it/it/p/lohals-tappeto-tessitura-piatta-naturale-50277393/) at 160 × 230 cm would suit a room, but leave little access at a street rack. The largest cloth on the tower wall used to be 175 × 348 cm. It now uses the smaller flat-weave size. Sellers have a gap to reach the fabric rolls. The lowest point of a panel is 612 mm above paving before fringe. The lowest cloth on a drying line is 4.61 m high.
+* The patterned wall ceramics in [Ragno Contrasti](https://www.ragno.it/collezioni/contrasti/) use a 20 × 20 cm module. Retain one course at the shops and the cistern, and a narrow threshold at each sheltered turn. Remove the long ornamental strips from the residential entrances. On the market stands the fruit posts now measure 78 mm square, the cloth posts 89 × 94 mm, and the gathered valance starts with a 196 mm drop. The first street cornice over the arrow falls from a 166 × 157 mm section to 88 × 82 mm.
+
+### Coverage and reading distance
+
+The area totals below use the dimensions of individual panels before static merging, measured against the previous game revision. Flat widths and heights exclude the thickness of the mount, the small folds, the undersides and all fringes. The sign count excludes price tickets, jar labels, dials and house numbers. The tile count covers rectangular planes only.
+
+| Surface | Earlier quantity and area | Revised quantity and area |
+| --- | ---: | ---: |
+| Shop names, route signs and street plaques | 28 · 31.17 m² | 26 · 8.39 m² |
+| Hanging textiles | 140 · 301.41 m² | 111 · 143.14 m² |
+| Printed ceramic courses | 128 · 290.13 m² | 116 · 60.35 m² |
+
+For each face, take the angle between the rays from the eye to the left and right ends of the horizontal centerline. The pixel estimates project the two ends through a 1088 × 612 camera using the listed standing poses and horizontal fields of view. These are geometric estimates. Occlusion, the player weapon and the final color response may reduce legibility.
+
+| Pose | Object | Width in metres | Angular width | Projected width in pixels |
+| --- | --- | ---: | ---: | ---: |
+| `arrival` | Mercato | 2.144 → 0.910 | 36.4° → 15.7° | 323 → 136 |
+| `westFruit` | Agrumi over the door | 2.080 → 1.364 | 33.3° → 21.9° | 356 → 232 |
+| `souk` | Seteria above the lane | 3.420 → 1.688 | 14.6° → 7.2° | 138 → 68 |
+| `delivery` | Consegne | 1.286 → 0.804 | 13.3° → 8.3° | 150 → 94 |
+| `waterTap` | Acqua non potabile | 0.611 → 0.314 | 20.7° → 10.7° | 253 → 130 |
+
+All 104 corners of the 26 rigid panels have a mounting surface within 19 mm including the raised lip. The two inner lamps initially pierced the canvas after the smaller cages moved the glass upward. Each now hangs between the falling runner and the loose hem, with its entire shade below the canvas. A second check found five rugs hanging 9.5 mm clear of the mounting timber and a pair of high rails stopping 30 mm short of the cistern wall. The backing now reaches each of the 990 top vertices on the 99 mounted textiles. The 12 remaining pieces each have two pegs on opposite sides of the centerline. The tests cover the hung cloth before wind animation.
 
 ## What the route revealed
 
@@ -86,7 +155,7 @@ The [Ballarò street scene](https://commons.wikimedia.org/wiki/File:Ballar%C3%B2
 
 The first in-game inspection at 1088 × 612 used the clear daylight preset and fixed player height. The seventeen original captures include `citrus`, `scale`, `cartEnd`, `worker`, `rear`, `grocer`, `arcadeStaff`, `silkShop`, `portal`, `porch`, `dryers`, `spice`, `delivery`, `service`, `soukWall`, `arrival` and `market`, plus an untextured control at `citrus`. The front row hid the goods from the seller. The covered shop at the end of the spice route lit a single upstairs-style shutter. Looking through the weavers’ arch disclosed only a blank patch of plaster.
 
-The four produce benches keep their original footprint. Each now has three 58 × 41 cm slatted trays at the front, a raised pick tray between or alongside two closed cases, a weighing pan with a dial on both faces, paper bags and preserves. An inclined tray needs both a floor and a support below its high end. Each upper fruit rests in a pocket between four pieces in the lower row. Price tickets measure about 20 × 12 cm and only face the shopper. Labels use decimal commas, euro prices per kg and Italian place names. Prices are fictional. Case labels identify Siracusa lemons, Ribera oranges and Tarocco from Catania.
+The four produce benches keep their original footprint. Each now has three 58 × 41 cm slatted trays at the front, a raised pick tray between or alongside two closed cases, a weighing pan with a dial on both faces, paper bags and preserves. An inclined tray needs both a floor and a support below its high end. Each upper fruit rests in a pocket between four pieces in the lower row. Price tickets measure 156 × 94 mm and only face the shopper. Labels use decimal commas, euro prices per kg and Italian place names. Prices are fictional. Case labels identify Siracusa lemons, Ribera oranges and Tarocco from Catania.
 
 The shopper can take fruit from the near edge. The seller weighs it beside the folded paper bags. Allow 47 cm of clear worktop behind the rear row, with the balance at the seller’s end in the arcade. The case lids are now just above the bench. At both fountain stalls a worker can look over them toward the front row. The scale, closed service doors and cistern tap are scenery. The lever, reading and labels tell the same story as an empty pan or a dry basin. They do not imply new game interactions.
 
@@ -94,22 +163,24 @@ The shopper can take fruit from the near edge. The seller weighs it beside the f
 
 | Place | Treatment and reason |
 | --- | --- |
-| Pottery gate | A 2.14 m enamel board faces each approach and points left, the only way through from that team's loggia. The western gate turns north and the eastern gate turns south. |
+| Pottery gate | The western gate turns north and the eastern gate turns south. The bend is visible from the loggia. The single street plaque is at the west corner. |
 | Pottery lane | The 1.3 m thick screens used to show rows of false windows. Dish racks now sit on brackets within 16 cm of those walls. The front of the plates and the rest of the street share one glazed tile material. A single fixture marks each corner. |
-| Citrus houses | Both doors now share a centerline with their shades. The nearest window head starts 1.605 m from the axis. The shop lintel ends at 0.954 m and the address plate ends at 1.152 m. Canopy hardware clears the shutter and reaches the beam 1.47 m from the wall. |
-| Square | The ground storeys at the corners end at the actual arcade returns. Shop leaves, domestic doors and loading bays use distinct widths of 1.54, 1.09 and 1.88 m, and heads of 2.39, 2.17 and 2.52 m. Balcony shutters extend down to a threshold 80 mm above the landing. |
+| Citrus houses | Both doors now share a centerline with their shades. The nearest window head starts 1.739 m from the axis. The shop lintel ends at 0.904 m and the address plate ends at 1.112 m. Canopy hardware clears the shutter and reaches the beam 1.47 m from the wall. |
+| Square | The ground storeys at the corners end at the actual arcade returns. Shop leaves, domestic doors and loading bays use distinct widths of 1.44, 0.95 and 1.88 m, and heads of 2.31, 2.12 and 2.52 m. Ordinary paired shutters span 958 × 1,529 mm. The larger balcony shutters span 1,140 × 1,952 mm and reach the threshold. |
 | South workshops | The covered spice shops have customer doors at the market end and metal shutters at the service end. A textile delivery bay and a separately numbered home receive the path through the weavers’ arch. These are closed frontage details. Existing open arches remain walkable. |
-| Weavers’ return | The ceramic orange marks the way back toward the fruit seller. Its original 1.79 m disk disappeared behind the ochre building for 77 cm of its width. A 99 cm tile now sits on the exposed strip between the projecting corner and the arch pier. |
+| Weavers’ return | The projecting corner and the arch pier frame the gap through to the market. The small remaining strip of render is bare. |
 | Tower | The rose window and real bell remain. Paired round-headed louvres face the square and the stair. The flanks meet adjoining rooms and have no residential balcony. |
-| Bell stair | A left arrow above the pitchers points around the corner toward the stair. A bronze tap, stone basin and a small `Acqua non potabile` plaque replace a second oversized `Cisterna` board. The basin sits within the depth of the parapet cap. |
+| Bell stair | The pitchers stand at the turn toward the landing. The tap and the water warning face the person filling a vessel. The basin sits within the depth of the parapet cap. |
 
 Both drying lines now terminate on real fittings. The northern line moves from Z −7.7 to −6.94 to clear the upper shutters. A central brace sits above the rose window and below the bell vents. The lines and pegs share a single height function. Lanterns with no local source use amber glass, and the long divider walls lose eight redundant lanterns.
 
-The lamp check follows each of the 26 suspension rods up to the visible support and checks the ground or landing below. All 26 clear the navigation surface by at least 2.17 m. The 17 frosted globes each have one source within 68 cm of the center. All are under cover. The nine unlit fixtures have no nearby source. Under the weavers' roof the nearest source sits 61 cm below the glass, illuminating the passage below the metal cage. Outside, the matching brackets along the divider walls mark a corner without adding a row of bright pools in daylight.
+The lamp check follows each of the 26 suspension rods up to the visible support and checks the ground or landing below. All 26 clear the navigation surface by over 2.10 m. The 17 frosted globes each have one source within 68 cm of the center. All are under cover. The nine unlit fixtures have no nearby source. Under the weavers' roof the nearest source sits 39 cm below the glass, illuminating the passage below the metal cage. Outside, the matching brackets along the divider walls mark a corner without adding a row of bright pools in daylight.
 
 The existing weather mask covered only 13 masonry roofs and halls. Sampling it at eye height left the two fountain stands, both citrus shop entrances and the elevated landing open to rain. The renderer on this map checks the list of roof boxes directly. The map now registers each inclined or horizontal canvas roof with the same system. After removing redundant cover, 31 shelter volumes remain. This adds 18 bounds checks to the rain particle shader in the worst case. It adds no geometry. The fabric can still move in a gust. The canopy footprints also feed the sound mixer's `underRoof` test. The shelter volumes do not change indoor lighting.
 
 ## Test record
+
+The current measured level contains 387,101 triangles in 60 meshes. All 23 map tests and 10 route tests passed with visibility input `40101e2b`. The remaining visual checks are listed [above](#checklist). The following entries follow the previous revisions through each part of the market.
 
 The original geometry produced six detail batches, 165,201 detail triangles, 10,440,302 detail buffer bytes, 58 level meshes, 386,192 level triangles, 21,888,040 level buffer bytes and 1,611,008 canvas pixels. The moving pennants are a separate mesh with 450 triangles. The original visible overlap check reported zero pairs from 345 eye samples. This check catches coplanar faces. The intersecting door and window surrounds still required checking actual placement.
 
@@ -162,8 +233,9 @@ node tools/qa/map_overlap.mjs --visible --extended saffron
 | Recessed planting beds and boarded worktops | 381,883 | 21,183,420 | 1,839,104 | 202,516 | 12,986,866 | 2,026,971 |
 | Clear jars and smoother balances | 387,251 | 21,301,204 | 1,839,104 | 204,324 | 13,001,626 | 2,027,571 |
 | Separated shutters and shaded lighting | 387,251 | 21,300,264 | 1,839,104 | 204,388 | 13,004,398 | 2,028,099 |
+| Revised street scale and hanging stock | 382,805 | 21,080,124 | 1,839,104 | 204,460 | 12,983,750 | 2,027,050 |
 
-Detail geometry is a subset of the level count. The scene has 59 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. One transparent mesh serves all four preserve displays. Level triangles rose by 0.27% and buffer bytes fell by 2.7%. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
+Detail geometry is a subset of the level count. The scene has 59 level meshes, with seven detail batches and one moving pennant mesh. Replacing the old flower bulbs and foliage cores removed two separate draws. Brushed steel and soil cost one batch each and use the engine's existing brushed normal map and ground scan. One transparent mesh serves all four preserve displays. Level triangles fell by 0.88% and buffer bytes fell by 3.7%. More geometry is visible at street level, up 18.9% in the 20-view detail profile. The shared print sheet grew from 576 × 116 to 768 × 384 and still uses a single sampler. The pigment mask uses the existing cloth draw. No new rendering pass is required. The last overlap pass reported zero pairs from 345 eye samples.
 
 ### Image comparison
 
@@ -195,7 +267,11 @@ Checking the actual bounds of the fittings found five pairs of window surrounds 
 
 The lit globe at `westBend`, X 427–469 and Y 133–171, had median luma 246. The nearby plaster at X 465–541 and Y 206–292 measured 228. In the [Stone Alley](https://polyhaven.com/a/stone_alley) projection the small lantern at X 417–426 and Y 128–135 measured 88, against 103 on the wall just to its left. Its dark frame occupies several pixels in that sample. The glass in front of [Piazza Pretoria](https://commons.wikimedia.org/wiki/File:Palermo-Piazza-Pretoria-bjs2007-02.jpg) measures 159 at X 1300–1319 and Y 670–704 in the 1800 × 1200 photo.
 
-Both outer lamps stand in the open air at X ±31.74. The alley itself shades them. Across a small grid around each globe, only 4 of 30 west samples and none of the east samples saw the nominal 51° sun past the shadow casters. Across 96 directions over the upper hemisphere, 11 in the west and 10 in the east saw sky beyond 35 cm. Inside each loft only one did. The two outer lamps now stay off during market hours. The inner brackets at X ±17.08 still illuminate the sheltered textile stalls.
+Before the scale adjustment both outer lamps stood in the open air at X ±31.74. The alley itself shades them. Across a small grid around each globe, only 4 of 30 west samples and none of the east samples saw the nominal 51° sun past the shadow casters. Across 96 directions over the upper hemisphere, 11 in the west and 10 in the east saw sky beyond 35 cm. Inside each loft only one did. The two outer lamps at X ±31.637 now stay off during market hours. The inner brackets at X ±16.977 illuminate the sheltered textile stalls.
+
+After resizing the fixtures, a 180 × 250 mm grid around each lamp had no direct sun at any of the 30 sample points. This includes the shade of the metal hood. On the 96-ray hemisphere test the two outer lamps see sky along 20 rays in the west and 19 in the east. The two covered lamps see sky along four and zero rays respectively. The small outer fixture projects to roughly 32 × 42 pixels at the 832 × 468 pottery bends.
+
+Before the scale adjustment the geometry used contacts `a24587dd`, daylight `17d40480`, visibility `38551d57` with 46 targets, and unchanged navigation `f02624ed`. The 345-eye overlap check was clear. All 19 map tests and all 10 route tests passed after the bake. Adding the citrus texture regression brought this to 20 map tests, with the same route and bake checks passing.
 
 ### Rain check
 
@@ -230,12 +306,17 @@ Use the same color filter on the blond orange mask and the two fruit piles in th
 | Photo, 748, 738, 965, 876 | 78% | 185, 74, 8 | 38 / 93 / 131 |
 | Original blond oranges | 32% | 117, 69, 33 | 46 / 77 / 114 |
 | First retake, blond oranges | 68% | 121, 66, 30 | 44 / 75 / 106 |
+| Peel relief and revised camera, blond oranges | 81% | 130, 77, 36 | 46 / 86 / 118 |
 
 The photographed oranges have stronger reds and much less blue. Their dark and bright portions are farther apart. Exposure, white balance, reflected skylight and JPEG processing all affect this comparison. Changing every orange to a brighter red would make the direct sun in `silkShop` unreliable.
 
 The next surface pass varies the normal at the dimples using the same RGBA texture as the peel. A full unit of packed height spans 0.42 mm, with the angular correction capped just above seven degrees. The mean geometry stays fixed. As the details merge into the mip chain the effect fades. A protected tray retains its waxy finish in rain. The expanded Three.js fragment compiled locally in Mesa GLSL ES for base, daylight and daylight plus contact variants. This compilation check does not measure performance.
 
 To check the falloff, sample the actual alpha atlas on an ideal sphere 86 mm across. Use the folded longitude, trilinear mip filtering, 2 × 2 pixel derivatives and 27 combinations of subpixel offset and atlas cell. Discard the grazing edge where view cosine drops below 0.28. The estimated 95th percentile of the normal rotation falls from 4.41° at 144 pixels across to 1.51° at 48 pixels, 0.49° at 24 pixels and 0.25° at 12 pixels. This is a numerical approximation. Occlusion, lighting and the actual triangular surfaces affect what appears on screen.
+
+The 32° lemon and 34° Tarocco inspections reveal subtle unevenness in shade. The 40° `marketSun` frame shows small, broken highlights in direct sun. The fruit still has angular edges at that magnification. At `citrus`, `scale` and `silkShop` the camera positions matched the earlier retake to the millimeter. The three tickets remained clear. Median RGB inside the full eroded lemon, blond and Tarocco masks at `citrus` measured (134, 121, 51), (131, 77, 37) and (130, 73, 36). This pass includes the revised camera response. Contact coverage was 31 of 31 while the remote window lighting was being rebuilt.
+
+In the Frutería crop at X 1372–1596, Y 338–600, the seller has neatly ranked the oranges. Only occasional dark points show where the fruit was cut. The in-game inspection showed a mark on the upper pole of every piece, and the same blush returned every third column. The upper texture now alternates between the stem and blossom ends. The patch of peel depends on each fruit's phase. Of 541 pieces, 229 now show the brown mark, including all 32 with leaves. The change leaves the vertex positions, packing and contacts untouched.
 
 ### Serving end of the arcade
 
@@ -255,7 +336,11 @@ The textured grain now belongs to the worktop. The paper and the center of the p
 
 Look at the narrow clear heel in [the Mason jar array](https://commons.wikimedia.org/wiki/File:Mason_jar_array.jpg), the empty band above [preserved food](https://commons.wikimedia.org/wiki/File:PreservedFood1.jpg) and the orange edge of [homemade marmalade](https://commons.wikimedia.org/wiki/File:Homemade_marmalade,_England.jpg). The [National Center for Home Food Preservation](https://nchfp.uga.edu/how/make-jam-jelly/marmalades/orange-marmalade/) and [Ball](https://www.ballmasonjars.com/blog?cid=orange-marmalade) specify a quarter-inch space above the marmalade. This 6.35 mm gap projects to about 5 pixels at `jam` and 2 pixels at `citrus`. It should show as a short break below the cap.
 
-Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The jar wall draws its front face once, with opacity 0.083 at the center rising to 0.453 at a tangent. The existing glass shader preserves the bright reflection. The filling is opaque, without peel strands or refraction. The fronts share one draw and no new texture. The material test checks this on the merged level. The fragment shader compiled in Mesa. The transparent shell uses the same shader with or without the daylight and contact atlases.
+Each of the 42 jars has a clear sloping shoulder, filling 4 mm above the base, a separate paper band and a 12 mm high lid. The four footing rays per jar now test the glass. The tests also locate the filling and lid on the same axis, measure the air gap and check that the shoulder meets the cap. The filling is opaque, without peel strands or refraction. The fronts share one transparent mesh and no new texture. The fragment shader compiled in Mesa. The transparent shell uses the same shader with or without the daylight and contact atlases.
+
+The first matching captures at `jam`, `jamArcade` and `citrus` switched only the glass material on or off. Exposure and camera positions matched exactly. Projecting the actual jars into the capture and removing a two-pixel margin left 39,090, 30,746 and 5,432 pixels of visible glass respectively. The median absolute change in display luma was 15.5, 28.8 and 14.4 codes, compared with 0.9, 1.0 and 0.7 over the printing. Under the arcade the filling looked too pale. The next version uses 0.041 opacity at the center and 0.411 at a tangent and reduces the environment reflection from 1.54 to 1.24.
+
+At both the arcade and the market, turning on a single 3,528-triangle front surface increased the submission by two calls and 7,056 triangles. The renderer repeated the same geometry to make an ambient occlusion mask. The first still of the close view also included warm-up work, so its raw draw count cannot isolate this cost. The clear glass lies just in front of the opaque food. Keep the shading of that opaque surface and omit the second draw. The map flags the merged mesh when it joins the scene and removes its listener immediately. A headless level load confirmed that no callback remains.
 
 For a circular edge, estimate the largest pixel error as the projected radius times 1 − cos(π / number of sides). At `jam` the near row is about 79 pixels across. Going from nine sides to fourteen cuts the error from 2.39 to 0.99 pixels. At `weigh` the pan is 445 pixels wide and at `seller` it is 368. Increasing the rim from 20 to 32 sides reduces the respective errors from 2.74 to 1.07 and 2.26 to 0.88 pixels. The dial has 20 sides. The small stem can keep nine.
 
@@ -265,19 +350,49 @@ The new contact and daylight IDs begin with `22ec112e` and `52f3134b`. The visib
 
 From `westFruit` and `eastFruit` the awning boards lined up with the shop doors at numbers 10 and 12. At `dryers` the flowers no longer read as large orange bulbs. At the much closer `seedling` view the angular upturned leaves and straight rows of plants stood out against a black plane. The clay view showed a thin panel raised above the stone edge. This was a solid timber slab. It used the same dark wood finish as the packing surface.
 
-At 1088 × 612, a patch of the panel between the plants at (623, 246)–(850, 356) measured 18 / 20 / 22 in display luma. From `worker`, an area on the bench at (457, 422)–(883, 476) read 16 / 18 / 20. These are the 5th, 50th and 95th percentiles. At this darkness and low local contrast there was almost no visible grain in either patch.
+At 1088 × 612, a patch of the panel between the plants at (623, 246)–(850, 356) measured 18 / 20 / 22 in display luma. From `worker`, an area on the bench at (457, 422)–(883, 476) read 16 / 18 / 20. These are the 5th, 50th and 95th percentiles. In the matching soil retake, the planting strip measured 20 / 26 / 61 and the worktop 22 / 35 / 55. The new dark surfaces have much more visible variation. The camera response was also changing between these builds. At `trunk`, the smooth shaft and rows of protruding diamonds looked artificial in the retake. At `seedling` the leaves still looked sharply folded.
 
-The 14 beds now have a stone rim on four sides with the existing Ground110 scan 19 mm below it. The 189 stems extend 3 mm into the soil. Flower centers sit 156–262 mm above it. Measuring the widest opposite pair of ray tips on each head gives diameters of 79–99 mm. Staggered clumps have lower arching leaves on the outside. The 1,884 old leaf bases on the palms have short sloping cuts 36–54 mm high. Their edges sink into the tapered trunk.
+The 14 beds have a stone rim on four sides with the existing Ground110 scan 19 mm below it. The 189 stems extend 3 mm into the soil. Flower centers sit 156–262 mm above it. The first version used 1,884 short sloping cuts projecting from the shafts of the palms and flower heads made from individual folded rays.
 
 Each packing bench now has eight timber planks 32 mm thick with 1.5 mm gaps. The first fit left a 6 mm strip at the end of each board coplanar with the backing. Extending the boards out by 8 mm cleared all 128 paired triangles in the overlap test. Short downward rays check that the visible worktop at all 32 board centers is level with the collider at 1 m. A second test checks that the palms and flower stems reach their soil and that the 56 rim sections stand above it.
 
 The new soil batch brings the visibility count to 45 targets. The rebuilt input IDs start with `1fb3e329` for visibility, `cc724037` for contacts and `0954a482` for daylight. Navigation remains `f02624ed`. All 17 map tests and all 10 route tests passed with the new assets. Walks from all starts covered 48 approaches to the three scoring areas, 22 doorways in both directions and 40 patrol positions. The three through routes measured 119.3 m at the cistern, 111.7 m at the fountain and 116.0 m at the silk souk.
 
+### Close planting and scan sources
+
+In the garden photographs new growth stands up in the center while the older leaves arch toward the ground. The shafts of the taller palms have shallower marks than the crowns. Cutting away the rows of diamonds exposed a smooth cylinder with timber grain running sideways. The new trunk has a flared foot, a slight bend and an irregular collar under the live fronds. The roughness scan has 5th and 95th percentiles of 236 and 239 on a 255-point scale. A constant 0.93 keeps a texture slot free. One wrap of the bark scan spans the full girth and 1.34 m in height. The vertical seam shares positions and normals, with one repeat between the two sets of UVs.
+
+Each of the 116 rosettes has twelve individual curved leaves, with four photographed outlines. Their central veins follow the bends. Each blossom sits on a 4.4 mm stem. Two photographed flower heads fit onto tilted shallow cups with a raised disk and an uneven outer ring. At the 0.42 alpha cutoff the largest flat span of the petals is 80–97 mm across the variants. The buds and leaves stay fixed to their actual stems when the player walks around a bed. If the sheet fails to load, a small procedural texture supplies silhouettes in the same places.
+
+These are local derivatives of [Poly Haven's CC0 assets](https://polyhaven.com/license) under the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). The map uses the photographed channels on original geometry. No model, source photo from the field studies or external texture service is required at runtime. The following sizes and SHA-256 prefixes refer to the shipped files.
+
+| Credit and source | Local map | Dimensions | Bytes | SHA-256 prefix |
+| --- | --- | --- | ---: | --- |
+| Charlotte Baglioni, [Palm Bark](https://polyhaven.com/a/palm_bark) | [Color](../../public/assets/textures/Saffron/bark.webp) | 1024 × 1024 | 212,274 | `1200f6e907c5` |
+| Charlotte Baglioni, [Palm Bark](https://polyhaven.com/a/palm_bark) | [OpenGL normal](../../public/assets/textures/Saffron/bark_normal.webp) | 768 × 768 | 310,882 | `22c7c718f925` |
+| Jenelle van Heerden, photography, and James Ray Cock, modeling, [Flower Gazania](https://polyhaven.com/a/flower_gazania) | [Color with alpha](../../public/assets/textures/Saffron/gazania.webp) | 1024 × 1024 | 200,700 | `f66b11ba52c3` |
+
+Use the 1K [Palm Bark files](https://api.polyhaven.com/files/palm_bark) and [Flower Gazania files](https://api.polyhaven.com/files/flower_gazania). The four input checksums matched the publisher's file list. The packing commands used ImageMagick 7.1.1-43. These commands document the import. The game build only needs the three WebPs.
+
+```sh
+magick palm_bark_diff_1k.jpg -strip -define webp:method=6 -quality 89 bark.webp
+magick palm_bark_nor_gl_1k.jpg -strip -resize 768x768 -define webp:method=6 -quality 92 bark_normal.webp
+magick flower_gazania_diff_1k.jpg flower_gazania_alpha_1k.png -alpha off -compose CopyOpacity -composite -define webp:method=6 -quality 90 gazania.webp
+```
+
+The Saffron-only import totals 723,856 bytes and about 13.67 MiB of RGBA8 texels at full resolution with mipmaps. It adds two material batches to the level. The new profiles contain 8,672 triangles of trunk and 29,076 of leaves and flowers. Removing the old geometry brought the total change to 79 triangles, from 387,022 to 387,101 across 60 level meshes. Geometry buffers fell from 21,422,544 to 20,440,738 bytes. All 345 eye samples were clear of visible coplanar pairs. Both sets of UVs have valid area on every face.
+
+For a culling check, load the six map views and four inspection views at 66° and 19° vertical FOV. After shadow consolidation and static range preparation, count the submitted index ranges on the `lvl_` and `detail-` meshes. The total across 20 frustums fell from 3,300,741 to 3,203,868 triangles. The number of nonempty ranges rose from 849 to 878. These figures exclude the visibility cells, multi-draw, props and postprocessing. The standard detail profile alone misses the new plant batches.
+
+The planting revision uses visibility input `40101e2b` with 47 targets, contacts `439bcc6d` on 30 meshes and daylight `7825451e`. All 23 Saffron checks and all 10 route tests passed after the refresh. These include map loading when all four planter textures fail, closed UV seams on all 14 trunks and contact between all 189 stems and the center of a bloom. The routes still cover 48 player walks from team starts, 22 doorways in both directions, 14,446 standing samples and 40 patrol destinations.
+
+Before the game retake, project only the plant meshes at `trunk`, `seedling` and `grove` to check where the silhouettes and alpha edges fall. At 1088 × 612 the shaft occupies 128,763 samples of the trunk view and the cutout leaves and blossoms 99,311 in the near bed. The same flowering material covers 27,853 samples at the opposite bed. The isolated projections show the outlines of petals overlapping and tips curling downward. They exclude other occluders, lighting and the camera response.
+
 ### Repeatable close approaches
 
-Use the same feet and target format as `src/world/MapViews.js`. These inspection shots use fixed 1088 × 612, daylight, clear weather, Medium quality, native rendering and the listed horizontal FOV. The camera sits 1.65 m above the player's feet. The fixture places the player 2 cm above the floor, so the measured street-level eye is 1.67 m. Check the current navigation before using a free camera as a player sightline. The exploratory `market`, `bellShaft` and `archSell` shots landed inside a wall, fountain or planter and are excluded. The corrected `return`, `bellVent` and `soukSeal` viewpoints are on the walking surface.
+Use the same feet and target format as `src/world/MapViews.js`. The standard inspections use fixed 1088 × 612, daylight, clear weather, Medium quality, native rendering and the listed horizontal FOV. The high-resolution garden controls use the same angles at 1920 × 1080 and High quality. The camera sits 1.65 m above the player's feet. The fixture places the player 2 cm above the floor, so the measured street-level eye is 1.67 m. Check the current navigation before using a free camera as a player sightline. The exploratory `market`, `bellShaft` and `archSell` shots landed inside a wall, fountain or planter and are excluded. The corrected `return`, `bellVent` and `soukSeal` viewpoints are on the walking surface.
 
-Passing each row through `cameraPose` reproduced the position, yaw, pitch and field of view in all 86 corresponding job entries, including retakes. A player could stand at each of the 39 poses. Their nearest navigation points agreed in X and Z to within 0.01 mm. This check covers placement. It does not depend on a successful screenshot.
+Passing the two tables through `cameraPose` reproduced the position, yaw, pitch and field of view in all 128 corresponding job entries, including controls and retakes. A player could stand at each of the 47 poses. Their nearest navigation points agreed in X and Z to within 0.01 mm. This check covers placement. It does not depend on a successful screenshot.
 
 | Camera | Feet XYZ in m | Target XYZ in m | FOV |
 | --- | --- | --- | --- |
@@ -301,6 +416,7 @@ Passing each row through `cameraPose` reproduced the position, yaw, pitch and fi
 | eastFruit | 21.69, 0, −2.34 | 20.47, 2.49, −6.15 | 88° |
 | seedling | −17.80, 0, −2.36 | −18.141, 1.013, −3.303 | 55° |
 | trunk | −18.28, 0, −2.33 | −18.73, 1.661, −3.479 | 63° |
+| grove | 20.95, 0, −4.79 | 19.301, 1.197, −3.301 | 80° |
 | portal | −7.85, 0, 0.19 | −10.70, 2.53, −8.05 | 85° |
 | porch | −1.92, 0, −4.26 | 0.04, 2.44, −7.50 | 85° |
 | dryers | −3.60, 0, 3.21 | 1.43, 4.16, 8.22 | 96° |
@@ -338,21 +454,22 @@ For the façade retakes, use 832 × 468 to match the original two lighting studi
 The two rehearsals run at 24 simulation steps per second with no cuts. Start XYZ is in metres and yaw and pitch in degrees. Each input segment gives a frame count, final yaw and pitch, then any held keys. Interpolate both angles with smoothstep over the segment. The controller rehearsals used movement multipliers 0.92, 0.95, 0.98 and 1.00. None required mantling or a forced position correction. At 0.95 the first take finishes at (−4.45, 0.02, 1.69) and the second at (0.08, 2.82, −21.20).
 
 * **Fountain court, 154 frames.** Walk out of the west arch, slow down at the front-facing citrus trays, sight the ticket, lower the weapon and pan up past the fountain to the bell vents.
-* **Bell stair, 197 frames.** Enter the lit porch, sight the arrow above the jugs, turn west, take the stair north and inspect the water tap over the raised landing.
+* **Bell stair, 197 frames.** Enter the lit porch, look into the alcove above the jugs, turn west, take the stair north and inspect the water tap over the raised landing.
 
 An unarmed Explore run in the game used the first court path without zoom. Between steps 1 and 154 the player travelled 9.47 m and stayed grounded with no mantle. At the pause by the trays, feet were at (−6.40, 0.02, 2.75), with the camera at 1.67 m. The run ended at (−3.96, 0.02, 1.59). This was a movement trace with rendering disabled.
 
-The first rehearsal kept the stock in view, but placed the price cards low. The paths below tilt the camera farther down while the player is stationary. Using the revised path at unarmed speed, the three ticket centers project to (473, 285), (668, 288) and (869, 291) at step 76. Use the Mouse2 segments only with a weapon equipped.
+The second unarmed game trace travelled 23.42 m through the porch and up the stair. All 197 frames stayed grounded, without mantling. At step 147 the player's feet reached 0.823 m on the stair, at step 154 they reached 1.358 m. The trace finished at (−0.271, 2.82, −22.133) with eye height 4.47 m beside the 4.487 m warning. Both unarmed traces measured movement with rendering disabled.
+
+The first rehearsal kept the stock in view, but placed the price cards low. The paths below tilt the camera farther down while the player is stationary. Use the Mouse2 segments only with a weapon equipped.
 
 The following projections use the game controller, physics and first-person camera at 1088 × 612 with a 95° base FOV. They simulate the M4's 0.95 speed multiplier, 0.29 s raise time and 1.25× red dot zoom, excluding the foreground gun. The spot checks raycast from the moving camera to the visible sign or architectural surface.
 
 | Take and frame | Target | Center in pixels | Width in pixels |
 | --- | --- | --- | ---: |
-| Court 67 | Lemon ticket | 445, 261 | 72 |
-| Court 76 | Lemon, orange and Tarocco tickets | 308, 284 · 554, 288 · 808, 292 | 81 · 83 · 86 |
+| Court 67 | Lemon ticket | 445, 260 | 46 |
+| Court 76 | Lemon, orange and Tarocco tickets | 308, 283 · 554, 288 · 808, 292 | 52 · 53 · 55 |
 | Court 147 | Paired belfry arches | 549, 298 | 89 |
-| Stair 54 | Left turn to the cistern | 562, 273 | 541 |
-| Stair 197 | Water notice | 540, 215 | 124 |
+| Stair 197 | Water notice | 540, 226 | 39 |
 
 ```json
 {

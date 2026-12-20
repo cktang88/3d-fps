@@ -30,11 +30,12 @@ http.createServer((req, res) => {
 
 // Rendering backend: headful Chromium on a private Xvfb display with Mesa llvmpipe via ANGLE-GL is ~1.4x faster
 // than headless SwiftShader on this box. Falls back to SwiftShader if Xvfb is unavailable (QA_BACKEND=swiftshader).
-const { backend, paced, ...options } = browserConfig(process.env, fs.existsSync('/usr/bin/Xvfb'));
+const virtualDisplay = process.env.QA_XVFB || '/usr/bin/Xvfb';
+const { backend, paced, ...options } = browserConfig(process.env, fs.existsSync(virtualDisplay));
 if (backend === 'llvmpipe') {
   const { spawn } = await import('node:child_process');
   const disp = ':' + (90 + (PORT % 9));
-  const xvfb = spawn('/usr/bin/Xvfb', [disp, '-screen', '0', '1920x1080x24', '-nolisten', 'tcp'], { stdio: 'ignore', detached: false });
+  const xvfb = spawn(virtualDisplay, [disp, '-screen', '0', '1920x1080x24', '-nolisten', 'tcp'], { stdio: 'ignore', detached: false });
   process.on('exit', () => xvfb.kill());
   await new Promise((r) => setTimeout(r, 800));
   process.env.DISPLAY = disp;

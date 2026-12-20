@@ -22,14 +22,227 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
 - [x] Trace the bearing faces of the steam hangers and boiler mains beyond the bounds checks.
 - [ ] Inspect the repaired crossbars and shoes from the high deck and the boiler aisle.
-- [ ] Separate the effect of each light on the intake signs in mist and rain.
+- [ ] Inspect intake light positions on the exposed surfaces in mist and rain after removing the signs.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
 - [x] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
 - [x] Check impact events for the glass, its hidden wall collider, the frame and exposed concrete.
-- [ ] Repeat the two-way shots on camera after suppressing impacts on the hidden face.
+- [x] Repeat the two-way shots on camera after suppressing impacts on the hidden face.
 - [x] Inspect the tray repair, round controls, cable glands and discharge clamp again in the live build.
-- [ ] Compare the two adjacent arrow plates and the caution tape after repacking the atlas.
+- [x] Compare the two adjacent arrow plates and the caution tape after repacking the atlas.
 - [x] Validate geometry, panel data and all-start traversal. Record costs, sources, limitations and repeatable checks.
+
+### Second inspection for scale
+
+- [x] Inventory object heights, widths, industrial fixtures, controls, doorways and portable equipment.
+- [x] Compare plant photos, sign sizes and real sight distances with the game cameras.
+- [x] Measure printed area and projected widths separately for routes, machine names, controls and hazard marks.
+- [x] Remove location labels inside their own rooms and unnecessary copies of service names.
+- [x] Fit sign carriers, lugs, floor bands and warnings to the scale of the object or hazard.
+- [x] Recheck direction, clearance, hardware seating and projected size through the turn.
+- [x] Repeat all 274 shot volleys and check all 746,851 spawn sight pairs before removing the route boards.
+
+### Remove the game signage and check thin profiles
+
+- [x] Start again with bare circulation paths. Identify only essential room, machine and safety information.
+- [x] Take down the direction boards, projecting arrows, oversized heads, repeated labels and their supports.
+- [x] Check steel, grips, guards, ladders, light housings and control furniture against working dimensions.
+- [x] Check all approaches and contact points after narrowing the hardware.
+- [x] Check the installed metal against the actual scanned surfaces, including all eight condenser feet.
+- [x] Recheck traversal with the updated visibility data.
+- [ ] Compare close and distant views in the running game.
+
+## Installed scale and purpose
+
+There is no directional signage in the intake or either service aisle.
+In the first revision someone entering the relay room met a directory,
+two projecting arrows and a large wall plate before reaching a stair.
+The machinery and the wall already explain which side is cooling and
+which carries the return. The north junction reveals the foot of the
+stairs after the right turn from the west. From the east the turn is
+left. Both routes around switchgear lead to the same hall. None of
+these decisions needs a named game objective on a prop.
+
+At the three pressure locks a worker crossing a pressure boundary
+needs to know which room is beyond the raised leaf. Each head carries
+a single 320 × 76 mm off-white plate, reading TURBINE HALL on the way
+in, COOLING BAY or BOILER HOUSE on the way out. Letters are about
+28 mm high. Approach the door to read them. There are no color tiles,
+route letters, arrows, billboard names or rows of warning stripes.
+A machine ID belongs at its service face. Isolation and hot-return tags
+sit by the relevant plumbing. Only the electrical doors carry the
+small voltage warnings. The player route map remains available.
+
+### Direct checks against working plants
+
+- In the [5 MW generator photo](https://commons.wikimedia.org/wiki/File:Dampfturbine_5_MW_mit_ELIN_Generator.jpg)
+  resized to 730 px wide, four individual leads emerge from the blue
+  box. Each is about 4–5 px across against a 136 px cabinet height.
+  The four new 28 mm cables enter glands on a 914 mm housing. The
+  thickness ratio is about 3% in both. A continuous pull closes into
+  two ears on the opposite side from the hinges.
+- In [Industrial switchgear](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG)
+  at 720 px wide, the warning by the left isolator takes about 29 px
+  of a 245 px door. The new 91 × 71 mm sticker spans 11% of the 805 mm
+  leaf. The [outdoor chiller](https://commons.wikimedia.org/wiki/File:Air_Cooled_Liquid_Chiller.jpg)
+  at 760 px has a 28 px midrail tag on a roughly 395 px face. The
+  [air handler](https://commons.wikimedia.org/wiki/File:Air_handling_unit.JPG)
+  has a larger paper sheet spanning about 31 px of a 140 px leaf.
+  Caldera's CH serial tags are 122 × 68 mm on a 2.82 m enclosure.
+  These are local image ratios. The photos do not give absolute
+  measurements or the distance to the camera.
+- [HSE L64](https://www.hse.gov.uk/pubns/priced/l64.pdf) paragraphs
+  37–40 cover sizing by viewing distance, avoiding clutter and removing
+  redundant warnings. Compare [large danger signs](https://www.safetysign.com/danger-signs)
+  with [adhesive high-voltage labels](https://www.safetysign.com/products/6550/danger-high-voltage-label)
+  on equipment. The obstructions alongside the aisle already have
+  painted steel protection. Four marked work bays use 51 mm corner
+  strokes, 1.1 m deep, in place of 32 hatch marks. Compare a
+  [2-inch stock floor strip](https://www.creativesafetysupply.com/hazard-floor-marking-tape/).
+  The return cart lane has two 64 mm edges through the full bend.
+
+### Hardware and clearances
+
+| Place | Earlier | Installed | Physical check |
+| --- | --- | --- | --- |
+| Gallery and stair | 75 mm square bars, 105 mm posts, 78 mm deck grips | 42.4 mm round grip and posts, 33.7 mm knee rail | [Galvanized tube sizes 7 and 6](https://www.simplifiedbuilding.co.uk/tube/steel-tube). Same joints on both flights and deck. Bullet and body boxes follow the reduced bar diameters. |
+| Drum inspection platform | 80 mm rails, 74 mm supports | 42.4 mm grip and posts, 33.7 mm lower bar and gate | Top edge about 1.08 m above deck. Compare [guard heights](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29). |
+| Inspection ladder | 55 × 84 mm uprights, 31 × 44 mm square-edged steps | 31 × 58 mm side channels and 25.4 mm round rungs | 463 mm clear opening and 283 mm between rungs. Compare [fixed ladder spacing and width](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.23). |
+| Gallery log | Two oversized copies with 321 × 440 mm sheets | One [A4 sheet](https://www.adobe.com/uk/creativecloud/design/discover/a4-format.html) on a 234 × 321 mm backer | 210 × 297 mm paper, 7 mm pencil and hangers, 11 mm cable. Removed floating scrape decals when the grip radius shrank. |
+| Relay lights | 1,590 × 268 × 147 mm boxes | 1,224 × 112 × 69 mm bodies with a separate diffuser | Two angle brackets and a 12 mm feed. [Philips CoreLine Waterproof](https://www.lighting.philips.com/prof/indoor-luminaires/waterproof-and-cleanroom/waterproof-luminaires/philips-coreline-waterproof/LP_CF_WT120C_EU/family) lists 1,200 and 1,500 mm industrial fittings. |
+| Relay doors | 987 × 2,437 mm leaves | 805 × 2,052 mm, bottom 441 mm above floor | Handle at 1.27 m. 16 mm grip, shortened hinges, narrow grille blades, branch lines reduced from 78 to 32 mm. |
+| Drum station | 1,210 × 1,340 mm insert, center 2.04 m high | 356 × 468 mm insert, center 1.566 m high | 144 mm meter bezels match the width in [Crompton's analogue range](https://www.crompton-instruments.com/downloads/2026/TE-Energy-Analogue-Brochure-UK-2026-LR.pdf). The switches, latch, lamps and glands moved with the insert. |
+| Local controls | 820 mm or wider cases and varying disconnect sizes | 420 × 460 mm control inserts, 226 × 153 mm disconnects | A 13.2 px cap on 252 usable texels spans 22 mm, matching the [800FP operator](https://www.rockwellautomation.com/en-us/products/details.800FP-F3.html). The disconnect handle projects 42 mm. |
+| Valves and pressure gauges | 586 and 712 mm handwheels, 229–393 mm dial faces | 366 and 400 mm handwheels with round grips and 155–160 mm dials | [WIKA gauge sizes](https://www.wika.com/media/Data-sheets/Pressure/Pressure-gauges/ds_pm0202_en_co.pdf) include 160 mm. Trace the new impulse tube to the manifold and the work ticket tie to the grip. |
+| Exhaust guards and roof trusses | 48 mm bars, 160 mm webs and 4 m luminous strips | 12 mm bars and 16 mm rings inside a stouter hoop, 86 × 87 mm webs and 1.495 m fittings | Keep the main chords, legs, collars and loaded shoes heavier. Their ends overlap. |
+| Cart and pressure openings | 3.10 × 3.73 m and 3.14 × 2.69 m | Retained above the traffic routes | Cargo clearances and the gallery floor at 3.6 m set the scale. |
+| Heavy equipment | 4.6 m drums and 2.82 m chiller bodies | Retained on 5.3 m and 3.05 × 3.54 m bases | Existing collision silhouettes and sight lines stay in place. |
+
+These dimensions guide the art. The fictional machinery and guards have
+not been evaluated for safe operation in a real plant.
+
+The consumables beside the switch room and boiler include three barrel
+meshes 488–634 mm across and 879–930 mm tall, cartons 385 × 339 × 516 mm
+and 337 × 553 × 337 mm cylinders. Cooling trench equipment includes
+360 × 498 × 171 mm cans, 529 × 464 × 1,163 mm cases and 1,544 × 830 × 639 mm
+barriers. The folding sign is 300 × 630 × 359 mm. Utility boxes are
+about 1.12 m high and 520 or 920 mm wide. The portable generator housing
+is 817 × 575 × 557 mm. These are retained mesh bounds.
+
+### How much printed surface remains
+
+The first four vertices of each atlas front give the usable flat area,
+excluding pressed edges, mounting plates, floor paint and the separate
+maintenance decals. A count includes each operator surface as one face.
+The first reduction made the labels smaller while keeping most of
+them. The installed version removes all the directional boards and
+the separate hazard film.
+
+| Family | Before · count / m² | First reduction | Installed |
+| --- | ---: | ---: | ---: |
+| Directions and room names | 79 / 62.123 | 72 / 11.187 | 6 / 0.146 |
+| Machine names and numbers | 41 / 62.315 | 15 / 1.573 | 4 / 0.033 |
+| Controls and instruments | 57 / 35.674 | 57 / 16.779 | 57 / 6.805 |
+| Notices and pipe tags | 48 / 8.130 | 41 / 1.220 | 27 / 0.175 |
+| Corner tape | 47 / 13.318 | 8 / 0.166 | 0 / 0 |
+| Total from unrounded values | 272 / 181.561 | 193 / 30.925 | 94 / 7.159 |
+
+That removes 178 printed faces and 96.1% of the earlier area. Controls
+account for 95% of what remains. The single atlas went from 1792 to
+1280 px wide, with the same 1344 px height and full-resolution meters.
+Printed stock now has 0.76 roughness and 0.035 emission. The warm and
+cool lamps use near-white light. The two light positions over each
+intake now sit under the corresponding physical fittings.
+
+### Projected size at eye level
+
+Project the actual front corners with the saved field cameras. Measure
+width and height from their bounding rectangle and frame share from the
+projected polygon. The projections include perspective and require a
+clear center ray. They do not measure actual lit pixels or subtract any
+partial occlusion. Cameras are 1088 × 612 at 95° horizontal except
+`intake` and `boilerReturn` at 832 × 468 and `controller` at 64°.
+
+| View and face | Eye distance | Earlier px | Installed px | Earlier frame | Installed frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| intake · west room ID | 5.87 m | 163 × 39 | removed | 1.615% | 0 |
+| intake · A door | 8.49 m | 153 × 35 | removed | 1.329% | 0 |
+| westSpawn · A door oblique | 7.33 m | 124 × 83 | removed | 0.777% | 0 |
+| westCold · gallery row | 5.21 m | 134 × 33 | removed | 0.648% | 0 |
+| galleryLock · room name | 2.28 m | 453 × 75 | 71 × 14 | 4.842% | 0.145% |
+| gallery · flash unit 2 | 10.16 m | 177 × 68 | removed | 1.049% | 0 |
+| eastcold · supply name | 5.78 m | 296 × 95 | removed | 3.203% | 0 |
+| boilerReturn · condensate name | 7.65 m | 111 × 108 | removed | 1.574% | 0 |
+| drum · instrument cluster | 2.75 m | 200 × 272 | 59 × 93 | 6.986% | 0.732% |
+| controller · fan station | 1.86 m | 370 × 440 | 185 × 212 | 23.388% | 5.774% |
+
+The arm's-length view of the wall at `westBranch` now has zero printed
+panels. On the `westCold` approach a voltage warning and disconnect
+occupy a combined 0.061% of the frame. The earlier labels and hardware
+occupied 2.774%. A visitor at this turn sees a corrugated service wall
+between two relay doors. To inspect the applied labels walk up to a
+door. For the worker's sheet look from (5.79, 5.27, −9.68) towards
+(5.96, 4.46, −8.34). See `galleryStairs`, `relayEdge`, `galleryLock`,
+`drum`, `controller` and `cooler` for the other profiles.
+
+### What the checks caught
+
+Removing the large back plates left twelve unsupported trim blocks.
+Thinning a roof cap left four condensers in air. The electrical labels
+and two disconnect seats also needed depth corrections. Remove the
+obsolete trim, add two isolating feet per condenser and set the decals
+and collars into their respective covers. The prone view caught
+coplanar surfaces under all four vestibule lights. Lowering the diffuser
+15 mm cleared them.
+
+The bounds check missed a gap visible from (3, 1.67, −16),
+(−16.5, 1.67, −25) and (−26, 1.67, −24). The lowest vertex of each
+condenser belongs to the drain hose. The steel mounting angles start
+320 mm higher. Lower the model 321 mm to run the drain into the housing,
+set the two isolators under the offset brackets and check nine upward
+rays per isolator. All 72 hit the actual angles within 3 mm of the
+pad tops. Restoring the original model height alone fails the test.
+
+In a separate check before the static merge, intersect individual
+triangle edges and test vertex distances to neighboring triangles.
+Allow 9 mm between parts for proud overlays. The first pass found
+39 groups. The four condenser cases, four light inserts and drum
+trim needed work. Add a sheet spanning each set of fluorescent side
+channels, return the drum bands to the shaft and seat the flange bolts.
+The repeat joined all 8,637 pieces to the slab. Reducing the allowance
+to 1 mm also caught small gaps at the cable hook, valve tag, latch
+bases and gauge pivots. After correction the only remaining offsets
+at 1 mm were paper, paint, grating overlays and printed faces.
+
+The 13 fixture and signage tests pass. They include six lock names
+viewed from both sides of each passage, 94 printed fronts checked
+against 4,441 upright boxes, all 57 controls with standing room, and
+8,637 opaque pieces and prop instances connected by the bounds test.
+There are no detected coplanar conflicts in 309 views. The 274 glass
+volleys still return 548 glass contacts and 274 openings without extra
+concrete hits. All 16 pads pass the 746,851-pair spawn check.
+
+The in-game walk in `1797740030129_graphics_intakeWalk` covered the
+first 162 inputs before this change. All nine variations of the
+continued controller walk reach the raised deck without blocked frames
+after the rail changes. The reference 279-frame path covers 41.97 m
+horizontally and ends at (−10.174, 3.619, −9.658). All foot positions
+match the previous replay exactly. The attempted new recording
+`1797740853618_graphics_intakeWalk` failed at build time during an
+unrelated map edit. The next game build succeeded. The 279-frame
+result here comes from replaying the player controller and physics.
+
+Before the last support adjustment the contact and daylight checks returned
+`35c53923942ebf2a18cd27b01d3b3b80` and `a3e100eaf7c5e828bbf53b7b87aa7679`.
+Visibility `42a71fc3` covers 102 targets. All 10 route tests passed with
+these data, including 10 doorways in both directions, every stair,
+51 patrol positions and the four full lane crossings. Lane lengths were
+125.1 m for Cold Run, 87.1 m for High gallery, 91.3 m for Turbine hall
+and 121.2 m for Boiler tunnel.
+
+The camera diaries below record the work in chronological order.
+Earlier dimensions, the lettered directions and their atlas layouts
+are historical.
+
 
 ## Baseline
 
@@ -119,23 +332,23 @@ and 3,117,056 canvas pixels. Two more animated meshes use 480 triangles.
 A plain sweep submits 1,603,810 detail triangles across the 20 cameras.
 These counts are independent of GPU frame time.
 
-| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Meshes | 85 | 83 | 84 | 84 | 84 |
-| Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 |
-| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 | 16,458,770 |
-| Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 |
-| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 |
+| Static inventory | Baseline | First revised build | Revised cabinets | Framed windows and controls | Pipe bearings | First reduction | Installed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Meshes | 85 | 83 | 84 | 84 | 84 | 84 | 83 |
+| Triangles | 276,863 | 262,853 | 265,525 | 277,101 | 277,485 | 276,515 | 279,923 |
+| Geometry bytes | 16,862,674 | 16,070,634 | 16,117,226 | 16,424,978 | 16,458,770 | 16,380,610 | 16,331,846 |
+| Canvas pixels | 3,117,056 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 3,461,120 | 2,772,992 |
+| Detail triangles submitted in 20 fallback views | 1,603,810 | 1,633,648 | 1,657,820 | 1,690,548 | 1,695,204 | 1,690,656 | 1,732,170 |
 
-The new local panels fit a 256 px extension of the existing atlas. The
+The local controls now use the last 256 px of the smaller atlas. The
 animated fans remain two meshes and 480 triangles. Moving 16.58 m conduit
 runs into the existing structural steel batches saved 99,470 submissions
 in a 20-view **detail-only** fallback sweep. Their bounds had included
 distant small hardware within the same draw range. Rolled door edges and
 smooth powder coat cost a separate detail batch. With window reveals,
 mullions, raised buttons, pipe bearings, clamp and tray fittings, the
-fallback detail count increased 5.7%. Static triangles increased 0.22%.
-Geometry memory fell 2.4%. Canvas area grew 11.0%. The aperture treatment
+fallback detail count increased 8.0%. Static triangles rose 1.11%.
+Geometry memory fell 3.1%. Canvas area fell 11.0%. The aperture treatment
 reuses the original ridge texture.
 
 Run these from the project root. The photo commands use the
@@ -156,11 +369,16 @@ node tools/qa/caldera_field.mjs steamHangers boilerShoes
 node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
+node tools/qa/map_photo.mjs caldera gallery galleryLock westCold operator controller galleryStairs drum --native=1080 --poses=tools/qa/scale_views.json
 node tools/qa/traverse.mjs intake --stride=15 --width=768
 node tools/qa/glass_coverage.mjs caldera
 ```
 
-## Working notes
+## First build notes
+
+These notes describe the first working solution before removing the
+route boards. Use [Installed scale and purpose](#installed-scale-and-purpose)
+for the current design.
 
 | Place | Decision and measurement | Verify in the renderer |
 | --- | --- | --- |
@@ -496,6 +714,19 @@ glazing. The two replays went from six extra concrete hits to zero.
 The four glass crack effects and both third-round breaks remained.
 The three new impact tests reproduced the duplicate events before the
 change and pass with the fix, including exposed wall and oblique shots.
+
+After the fix, `1797741774574_maps_calderaField` matched the seven
+standing shots and reproduced the same sight and projectile results
+before and after reset. The first shot left a radial crack at (544, 308)
+and a few bright glass flecks. The separate dust cloud above it was
+gone. Compare each run's first hit with its own intact view. In the
+92 × 44 pixel patch starting at (500, 229), median absolute luma change
+on the 0–255 scale fell from 33.84 to 1.07. Pixels changing by at
+least 40 levels fell from 1,559 to 9. Within the central 480 × 660 mm
+of the shot pane, 64% of pixels changed by at least four RGB levels
+on opening, averaged across channels. In both neighboring panes under
+0.1% changed that much. The view from the trench showed fragments
+breaking from the same light.
 
 Repeat the three-shot volley on each of the 80 inside and 34 outside
 lines found above and along both normals 640 mm from each of the 80
