@@ -15,3 +15,5 @@ The [original game frame](source.png) comes from the `ravine` camera in QA job `
 In the study the left intake blades slope down and the right control box projects far enough to take a conduit underneath. The game now models those folds and routes the line back into the housing. Compare the corners of the blue enclosure and the guard behind the copper pipes from both ends of the aisle.
 
 Water near the drain picks up the overhead diffusers, the blue intake lamp and daylight from the open ends. The game estimates those reflections from the view direction and the fixed openings. It omits moving figures and most equipment in the reflected image.
+
+The station letters follow the overhead plan. A leads to Cold Run, B to the High gallery, C to the Turbine hall and D to the Boiler tunnel. The gallery arrow sits beside its name so the letter stays visible.

@@ -6,9 +6,9 @@ const ink = '#1f292b', bone = '#eee8cd', black = '#111919';
 const names = ['SYNCHRO', 'FEED WATER', 'LUBE OIL', 'EXCITER'];
 const routes = [
   ['A','COLD RUN','#6ec9de','HEAT EXCHANGERS'],
-  ['B','TURBINES','#edb24a','GENERATOR HALL'],
-  ['C','BOILER','#ef7446','STEAM PLANT'],
-  ['↑','GALLERY','#eac35b','UPPER WALKWAY'],
+  ['C','TURBINES','#edb24a','GENERATOR HALL'],
+  ['D','BOILER','#ef7446','STEAM PLANT'],
+  ['B','GALLERY','#c79bea','UPPER WALKWAY'],
   ['1','FLASH UNIT','#e9b544','STEAM SEPARATOR'],
   ['2','FLASH UNIT','#e9b544','STEAM SEPARATOR'],
   ['W','INTAKE','#93cdd6','WEST ACCESS'],
@@ -64,12 +64,14 @@ export function calderaPrint() {
     rect(5,5,502,118,unit?'#ded8c4':'#213236');
     rect(6,6,108,116,color);
     rect(114,6,3,116,black); rect(117,6,1,116,'#fffbe189');
-    if (i===3) {
-      line(60,29,60,101,12,ink);
-      line(28,58,64,23,12,ink); line(56,23,92,58,12,ink);
-    } else text(id,60,96,93,83,ink);
+    text(id,60,96,93,83,ink);
     const fg=unit?ink:bone;
-    text(title,134,82,66,351,fg,'bold','left');
+    text(title,134,82,66,i===3 ? 286 : 351,fg,'bold','left');
+    if (i===3) {
+      // Keep the stair arrow on the legend and the route letter in its tile.
+      line(459,31,459,78,8,fg);
+      line(438,50,462,26,8,fg); line(456,26,480,50,8,fg);
+    }
     rect(133,91,354,2.5,unit?'#914329':color);
     text(caption,135,110,14,220,fg,'bold','left');
     if (unit) {
