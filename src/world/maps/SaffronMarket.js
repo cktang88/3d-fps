@@ -136,59 +136,32 @@ export function palmCrown(level,mat,x,y,z,wide) {
   }
 }
 
-// Reuse one small card sheet for every counter. The stake goes through the
-// upper rail of the wooden tray, behind the face of each ticket.
-export function priceCards(level,d) {
-  const canvas=document.createElement('canvas');
-  canvas.width=576;
-  canvas.height=116;
-  const c=canvas.getContext('2d');
-  for(let i=0;i<3;i++) {
-    c.save();
-    c.translate(i*192,0);
-    c.fillStyle=['#f4d895','#ffeecc','#ffdeaa'][i];
-    c.fillRect(0,0,192,116);
-    c.fillStyle='#4b2b23';
-    c.font='bold italic 41px Georgia,serif';
-    c.textAlign='center';
-    c.fillText(['Limoni','Arance','Tarocchi'][i],96,49,174);
-    c.font='italic 36px Georgia,serif';
-    c.fillText(['2,80','2,30','3,10'][i]+' / kg',96,94);
-    c.restore();
-  }
-  const map=new THREE.CanvasTexture(canvas);
-  map.colorSpace=THREE.SRGBColorSpace;
-  map.anisotropy=4;
-  const card=new THREE.MeshStandardMaterial({name:'prices',map,roughness:.9});
-  return (x,z,f,j) => {
-    const y=1.53+.041*sin(x), angle=.094*cos(x*3);
-    const u=x-.171*cos(x*z), w=z+f*.633;
-    d.box(u,(y+1.144)/2,w,.047,y-1.144,.024,0x88643b,'wood');
-    const g=new THREE.BoxGeometry(.353,.217,.009);
-    const uv=g.attributes.uv;
-    for(let k=0;k<uv.count;k++) uv.setX(k,(j+1+.02+uv.getX(k)*.96)/3);
-    level.mesh(card,g.rotateZ(angle).rotateY(f<0?PI:0).translate(u,y,w+.016*f),{cast:false});
-  };
-}
-
 // Pack three varieties and three shades of ripeness in a single rind texture.
 // Darken the underside that rests against the other fruit in the crate.
 export function citrus(level) {
   const texels=new Uint8Array(384*384*4);
   const palette=[
     [0xffd416,0xf5db1e,0xffe238],
-    [0xff9211,0xffa624,0xff7912],
-    [0xff6413,0xff7e13,0xe94911],
+    [0xff8e08,0xff9c12,0xff8307],
+    [0xff900c,0xffa014,0xff8307],
   ];
+  const blushTint=[.062,.55,.32], dryStem=[108,77,31];
   let seed=119997;
   for(let y=0;y<384;y++) for(let x=0;x<384;x++) {
-    const color=palette[Math.floor(y/128)][Math.floor(x/128)];
+    const variety=Math.floor(y/128), color=palette[variety][Math.floor(x/128)];
     seed=(Math.imul(1664525,seed)+1013904223)>>>0;
     const rand=(seed>>>24)/255;
     const mottling=sin(x*.078+cos(y*.16))*cos(y*.13)*.073;
-    const light=.68+.32*Math.min(1,y%128/79)+mottling+.066*(rand-.5)-(rand>.987 ? .117 : 0);
+    // Orange skin stays visible below the uneven blush on a Tarocco.
+    // A small dry calyx follows the shared pole of the two UV charts.
+    const blush=variety!==2?0:Math.max(0,.34+.5*cos(y*.062+sin(x*.071))+.23*sin(x*.052)+mottling);
+    const calyx=Math.max(0,Math.min(1,(y%128-116+1.36*sin(x*.39))/2));
+    const light=.767+.233*Math.min(1,y%128/83)+mottling+.079*(rand-.5)-(rand>.987 ? .117 : 0);
     const i=4*(y*384+x);
-    for(let k=0;k<3;k++) texels[i+k]=Math.min(255,(color>>>(16-k*8)&255)*light);
+    for(let k=0;k<3;k++) {
+      const tone=(color>>>(16-k*8)&255)*(1-blush*blushTint[k]);
+      texels[i+k]=Math.min(255,light*(tone*(1-calyx)+calyx*dryStem[k]));
+    }
     // Waxy patches between dimples share the same sample as the peel.
     texels[i+3]=Math.round(135+460*mottling+98*(rand-.5)+(rand>.987 ? 28 : 0));
   }
@@ -213,7 +186,20 @@ export function citrus(level) {
         #ifdef USE_MAP
           diffuseColor.a = 1.;
           float rindGrain = sampledDiffuseColor.a - .5;
-          roughnessFactor = clamp(roughness + .37*rindGrain - .07*uWet*(1.-uIndoorK), .14, .43);
+          // These trays sit under canvas. The peel keeps its waxy finish
+          // when rain hits the street outside.
+          roughnessFactor = clamp(roughness + .37*rindGrain, .17, .43);
+          // Mikkelsen's surface gradient in view space. Alpha already
+          // carries the mip-filtered dimples. Let a rough pit sink into
+          // the highlight without another texture lookup or UV seam.
+          vec3 peelX = dFdx(-vViewPosition), peelY = dFdy(-vViewPosition);
+          vec3 peelU = cross(peelY,normal), peelV = cross(normal,peelX);
+          float peelArea = dot(peelX,peelU);
+          vec3 slope = dFdx(rindGrain)*peelU + dFdy(rindGrain)*peelV;
+          slope *= .00042 * sign(peelArea) / max(1.e-8,abs(peelArea));
+          // Bound the tilt at grazing angles so a sub-pixel glint
+          // cannot jump from the rim to the center of a specular lobe.
+          normal = normalize(normal + slope*inversesqrt(1. + 64.*dot(slope,slope)));
         #endif
         #include <lights_physical_fragment>
       `)
@@ -224,7 +210,7 @@ export function citrus(level) {
           vec3 skyRay = transformDirectionByInverseViewMatrix(reflect(-eye,normal),viewMatrix);
           float skylight = smoothstep(.44,.97,skyRay.y);
           float fill = clamp(3.*reflectedLight.indirectDiffuse.r/max(.01,diffuseColor.r),0.,1.);
-          outgoingLight += vec3(.68,.82,1.) * skylight * fill * (.067-.065*rindGrain);
+          outgoingLight += vec3(.68,.82,1.) * skylight * fill * (.021-.019*rindGrain);
         #endif
         #include <opaque_fragment>
       `);
@@ -257,7 +243,8 @@ export function runoff(level) {
     const x=side*.86;
     level.decalA('leak2',v(x,6.28,-7.2),v(0,0,1),.82,2.32,0,{flip:side===1});
     level.decalA('leak1',v(side*1.83,9.01,-7.2),v(0,0,1),.86,2.69);
-    level.decalA('crack',v(side*1.616,2.4,-7.2),v(0,0,1),1.08,.713,side*.79);
+    // One crack starts at the lintel. A mirrored pair reads as decoration.
+    if (side<0) level.decalA('crack',v(-1.562,2.91,-7.2),v(0,0,1),1.08,.713,-.51);
     for(const u of [4.3,11.3]) for(const t of sides) {
       const f=u>10?-side:side;
       for(const [w,z] of [[.275,2.23],[.28,3.78]]) {

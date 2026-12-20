@@ -33,17 +33,17 @@ function citrusLeaves(d,x,y,z,phase) {
   const points=[], colors=[], indices=[];
   for(const side of sides) {
     const a=phase+side*1.24;
-    const length=.13+.034*sin(a*2.43);
+    const length=.067+.013*sin(a*2.43);
     const base=points.length/3;
     points.push(x,y,z);
     colors.push(.49,.55,.42);
     for(let i=1;i<=4;i++) {
       const t=i/5, arch=sin(t*pi);
       const along=t*length;
-      const height=t*(.034+.027*cos(a))+.046*arch;
+      const height=t*(.007+.012*cos(a))+.024*arch;
       for(const s of [-1,0,1]) {
-        const u=.024*s*arch+.009*sin(a)*t*t;
-        const roll=.009*arch*s*(sin(a+t*2)-s*.56);
+        const u=.014*s*arch+.009*sin(a)*t*t;
+        const roll=.005*arch*s*(sin(a+t*2)-s*.56);
         points.push(x+sin(a)*along+cos(a)*u,y+height+roll,z+cos(a)*along-sin(a)*u);
         if(s) colors.push(.56+.22*t,.66+.11*s,.67);
         else colors.push(1.39,1.21,.83);
@@ -53,7 +53,7 @@ function citrusLeaves(d,x,y,z,phase) {
       else for(let j=k;j<=k+1;j++) indices.push(j-3,j,j+1,j-3,j+1,j-2);
     }
     const tip=points.length/3;
-    points.push(x+sin(a)*length+.009*sin(a)*cos(a),y+.034+.027*cos(a),z+cos(a)*length-.009*sin(a)**2);
+    points.push(x+sin(a)*length+.009*sin(a)*cos(a),y+.007+.012*cos(a),z+cos(a)*length-.009*sin(a)**2);
     colors.push(1.21,1.07,.86);
     indices.push(tip-3,tip,tip-2,tip-2,tip,tip-1);
   }
@@ -65,31 +65,27 @@ function citrusLeaves(d,x,y,z,phase) {
 }
 
 // Lemons taper toward both poles. Flatten the orange stem cavity a little.
-export function produce(level,d,rind,x,y,z,fruit,index) {
-  const a=index*2.399+x+z, lemon=fruit<0;
-  // Keep the interior layer inexpensive. Exposed citrus along the crate
-  // edges needs a smooth contour when walking up to either face.
-  const raised=index>=20, cap=index>=32, rim=index<4 || index>=16;
-  const column=index<20 ? index%4 : (index-20)%3;
-  const end=(lemon && column===0) || (fruit===1 && column===(index<20 ? 3 : 2));
-  const sections=end||cap ? 16 : raised ? 14 : rim ? 10 : 8;
-  const rows=end||cap ? 10 : raised ? 8 : rim ? 6 : 5;
+export function produce(level,d,rind,x,y,z,fruit,index,shape={}) {
+  const lemon=fruit<0, a=shape.phase??(index*2.399+x+z);
+  const {r:radius=lemon ? .036 : .042, tall=radius*(lemon?1.18:.99),
+    tilt=.51*cos(a*2.7), yaw=0, pitch=0, raised=index>=24, leaf=false}=shape;
+  // Subdivide the exposed shoulders and the fruit near the open ends.
+  const rim=index<6 || index%6===0 || index%6===5;
+  const sections=raised?12:rim?10:8, rows=raised?7:rim?6:5;
   const g=new THREE.SphereGeometry(1,sections,rows);
   const {position:p,normal,uv}=g.attributes;
   const n=new THREE.Vector3();
-  const scale=1+.063*cos(a), tall=(lemon ? .118 : .104)*scale;
-  const tilt=.57*cos(a*3.7);
   const fold=Math.floor(sections/2)/sections;
   for (let j=0;j<p.count;j++) {
     const u=p.getX(j),v=p.getY(j),w=p.getZ(j);
-    const bulge=lemon ? .93-.118*v*v : 1;
-    const r=.103*scale*bulge;
+    const bulge=lemon ? 1-.139*v*v : 1;
+    const r=radius*bulge;
     const pole=lemon ? .027 : -.078;
     const h=(v+pole*v**11)*tall;
     p.setXYZ(j,u*r,h,w*r);
     // Differentiate the turned profile. Shared longitudes and poles
     // receive identical normals even where the texture chart splits.
-    const dr=lemon ? -.236*v*.103*scale : 0;
+    const dr=lemon ? -.278*v*radius : 0;
     const dh=(1+11*pole*v**10)*tall;
     n.set(u*dh,v*r-(1-v*v)*dr,w*dh).normalize();
     normal.setXYZ(j,n.x,n.y,n.z);
@@ -99,37 +95,101 @@ export function produce(level,d,rind,x,y,z,fruit,index) {
     const longitude=Math.abs(v)===1 ? .5 : s<fold ? 1-s/fold : (s-fold)/(1-fold);
     uv.setXY(j,(index%3+.1+.8*longitude)/3,(fruit+1+.064+.87*uv.getY(j))/3);
   }
-  level.mesh(rind,g.rotateZ(tilt).translate(x,y,z));
-  if(index>=20 && index%3!==2) {
-    citrusLeaves(d,x-tall*sin(tilt)*.91,y+tall*cos(tilt)*.91,z,a);
+  level.mesh(rind,g.rotateZ(tilt).rotateX(pitch).rotateY(yaw).translate(x,y,z));
+  if (leaf) {
+    const stem = new THREE.Vector3(0,tall*(lemon?1:.9),0)
+      .applyEuler(new THREE.Euler(pitch,yaw,tilt,'YXZ'));
+    citrusLeaves(d,x+stem.x,y+stem.y,z+stem.z,a);
   }
 }
 
-// Woody centre remains in shade beneath the leaves. The greener outer
-// whorl droops over the edge of the planter and carries the blossoms.
-export function shrub(level,d,x,z,h) {
-  const crown = new THREE.IcosahedronGeometry(1,0);
-  const p = crown.attributes.position;
-  for(let j=0;j<p.count;j++) {
-    const a=p.getX(j), b=p.getY(j), c=p.getZ(j);
-    const scale=0.19+0.062*cos(x*32+a*9+c*5);
-    p.setXYZ(j,x+a*scale,0.88+h*(b>0?0.64*b:b),z+c*scale);
+function plantMesh(points,colors,indices) {
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Gazania. A domed disk hides the junction of the stem and the dark
+// bases of the rays. The inner petals stand up above the outer skirt.
+function daisy(d,x,y,z,phase) {
+  const points=[0,.008,0], colors=[1,.48,.022], indices=[];
+  const radius=.044+.005*sin(phase*7.2), gold=.43+.23*cos(phase);
+  for (let i=0;i<10;i++) {
+    const a=i*pi/5;
+    points.push(.011*sin(a),.002,.011*cos(a));
+    colors.push(.71,.211,.007);
+    indices.push(0,i+1,(i+1)%10+1);
   }
-  crown.computeVertexNormals();
-  level.mesh('olive',crown,{worldUV:1.43});
-  const phase=x*3+z;
-  spray(d,x,0.88,z,11,0.304,0.84*h,phase);
-  for(const t of sides) spray(d,x+t*0.099,0.897+h*0.53,z,5,0.163,0.435*h,phase+t);
+  for (let i=0;i<21;i++) {
+    const inner=i>=14, a=inner ? (i-14+.21)*pi/3.5 : i*pi/7;
+    const r=radius*(inner ? .84 : 1)*(1+.035*cos(4*i+phase));
+    const b=points.length/3, rise=(inner ? .017 : .007)+.006*sin(phase+i*2.4);
+    const ray=(u,h,v)=>points.push(u*cos(a)+v*sin(a),h,v*cos(a)-u*sin(a));
+    for (const s of sides) {
+      ray(s*.003,.001,.009);
+      colors.push(.062,.019,.008);
+      ray(s*.007,.69*rise,r*.68);
+      colors.push(1,gold*(1+.09*s),.009);
+    }
+    ray(0,rise,r);
+    colors.push(1.1,gold+.16,.032);
+    indices.push(b,b+1,b+2,b+2,b+1,b+3,b+1,b+4,b+3);
+  }
+  const g = plantMesh(points,colors,indices);
+  d.add(g.rotateX(.55+.29*sin(phase)).rotateY(phase).translate(x,y,z),0xffffff,'leaf');
+}
+
+// The bed sits at the top of the 82 cm tiled plinth. Each tuft grows from
+// this plane, with grey-green folded leaves arching out from the root.
+export function flowers(d,x,z,side) {
+  const phase=x*7.2+z*3.7, y=.846, height=.217+.033*cos(phase*3);
+  const points=[], colors=[], indices=[];
+  for (let i=0;i<15;i++) {
+    const a=phase+i*2.4, r=.204-.008*i, h=height*(.68+.015*i);
+    const b=points.length/3;
+    const blade=(u,v,up,tint)=>{
+      points.push(x+u*cos(a)+r*v*sin(a),y+h*up,z-u*sin(a)+r*v*cos(a));
+      colors.push(tint*.67,tint,tint*.87);
+    };
+    blade(0,0,0,.21);
+    for (const t of [-1,0,1]) blade(.018*t,.38,.77-.05*t*t,t ? .63 : .91);
+    for (const t of [-1,0,1]) blade(.014*t,.77,.99-.032*t*t,t ? .85 : 1.14);
+    blade(.009*cos(phase+i),1,.82+.17*sin(a),1.16);
+    for (const j of [0,1,2, 0,2,3, 1,4,2, 2,4,5, 2,5,3, 3,5,6, 4,7,5, 5,7,6]) indices.push(b+j);
+  }
+  d.add(plantMesh(points,colors,indices),0x678657,'leaf');
+  for (const s of sides) {
+    if (s===-1 && cos(phase)<-.34) continue;
+    const tip=[x+.103*s,y+height+.013*s,z+side*.084];
+    d.rod([x+s*.028,y,z],[tip[0],tip[1]+.006,tip[2]],.0037,0x556d32,'leaf',4);
+    daisy(d,...tip,phase+s*1.92);
+  }
 }
 
 export function fronds(d,x,z,h) {
-  // Old leaf bases stack in rings on the trunk. New leaves emerge
-  // upright in a tighter rosette than the long, mature outer fronds.
-  const segments=11;
-  for (let j=0;j<segments;j++) {
-    const y=0.94+j*(h-1.1)/segments, r=0.185-j*0.005;
-    d.rod([x,y,z],[x,y+0.084,z],r,j%2?0x8a6040:0x795234,'wood',8,r+0.029);
+  // Each cut leaf base leaves a diamond scar. Stagger the following row
+  // by half a spacing and keep the deeper, fresher bases
+  // under the live fronds. All four corners bed into the tapered trunk.
+  const points=[], colors=[], indices=[], rows=Math.round((h-.9)/.105);
+  for (let j=0;j<rows;j++) for (let i=0;i<6;i++) {
+    const y=.941+j*(h-.994)/(rows-1), a=(i+.53*j)*pi/3+x+z;
+    const b=points.length/3, shade=.85+.21*cos(a*7.62+j);
+    function scar(angle,dy,depth,tint) {
+      const r=.18-.06*(y+dy-.8)/(h-.8)+depth;
+      points.push(x+r*sin(angle),y+dy,z+r*cos(angle));
+      colors.push(tint*shade,tint*shade,tint*shade);
+    }
+    scar(a,.012,.036+.079*Math.max(0,1-(h-y)*2),1.28);
+    scar(a,-.108,-.011,.38);
+    scar(a+.52,-.007,-.004,.6);
+    scar(a,.096,-.009,1.04);
+    scar(a-.52,.004,-.004,.7);
+    for (const k of [0,1,2, 0,2,3, 0,3,4, 0,4,1]) indices.push(b+k);
   }
+  d.add(plantMesh(points,colors,indices),0x8a674f,'wood');
 }
 
 export function carvedArch(d,x,z,r,angle) {
@@ -184,30 +244,6 @@ export function waterShelf(d,x,y,z) {
     jug(d,x+(i-1)*.627,y,z+.204,.65+.17*i,[lapis,0xa2482d,0xc08855][i]);
 }
 
-// The citrus sellers display jars of preserves on the end facing the
-// square. Carry the shelf on the two canopy posts, well above the crates.
-export function preserveShelf(d,fabric,x,z) {
-  const facing = -Math.sign(x), post = x+facing*1.64;
-  const centre = post-facing*.025;
-  const front = centre+facing*.173;
-  d.box(centre,2.35,z,.343,.079,1.49,0xac7645,'wood');
-  d.box(front,2.343,z,.045,.285,1.413,0x79452a,'wood');
-  fabric('board',2,front+facing*.026,2.343,z,1.025,.255,facing*half);
-  for (const f of sides) {
-    const edge = z+f*.68;
-    d.rod([post,2.115,edge],[front,2.325,edge],.021,iron,'metal',5);
-    d.bolt(front+.018*facing,2.341,z+f*.62,.025,brass,facing,0,0);
-  }
-  const colors = [0xeeb63b,0xc4541e,0xd17c24,0xeeb23e,0x983c21];
-  for (let i=0; i<colors.length; i++) {
-    const u = centre+.021*sin(i*7.24+x), v = z+(i-2)*.222;
-    const h = i%2 ? .252 : .307;
-    turn(d,u,2.389,v,[[.074,0],[.086,.015],[.086,h-.048],[.061,h-.019],[.061,h]],colors[i],'paint',9);
-    turn(d,u,2.389,v,[[.087,.055],[.087,.123]],ivory,'stone',9);
-    turn(d,u,2.389+h,v,[[.073,-.01],[.073,.023],[.064,.03],[0,.03]],brass,'metal',9);
-  }
-}
-
 export function counter(d,x,z,fruit) {
   for(const k of sides) {
     const face=z+k*0.786;
@@ -234,17 +270,6 @@ export function counter(d,x,z,fruit) {
         const edge = z+f*.722;
         d.box(end+.048*s,.512,edge,.064,.916,.079,0x805332,'wood');
         for (const y of [.32,.86]) d.bolt(end+.077*s,y,edge,.019,iron,s,0,0);
-      }
-    }
-    for(let j=-1;j<=1;j++) {
-      for (const k of sides) {
-        for(const y of [1.144,1.249]) {
-          const u=x+j*1.06;
-          plank(d.level,u,y,z+k*.617,1.009,.087,.062);
-          // Butt the sides between the two 62 mm end slats.
-          plank(d.level,u+k*.479,y,z,.055,.087,2*.617-.062);
-          for(const t of sides) d.bolt(u+t*.457,y,z+k*.647,.014,0x4b382c,0,0,k);
-        }
       }
     }
   }
@@ -452,10 +477,13 @@ export function bellTower(d) {
       d.box(x,11.36,z,0.72,0.15,0.72,umber,'stone');
       d.box(x,13.51,z,0.72,0.15,0.72,umber,'stone');
     }
-    // Hand-laid barrel tiles cap the long courtyard walls.
+    // A thin mortar bed under both projecting ends of the barrel tiles
+    // closes the bright slit visible above the market board from below.
+    d.box(s*30.5,3.641,0,1.54,.048,13.99,0x905336,'stone');
     for (let j=-27;j<=27;j++) {
       const g = new THREE.CylinderGeometry(0.126,0.126,1.53,10,1,false,0,pi);
-      d.add(g.rotateZ(pi/2).translate(s*30.5,3.651,j*0.253),j%3?0xb55833:0xb96c43,'stone');
+      const tone = cos(j*4.332+s*7);
+      d.add(g.rotateZ(pi/2).translate(s*30.5,3.651,j*0.253),tone<-.43 ? 0x9e492d : tone>.52 ? 0xb96c43 : 0xb55833,'stone');
     }
   }
 }
@@ -529,7 +557,11 @@ export function lanternCage(d,x,y,z) {
 // The citrus merchant's faience seal marks one return from the silk souk.
 // Keep the opposite wall quiet so the two exits are easy to tell apart.
 function citrusSeal(d) {
-  const relief=(g,depth,color)=>d.add(g.rotateY(pi).translate(4.17,1.85,-depth+26.53),color,'stone');
+  // The arch pier and the projecting shop corner leave just 1.28 m
+  // in view down the lane. Bed the tile against the exposed plaster.
+  const x=3.37,y=2.07,z=26.53;
+  d.rod([x,y,z+.01],[x,y,z-.006],.488,0x9a553b,'stone',28);
+  const relief=(g,depth,color)=>d.add(g.scale(.55,.55,1).rotateY(pi).translate(x,y,z-depth),color,'stone');
   const disk=(r,hue,depth)=>relief(new THREE.CircleGeometry(r,28),depth,hue);
   disk(0.896,0x9a553b,0.008);
   disk(0.862,ivory,0.013);

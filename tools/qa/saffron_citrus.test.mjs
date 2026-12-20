@@ -38,6 +38,12 @@ test('rind gloss uses the existing peel sample and avoids the prop projection bo
   assert(override > shader.fragmentShader.indexOf('float uIndoorK'));
   assert(override < shader.fragmentShader.indexOf('#include <lights_physical_fragment>'));
   assert.equal(rind.roughnessMap, null);
+  const relief = shader.fragmentShader.slice(override,shader.fragmentShader.indexOf('#include <lights_physical_fragment>'));
+  assert.match(relief,/dFdx\(rindGrain\)/);
+  assert.match(relief,/dFdy\(rindGrain\)/);
+  assert.doesNotMatch(relief,/uWet|texture(?:2D)?\(/);
+  assert.equal(rind.normalMap,null);
+  assert.equal(rind.bumpMap,null);
   const alpha = rind.map.image.data.filter((_, i) => i % 4 === 3);
   assert(alpha.some(a => a < 100) && alpha.some(a => a > 190));
 });
