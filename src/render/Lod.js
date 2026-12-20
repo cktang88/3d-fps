@@ -463,6 +463,33 @@ export function addMergedShadowProxy(root, maxTris, error = 0.02) {
 }
 
 const _tplCache = new WeakMap();
+
+// A one-material prop used to bypass shadow simplification. Attach its
+// depth geometry in the same local space and follow the original mesh's
+// visibility (including an occlusion change or a dropped weapon).
+function singlePropShadow(root, budget) {
+  let mesh, count = 0;
+  root.traverse(o => {
+    if (o.isMesh && o.castShadow && o.visible && o.layers.mask === 1) { mesh = o; count++; }
+  });
+  if (count !== 1 || mesh.isSkinnedMesh || mesh.isInstancedMesh || mesh.isBatchedMesh ||
+      mesh.customDepthMaterial || mesh.customDistanceMaterial) return;
+  const { geometry: g, material: m } = mesh;
+  if (!g.attributes.position || triCount(g) <= budget || g.groups.length ||
+      g.drawRange.start || g.drawRange.count < triCount(g) * 3 || Object.keys(g.morphAttributes).length ||
+      Array.isArray(m) || m.isShaderMaterial || m.alphaTest || m.alphaMap || m.transparent ||
+      m.displacementMap || m.alphaHash || m.shadowSide != null || m.wireframe) return;
+  const positionOnly = mergeParts([mesh], [g], null, []);
+  compactVertices(positionOnly);
+  const proxy = new THREE.Mesh(positionOnly, proxyMaterial(m.side));
+  proxy.name = 'shadowProxy';
+  proxy.layers.set(SHADOW_PROXY_LAYER);
+  proxy.castShadow = true;
+  mesh.castShadow = false;
+  mesh.add(proxy);
+  return proxy;
+}
+
 /**
  * Cached third-person LOD template of a rigid model (e.g. a gun): simplified to ≤ maxTris, nodes matching `drop`
  * removed, and all rigid meshes merged per material (+ attribute layout) into root-space meshes, so a 10-part gun
@@ -511,7 +538,7 @@ export function rigidLodTemplate(src, maxTris, error = 0.01, drop = null, shadow
   }
   if (shadowTris) {
     root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
-    const proxy = addMergedShadowProxy(root, shadowTris);
+    const proxy = addMergedShadowProxy(root, shadowTris) || singlePropShadow(root, shadowTris);
     // Mesh.clone() otherwise creates a throwaway geometry and material per actor,
     // consuming extra random UUIDs during seeded roster assembly.
     if (proxy) proxy.clone = function (recursive) {

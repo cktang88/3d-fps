@@ -1037,7 +1037,8 @@ export class CharacterTemplate {
     // addMergedShadowProxy mutates the hierarchy, so never use the source rig.
     const model = SkeletonUtils.clone(this.scene);
     model.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    addMergedShadowProxy(model, 2000);
+    const caster = addMergedShadowProxy(model, 2000);
+    this.actorShadows?.bind(caster);
     yield;
     new DistanceLod(model, 0.3, 0.01);
 
@@ -1060,7 +1061,8 @@ export class CharacterTemplate {
   prepareBotProp(key) {
     const src = this.gunModels.src[key];
     if (!this.botProps || !src || this.botProps.get(key)?.src === src) return;
-    makeBotProp(src);
+    const { gun } = makeBotProp(src);
+    this.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
     const pose = Object.values(WEAPONS).find(w => w.model === key)?.pose;
     this.botProps.set(key, { src, pose });
     prepareBotMaps(this.gunModels.fp?.[key], this.gunModels.assets?.textureBudget?.bot).catch(() => keepOriginalMaps(src));
@@ -1315,7 +1317,8 @@ export class Character {
       }
     });
     // Perf: the body's ~11 skinned parts cast one merged, simplified shadow (1 shadow draw instead of 11).
-    addMergedShadowProxy(model, 2000);
+    const caster = addMergedShadowProxy(model, 2000);
+    if (!player) tpl.actorShadows?.bind(caster);
     // Perf: ~30% body mesh once a bot is small on screen (distance x tan(fov/2) > 24, i.e. ~20 m at hip FOV).
     this._geoLod = new DistanceLod(model, 0.3, 0.01);
     if (this.pivot.isLOD) bindBodyLod(this.pivot, this.root, this._geoLod);
@@ -1481,6 +1484,7 @@ export class Character {
     this._propSource = src;
     if (!src || !this.bones.rHand) return;
     const { gun, srcMag, mag } = makeBotProp(src);
+    if (!this.player) this.tpl.actorShadows?.bind(gun.getObjectByName('shadowProxy'));
     lockBotMaps(src);
     // Steel-tide rifles are authored ~1.75 units long; 0.47 gives real-world length.
     const s = 0.47;

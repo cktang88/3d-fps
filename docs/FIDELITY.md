@@ -35,6 +35,10 @@ A path should make sense to a person working here. Walk the public approach, sta
 - [x] [Reject hidden groups on all six maps](PERF.md#visibility-inside-a-batch). Check 106 camera positions and compare the entire rendered buffer in eight Keel views.
 - [ ] Verify native and zoomed pixels and window interactions again after the wider conversion.
 - [ ] Measure how much shading is hidden behind large surfaces. Check GPU work, additional CPU time and pixel equality across all six maps.
+- [x] [Trace Keel over three minutes of combat](PERF.md#bot-matches-over-time) at the Apple desktop Auto Medium feature settings. Separate the late increase in submitted work from retained textures and programs.
+- [x] Fit the animated tactical body and seven weapons to 200 shadow triangles **each** on Low and Medium. Compare ten poses and 157 weapon projections, verify live preset changes, skinning, clone ownership and retained visible geometry.
+- [ ] Test building cache reuse, projected shadow visibility at distance and through cover. Check a hidden caster that still throws a shadow around a corner.
+- [ ] Reduce late-match work on covered actors and character uploads. Check visible movement, aiming, falls, shadows and respawns.
 - [ ] Exercise live automatic quality changes, including a night map without sunlight. Count shader links and texture reallocations.
 - [ ] Profile startup, the first ten seconds and recurring stalls in moving play. Separate CPU tasks, delayed callbacks, uploads and shader work. Move independent jobs off the main thread and split long batches. Check the 50 ms threshold before and after.
 - [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.

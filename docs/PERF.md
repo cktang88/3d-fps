@@ -509,6 +509,76 @@ done
 Tideway already used group rejection on selected batches. This table
 isolates the full operation by disabling it for the first column on every map.
 
+### Bot matches over time
+
+Keel, fixed Ribs view, 11 bots, FastRender on. Selected the Apple desktop
+Auto Medium features on a test WebGL context (Balanced, 2,048 shadow,
+no viewmodel readback or shadow). Simulated 30 steps per second with a
+frozen camera, moving player and active opponents. Submitted the renderer
+between checkpoints with raster commands suppressed, then drew the full
+image at each checkpoint. Dynamic scaling and automatic step-downs were
+held constant to keep the comparison at the same quality. This is a
+submission count on a software renderer, **not an M2 benchmark**.
+
+| Interval, seconds | Median draws | Median triangles | Texture writes | Buffer updates |
+| --- | ---: | ---: | ---: | ---: |
+| 1–5 | 143 | 339,135 | 13 | 3 |
+| 15–30 | 256 | 543,676 | 14 | 9 |
+| 45–60 | 260 | 552,850 | 15 | 10 |
+| 60–90 | 257 | 511,966 | 15 | 9 |
+| 150–180 | 263 | 518,619 | 15 | 10 |
+
+The early view had no visible fighters. By 90 seconds the color pass
+alone had 31 draws for living bots and 36 for falling and fallen bodies,
+before counting detached magazines, weapons and impacts. At 90, 120,
+150 and 180 seconds the sampled shader count held at 121 and textures
+at 269. Geometry rose once from 212 to 213. This does not establish the
+cause of a particular device's sustained FPS drop.
+
+**Actor shadows.** The colors still use the original seams. The depth
+pass can share a corner split for UVs or normals if its position and all
+joint influences match bit for bit. This reduced the tactical body caster
+from 3,614 to 1,661 vertices with the same 3,141 triangles. The VSS
+caster went from 32,349 vertices to 8,432 before simplification.
+
+At a 200-face budget, direct simplification took 16.65% out of the
+animated body's projected area and could delete an entire gun. Instead,
+`tools/perf/shadow_hull.mjs` carves the intersection of silhouettes from
+several directions, meshes the surface and simplifies it. Each new body
+vertex inherits a complete set of skin weights from the nearest original
+vertex. High and Ultra retain the welded body's original skinning at
+887 triangles. A single opaque weapon part gets its own local caster.
+Hiding the weapon behind cover keeps that child eligible to cast.
+
+| Bot part | Previous triangles | Low / Medium | High / Ultra |
+| --- | ---: | ---: | ---: |
+| Tactical body | 3,141 | 200 | 887 |
+| M4 | 8,412 | 200 | 600 |
+| AK | 2,536 | 200 | 600 |
+| MP5 | 3,217 | 200 | 598 |
+| VSS | 16,729 | 196 | 592 |
+| SCAR | 4,307 | 198 | 596 |
+| M870 | 2,999 | 200 | 598 |
+| M24 | 5,598 | 200 | 600 |
+| One of each weapon | 43,798 | 1,394 | 4,184 |
+
+The two ranges share a buffer per part. A shadow map of 2048 or smaller
+uses the cheaper range, including adaptive changes. The 93,224-byte
+`shadows.bin` downloads alongside the models. Each entry is keyed by
+the original depth geometry and joint data. If unavailable or stale,
+the corresponding actor keeps its regular caster. Rebuild with
+`node tools/perf/bake_actor_shadows.mjs` and verify with `--check`.
+
+These are **approximate shadows**. All seven visible weapon models
+retained identical triangle positions. Projected in 157 directions at
+25 and 50 mm per shadow texel, each cheaper weapon silhouette differed
+in aggregate area by under 2% at both scales. Before filtering, 6.76%
+to 18.58% of the covered sample count changed along those outlines.
+Across ten animated poses and 19 light directions at 29 mm per texel,
+the 200-triangle body covered 0.59% more area with 12.8% changed samples.
+The higher tier changed 3.5% of the body samples. These comparisons
+isolate each caster and exclude overlap with other shadows.
+
 ### Compare on a graphics card
 
 Load Tideway and keep the window size fixed. In the browser console, run

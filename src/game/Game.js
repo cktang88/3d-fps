@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mapIdFrom } from '../world/Maps.js';
+import { requestActorShadows } from '../render/ActorShadows.js';
 import { bootCompile, worldPrograms, mergeFlatTransparent, stableShaderSource } from '../render/BootCompile.js';
 import { requestForegroundDetail } from '../render/ForegroundDetail.js';
 import { Renderer } from '../render/Renderer.js';
@@ -154,6 +155,7 @@ export class Game {
     this.perf.mark('renderer');
     // The last reflection capture of this map, read while the assets load (render/ProbeCache.js).
     const probeCache = probeCacheLoad(this.mapId);
+    const actorShadows = requestActorShadows();
     this.input = new Input(this.canvas);
     this.audio = new Audio(s.volume);
     this.squadCalls = new SquadCalls(this);
@@ -256,6 +258,7 @@ export class Game {
     this.viewmodel = new ViewModel(this, this.gunModels);
     await yieldTask();
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
+    this.charTemplate.actorShadows = actorShadows;
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
@@ -572,6 +575,7 @@ export class Game {
    */
   applyGraphicsFeatures(f) {
     if (!f) return;
+    this.charTemplate?.actorShadows?.setResolution(f.shadow);
     this.lightPool?.setActive(f.lights ?? 6);
     this.viewmodel?.applyFeatures?.(f);
     // Paused matches skip the viewmodel update. A Low-to-Medium switch can

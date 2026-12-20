@@ -1,6 +1,7 @@
 // node --test tools/perf/merged_shadow.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { BotOcclusion } from '../../src/render/Occlusion.js';
 import * as THREE from 'three';
 import { compactVertices } from '../../src/render/CompactVertices.js';
 import { addMergedShadowProxy, lodReady, rigidLodTemplate, SHADOW_PROXY_LAYER } from '../../src/render/Lod.js';
@@ -132,4 +133,42 @@ test('shadow indexing preserves signed zero, every skin influence and element or
   compactVertices(g);
   assert.equal(g.attributes.position.count,4);
   assert.deepEqual(expand(),before);
+});
+
+test('a lone opaque prop gets a shared local caster without losing its visible detail', async () => {
+  await lodReady;
+  function model(options = {}) {
+    const root = new THREE.Group();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1,2,28,30), new THREE.MeshStandardMaterial(options));
+    mesh.name = 'carried';
+    mesh.rotation.x = .49;
+    mesh.position.set(2,3,-1);
+    root.add(mesh);
+    return rigidLodTemplate(root, 10000, .006, null, 100);
+  }
+  const template = model(), instance = template.clone(true);
+  const visible = instance.getObjectByName('carried'), depth = instance.getObjectByName('shadowProxy');
+  assert.equal(visible.geometry.index.count, 28*30*6);
+  assert.equal(depth.parent, visible);
+  assert.equal(depth.geometry, template.getObjectByName('shadowProxy').geometry);
+  assert.equal(depth.layers.mask, 1 << SHADOW_PROXY_LAYER);
+  assert(depth.castShadow && !visible.castShadow);
+  assert.deepEqual(Object.keys(depth.geometry.attributes),['position']);
+  assert.equal(depth.geometry.index.count, visible.geometry.index.count);
+  visible.rotation.y = .45;
+  instance.updateMatrixWorld(true);
+  assert(depth.matrixWorld.equals(visible.matrixWorld));
+  const occlusion = new BotOcclusion({}), bot = { model: {root:instance} };
+  occlusion._setHidden(bot,true);
+  const draws = [];
+  instance.traverseVisible(o => { if (o.isMesh && o.layers.mask) draws.push(o); });
+  assert.deepEqual(draws,[depth]);
+  occlusion._setHidden(bot,false);
+  assert.equal(visible.layers.mask,1);
+  assert.equal(visible.visible,true);
+  for (const options of [{alphaTest:.1}, {transparent:true}, {shadowSide:THREE.DoubleSide}]) {
+    const masked = model(options);
+    assert.equal(masked.getObjectByName('shadowProxy'),undefined);
+    assert.equal(masked.getObjectByName('carried').castShadow,true);
+  }
 });

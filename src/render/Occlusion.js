@@ -77,10 +77,20 @@ export class BotOcclusion {
     }
     if (hide) {
       const list = [];
-      model.root.traverse((o) => { if ((o.isMesh || o.isSkinnedMesh) && o.visible && o.layers.mask === 1) { o.visible = false; list.push(o); } });
+      model.root.traverse((o) => {
+        if (!o.isMesh || !o.visible || o.layers.mask !== 1) return;
+        // A single-part weapon carries its caster as a child. Suppress
+        // the color draw without stopping traversal of the shadow layer.
+        if (o.children.some(child => child.name === 'shadowProxy')) o.layers.disable(0);
+        else o.visible = false;
+        list.push(o);
+      });
       model._occHidden = list;
     } else {
-      for (const o of model._occHidden) o.visible = true;
+      for (const o of model._occHidden) {
+        if (o.layers.mask === 0) o.layers.enable(0);
+        else o.visible = true;
+      }
       model._occHidden = null;
       // The simulation ran with the previous camera. Resolve a newly visible bot's pose now,
       // consuming only unsampled animation time, so its first visible frame includes IK.
