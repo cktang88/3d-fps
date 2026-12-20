@@ -21,7 +21,9 @@ cooling trench and boiler. The same openings carry combat traffic.
 - [x] Fit a player body at each control and shoot through each pane from the playable floors.
 - [x] Look for unsupported lamps and fixtures, coplanar faces and floor paint with raised edges.
 - [x] Compare visual and physics rays after a shot. Open the wall behind the high windows and verify both sides.
-- [ ] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
+- [x] Replay the same shot from the upper gallery and cooling trench in game, including the return view.
+- [x] Check impact events for the glass, its hidden wall collider, the frame and exposed concrete.
+- [ ] Repeat the two-way shots on camera after suppressing impacts on the hidden face.
 - [x] Inspect the tray repair, round controls, cable glands and discharge clamp again in the live build.
 - [ ] Compare the two adjacent arrow plates and the caution tape after repacking the atlas.
 - [x] Validate geometry, panel data and all-start traversal. Record costs, sources, limitations and repeatable checks.
@@ -140,6 +142,7 @@ command waits for a coverage report from the same runner.
 
 ```sh
 node --test tools/qa/caldera_field.test.mjs tools/qa/signage.test.mjs
+node --test tools/qa/glass_impacts.test.mjs tools/qa/glass_break.test.mjs tools/qa/rain_glass.test.mjs tools/qa/spawn_protection.test.mjs
 node tools/qa/map_detail.mjs --profile caldera
 node tools/qa/map_overlap.mjs --extended --check caldera
 node tools/qa/map_routes.test.mjs --all-starts caldera
@@ -234,6 +237,14 @@ Shared rendering changes occurred between captures.
 | Spawn and route views | `1797728076434_maps_calderaPhoto` | `1797733483386_maps_calderaPhoto` | 8 |
 | Gallery and boiler reverse | `1797729629151_maps_calderaPhoto` | `1797733483612_maps_calderaPhoto` | 4 |
 | Trench, intake, crossing, boiler return | `1797730658738_maps_calderaJoins` | `1797733483509_maps_calderaJoins` | 4 |
+| Spawn and route views with new bakes | `1797728076434_maps_calderaPhoto` | `1797737689372_maps_calderaPhoto` | 8 |
+| Crossings with new bakes | `1797730658738_maps_calderaJoins` | `1797737689666_maps_calderaJoins` | 4 |
+
+All 12 views in the last two rows matched under the strict check after
+rebaking daylight, contact and visibility. Draw calls across the eight
+route views fell from 751 to 642 and the four crossing views from 401
+to 362. Together that is 12.8% fewer submissions with the new map and
+shared renderer. Frame time depends on the device and pass costs.
 
 The earlier `1797728363266_maps_calderaJoins` had a browser 404. Its image
 illustrates the original color cast and was excluded from the strict
@@ -425,6 +436,38 @@ boiler aisle and part of Cold Run have roofs below the windows. A
 clear path across the glass itself does not guarantee a ground view
 from that side.
 
+### Impact and reset
+
+With framed openings, `1797737360916_maps_calderaGlass` passed all 80
+in-game break, sight, follow-up shot and reset checks. Rays beyond 56
+openings met a backstop. The others had no solid within 12 m. All host
+walls remained enabled and no residual cuts remained after reset.
+
+In `1797737360801_maps_calderaField`, aim from (8.6, 5.27, −9.67) in
+the gallery at (8.791, 9.315, −14). Check the view from (9, 1.67, −23)
+in the trench after the third shot, reset and repeat in reverse. All
+seven camera positions allowed standing. The sight and shot paths were
+closed after one round and open on both sides after three in each run.
+The first shot left a radial crack at image center and a separate puff
+of concrete dust above it.
+
+Replaying the same shots with the Caldera colliders logged both a glass
+impact at (8.791, 9.314, −14) and a concrete impact at (8.773, 8.940,
+−13.6). Even the third shot kicked up concrete. From the trench the
+extra impact moved to z = −14.4, the opposite face of the wall collider.
+The wall still stops rounds while the glass holds. The effect check
+now skips an entry or exit mark only where the hit is inside the matched
+glazing. The two replays went from six extra concrete hits to zero.
+The four glass crack effects and both third-round breaks remained.
+The three new impact tests reproduced the duplicate events before the
+change and pass with the fix, including exposed wall and oblique shots.
+
+Repeat the three-shot volley on each of the 80 inside and 34 outside
+lines found above and along both normals 640 mm from each of the 80
+panes. All 274 volleys gave two glass hits and one break, with no
+extra impacts. Each broke only the aimed pane and opened both sight
+and projectile paths. Reset before each volley.
+
 ### Color and texture check
 
 Use 832 by 468 sRGB frames, luminance proxy 0.2126 R + 0.7152 G + 0.0722 B,
@@ -441,6 +484,7 @@ These values flag cast and contrast problems for inspection.
 | Before changing lamp color, `1797733217871_graphics_calderaFrequency`, base | 10 / 76 / 184 | 38.2% | 91 | 1.8 |
 | First revised boiler return, `1797733483509_maps_calderaJoins` | 16 / 83 / 195 | 25.0% | 59 | 1.9 |
 | Second boiler return, `1797735530167_maps_calderaJoins` | 15 / 85 / 199 | 21.6% | 51 | 1.9 |
+| Rebaked boiler return, `1797737689666_maps_calderaJoins` | 15 / 85 / 199 | 21.6% | 51 | 1.9 |
 
 The old orange ceiling lights tinted the concrete almost as strongly as
 the red lines above it. Warm-white aisle lights now use a lower intensity,
@@ -489,6 +533,7 @@ Use them to check the relative brightness of the two surfaces.
 | 0.77 · Peppermint power plant | 42,96,141,159 and 5,302,161,69 | 253 | 123 | 130 |
 | Gallery before, `1797728076434_maps_calderaPhoto` | Projected opening and concrete | 102 | 61 | 40 |
 | First revised gallery, `1797733483386_maps_calderaPhoto` | Projected opening and concrete | 145 | 78 | 66 |
+| Gallery with apertures, `1797737689372_maps_calderaPhoto` | Projected opening and concrete | 219 | 85 | 134 |
 
 For the 1088 × 612 gallery views, intersect each camera ray with the
 south window plane, originally z = 13.439 and now z = 14. Use the bay

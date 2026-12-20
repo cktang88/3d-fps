@@ -93,7 +93,7 @@ export class Ballistics {
       }
       const actorHit = this._hitActors(b, origin, dir, maxD);
       this._whiz(b, origin, dir, actorHit?.distance ?? maxD, actorHit?.actor);
-      this._throughGlass(b, origin, dir, actorHit?.distance ?? maxD, actorHit ? null : worldHit);
+      const aperture = this._throughGlass(b, origin, dir, actorHit?.distance ?? maxD, actorHit ? null : worldHit);
       if (actorHit) {
         this._applyActorHit(b, actorHit, dir);
         b.dead = true;
@@ -103,7 +103,11 @@ export class Ballistics {
       if (!worldHit) { b.travelled += remaining; origin = origin.clone().addScaledVector(dir, remaining); break; }
       b.travelled += worldHit.distance;
       const surface = worldHit.data.surface || 'concrete';
-      this.game.onBulletImpact(worldHit.point, worldHit.normal, surface, dir, b);
+      // A wall box may span a window. Keep the same stop and energy
+      // rules, but render and sound only the surfaces actually there.
+      if (!aperture || !this.game.glass.masksImpact(aperture, worldHit.point)) {
+        this.game.onBulletImpact(worldHit.point, worldHit.normal, surface, dir, b);
+      }
       // Penetration.
       const cost = PEN_COST[surface] ?? Infinity;
       if (!isFinite(cost) || b.pellet) { b.dead = true; this._finishTracer(b, worldHit.point); return false; }
@@ -114,7 +118,9 @@ export class Ballistics {
       if (spend > b.pen) { b.dead = true; this._finishTracer(b, worldHit.point); return false; }
       b.pen -= spend;
       b.dmgMul *= Math.max(0.2, 1 - 0.25 * spend);
-      this.game.onBulletImpact(exit, dir.clone(), surface, dir, b, true);
+      if (!aperture || !this.game.glass.masksImpact(aperture, exit)) {
+        this.game.onBulletImpact(exit, dir.clone(), surface, dir, b, true);
+      }
       const used = worldHit.distance + thick + 0.01;
       remaining -= used;
       origin = exit.clone().addScaledVector(dir, 0.01);
@@ -147,7 +153,7 @@ export class Ballistics {
   // shatters, and the round flies on with a little less energy. The solid
   // it stops in is passed on: glass set inside that solid still breaks.
   _throughGlass(b, origin, dir, dist, wall) {
-    this.game.glass?.bullet(b, origin, dir, dist, damageAtDistance, wall);
+    return this.game.glass?.bullet(b, origin, dir, dist, damageAtDistance, wall);
   }
 
   // The first solid hit along the ray. Clip barriers only keep players

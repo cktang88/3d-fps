@@ -1086,24 +1086,28 @@ export class GlassBreak {
   /**
    * Ballistics hook: a bullet segment [origin, origin + dir * maxD) passes
    * through glass. Each pane takes the round's damage at that range and
-   * cracks or shatters; the round loses a little energy and flies on.
+   * cracks or shatters. The round loses a little energy and flies on.
+   * Return the aperture at the impact so the invisible part of the
+   * host collider does not add a second hit effect or sound.
    */
   bullet(b, origin, dir, maxD, damageAt, wall = null) {
     const hit = wall?.collider?.handle;
     const host = this._pieceHost.get(hit) ?? hit; // a piece of a box cut around another window
     const reach = host !== undefined ? maxD + EMBED : maxD;
     const hits = this.trace(origin, dir, reach, this._hits ??= []);
-    let inside = false;
+    let inside = false, aperture = null;
     for (const { pane, t } of hits) {
       if (pane.broken) continue;
+      const opening = pane.hosts?.has(host) && pane.openings?.find(o =>
+        o.handle === host && inRegion(o.region, wall.point, 0.05));
       if (t > maxD) {
         // Only a pane whose hole the impact is in (the window of the car
         // door that was hit, not the one across the cabin), and only one.
-        if (inside || !pane.hosts?.has(host)) continue;
-        const at = wall.point;
-        if (!pane.openings?.some(o => o.handle === host && inRegion(o.region, at, 0.05))) continue;
+        if (inside || !opening) continue;
         inside = true;
       }
+      // A flush light can be just in front of the wall face as well.
+      if (opening) aperture = opening.region;
       const point = origin.clone().addScaledVector(dir, t);
       const dmg = (damageAt && b.stats ? damageAt(b.stats, (b.travelled ?? 0) + t) : 30) * (b.dmgMul ?? 1);
       this.hits++;
@@ -1111,6 +1115,13 @@ export class GlassBreak {
       b.dmgMul = (b.dmgMul ?? 1) * 0.94;
       if (b.pen !== undefined) b.pen = Math.max(0, b.pen - 0.02);
     }
+    return aperture;
+  }
+
+  // The tolerance used to catch grazing shots must not suppress
+  // impacts on the solid rim, including on the way out.
+  masksImpact(aperture, point) {
+    return inRegion(aperture, point);
   }
 
   damage(pane, dmg, point, dir, { bullet = null, silent = false } = {}) {
