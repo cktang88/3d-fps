@@ -137,13 +137,15 @@ console.log(`atlas ${S}px: ${best.length} materials, texel density ${(lo / 100).
 
 // ---- compose atlases
 const has = (k) => cands.some((c) => k(c.m));
+// Base colour and specular colours are linear factors in glTF. Both
+// packed colour maps will undergo sRGB decoding on the GPU.
 const layers = {
-  base: { get: (m) => m.getBaseColorTexture(), fill: (m) => { const f = m.getBaseColorFactor(); return [f[0] * 255, f[1] * 255, f[2] * 255, 255]; }, mul: (m) => m.getBaseColorFactor().map((x) => x) },
+  base: { get: (m) => m.getBaseColorTexture(), fill: (m) => { const f = m.getBaseColorFactor(); return [toS(f[0]),toS(f[1]),toS(f[2]),255]; } },
   normal: has((m) => m.getNormalTexture()) ? { get: (m) => m.getNormalTexture(), fill: () => [128, 128, 255, 255] } : null,
   mr: has((m) => m.getMetallicRoughnessTexture()) || new Set(cands.map((c) => `${c.m.getMetallicFactor()},${c.m.getRoughnessFactor()}`)).size > 1
     ? { get: (m) => m.getMetallicRoughnessTexture(), fill: (m) => [255, m.getRoughnessFactor() * 255, m.getMetallicFactor() * 255, 255], mr: true } : null,
   spec: has((m) => m.getExtension('KHR_materials_specular')?.getSpecularColorTexture())
-    ? { get: (m) => m.getExtension('KHR_materials_specular')?.getSpecularColorTexture(), fill: (m) => { const s = m.getExtension('KHR_materials_specular'); const f = s ? s.getSpecularColorFactor() : [1, 1, 1]; return [f[0] * 255, f[1] * 255, f[2] * 255, 255]; }, spec: true } : null,
+    ? { get: (m) => m.getExtension('KHR_materials_specular')?.getSpecularColorTexture(), fill: (m) => { const s = m.getExtension('KHR_materials_specular'); const f = s ? s.getSpecularColorFactor() : [1, 1, 1]; return [toS(f[0]),toS(f[1]),toS(f[2]),255]; }, spec: true } : null,
 };
 const SRGB = (x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
 const toS = (x) => Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055));
@@ -221,17 +223,23 @@ for (const r of best) {
   const c = r.c;
   const a = [r.x / S, r.y / S, r.w / S, r.h / S];
   for (const { prim } of c.info.prims) {
-    let uv = prim.getAttribute('TEXCOORD_0');
-    if (done.has(uv)) { if (done.get(uv) !== c) { uv = uv.clone(); prim.setAttribute('TEXCOORD_0', uv); } else { prim.setMaterial(atlas); continue; } }
-    done.set(uv, c);
+    // A third material (e.g. glass) can still be using the original UVs.
+    const uv = prim.getAttribute('TEXCOORD_0');
+    let targets = done.get(uv);
+    if (!targets) done.set(uv, targets = new Map());
+    if (targets.has(c)) {
+      prim.setAttribute('TEXCOORD_0', targets.get(c)).setMaterial(atlas);
+      continue;
+    }
     const arr = new Float32Array(uv.getCount() * 2);
     for (let i = 0; i < uv.getCount(); i++) {
       const t = uv.getElement(i, []);
       arr[i * 2] = a[0] + ((Math.min(1, Math.max(0, t[0])) - c.u0) / (c.u1 - c.u0)) * a[2];
       arr[i * 2 + 1] = a[1] + ((Math.min(1, Math.max(0, t[1])) - c.v0) / (c.v1 - c.v0)) * a[3];
     }
-    uv.setArray(arr).setNormalized(false);
-    prim.setMaterial(atlas);
+    const mapped=uv.clone().setArray(arr).setNormalized(false);
+    targets.set(c,mapped);
+    prim.setAttribute('TEXCOORD_0',mapped).setMaterial(atlas);
   }
 }
 for (const c of cands) c.m.dispose();
