@@ -45,10 +45,10 @@ test('Caldera local controls have raised hardware and consistent working states'
   t.after(()=>{ delete globalThis.document; });
   const labels = new Set();
   document.createElement('canvas').getContext('2d').fillText = label=>labels.add(label);
-  const { relief,instruments } = calderaPrint();
+  const { cells,relief,instruments } = calderaPrint();
   for(const old of ['A','B','C','D','COLD RUN','GALLERY','TURBINES','FLASH UNIT','CALDERA']) assert(!labels.has(old),old);
   for(const caption of ['TURBINE HALL','COOLING BAY','BOILER HOUSE','EXTRACT FAN','MOTOR','CONDENSATE','LEVEL','COOLING LOOP','SUPPLY',
-    'COOLING WATER','PUMP HEADER','FIELD SUPPLY',
+    'COOLING WATER','PUMP HEADER','FIELD SUPPLY','HAND','OFF','AUTO','MODE',
     '14.0 °C','18.5 °C','MOTOR SUPPLY','400 V AC','CH01','CH02','CH03','CH04']) {
     assert(labels.has(caption),caption);
   }
@@ -57,14 +57,58 @@ test('Caldera local controls have raised hardware and consistent working states'
     const feeder=id===service.feeder;
     assert.equal(panels.filter(p=>p[5]).length,feeder?1:6,'Round switches and lenses');
     const [w,h]=feeder ? disconnect : localControl;
-    if(!feeder) assert(Math.abs(13.2/252*w-.022)<.001,'22 mm flush push button');
-    const {uv,normal,position} = servicePanel(w,h,panels).attributes;
+    if(!feeder) {
+      const [,,width,height]=cells[id];
+      assert(width-8>=670 && height-8>=730,'Cover the 4K inspection view');
+      for(const [,,u,v,depth,n,type] of panels.filter(p=>p[5])) {
+        const diameter=type==='selector' ? .0298 : .0296;
+        assert(Math.abs(u*w-diameter)<.0001 && Math.abs(v*h-diameter)<.0001,'Check outside of barrel');
+        assert.equal(depth,{flush:.010,pilot:.011,selector:.0279}[type]);
+        // At the controller the close side projects at 1.7 px/mm.
+        assert((1-Math.cos(Math.PI/n))*diameter*850<.4,'Silhouette exceeds the arc tolerance');
+      }
+    }
+    const g=servicePanel(w,h,panels);
+    const {uv,normal,position} = g.attributes;
     assert(uv.array.every(n=>n>=0 && n<=1));
+    if(!feeder) {
+      const operators=panels.filter(p=>p[5]);
+      assert.deepEqual(operators.map(p=>p[6]).sort(),['flush','flush','pilot','pilot','pilot','selector']);
+      for(const [u,v,du,dv,depth,,type] of operators.filter(p=>p[6]!=='pilot')) {
+        const cx=(u+du/2-.5)*w,cy=(.5-v-dv/2)*h;
+        const local=[];
+        for(let i=0;i<position.count;i++) {
+          const x=position.getX(i)-cx,y=position.getY(i)-cy;
+          if(Math.hypot(x,y)<.015) local.push({x,y,z:position.getZ(i)-.009});
+        }
+        const lip=Math.max(...local.map(p=>p.z));
+        assert(Math.abs(lip-depth)<.0001);
+        if(type==='flush') {
+          const cap=local.find(p=>Math.hypot(p.x,p.y)<.0001);
+          assert(Math.abs(lip-cap.z-.0015)<.0001,'Start and stop sit inside the rim');
+        } else {
+          // The long axis of the grip should point up and right toward AUTO.
+          const top=local.filter(p=>Math.abs(p.z-lip)<.0001);
+          const span=s=>Math.max(...top.map(p=>Math.abs(p.x+s*p.y)));
+          assert(span(1)>2*span(-1),'Grip and mode indicator disagree');
+        }
+      }
+    }
     const vector=new Vector3();
     for(let i=0;i<position.count;i++) {
       assert(Math.abs(vector.fromBufferAttribute(normal,i).length()-1)<1e-5);
       assert(Math.abs((uv.getX(i)-.5)*w-position.getX(i))<1e-5);
       assert(Math.abs((uv.getY(i)-.5)*h-position.getY(i))<1e-5);
+    }
+    // Concave shoulders can turn the normals inside out. Check the
+    // averaged vertex normal against the winding on every triangle.
+    const a=new Vector3(),b=new Vector3(),n=new Vector3();
+    for(let i=0;i<g.index.count;i+=3) {
+      const [p,q,r]=g.index.array.subarray(i,i+3);
+      vector.fromBufferAttribute(position,p);
+      a.fromBufferAttribute(position,q).sub(vector).cross(b.fromBufferAttribute(position,r).sub(vector));
+      n.fromBufferAttribute(normal,p).add(b.fromBufferAttribute(normal,q)).add(vector.fromBufferAttribute(normal,r));
+      assert(a.dot(n)>0,'Folded button face or inside-out normal');
     }
   }
   for (const id of instruments.keys()) {
@@ -234,6 +278,23 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
     for(let i=0;i<4;i++) assert.equal(counts.get(service.chiller+i),1,'One equipment ID per chiller');
     t.diagnostic(plates.length+' printed front faces, '+area.toFixed(2)+' m² including equipment');
   });
+  await t.test('Gallery steps use separate cuts of painted steel above the collision ramp',()=>{
+    const cuts=new Set(),rows=new Map(sides.map(s=>[s,new Set()]));
+    for(const {arguments:[mat,,,,w,,d],result} of structure.mock.calls) {
+      if(w!==3.4 || Math.abs(d-8/18)>.0001) continue;
+      assert.equal(mat,'metalPainted');
+      const {position:p,uv,normal:n}=result.attributes;
+      const top=Math.max(...Array.from({length:p.count},(_,i)=>p.getY(i)));
+      const corner=Array.from({length:p.count},(_,i)=>i).find(i=>Math.abs(n.getX(i))>.99 &&
+        p.getY(i)===top && p.getZ(i)<-10 && n.getX(i)*p.getX(i)>0);
+      assert.notEqual(corner,undefined);
+      const phase=v=>Math.round((v-Math.floor(v))*1024);
+      cuts.add([phase(uv.getX(corner)),phase(uv.getY(corner))].join(','));
+      rows.get(Math.sign(p.getX(corner))).add(phase(uv.getY(corner)));
+    }
+    assert.equal(cuts.size,36,'Repeated patch at the top of a riser');
+    for(const row of rows.values()) assert.equal(row.size,18,'Riser wear repeats a row within a flight');
+  });
   await t.test('Gallery fall protection uses continuous round tubes on the stairs and landing',()=>{
     const rails=tubes.mock.calls.filter(({arguments:[mat]})=>mat.name==='safetyRail');
     for(const s of sides) for(const z of [-8.3,-11.7]) {
@@ -306,6 +367,24 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       }
     }
     assert.equal(edges,5);
+  });
+  await t.test('The paired fan return supports reach both clamps and the baffle',()=>{
+    const supports=[],clamps=[];
+    for(const {arguments:[g]} of details.mock.calls) {
+      const b=new Box3().setFromBufferAttribute(g.attributes.position);
+      const c=b.getCenter(new Vector3()), size=b.getSize(new Vector3());
+      if(Math.abs(Math.abs(c.x)-6.5)>1 || Math.abs(c.y-1.07)>.17) continue;
+      if(Math.abs(size.y-.631)<.001) supports.push({b,c});
+      if(Math.abs(size.z-.046)<.001 && Math.abs(size.y-.154)<.001) clamps.push(b);
+    }
+    assert.equal(supports.length,8);
+    assert.equal(clamps.length,16);
+    for(const {b,c} of supports) {
+      const x=Math.sign(c.x)*6.5;
+      const face=x+.75*Math.sign(c.x-x);
+      assert(b.min.x<=face && b.max.x>=face,'Bracket stops short of concrete');
+      assert.equal(clamps.filter(clamp=>b.intersectsBox(clamp)).length,2,'Each rail takes a pair of returns');
+    }
   });
   await t.test('Steam collars and shoes take the load without cutting through the roof braces', ()=>{
     // The mains run into walls at both ends. A connected-component

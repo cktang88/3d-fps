@@ -42,16 +42,17 @@ const maps=['depot','orchard','keel','saffron','caldera','tideway'];
 for(const id of selected.length?selected:maps) {
   assert(maps.includes(id),'Unknown map '+id);
   let layout,lamps;
-  const scene=await extractScene(id,level=>{
-    layout=layOut(level);
+  const scene=await extractScene(id,(level,faces)=>{
+    layout=layOut(level,faces);
     const array=level.interiorLights.flatMap(l=>{
       const {r,g,b}=l.color;
       const power=l.intensity*(r*.2126+g*.7152+b*.0722);
       return [...l.position.toArray(),power,l.distance||16,l.userData.lampRadius??.24];
     });
     lamps=Buffer.from(new Float32Array(array).buffer);
-  });
+  }, { fine:true });
   const {width,height,bounds,records,receivers}=layout;
+  console.log(id,layout.furnished,'furnished surfaces,',scene.length/12,'triangles');
   const header=Buffer.alloc(32);
   [width,height,records.length/64,lamps.length/24,scene.length/12,samples].forEach((n,i)=>header.writeUInt32LE(n,i*4));
   bounds.forEach((n,i)=>header.writeFloatLE(n,24+i*4));

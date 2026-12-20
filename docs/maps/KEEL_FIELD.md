@@ -26,7 +26,7 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Trace the dark two-pixel strips on the upper and right edges of the ice view to the ambient occlusion pass.
 - [x] Check the route guide and distinguish the earlier gallery from the current fittings.
 - [x] Repeat the door scan measurements at 1920 × 1080.
-- [ ] Repeat the lit gate view and check the image edges at 1920 × 1080.
+- [x] Repeat the lit gate view and check the image edges at 1920 × 1080.
 - [x] Check the shipping light and visibility data after replacing the buried marker stakes.
 - [x] Verify standing clearance for the field cameras. Save their coordinates for repeatable native captures.
 - [x] Inspect the next lit capture of the wet deck after the renderer update.
@@ -34,8 +34,10 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Check what supports the two cases, the hose reel and the distribution box, including the limits of the solid cover.
 - [x] Compare the pressure case and gauge connection with the WIKA dimensional drawing. Audit the valve, hose nozzle and panel instruments nearby.
 - [x] Profile the gauge and adjacent hardware through the installed mesh. Retest the crew wall and both machine cabinets.
-- [ ] Check the revised hardware and the readings on both types of panel meter in the lit game.
+- [x] Check the reel, needle, grip, compression joints and low intake in native 4K. Correct the nozzle and tail at close range.
+- [ ] Check the two types of panel meter and complete assembly in the lit game.
 - [x] Verify the new lighting and visibility records against the fitted equipment and snow.
+- [x] Compare baked contact resolution on the pallet rack and at the eight upper flange nuts.
 - [ ] Recheck the snow in the `walk` and `northTurn` captures.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
@@ -137,6 +139,8 @@ The walk turns right at this wall. A single light at the elbow serves both appro
 
 The tube is 149 mm farther into the path than the earlier pole. The minimum sampled clearance behind the hood is 22.6 mm. All 245 cord vertices clear the ice by at least 42.6 mm. From the entrance and the return path, the sleeve becomes visible as it leaves the drift and the light is visible between its guards. The field test checks the sleeve, gland, mast, socket, lens and hood from standing positions on both approaches.
 
+In the lit `1797752547442_maps_keelJoins1080` retake I followed the wire from the junction box near (485,700), over two clips and into the gland near (879,621). The mast enters the snow and the separate stake is gone. At 3× magnification the bright bulb obscures part of its guard. Within 28 pixels of the lens centre at (879,519), 532 pixels clip to white in all three channels, 0.026% of the frame. The cable and sleeve remain visible below the glare.
+
 ### Measured coverage
 
 A small sign at the end of a path can fill the frame while entering a doorway. To check this, project the merged triangles through each saved camera, clip against the near plane and count the front surfaces at pixel centres after testing the depth of opaque level geometry. This counts the full patch including empty space between letters. It skips dynamic, transparent and batched prop geometry. These numbers bound the geometric footprint in that test. They cannot measure legibility, light spill or temporal aliasing in a rendered frame.
@@ -158,7 +162,7 @@ A small sign at the end of a path can fill the frame while entering a doorway. T
 
 These comparisons use the camera records for the 12 route views listed under cost below, the 20 field poses, ten close views, three header poses and six dry freight poses. Across all 51 camera frames the projection sampled 32,852,736 pixels. The initial geometry is from `841f452`. The intermediate pass kept route boards, some 25.6° wide on the approach. The installed markings cover 4.87 m² on cargo and 0.31 m² on all other equipment combined. The largest remaining view on the usual routes is the ridge facing two refrigerated containers. Both codes there are stencils.
 
-For a closer estimate I drew the same sheet with Liberation Sans Bold and measured the area passing the 0.31 alpha threshold inside each cell. Applied to the physical surfaces, this gives about 1.20 m² of opaque paint and plates, 0.96 m² on cargo. With the revised instruments I projected the 388 ink triangles through the same 51 cameras. The depth test now includes 264,920 other triangles plus 59,601 from the opaque prop instances, all at full detail. I sampled the atlas with mipmaps and 8× anisotropy in OpenGL ES 3.2. Rasterization of the full patches differed from an independent geometric projection by 15 pixels across the entire set. Character edges can vary by font and GPU.
+For a closer estimate I drew the same sheet with Liberation Sans Bold and measured the area passing the 0.31 alpha threshold inside each cell. Applied to the physical surfaces, this gives about 1.20 m² of opaque paint and plates, 0.96 m² on cargo. With the revised instruments I projected the 388 ink triangles through the same 51 cameras. The depth test now includes 265,280 other triangles plus 59,601 from the opaque prop instances, all at full detail. I sampled the atlas with mipmaps and 8× anisotropy in OpenGL ES 3.2. Rasterization of the full patches differed from an independent geometric projection by 15 pixels across the entire set. Character edges can vary by font and GPU.
 
 | Camera group | Total image pixels | Opaque marking pixels | Percentage |
 | --- | ---: | ---: | ---: |
@@ -194,7 +198,7 @@ Loading the previous geometry under the [field tests](../../tools/qa/keel_field.
 
 ### Verification of the installed machinery and routes
 
-The equipment bake passed all 28 [field tests](../../tools/qa/keel_field.test.mjs) and all 12 [route tests](../../tools/qa/map_routes.test.mjs) with `--all-starts keel`. All 56 named field cameras have standing clearance. The player could crouch and stand along 233.8 m of boot tracks over ten traversals. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. Attempts to jump over the ice wall and crew berths stayed inside the yard.
+The equipment bake at `1a373e3` passed all 28 [field tests](../../tools/qa/keel_field.test.mjs) and all 12 [route tests](../../tools/qa/map_routes.test.mjs) with `--all-starts keel`. All 56 named field cameras have standing clearance. The player could crouch and stand along 233.8 m of boot tracks over ten traversals. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. Attempts to jump over the ice wall and crew berths stayed inside the yard.
 
 The [visibility build](../../tools/perf/bake_pvs.mjs) merges static shadow casters and prepares draw ranges before collecting the targets. In the earlier pressure gauge check the key changed from `1a230d02` to `54814f6a` with these steps, matching the file for that build. The previous build with the bend light and seated cases had key `79735db7`. The fitted hardware produced 131 targets and key `7bf901f4`, matching the new grid. The grid uses 684 unique rows across 2,883 cells. I checked the visibility masks at 56 field cameras and the 232 recorded eyes along the descent. All of these masks matched the previous grid. At frame 118 only, the player was in the air in a cell with no visibility data. [Pvs.update](../../src/render/Pvs.js) makes every target visible in this case.
 
@@ -204,6 +208,21 @@ I decoded the two compressed lighting files after fitting the instruments and ch
 | --- | --- | --- |
 | [Contact](../../src/render/contacts.versions.js) | `e60cfb8fb0f2aa4ad1b5e309997d6023` | 10,320 patches on 81 meshes including 52 charted triangles on the main stone mesh |
 | [Daylight](../../src/render/daylight.versions.js) | `457cb9d61e39ea8564a63c578e2e5a65` | 292,247 input triangles, 156 × 23 × 120 probes |
+
+### Contact shadows at the scale of the fittings
+
+After changing the hose bend and enabling [adaptive contact sampling](../../tools/lighting/detail.mjs), I installed the new atlas on the level geometry. All 81 records matched. The 28 field tests and 12 route tests passed again, including the limit on isolated ice triangles. The visibility input remained `7bf901f4`.
+
+| New lighting record | Input key | Coverage |
+| --- | --- | --- |
+| Contact | `4066ab59af9e77adebad024b091b86fc` | 10,325 patches, 25 surfaces with extra samples, 4,096 × 1,522 pixels |
+| Daylight | `b9b126ea4a281ea7d66b4203a4d1e2b7` | 292,583 input triangles, 156 × 23 × 120 probes |
+
+The atlas grew by 38 rows, or 2.56%. Only two of the 5,166,720 reconstructed daylight bytes changed compared with `1a373e3`, by at most four levels. The eight probes surrounding the pressure dial and those at the two panel meters were unchanged.
+
+I matched triangles by their three world positions and divided the area in atlas texels by the area in square metres. The square root gives an effective sampling density for each triangle. The median on the lower pallet boards of the mill rack at y = 0.339 m rose from 13.1 to 187.7 texels/m. On the upper valve flange at y = 1.684 m it rose from 28.5 to 350.2 texels/m. The 19.05 mm stud diameter now spans about 6.7 texels, up from 0.54.
+
+For each of eight upper nuts I sampled the top flange at the hexagonal footprint and 6 mm farther along the same line. I used five directions from each nut toward the pipe axis at offsets of −40°, −20°, 0°, 20° and 40°. Interpolate the decoded red contact channel bilinearly at the UVs of both points. The median drop in occlusion across the 40 pairs rose from 1.1 to 45.3 levels out of 255. It fell away from the nut on all 40 lines, up from 24. The [material](../../src/world/Materials.js) scales indirect diffuse light by `max(0.11, 1 − 1.2 × red / 255)` at unit gain. Applying that floor, the median increase in available indirect light over 6 mm rose from 0 to 0.095. This measures one component of the shading before exposure and direct light.
 
 ### Close views after removing the boards
 
@@ -231,6 +250,22 @@ On this intermediate 700 mm reel the rust ends at the backing plate. Project a 2
 In `1797750049887_maps_keelField/cabinet.png` the small M1 400 V label sits above the red isolator. Only the green running lamp glows. In `1797751352520_maps_keelField` I checked `drive`, `grille`, `eastLocks` and `eastSide` at 1088 × 612. All four eyes had standing room with 79–100 draws and 81 installed contact charts. The nearer intake has thin folded edges with dark gaps and the small R-404A label remains on the casing. The freight doors show KYDU 272061 1 and 22G1 between the rods. The stencilled tare of 2,350 kg plus the payload of 28,130 kg equals the gross mass of 30,480 kg. The same serial bends across the long side.
 
 These four poses and fields of view match the earlier yard jobs. The strict settings comparison rejected the new job because it explicitly selects the mirrorless camera response. Exposure also differed at both cargo views. At `eastSide` the median absolute change in display luma across the slipway edge measured 12.0/255 at the same 70 pairs described below. This confirms the pale band persists through the camera change. The previous reading of 14.1 came from a different build.
+
+### Native 4K on the drive and the hose
+
+In `1797752404099_maps_keelPhoto2160`, SwiftShader reported 3840 × 2160 internally and at output, High quality, mirrorless response and upscaling off. Both eyes had standing room. The contact and daylight files in snapshot `1797757013677` matched the equipment bake byte for byte. The snapshot still had the previous visibility table. It ran with visibility culling disabled, so I excluded its draw counts from the cost comparisons.
+
+The `drive` plate at (1037,512) in a 391 × 260 crop reads H2 · 400 V and HOIST DRIVE. The other leaf has the warning triangle. I checked the two narrow handles at (1604,1140), a hinge at (527,943) and the folded blades in a 990 × 404 crop at (692,1756). The 860 mm repeat measurement on the steel gave 0.003 across the doors and 0.001 vertically. The diagonal scratches still have a family resemblance where the source scan repeats.
+
+At `hose`, I checked the graduations in a 358 × 418 crop at (281,409). The tick circle spans 117 px. Sample the ring 35.8–38.55 mm from the spindle in the plane of the printed dial. For each of 51 ticks compare its luma with the average half a division either side. The minimum separation was 62.5 levels on a scale of 255 and the median was 145.5. The centre of the dark pointer over a radial span of 9–20 mm gave 6.69 bar, within 0.03 bar of the modeled reading. The dial, brass coupling and valve studs have separate edges.
+
+The axle, two pressed shoulders and narrow rolled lip are visible without a rib or hose crossing the disc. On a 2 mm grid, sample radii 126–150 and 190–218 mm in the planes of the two pressings. Of 14,154 points the median luma was 118/255. After subtracting an 8 mm Gaussian blur the 95th percentile absolute residual was 1.22/255. This sample excludes the lip, outer flange and folds. Its extent differs from the earlier 700 mm disc measurement.
+
+The coating looks paler than the [Firechief fixed reel](https://firechiefglobal.com/25mm-fixed-hose-reel-manual). For an approximate comparison I mapped the two annuli into its 720 × 658 product photograph. In millimetres right and up from the axle, use `x = 397 + (247 right + 35 up) / 275` and `y = 342 − 280 up / 275`. Median RGB in the photograph was (212,63,56), with median luma 93.5 and HSV saturation 0.735. Keel gave (194,98,95), 118.0 and 0.508. The reference is a studio photograph against white. The game has cold ambient light and a different camera response. I retained the material pending a comparison under similar illumination.
+
+The 428 × 693 crop at (1745,1095) showed red teeth along the lower edge of the grip and hard angles on the loop. The ferrule had ten sides around a twelve-sided grip. At y = 1.489 m I cast 120 horizontal rays toward the nozzle axis, spaced 3° apart. The grip penetrated the metal at 24 samples. With twelve sides on both parts all 120 hit metal first, 0.482–0.498 mm proud of the grip.
+
+The hose now leaves the outer winding, clears the pressing and hangs down to 1.049 m above the floor. The minimum radius through three successive centreline points increased from 43 to 103 mm. At the same 4K eye the largest projected deviation between a span and its curve midpoint fell from 2.71 to 0.82 px. These are geometric checks after the image review. The 4K screenshot predates the adjustment. I repeated the fixed-camera marking survey after the change. Both the independent depth counts and the OpenGL ES counts stayed identical across all 51 views.
 
 ### Snow at the foot of the machinery
 
@@ -301,7 +336,7 @@ The [N8AO 2.0.1 half-resolution composite](https://unpkg.com/n8ao@2.0.1/src/Effe
 
 I ran the library composite on OpenGL ES 3.2 with visibility fixed at 1. On a tilted plane at 1920 × 1080 it reduced the right edge to 159 and the top to 160 on a scale where every sample should have stayed at 255. On a 385 × 217 target the effect spanned three pixels because the half-size buffer rounds down. Clamping restored 255 across both planes. I then projected 261,620 opaque static triangles from the Keel level at the original `icegate` eye, used the library's depth and normal downsample and held the input visibility at 1 again. The old composite changed 3,494 pixels. Its signed edge jumps correlated at 0.965 with those in the lit screenshot across the 1,080 horizontal and 1,920 vertical pairs. The correction restored all 3,494 pixels without changing the interior.
 
-For the lit retake, use `node tools/qa/map_photo.mjs keel icegate --joins --native=1080`. Check the actual ice with the same row and column measurements. Compare the differences with the next three pairs farther inside. Small changes from the surface grain are expected. A continuous dark border would warrant further investigation.
+The 1920 × 1080 High retake `1797752547442_maps_keelJoins1080` used the same pose, light and conditions. The second job explicitly records the mirrorless camera profile. Its draw count was 54, down from 56. The mean absolute change across columns 1917 and 1918 fell to 1.418 levels. The three adjacent pairs toward the interior measured 1.502, 1.430 and 1.413. Rows 1 and 2 fell to 1.536, with 1.533, 1.583 and 1.572 farther in. I checked the top and right edges at 4× magnification. They have the same grain as the surrounding ice.
 
 ### Ice at the entrance to the cut
 
@@ -468,12 +503,12 @@ node tools/qa/map_photo.mjs keel icegate --joins --native=1080
 | Measured by `map_detail.mjs --profile keel` | Starting build | Freight and crew update | First reduction | Installed |
 | --- | ---: | ---: | ---: | ---: |
 | Static meshes | 119 | 119 | 119 | 118 |
-| Primary triangles | 255,862 | 272,402 | 269,262 | 294,406 |
-| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,553,996 |
+| Primary triangles | 255,862 | 272,402 | 269,262 | 294,766 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,561,062 |
 | Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 724,992 |
-| Detail triangles | 138,012 | 149,450 | 147,038 | 149,744 |
+| Detail triangles | 138,012 | 149,450 | 147,038 | 150,104 |
 
-The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 183,181 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total. The folded vents and floor changes added 902 primary triangles and 16,108 bytes. The new lamp and its supports added another 692 triangles and 17,428 bytes. Rounding the snow apron corners removed 3,480 bytes. The hardware, meter and crew vent changes added 3,300 triangles and 102,786 bytes. The mesh count remained the same.
+The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 183,387 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total. The folded vents and floor changes added 902 primary triangles and 16,108 bytes. The new lamp and its supports added another 692 triangles and 17,428 bytes. Rounding the snow apron corners removed 3,480 bytes. The hardware, meter and crew vent changes added 3,300 triangles and 102,786 bytes. Smoothing the nozzle coupling and the hose below it added 360 triangles and 7,066 bytes. The mesh count remained the same.
 
 At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
 

@@ -985,26 +985,48 @@ function saddle(d,x,rear) {
   }
 }
 
-// One throw ring at each end of the seaward walk. The open bracket holds
-// the upper inner rim, clear of the collar, so the ring lifts straight off.
-function lifebuoys(d) {
-  const z = -21.8, y = 1.27, r = .306, steel = 0x929b9f;
+// Grabline in ring coordinates, measured in metres from the centre of
+// the shell. The upper length folds over the face. The two side bights
+// sag at their bottom ends. All four lengths are 767 ± 1 mm.
+function grabline() {
+  const mirror=points=>points.map(([x,y,z])=>[-x,y,z]);
+  const bow=points=>[...points,...mirror(points.slice(0,-1)).reverse()];
+  const top=bow([[.264,.264,0],[.256,.266,.029],[.231,.24,.061],[.174,.177,.069],
+    [.106,.108,.072],[.053,.069,.064],[0,.058,.059]]);
+  const side=[[.264,.264,0],[.344,.199,.004],[.408,.093,.008],[.423,-.067,.013],
+    [.419,-.204,.017],[.391,-.29,.022],[.344,-.311,.018],[.264,-.264,0]];
+  const bottom=bow([[.264,-.264,0],[.229,-.349,.013],[.171,-.435,.027],
+    [.081,-.484,.028],[0,-.494,.026]]);
+  return [top,side,bottom,mirror(side)];
+}
+
+// A 738 mm throw ring at each end of the walk. The white webbing is a
+// section of the same moulded surface. Its ends meet the orange sections
+// exactly, even between samples at the underside of the ring.
+export function lifebuoys(d) {
+  const z=-21.8, y=1.27, r=.306, tape=.051/r, quarter=Math.PI/2;
+  const steel=0x929b9f, white=0xdad9cc;
   for (const s of sides) {
-    const x = 8.9*s, out = u => x+s*u;
-    const arc = (a,len,b,color) => d.add(new THREE.TorusGeometry(r,b,10,Math.ceil(32*len/Math.PI),len)
-      .rotateZ(a).rotateY(s*Math.PI/2).translate(out(.35),y,z),color,'rubber');
-    arc(0,Math.PI*2,.063,0xc1431b);
-    for (let i=0; i<4; ++i) {
-      const a = (i+.5)*Math.PI/2;
-      arc(a-.085,.17,.0645,0xdad9cc);
-      const point = (angle,r,sag=0) => [out(.351), y+r*Math.sin(angle)-sag, z-s*r*Math.cos(angle)];
-      d.pipe([point(a,.361),point(a+.27,.418,.021),point(a+.8,.467,.038),
-        point(a+1.31,.418,.021),point(a+Math.PI/2,.361)],.005,0xc3b597,'rubber',5,14);
+    const x=8.9*s, out=u=>x+s*u;
+    const local=([a,b,c])=>[out(.337+c),y+b,z-s*a];
+    const arc=(a,len,steps,tint)=>d.add(new THREE.TorusGeometry(r,.063,20,steps,len)
+      .scale(1,1,.056/.063).rotateZ(a).rotateY(s*quarter)
+      .translate(...local([0,0,0])),tint,'powder');
+    for(let i=0;i<4;i++) {
+      const angle=(i+.5)*quarter;
+      arc(angle-tape/2,tape,4,white);
+      arc(angle+tape/2,quarter-tape,27,0xcd491e);
+      // Short folded keeper over both ends of the 10 mm line.
+      const a=Math.sign(Math.cos(angle))*.264,b=Math.sign(Math.sin(angle))*.264;
+      d.box(...local([a,b,-.001]),.022,.017,.035,white,'powder',.004,0,s*(angle-quarter));
     }
-    d.box(out(.257),1.44,z,.015,.215,.097,steel,'metal',.004);
-    for (const h of [1.37,1.521]) d.bolt(out(.264),h,z,.009,0x70787d,s,0,0);
-    d.box(out(.348),1.507,z,.178,.012,.08,steel,'metal');
-    d.box(out(.434),1.529,z,.009,.048,.08,steel,'metal');
+    for(const points of grabline()) d.pipe(points.map(local),.005,0xc3b597,'rubber',7,32);
+    // Open 4 mm bracket. The top of the shelf meets the inner edge at
+    // 1.513 m. Leave room for a hand to lift the buoy over the return.
+    d.box(out(.254),1.44,z,.008,.215,.097,steel,'metal',.002);
+    for(const h of [1.37,1.521]) d.bolt(out(.258),h,z,.008,0x70787d,s,0,0);
+    d.box(out(.332),1.511,z,.151,.004,.074,steel,'metal');
+    d.box(out(.406),1.533,z,.004,.046,.074,steel,'metal',.0015);
   }
 }
 

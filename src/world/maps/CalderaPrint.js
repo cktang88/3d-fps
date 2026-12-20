@@ -1,5 +1,5 @@
-// Logical texels. The four instrument doors occupy the first 1024 px of
-// the sheet at double density. Each projecting bezel shares its printed bounds.
+// One row of instrument doors, one of local controllers and a shorter
+// row of isolators and plates. Each bezel shares its printed bounds.
 import { ageSign } from './Signage.js';
 import { printService } from './CalderaService.js';
 
@@ -27,7 +27,7 @@ export function switchPosition(id,row,col) {
 
 export function calderaPrint() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1280; canvas.height = 1344;
+  canvas.width = 2048; canvas.height = 1764;
   const c = canvas.getContext('2d');
   const cells = [], instruments = [];
   const rect = (x,y,w,h,col) => { c.fillStyle=col; c.fillRect(x,y,w,h); };
@@ -110,7 +110,7 @@ export function calderaPrint() {
   }
 
   for(const [id,title] of names.entries()) {
-    const x=id%2*512, y=Math.floor(id/2)*672;
+    const x=id*512, y=0;
     const reliefs=[];
     instruments[id]={cell:[x,y,512,672],reliefs};
     // The UV inset on this 2x cell is four actual texels, two logical ones.

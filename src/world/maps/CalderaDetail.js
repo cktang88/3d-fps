@@ -757,8 +757,9 @@ function serviceAisles(d,mark) {
         const u=t+k*(width/2+0.247);
         d.box(u,2.33,s*13.479,0.188,2.921,0.142,iron,'metal');
         d.box(u,2.31,s*13.398,0.077,2.739,0.031,zinc);
-        for(const h of [0.32,0.65]) d.box(u,h,s*13.451,0.258,0.115,0.148,caution);
-        d.rod([u,3.83,s*13.387],[u-0.44*k,4.184,s*13.387],0.098,iron,'metal',5);
+        // Fasten the guide to its side flange. Keep the slide clear.
+        for(const h of [1.016,3.642]) d.bolt(u+k*.071,h,s*13.409,.012,zinc,0,0,-s);
+        d.rod([u,3.83,s*13.387],[u-0.44*k,4.184,s*13.387],0.098,iron,'metal',12);
         const length = s<0 && Math.abs(t)<10 ? 1.49 : 2.34;
         strip(t+k*(width/2-0.18),(13.185-length/2)*s,0.09,length,tint);
       }
@@ -820,17 +821,41 @@ function serviceAisles(d,mark) {
 // runs. Steam cuts across the ceiling in pairs of lower-diameter tubes.
 function returnLine(d) {
   for(const s of sides) {
-    // The paired return lines drop back into the wall below each fan.
-    // Keep the elbows inside the concrete plinth's footprint in plan,
-    // with visible unions where the pipes pass through the casing.
+    // The paired returns below each fan use one finish through the
+    // bend. A short sleeve covers each seam at the elbow tangent.
     for(const a of sides) {
       const point = (r,y,u) => [6.5*s+a*r,y,20+2.23*s+u];
-      for(const y of [.91,1.23]) for(const j of sides) {
-        const u=j<0?-1.64:1.728;
-        const at=(r,d)=>point(r,y,u+j*d);
-        d.pipe([at(.88,-.017),at(.875,.036),at(.844,.072),
-          at(.795,.086),at(.748,.086)],.066,zinc,'metal',8,7);
-        d.rod(at(.745,.086),at(.786,.086),.106,iron,'metal',8);
+      for(const y of [.91,1.23]) {
+        d.rod(point(.88,y,-1.643),point(.88,y,1.731),.066,zinc,'metal',20);
+        for(const j of sides) {
+          const u=j<0?-1.64:1.728;
+          const at=(r,d)=>point(r,y,u+j*d);
+          d.pipe([at(.88,-.006),at(.872,.036),at(.844,.072),
+            at(.795,.086),at(.748,.086)],.066,zinc,'metal',20,8);
+          d.rod(at(.88,-.015),at(.88,.012),.071,iron,'metal',20);
+          d.rod(at(.745,.086),at(.786,.086),.106,iron,'metal',24);
+          for(const k of sides) d.bolt(...point(.786,y+k*.088,u+j*.086),.009,zinc,a,0,0);
+        }
+      }
+      for(const u of [-1.48,1.54]) {
+        // Back to the concrete at r=.75. The 77 mm strap radius leaves
+        // 53 mm between pipe clamp and wall for the rail to bridge.
+        d.box(...point(.778,1.07,u),.064,.631,.066,iron,'metal',.003);
+        for(const y of [.91,1.23]) {
+          d.rod(point(.88,y,u-.023),point(.88,y,u+.023),.077,brass,'metal',20);
+        }
+        for(const y of [.79,1.35]) d.bolt(...point(.81,y,u),.011,zinc,a,0,0);
+      }
+      // Only the eastern baffle carries the three large wall mains.
+      // Close its rear edge into the retaining wall and let the sleeve
+      // bridge the casing and concrete above and below the painted band.
+      if(s>0) {
+        d.box(...point(.799,1.35,3.429),.112,2.112,.69,iron,'metal',.006);
+        for(const y of [.64,1.35,2.06]) {
+          d.rod(point(.846,y,3.42),point(.902,y,3.42),.302,zinc,'metal',32);
+          d.rod(point(.9,y,3.42),point(.938,y,3.42),.274,iron,'metal',32);
+          for(const k of sides) d.bolt(...point(.902,y+k*.281,3.42),.012,iron,a,0,0);
+        }
       }
     }
     for(const u of [4.33,9.39,15.67,20.02,26.37,28.33]) {

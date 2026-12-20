@@ -40,6 +40,23 @@ Three RGBA8 planes per cell are delta encoded along X before gzip. The browser r
 
 The first channel stores a distance-weighted 1.65 m cosine visibility estimate with 48 rays per sample. The second stores the fraction of local fixture irradiance blocked, using 16 source samples per contributing fixture. This is one weighted fraction over the permanent lights. The approximation is least accurate where several lights with different colours overlap. Dynamic flashes and the direct sun are separate. Stationary contacts remain under the desk when its legs leave the frame. Screen-space occlusion supplies additional small and moving detail.
 
+**Furnished surfaces.** A 37 mm grid cannot separate keys at a 19.05 mm pitch. A 6 mm ray offset can also put the underside of a 3.6 mm mat behind the ray. [The offline pass](detail.mjs) indexes the actual occluding triangles in half-metre cells, including transformed props. On small horizontal planes it measures occupancy in 5.6 mm cells and requires coverage of at least six of 256 regions. Features 1–28 mm above the surface have full weight. From 28–95 mm their weight drops to 24%. Split vertices and repeated faces occupy the same cells. This is a heuristic. It can miss a single slender object or give a complex hidden assembly more coverage than a visible railing.
+
+The candidate work budget is 1.55 million extra samples per map before chart rounding, padding and packing. The finest request is 640 samples per metre. [The solver](contact.cpp) puts the ray origin 0.54 mm plus 7.9% of the grid spacing above a surface when both spacings are under 22 mm. Coarser surfaces retain 6 mm. The triangle area cutoff drops from 100 to 1 mm² in this bake only. Curved upholstery and complex moving objects can cast across a desk without receiving their own chart. The four top corners on each keyboard tray and mouse mat have independent UVs, with the same positions, normals and faces as their rims.
+
+On the first six-map bake, the left office desk used 520 × 260 samples and the keyboard 204 × 72. The shipway valve flange reached 350 samples per metre, up from 28.5. The charted draws and sampler count are unchanged. These costs compare the shipped assets at `0ba1fe3` and the first adaptive bake. Caldera, Keel and Tideway also changed some fixtures.
+
+| Map | Finer faces | Atlas height at width 4,096 | Additional RG8 MiB | Added compressed bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Depot | 269 | 3,259 | 3.72 | 372,965 |
+| Orchard | 125 | 1,737 | 3.12 | 255,071 |
+| Keel | 25 | 1,522 | 0.30 | 40,295 |
+| Saffron | 119 | 2,429 | 2.39 | 268,152 |
+| Caldera | 85 | 1,784 | 0.77 | 108,901 |
+| Tideway | 199 | 1,708 | 3.32 | 243,909 |
+
+Run `node --test tools/qa/contact_detail.test.mjs tools/qa/transport.test.mjs` for duplicate vertices, filled and empty plates, a dense budget case, the daylight cutoff, attachment and fallback. Inspect a desk side-on to distinguish the soft area under the monitor from the narrow mark under the cable. Also inspect the raised valve flange and pallet boards in [Keel](../../docs/maps/KEEL_FIELD.md).
+
 **Sun.** The directional comparison filter uses receiver-plane depth derivatives and fixed, weighted pairs of adjacent comparisons. A 2048 map uses four bilinear comparisons for the 3 × 3 footprint. At 4096 the 5 × 5 footprint takes nine. Low retains a single comparison. The shader patch checks the Three.js source signature so an incompatible upstream change falls back to the original chunk.
 
 ## What to check in game

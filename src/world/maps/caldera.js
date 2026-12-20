@@ -22,7 +22,8 @@ function labels(l) {
     // An instrument belongs to the machine on its mounting wall.
     const instrument = id === 9 ? instruments[insert] : null;
     const [u, v, width, height] = instrument ? instrument.cell : cells[id];
-    const pad = instrument ? 4 : 2;
+    // The atlas keeps four physical texels of bleed on every insert.
+    const pad = 4;
     const g = instrument ? signPanel(w,h,instrument.reliefs) :
       relief[id]?.length ? servicePanel(w,h,relief[id]) : new THREE.PlaneGeometry(w,h);
     const uv = g.attributes.uv;
@@ -338,8 +339,8 @@ export function build(l) {
       }
       trim(dark,x,5.99,z,5.46,0.48,0.44);
     }
-    l.stairs('metalDark',20*s,-10,-s*P/2,3.4,3.6,8);
-    // Fold a bare steel nosing over each dark tread. Stop short of
+    l.stairs('metalPainted',20*s,-10,-s*P/2,3.4,3.6,8);
+    // Fold a bare steel nosing over each painted tread. Stop short of
     // the post welds and follow the visual steps above the ramp.
     const {steps,rise,run} = l.footSurfaces.at(-1);
     for(let i=0;i<steps;i++) {
@@ -502,7 +503,7 @@ export function build(l) {
     }
     for (const y of [0.64,1.35,2.06]) {
       const pipe = y>1?dark:red;
-      cyl(pipe,v(0,y,25.65),v(s<0?-8.299:30,y,25.65),0.26);
+      cyl(pipe,v(0,y,25.65),v(s<0?-8.299:30,y,25.65),0.26,32);
       if(s<0) {
         cyl(pipe,v(-30,y,25.65),v(-28.701,y,25.65),0.26);
         cyl(pipe,v(-29.027,y,32.65),v(-7.973,y,32.65),0.26);
@@ -654,14 +655,6 @@ export function build(l) {
     }
     for (const a of SIDES) {
       const x = 6.5 * s, z = 20 + s * 2.23;
-      const px = x + a * 0.88;
-      for (const dy of [0.91, 1.23]) {
-        cyl(steel, v(px, dy, z - 1.64), v(px, dy, z + 1.728), 0.066, 8, detail);
-        for (const dz of [-1.48, -0.62, 0.7, 1.54]) {
-          cyl(gold, v(px, dy, z + dz), v(px, dy, z + dz + 0.09), 0.083, 8, detail);
-        }
-      }
-      for (const dz of [-1.48, 1.54]) trim(dark, px, 1.06, z + dz, 0.19, 0.64, 0.1);
       l.decalA('leak2', v(x + a * 0.758, 4.09, z + 1.57), v(a, 0, 0), 0.93, 2.43);
       l.blob(x + a * 0.9, z, 2.28, 8.36);
     }

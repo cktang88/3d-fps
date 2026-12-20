@@ -30,7 +30,10 @@ struct Pixel { float occluded=0, shadow=0; };
 static Pixel trace(const Scene &scene, const ContactInput &job, const Patch &q, Vec p, unsigned x, unsigned y,
                    const std::vector<Lamp> &lamps, const std::vector<Vec> &rays) {
   if (std::abs(p.x)>job.boundX || std::abs(p.z)>job.boundZ) return {};
-  const float bias=.006f;
+  // Keep the lower face of a mouse lead, button or felt mat above the
+  // ray origin on fine surfaces. A 6 mm offset skips it entirely.
+  const float spacing=std::sqrt(std::max(q.du.dot(q.du),q.dv.dot(q.dv)));
+  const float bias=spacing<.022f ? .00054f+.079f*spacing : .006f;
   const Vec n=q.normal, off=n*bias;
   float blocked=0;
   for (unsigned i=0;i<job.samples;i++) {

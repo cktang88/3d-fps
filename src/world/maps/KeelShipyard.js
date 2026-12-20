@@ -417,11 +417,12 @@ function hoseReel(d,wall,z) {
   }
 
   // The last turn leaves tangentially, then hangs below the clamped jet.
-  const b=z+.34, grip=a-.074;
-  d.pipe([[grip,1.475,z+.219],[grip,1.313,z+.198],[grip,1.218,z+.252],
-    [grip,1.226,b],[grip,1.343,b+.017],[grip,1.477,b]],.016,hose,'powder',8,22);
+  const b=z+.34, grip=a-.074, tail=grip-.047;
+  d.pipe([[tail,1.414,z+.195],[tail,1.262,z+.101],[tail+.009,1.186,z+.082],
+    [tail+.024,1.113,z+.111],[grip-.01,1.07,z+.176],[grip,1.072,z+.254],
+    [grip,1.12,z+.316],[grip,1.194,b],[grip,1.477,b]],.016,hose,'powder',8,44);
   d.box(wall-.143,1.528,b,.147,.019,.041,iron,'metal');
-  d.rod([grip,1.459,b],[grip,1.491,b],.0195,zinc,'metal',10);
+  d.rod([grip,1.459,b],[grip,1.491,b],.0195,zinc,'metal',12);
   d.rod([grip,1.487,b],[grip,1.589,b],.019,red,'powder',12);
   d.rod([grip,1.522,b],[grip,1.534,b],.022,zinc,'metal',12);
   d.rod([grip,1.587,b],[grip,1.612,b],.0195,0xbb9459,'metal',12,.013);

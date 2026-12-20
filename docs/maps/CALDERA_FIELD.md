@@ -67,6 +67,16 @@ fixtures removed in the scale pass.
 - [x] Check the visibility table in both directions at every eye position on the walk.
 - [x] Follow the [team room directions](caldera.md#team-rooms) from both sides. Check the first turn, the next gap, both choices at the low service passage and the walk back.
 
+### Close inspection at 3840 × 2160
+
+- [x] Inspect the fan controller and west stair in the native 4K capture. Measure the display, indicator, guard and riser in source pixels.
+- [x] Compare scan brightness and the manufacturer's operator drawings with the mechanisms in the game.
+- [x] Revise the tread finish, confirm the texture offsets and check the new material on the intact ramp.
+- [x] Fit a matching family of indicators, push buttons and selectors. Check the cutouts, shoulders and inset caps in profile.
+- [x] Check the pipe penetrations, bends and cabinet fixings beside the controls. Trace the ambiguous projections seen from the stair.
+- [x] Repeat the fixture, fit and approach checks.
+- [ ] Compare `controller` and `galleryStairs` in `1797757820914_maps_calderaPhoto2160` after refreshing the light and visibility data.
+
 ## Installed scale and purpose
 
 There is no directional signage in the intake or either service aisle.
@@ -129,7 +139,7 @@ small voltage warnings. The player route map remains available.
 | Relay lights | 1,590 × 268 × 147 mm boxes | 1,224 × 112 × 69 mm bodies with a separate diffuser | Two angle brackets and a 12 mm feed. [Philips CoreLine Waterproof](https://www.lighting.philips.com/prof/indoor-luminaires/waterproof-and-cleanroom/waterproof-luminaires/philips-coreline-waterproof/LP_CF_WT120C_EU/family) lists 1,200 and 1,500 mm industrial fittings. |
 | Relay doors | 987 × 2,437 mm leaves | 805 × 2,052 mm, bottom 441 mm above floor | Handle at 1.27 m. 16 mm grip, shortened hinges, narrow grille blades, branch lines reduced from 78 to 32 mm. |
 | Drum station | 1,210 × 1,340 mm insert, center 2.04 m high | 356 × 468 mm insert, center 1.566 m high | 144 mm meter bezels match the width in [Crompton's analogue range](https://www.crompton-instruments.com/downloads/2026/TE-Energy-Analogue-Brochure-UK-2026-LR.pdf). The switches, latch, lamps and glands moved with the insert. |
-| Local controls | 820 mm or wider cases and varying disconnect sizes | 420 × 460 mm control inserts, 226 × 153 mm disconnects | A 13.2 px cap on 252 usable texels spans 22 mm, matching the [800FP operator](https://www.rockwellautomation.com/en-us/products/details.800FP-F3.html). The disconnect handle projects 42 mm. |
+| Local controls | 820 mm or wider cases and varying disconnect sizes | 420 × 460 mm control inserts, 226 × 153 mm disconnects | The [800FP operator](https://www.rockwellautomation.com/en-us/products/details.800FP-F3.html) mounts in a 22.5 mm hole. Model a 29.6 mm collar with the 22 mm push surface inside it. The disconnect handle projects 42 mm. |
 | Valves and pressure gauges | 586 and 712 mm handwheels, 229–393 mm dial faces | 366 and 400 mm handwheels with round grips and 155–160 mm dials | [WIKA gauge sizes](https://www.wika.com/media/Data-sheets/Pressure/Pressure-gauges/ds_pm0202_en_co.pdf) include 160 mm. Trace the new impulse tube to the manifold and the work ticket tie to the grip. |
 | Exhaust guards and roof trusses | 48 mm bars, 160 mm webs and 4 m luminous strips | 12 mm bars and 16 mm rings inside a stouter hoop, 86 × 87 mm webs and 1.495 m fittings | Keep the main chords, legs, collars and loaded shoes heavier. Their ends overlap. |
 | Cart and pressure openings | 3.10 × 3.73 m and 3.14 × 2.69 m | Retained above the traffic routes | Cargo clearances and the gallery floor at 3.6 m set the scale. |
@@ -165,8 +175,10 @@ the separate hazard film.
 | Total from unrounded values | 272 / 181.561 | 193 / 30.925 | 94 / 7.159 |
 
 That removes 178 printed faces and 96.1% of the earlier area. Controls
-account for 95% of what remains. The single atlas went from 1792 to
-1280 px wide, with the same 1344 px height and full-resolution meters.
+account for 95% of what remains. Removing the direction signs took
+the atlas from 1792 × 1344 to 1280 × 1344. The [4K inspection](#fan-controls-and-stair-materials-at-4k)
+led to a second layout at 2048 × 1764. The meters keep their original
+resolution. The local stations now have 672 × 736 usable texels each.
 Printed stock now has 0.76 roughness and 0.035 emission. The warm and
 cool lamps use near-white light. Each intake has a source inside the
 doorway strip and a second below the ceiling fitting.
@@ -231,12 +243,12 @@ to 1 mm also caught small gaps at the cable hook, valve tag, latch
 bases and gauge pivots. After correction the only remaining offsets
 at 1 mm were paper, paint, grating overlays and printed faces.
 
-All 17 fixture and signage tests pass. They include six lock names
+At this stage all 17 fixture and signage tests passed. They included six lock names
 viewed from both sides of each passage, 94 printed fronts checked
 against 4,417 upright boxes, all 57 controls with standing room, and
 8,805 opaque pieces and prop instances connected by the bounds test.
 All 32 tee and anchor sets have a seat on the landing. Restoring
-the previous joints and deck makes both new tests fail. The final
+the previous joints and deck makes both new tests fail. That
 triangle pass joins the same 8,805 pieces at a 9 mm allowance.
 There are no detected coplanar conflicts in 309 views. The 274 glass
 volleys still return 548 glass contacts and 274 openings without extra
@@ -452,6 +464,77 @@ sheet with median 80. The 10 mm recess stays dark. Match the rolled
 luminance from 0.279 to 0.057. The lighting inputs change on exactly
 ten triangles. The same 102 targets retain visibility hash `46a5950f`.
 
+### Fan controls and stair materials at 4K
+
+In `1797752403393_maps_calderaPhoto2160`, both views report 3840 × 2160
+at scale one, standing clearance and no logged errors. The camera is
+Mirrorless on High in clear daylight. Check the source pixels before
+reducing the images. The fan controller looks legible at a third of
+the output width. At native size its digits are soft, the pilots look
+polygonal and the lower controls have oversized collars.
+
+At `controller` use (9.201, 1.67, 24.31) and 65°. The front corners
+at x = 7.389, y = 1.526 ± 0.23, z = 24.69 ± 0.21 project to a box
+670 × 766 px. This stretched 252 × 276 texels across the door. The
+repacked station now has 1.6 texels per mm, close to one per pixel.
+It shares an atlas with the four instrument doors. The denser sheet costs
+9.63 MiB more at RGBA8 with mipmaps. The number of signs and
+materials stays fixed.
+
+Compare [industrial switchgear](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG)
+with the [800F drawings](https://literature.rockwellautomation.com/idc/groups/literature/documents/td/800-td008_-en-p.pdf)
+on pages 9, 11 and 16. Measure the mounting hole and the shoulder
+separately. The old start collar was 53.3 mm across and projected to
+about 83 px. A flush operator is 29.6 × 10 mm and projects to about
+46 px at the same location. The push surface rests 1.5 mm below the
+rim. The pilot projects 11 mm. The selector is 29.8 × 27.9 mm with
+a raised grip turned 45° toward AUTO. The green FAN light agrees with
+the drive at 42.0 Hz and motor at 16.2 A. The display is fixed.
+At 1.7 px/mm, the worst gap between the start collar and a true arc
+drops from 1.54 px with 12 sides to 0.31 px with 20. Check the
+profile, normals and printed alignment on the other two stations.
+
+Look right of the controller. The old rail under each pair of pipes
+stopped 35 mm short of the concrete. All eight rails now enter the
+concrete by 4 mm and the two clamps by 7 mm. Follow the same metal
+around each bend into its bolted wall plate. On the left, the three
+520 mm mains enter stepped sleeves on both sides of the baffle.
+At `galleryStairs` trace the four yellow blocks visible left of the
+flight. They belonged to the pressure openings, below the guide ends.
+Remove all twelve blocks and put two 24 mm fasteners through each
+guide flange.
+
+At `galleryStairs` use (−24.82, 1.67, −11.43) and 95°. Project 512
+columns over the middle 2.74 m of each step. On each of the 18
+risers, take 26 samples down each column from 33 to 185 mm below the
+top. On the first five treads repeat from 70 to 406 mm behind the
+edge. Take 0.2126 R + 0.7152 G + 0.0722 B on the containing sRGB pixel. The
+original 10th, 50th and 90th percentiles were 7.86, 12.93 and 17.72
+on the risers and 48.99, 65.79 and 77.72 on the treads.
+
+At a 200 mm rise and one texture repeat per meter, the old mapping
+returned to the same row of wear every fifth step. The closed-flight
+mapping in `Level.stairs` now varies the starting row and column while
+keeping the scale. The test finds 18 different rows on each flight
+and 36 distinct cuts across both. Caldera uses painted steel for the
+steps and retains the bare folded edges. To compare materials, decode
+each 1024² color scan and its tint from sRGB. Take the luminance of
+their product, clamp to 0.022–0.70 and average. Multiplying by one
+minus metalness gives a diffuse input of 0.0033 for Metal046B, 0.0178
+for Metal063 and 0.0172 for Metal055A. The painted Metal063 retains
+the contrast with the more reflective bare edges. These numbers
+precede weathering and lighting.
+
+All 19 fixture and signage tests pass, covering 94 printed fronts
+against 4,407 upright boxes. At 9 mm the triangle check joins all 8,879
+parts. At 1 mm the remaining offsets are the printed faces, grate
+overlays and paint. No coplanar conflicts appeared at 309 eyes.
+The 28 approach and return walks still cover 1,472.4 m. Nine variations
+of the stair climb reached the deck with zero blocked inputs. At
+279 frames the original path ends at (−10.174, 3.619, −9.658).
+The local profile reports 83 level meshes with 322,047 triangles
+and four detail batches with 152,004 triangles and no zero normals.
+
 ### Handrail light and scale
 
 On the [Stoke Gifford access walk](https://lk-uk.com/case-studies/stoke-gifford-rail-depot/),
@@ -645,6 +728,8 @@ node tools/qa/caldera_field.mjs --glass
 node tools/qa/map_photo.mjs caldera
 node tools/qa/map_photo.mjs caldera --study
 node tools/qa/map_photo.mjs caldera gallery galleryLock westCold operator controller galleryStairs drum --native=1080 --poses=tools/qa/scale_views.json
+node tools/qa/map_photo.mjs caldera gallery --native=1080 --camera=mirrorless
+node tools/qa/map_photo.mjs caldera controller galleryStairs --native=2160 --camera=mirrorless --poses=tools/qa/scale_views.json
 node tools/qa/traverse.mjs intake --time=day --weather=clear --trace
 node tools/qa/traverse.mjs intake --stride=15 --width=768
 node tools/qa/glass_coverage.mjs caldera

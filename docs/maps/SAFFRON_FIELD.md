@@ -12,7 +12,8 @@ Start with [the street changes](#what-remains-on-the-streets), [the standing ret
 - [x] Check the palm's soil line against photographs of the root crown. Preserve the coping height and all 189 flower stems.
 - [x] Verify the new shapes, the cost, the contact between the paper and glass, the rolled cap and the palm's footing.
 - [x] Verify the light and contact data after fitting the last paper sleeves. Repeat route checks.
-- [ ] Inspect matching frames of the shorter, textured preserves and root collar. Check their actual draw counts.
+- [x] Inspect matching frames of the shorter, textured preserves and root collar. Check their actual draw counts.
+- [x] Check the warning, tap, basin, lantern, shutter and flower bed at native 3840 × 2160. Verify the seating of the stone slab and light brackets.
 - [x] Replace the palm's geometric rows of cut fronds and the flowers' pointed paper leaves. Check for a source with the right growth habit, silhouette and scale.
 - [x] Check stem contact, bark seams and UVs. Measure the change in triangles, draw calls and texture memory.
 - [x] Verify the crops at the trunk and the flower bed on the new surfaces.
@@ -185,7 +186,7 @@ The existing weather mask covered only 13 masonry roofs and halls. Sampling it a
 
 ## Test record
 
-The current measured level contains 407,961 triangles in 60 meshes. The remaining visual checks are listed [above](#checklist).
+The current measured level contains 407,961 triangles in 60 meshes. For the latest visual checks and their limitations see [the jar retakes](#jar-retakes) and [the native close-ups](#native-close-ups).
 
 ### Standing retakes
 
@@ -233,17 +234,41 @@ A continuous 0.3 mm paper sleeve carries the ink directly. The older version pla
 
 The marmalade starts 4 mm above the base and follows the shoulder to 6.35 mm below the cap. The gap to the outer glass measured 2.32–5.27 mm at the 3,150 sampled vertices around the filling. Two spare cells in the existing print sheet hold curved peel strips of two apparent depths, bubbles and the bright meniscus. Shorter paths at the edge attenuate less of the incident light. The term applies only to those cells. The filling remains a shaded opaque surface beneath a clear front wall. There is no refraction or movement of peel at different depths. The enlarged shell contains 9,408 triangles in one batch. Mesa OpenGL ES 3.2 compiled the material with the base shader, daylight and contacts.
 
+### Jar retakes
+
+The revised six-frame comparison (`1797752957829`) used native 1088 × 612, Medium, the mirrorless camera, clear daylight and no upscaling. All 30 contact meshes were installed. Every camera was at a valid standing position. Within each pair the eye position, exposure and weather matched exactly. The control hid the front wall of the glass, leaving the marmalade and its edge shading in place.
+
+| View | Calls, hidden → visible | Triangles | Glass pixels after 2 px inset | Median absolute change in display luma on glass | On sleeve |
+| --- | --- | --- | ---: | ---: | ---: |
+| `jam` | 65 → 61 | 117,781 → 69,978 | 31,059 | 8.44 | 0.93 |
+| `jamArcade` | 52 → 53 | 48,375 → 57,783 | 24,642 | 18.11 | 1.00 |
+| `citrus` | 71 → 72 | 106,541 → 115,949 | 3,531 | 8.29 | 0.72 |
+
+The initial `jam` control includes warm-up draws. Both later pairs confirm one added draw and exactly 9,408 triangles. The shaded jars at `jam` now have a visible return at the neck, a thin highlight at the heel and separate pieces of rind. At `jamArcade` a small white reflection sits over, and partly obscures, the peel on the shoulder. At the customer distance in `citrus`, glass catches the sky along the upper edge. The small label images remain visible on the right of the stall while the names become hard to read.
+
+Using the same contrast measure as above, the upper orange preserve at `jam` now gives 23.2% and median RGB (131, 67, 45) at (475, 473, 49, 15). At `jamArcade` it gives 15.3% and (226, 120, 90) at (614, 478, 46, 13). Those values include the reshaped shoulder. Below the paper, away from that reflection, contrast rose from 4.7% to 21.5% in shade and from 3.4% to 19.1% in the arcade. The crops shift with the new proportions. Only the later job explicitly sets the camera profile. The contrast now falls within the range of the three photographic crops, but the sunlit orange still looks milky and has more blue. The rind has no depth parallax and the rims show facets up close.
+
 ### The ground under the palms
 
 At 1920 × 1080 in High quality, the player cameras `seedling`, `trunk` and `grove` recorded 60, 80 and 86 calls. Project the earlier 1088 × 612 plant masks at the same angles, scale them to the capture and erode three pixels before sampling. The 5th, 50th and 95th percentiles of display luma were 18 / 53 / 117 on the near flowers, 42 / 140 / 187 on the sunlit shaft and 24 / 46 / 122 on the shaded shaft beyond the arch. The leaves now curl and the petals surround dark centers. Zooming to the contact with the soil exposed an abrupt, polygonal edge.
 
 At the base of a Canary Island date palm the fibers gather into [irregular clumps](https://commons.wikimedia.org/wiki/File:Root_crown_of_Phoenix_canariensis_-_CO2V01-23168408.jpg) and [turn downward into soil](https://commons.wikimedia.org/wiki/File:Root_crown_of_Phoenix_canariensis_-_CO2V01-23346238.jpg). Those mature trees have far more exposed roots. A first projection of separate tapering roots on the smaller market palms looked like evenly spaced spokes. A low, ribbed collar now follows the shaft. The existing scan turns with the grain at its base. An uneven bank of the same soil rises a few centimeters around it and blends into the bed with matching texture coordinates. Downward rays at 16 angles around each of the 14 palms meet the bank 200 mm from the axis and clear it at 290 mm. The coping, soil height, flower positions and collision remain unchanged.
 
+### Native close-ups
+
+The 1920 × 1080 retake (`1797752958067`) recorded 60 calls at `seedling` and 86 at `grove`, unchanged at both poses. The 3840 × 2160 pair (`1797752404400`) recorded 57 at `waterTap` and 86 at `grove`. Both jobs used High, the mirrorless camera and native resolution with no upscaling. All four standing checks passed. The captures ran on SwiftShader, so these counts describe submissions and give no estimate of hardware frame rate.
+
+Compare equal-size crops in the two 1080p builds. At `seedling` the raised bank now breaks the formerly straight edge at the soil. At (470, 510, 146, 76) the 5th, 50th and 95th percentiles of display luma went from 10 / 22 / 41 to 15 / 30 / 44. On the shaft directly above, at (520, 425, 62, 44), both medians stay near 81. At `grove` the darker contact patch at (1145, 690, 159, 26) changed from 14 / 20 / 25 to 18 / 29 / 45. The shaft above stays near 35. The 4K frame resolves the change in direction of the fibers. From this shaded angle they still form a conspicuous scalloped outline. Several bloom centers and curled leaves read clearly, with hard cutout edges on the narrowest leaves and repeating spacing in the rows.
+
+At `waterTap` the four fasteners and both lines of the small Italian warning resolve against the stone. The handle spans about 131 pixels and the printed face about 278. The stone texture softens at this distance. A dark band below the basin initially looked like a gap. Downward rays from 3.96 m at twelve positions, including both front corners, found the limestone cap at 3.735 m. The basin slab begins at 3.7315 m, bedding it 3.5 mm into the cap. A probe beginning at 3.73 m starts inside the limestone and finds the plaster beneath it, giving a false indication of separation.
+
+The 4K `grove` also shows the shutter catch, stacked slats and the rail carrying the cloth. The ends of the rolls look like solid polygons. The lamp under the awning clips to white on all three channels in 3,060 of 3,740 pixels at (1736, 289, 55, 68). The nearby wall at (1980, 314, 120, 116) has median luma 236 with no all-white pixels. The slanting brace appears to end abruptly against the bright plaster. Rays at heights 2.476 and 2.816 m reached the wall faces at X = ±16.49 m, within 0.001 mm of the intended mount on both sides of town.
+
 ### Cost and placement
 
 The sleeves, jars, collars and banks add a net 20,860 triangles and 559,112 bytes to the earlier 387,101-triangle level. The collars and soil account for 6,832 triangles. Canvas area is unchanged at 1,642,496 pixels. The profile measures 167,916 detail triangles in seven batches. The 20-view culling check described under the scan credits gives 3,348,336 submitted triangles across 878 nonempty ranges, up 4.5% from 3,203,868 at the same range count. The overlap check found zero visible coplanar pairs from 345 eyes.
 
-With contacts `110b5864` on 30 meshes, daylight `df93180f` and visibility `40101e2b` on 47 targets, all 23 Saffron checks and 10 route tests passed. The route suite covered 48 player walks, 14,446 standing points, 22 doors in both directions and 40 patrol positions. The cistern, court and silk routes retain their lengths of 119.3, 111.7 and 116.0 m.
+All 23 Saffron checks and 10 route tests passed with both contact revisions `110b5864` and `f1745622`, daylight `df93180f` and visibility `40101e2b` on 47 targets. The route suite covered 48 player walks, 14,446 standing points, 22 doors in both directions and 40 patrol positions. The cistern, court and silk routes retain their lengths of 119.3, 111.7 and 116.0 m.
 
 ### Earlier revisions
 
@@ -449,13 +474,16 @@ The Saffron-only import totals 723,856 bytes and about 13.67 MiB of RGBA8 texels
 
 For a culling check, load the six map views and four inspection views at 66° and 19° vertical FOV. After shadow consolidation and static range preparation, count the submitted index ranges on the `lvl_` and `detail-` meshes. The first scanned planting brought the total across 20 frustums from 3,300,741 to 3,203,868 triangles. The number of nonempty ranges rose from 849 to 878. The [root and jar revision](#cost-and-placement) kept the same range count. These figures exclude the visibility cells, multi-draw, props and postprocessing. The standard detail profile alone misses the new plant batches.
 
-The three asset revisions share visibility input `40101e2b` with 47 targets and contact patches on 30 meshes.
+The asset revisions share visibility input `40101e2b` with 47 targets and contact patches on 30 meshes.
 
 | Geometry used for baking | Level triangles | Contacts | Daylight |
 | --- | ---: | --- | --- |
 | First bark and flower scans, level soil | 387,101 | `439bcc6d` | `7825451e` |
 | Root collars, raised soil and reshaped jars with separate labels | 408,381 | `cc976751` | `43398228` |
-| Current geometry with fitted sleeves and sealed caps | 407,961 | `110b5864` | `df93180f` |
+| Fitted sleeves and sealed caps | 407,961 | `110b5864` | `df93180f` |
+| Same level geometry with 119 furnished surfaces included in the contact calculation | 407,961 | `f1745622` | `df93180f` |
+
+The 4K and 1080p captures straddled the furnishing update. The camera records do not contain a contact hash, so the two resolutions cannot isolate the effect of that bake.
 
 All 23 Saffron checks and all 10 route tests passed with the current assets. These include map loading when all four planter textures fail, closed UV seams on all 14 trunks and contact between all 189 stems and the center of a bloom. The routes still cover 48 player walks from team starts, 22 doorways in both directions, 14,446 standing samples and 40 patrol destinations.
 

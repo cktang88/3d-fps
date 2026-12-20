@@ -168,7 +168,7 @@ export function inputDevices(solid,desk,slab,inset) {
   const {x,z,axis,side:s,top}=desk, yaw=s>0 ? 0 : Math.PI;
   const plastic=0x1e2223;
   const point=(a,b,d)=>[x+s*a,top+b,z+s*d];
-  slab(.235,.007,.18,.367,.014,.134,plastic,'laminate',.005);
+  splitTop(slab(.235,.007,.18,.367,.014,.134,plastic,'laminate',.005));
   for (const key of keys) {
     const X=axis+s*(key.x-9.25)*pitch, Z=z+s*(.18+(key.y-3.2)*pitch);
     const width=key.width*pitch, a=width-.0064, b=pitch-.0064;
@@ -183,10 +183,37 @@ export function inputDevices(solid,desk,slab,inset) {
   const cable=(pts,r)=>solid.pipe(pts.map(p=>point(...p)),r,0x191c1c,'laminate',6,pts.length*3);
   cable([[.13,.007,.116],[.11,.0025,.074],[.027,.0023,-.029],
     [.014,.0024,-.173],[.032,.006,-.296]],.00215);
-  slab(.54,.0018,.17,.174,.0036,.216,0x374144,'laminate',.0017);
+  splitTop(slab(.54,.0018,.17,.174,.0036,.216,0x374144,'laminate',.0017));
   const frame=new THREE.Matrix4().makeRotationY(yaw-.087).setPosition(...point(.542,.0036,.18));
   mouse(solid,frame);
   cable([[.546,.014,.132],[.55,.008,.109],[.545,.0055,.071],
     [.537,.0023,.051],[.469,.0021,-.018],[.268,.002,-.044],
     [.077,.0024,-.098],[.032,.006,-.296]],.0019);
+}
+
+// Top and rim on a moulded slab meet at the same four vertices. The
+// contact atlas projects only planar components. Isolate those corners
+// without changing a position, a normal or a single triangle.
+function splitTop(g) {
+  if (!g?.index) return;
+  const p=g.attributes.position, src=g.index, ix=src.clone();
+  let y=-Infinity;
+  for(let i=0;i<p.count;i++) y=Math.max(y,p.getY(i));
+  const split=new Map();
+  for(let i=0;i<ix.count;i+=3) {
+    const tri=[src.getX(i),src.getX(i+1),src.getX(i+2)];
+    if(!tri.every(k=>p.getY(k)===y)) continue;
+    tri.forEach((v,j)=>{
+      if(!split.has(v)) split.set(v,p.count+split.size);
+      ix.setX(i+j,split.get(v));
+    });
+  }
+  for(const [key,a] of Object.entries(g.attributes)) {
+    const w=a.itemSize;
+    const buf=new a.array.constructor((a.count+split.size)*w);
+    buf.set(a.array);
+    for (const [i,j] of split) buf.set(a.array.subarray(i*w,i*w+w),j*w);
+    g.setAttribute(key,new a.constructor(buf,w,a.normalized));
+  }
+  g.setIndex(ix);
 }

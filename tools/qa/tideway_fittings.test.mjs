@@ -5,7 +5,7 @@ import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { ticketMachine, wallPlant } from '../../src/world/maps/TidewayDetail.js';
 import { fareKeys } from '../../src/world/maps/TidewayPrint.js';
 import { recessedTicketMachine } from '../../src/world/maps/TidewayHall.js';
-import { bikeStands } from '../../src/world/maps/TidewayPier.js';
+import { bikeStands, lifebuoys } from '../../src/world/maps/TidewayPier.js';
 import { canvasDocument } from './depot_fixture.mjs';
 
 function bounds(g) {
@@ -213,5 +213,51 @@ test('hall cooling units sit on the wall and expose the impeller through a welde
     assert.ok(visible>12 && free>12);
     for (const parts of d.batches.values()) for (const {geometry} of parts)
       assert.ok(bounds(geometry).max.y<5.2, 'valve cover and trunking below the coping');
+  }
+});
+
+test('throw ring tape meets both neighbours and the four grabline lengths hang clear of the shell',()=>{
+  const d=new DetailLayer();
+  lifebuoys(d);
+  for(const s of [-1,1]) {
+    const parts=k=>d.batches.get(k).map(b=>b.geometry).filter(g=>Math.sign(center(bounds(g)).x)===s);
+    const arcs=parts('powder').filter(g=>g.type==='TorusGeometry');
+    assert.equal(arcs.length,8);
+    const at=(g,row,end)=>{
+      const n=g.parameters.tubularSegments;
+      return new Vector3().fromBufferAttribute(g.attributes.position,row*(n+1)+(end?n:0));
+    };
+    for(const [i,g] of arcs.entries()){
+      const {radius,tube,radialSegments,arc}=g.parameters;
+      near((radius+tube)*2,.738);
+      near((radius-tube)*2,.486);
+      if(i%2===0) near(arc*radius,.051);
+      for(let j=0;j<=radialSegments;j++){
+        const h=arcs[(i+1)%8];
+        assert(at(g,j,true).distanceTo(at(h,j,false))<.000004);
+      }
+    }
+    const lines=parts('rubber'),ends=[];
+    assert.equal(lines.length,4);
+    for(const g of lines){
+      const {radius,path}=g.parameters;
+      near(radius,.005);
+      assert(Math.abs(path.getLength()-.767)<.001);
+      ends.push(path.getPoint(0),path.getPoint(1));
+      const p=g.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const dr=Math.hypot(p.getZ(j)+21.8,p.getY(j)-1.27)-.306;
+        const depth=p.getX(j)-s*9.237;
+        // The flexible line can seat half a millimetre into the keeper.
+        assert(Math.hypot(dr/.063,depth/.056)>.99);
+      }
+    }
+    for(const a of ends) {
+      near(Math.abs(a.z+21.8),.264);
+      near(Math.abs(a.y-1.27),.264);
+      assert.equal(ends.filter(b=>a.distanceTo(b)<.0001).length,2);
+    }
+    const shelf=parts('metal').find(g=>size(bounds(g)).x>.14);
+    near(bounds(shelf).max.y,1.27+.306-.063);
   }
 });

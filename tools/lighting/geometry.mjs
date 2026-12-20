@@ -28,17 +28,18 @@ function reflectance(m) {
   return c.multiplyScalar(scale);
 }
 
-export async function extractScene(id, inspect) {
+export async function extractScene(id, inspect, options) {
   const { level, physics } = await loadMap(id);
   level.group.updateWorldMatrix(true, true);
-  inspect?.(level);
-  const data = extractFaces(level.group);
+  const data = extractFaces(level.group, options);
+  inspect?.(level, data);
   physics.world.free();
   if (!data.length || !data.every(Number.isFinite)) throw Error('Bad lighting geometry on ' + id);
   return data;
 }
 
-export function extractFaces(root) {
+export function extractFaces(root,{ fine=false }={}) {
+  const cutoff=fine ? 4e-12 : 4e-8;
   const meshes = [];
   let size = 0;
   root.traverseVisible(o => {
@@ -90,8 +91,9 @@ export function extractFaces(root) {
       a.fromBufferAttribute(p, u).applyMatrix4(matrix);
       b.fromBufferAttribute(p, v).applyMatrix4(matrix);
       c.fromBufferAttribute(p, w).applyMatrix4(matrix);
-      // Sub-centimetre fittings have negligible solid angle at the bias distance.
-      if (cross.subVectors(b,a).cross(edge.subVectors(c,a)).lengthSq() < 4e-8) continue;
+      // Cables and curved furniture feet subtend a large angle just
+      // above the surface but have little influence on room probes.
+      if (cross.subVectors(b,a).cross(edge.subVectors(c,a)).lengthSq() < cutoff) continue;
       face.copy(color);
       if (vc) {
         face.r *= (vc.getX(u) + vc.getX(v) + vc.getX(w)) / 3;

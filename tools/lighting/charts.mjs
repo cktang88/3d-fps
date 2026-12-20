@@ -1,3 +1,4 @@
+import { furnish } from './detail.mjs';
 import { Vector3 } from 'three';
 import { receiverKey } from '../../src/render/ContactAtlas.js';
 
@@ -70,7 +71,7 @@ function project(group,bounds) {
     if (!best || w*h<best.area) best={u,v,w,h,left,bottom,area:w*h};
   }
   const {u,v,w,h,left,bottom,area}=best;
-  if (area<.05 || Math.min(w,h)<.055) return;
+  if ((area<.05 && !(n.y>.99 && area>.019)) || Math.min(w,h)<.055) return;
   const origin=n.clone().multiplyScalar(points[0].dot(n)).addScaledVector(u,left).addScaledVector(v,bottom);
   const centre=origin.clone().addScaledVector(u,w/2).addScaledVector(v,h/2);
   // No receiver below the foundation, on the underside of the street,
@@ -91,13 +92,12 @@ const limits={ depot:[60,60],keel:[46,35],orchard:[35,33],saffron:[44,32],calder
 
 // Long edge first, shelves of similar heights. Texel centres are inset
 // at the perimeter. Hardware bilinear filtering never sees a neighbour.
-export function layOut(level) {
-  const charts=[],receivers=new Map(),bounds=limits[level.mapId];
+export function layOut(level,faces) {
+  const candidates=[],receivers=new Map(),bounds=limits[level.mapId];
   level.group.traverseVisible(mesh=>{
     const g=mesh.geometry, m=mesh.material;
     if (!mesh.isMesh || mesh.isInstancedMesh || mesh.isBatchedMesh || !m.userData.unify || m.transparent || !g.index ||
         m.alphaMap || m.alphaTest || m.polygonOffset || !m.depthWrite || m.userData.windMargin) return;
-    let target;
     for (const group of components(mesh)) {
       // Triplanar splits on a curved surface can isolate individual
       // triangles. Masking one without its neighbours prints a dark seam
@@ -105,21 +105,30 @@ export function layOut(level) {
       if (group.ids.length < (mesh.userData.minContactVertices ?? 3)) continue;
       const patch=project(group,bounds);
       if (!patch) continue;
-      if (!target) {
-        const key=receiverKey(mesh);
-        if (receivers.has(key)) throw Error('Duplicate geometry in contact bake '+mesh.name);
-        target=new Uint16Array(g.attributes.position.count*2);
-        receivers.set(key,target);
-      }
       // Width along the long axis reduces the number of shelves.
       if (patch.w<patch.h) {
         [patch.u,patch.v]=[patch.v,patch.u];
         [patch.w,patch.h]=[patch.h,patch.w];
       }
-      patch.target=target;
-      charts.push(patch);
+      patch.mesh=mesh;
+      candidates.push(patch);
     }
   });
+  const furnished=furnish(faces,candidates,bounds);
+  // A mat or instrument face can be under 0.05 m². Only include these
+  // small extra charts if something actually rests on the surface.
+  const charts=candidates.filter(q=>q.furnished || q.w*q.h>=.05);
+  let last,target;
+  for(const q of charts) {
+    if(last!==q.mesh) {
+      last=q.mesh;
+      const key=receiverKey(last);
+      if(receivers.has(key)) throw Error('Duplicate geometry in contact bake '+last.name);
+      target=new Uint16Array(last.geometry.attributes.position.count*2);
+      receivers.set(key,target);
+    }
+    q.target=target;
+  }
   const width=4096;
   let height;
   for(let scale=1;scale>.25;scale-=.05) {
@@ -154,5 +163,5 @@ export function layOut(level) {
     [q.x,q.y,q.nx,q.ny].forEach((a,j)=>records.writeUInt32LE(a,i*64+j*4));
     [q.origin,du,dv,q.n].flatMap(a=>a.toArray()).forEach((a,j)=>records.writeFloatLE(a,i*64+16+j*4));
   }
-  return {width,height,bounds,receivers,records};
+  return {width,height,bounds,receivers,records,furnished};
 }

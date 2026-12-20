@@ -96,3 +96,17 @@ node tools/qa/workplaces.mjs tideway --overlap
 node tools/qa/tideway_harbour.mjs --overlap
 node tools/qa/workplaces.mjs tideway fare serviceSlip rackLock rackChain rackRight rackSaddle rackBrake --camera=mirrorless
 ```
+
+## Throw rings and line
+
+Two exposed rings remain, one at each end of the seaward walk. In the [mounted example](https://commons.wikimedia.org/wiki/File:Ring_buoy_with_light.jpg) the line lies against the moulding or drops in front. The original upper arc rose into empty air and a mismatched curve made the lower white band disappear. The orange and white sections now meet at identical points with a 51 mm strip measured along the centreline. A 4 mm shelf meets the 486 mm opening at y = 1.513 m. The front return has enough clearance to lift the ring.
+
+[IMO resolution MSC.48(66), section 2.1.1](https://wwwcdn.imo.org/localresources/en/KnowledgeCentre/IndexofIMOResolutions/MSCResolutions/MSC.48%2866%29.pdf) gives outside, inside and line dimensions. [46 CFR 160.050-3](https://www.law.cornell.edu/cfr/text/46/160.050-3) describes the webbing. The model uses 738 mm outside, 486 mm inside, 10 mm line and four arcs between 766.7 and 767.2 mm. The line clears the outside of the shell and bears slightly into the four keepers. These are dimensional references for the scene. The line is static.
+
+A camera at (10.59, −21.68) had standing room but zero clear rays to the rim. The initial reverse pose hit a collider. The replacement front and bracket eyes each have twelve clear approaches to the rim. The updated workplace sweep covers 276 eye positions with zero visible coplanar pairs. The circular sections share the existing satin batch. Check the profile when viewed along the pier as well as straight on.
+
+```sh
+node --test tools/qa/tideway_fittings.test.mjs
+node tools/qa/workplaces.mjs tideway --overlap
+node tools/qa/workplaces.mjs tideway ringFront lifeRing ringBracket --native=1080 --camera=mirrorless
+```
