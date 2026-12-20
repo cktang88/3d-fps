@@ -6,10 +6,24 @@ A path should make sense to a person working here. Walk the public approach, sta
 
 - [x] Finish the integrated shop, pier, station, office, market, plant and gallery work. Rebuild the affected lighting, visibility and navigation assets. Keep unfinished experiments out of the game.
 - [x] Check the scale of [large wall and street surfaces](STREET_SURFACES.md) against the source scans. Measure rain cover, the two paving periods, an oblique view and a one-pixel movement.
-- [ ] Inspect the four matched approaches on each map at native 1080p, including the revised paving. Compare against the original gameplay captures at their actual resolutions.
+- [x] Inspect the four matched approaches on each map at native 1080p, including the revised paving. Compare against the original gameplay captures at their actual resolutions.
+- [x] Rework the silhouette, collision and illumination of [Keel’s exposed ice](maps/KEEL_FIELD.md#the-ridge-above-the-machinery-deck). Follow the lamp to the bend, aim down sights and check both hits.
+- [x] Profile Tideway with FastRender disabled, batching only, group rejection and per-triangle filtering. Check the CPU cost on a moving camera and the [three fixed views](PERF.md#tideway-terminal) in WebGL.
+- [ ] Correct the upside-down roofs on four Depot skyline structures. Check the junctions around each eave and verify that the invisible perimeter blocks movement without intercepting shots.
+- [x] Update the project page, native screenshots, six-map picker, before-and-after pairs and Orchard recording.
+- [ ] Complete the range and Keel recordings, check the frames and update the Depot skyline views.
 - [ ] Run the full suite, build, lighting checks and WebGL stages, then confirm the published revision on main.
 
 The remaining close-up items below are a deferred backlog. Wide views, movement and the size of the built environment take priority.
+
+## Checks by subject
+
+| Question | Where to start |
+| --- | --- |
+| What changed at walking height? | [Player gallery](screenshots/README.md), [surface size and shelter](STREET_SURFACES.md) and [route comparisons](maps/LANES.md) |
+| Why are the colors different? | [Measured camera response and LUT export](CAMERA_COLOR.md), [the device study](CAMERA_STUDY.md) and [comparison with location photos](PHOTOGRAPHIC_REALISM.md) |
+| Does an object have a purpose and physical support? | [Approaches, workstations and reverse views](#site-checks) and the per-map field notes |
+| Does the change help on my GPU? | [FastRender and test settings](PERF.md#fastrender-in-webgl). Software WebGL checks image output. Profile the frame rate on the intended device. |
 
 ## Scope and progress
 
@@ -28,14 +42,16 @@ The remaining close-up items below are a deferred backlog. Wide views, movement 
 - [x] Measure repeating surface patterns, test the actual pixels that light the station and place a light sample between the posed hands. See [surface and lighting measurements](SURFACES_AND_LIGHT.md).
 - [x] Compare camera responses on six registered RAW/JPEG pairs, four further pairs after choosing the curve, and twelve HDR locations. Include AgX, PBR Neutral, neutral grays, saturated paint, snow, daylight and mixed street lighting.
 - [x] Compare the original, provisional and final camera in 42 fixed HDR views. Check S4 against the Tideway output in eight native and upscaled frames. Review the 58-pair visual comparison and the signed differences in the [device study](CAMERA_STUDY.md).
-- [ ] Validate the camera on held-out native and upscaled views. Inspect dark metal, fruit, snow, shadow, colored lamps, signs and injury desaturation after postprocessing.
+- [x] Review the independent phone and mirrorless pairs, high-key snow, dark metal, colored lights, signs and shadows. Repeat the [camera check in WebGL](CAMERA_COLOR.md).
+- [ ] Extend the held-out native and upscaled views to cover fruit, injury desaturation and all three cameras together.
 - [x] Inspect [authored weapon surfaces](GUN_SURFACES.md) and [glove fabric](GLOVE_SURFACES.md). Check the source channels and 22 inspection views covering all 11 inventory entries at 1920 × 1080 in daylight.
 - [x] Compare the blocky markings on the M1911 and the highlight on the P226 against the source atlases and real photographs. Repeat in shade and on the revised sleeve.
 - [x] Break a window with a burst. Track daylight at the hands through a doorway while aiming and reloading. Verify vault timing on the low wall. Walk the tram aisle and exit on the far side.
-- [ ] Check the shadow under direct sunlight, the breakable ticket assembly in play, the melee impact, weapon inspection, smoke and a live encounter.
+- [x] Inspect the weapon, sight shadow, breakable window, smoke and changing exposure during actual input sequences.
+- [ ] Repeat the ticket window and melee sequence in a live encounter after the latest geometry changes.
 - [ ] Review native antialiasing and scaled rendering at a common output resolution. Include distant edges and close lettering.
 - [ ] Finish all six site reviews below and recapture the results at walking distance, close up and facing back.
-- [ ] Record and inspect full motion footage of gameplay, including the weapon in the foreground and changing lighting at thresholds.
+- [x] Record and inspect full-motion gameplay, including the weapon, aim, reload and switch in the foreground and exposure changes at the cellar threshold. See [the gallery and capture commands](screenshots/README.md#capture-instructions).
 - [x] First release through `1f174f6`. The archived game tree passed all 858 tests and the production build. Confirmed the GitHub main branch after push.
 - [x] Second release through `05d646d`. The 24 focused checks and build passed. The full pass found 27 scope tests using an incomplete lighting fixture. Corrected it in `1236099`.
 - [x] Third release through `1ff07d2`. Integrated the new FastRender default. The clean archive passed 895 tests and the production build. Verified GitHub main.
@@ -50,6 +66,8 @@ The remaining close-up items below are a deferred backlog. Wide views, movement 
 - [x] Twelfth release through `95a85e3`. All 1,093 tests passed. Verified production, the eleven lighting files, camera, lamp, finish, weather, glass, daylight, posed weapons and foreground. Confirmed the full GitHub main hash.
 - [x] Thirteenth release through [5df5629](https://github.com/cktang88/3d-fps/commit/5df5629fc1eff71cdfeff903122281893475cefe). All 1,138 tests passed in a clean archive. Verified the production build, eleven lighting files, camera, fixtures, finishes, weather, glazing, daylight, masonry, smoke, weapon rig and foreground assets. Matched the hash on GitHub main.
 - [x] Fourteenth release through [7e8661b](https://github.com/cktang88/3d-fps/commit/7e8661ba0b13820ddcdeeb0e3d3af4b428130a44). Confirmed 1,179 tests, production build, eleven lighting files, camera, fixtures, finishes, weather, glazing, daylight, masonry, smoke, impact marks, rig and foreground. Matched the GitHub main hash.
+- [x] Fifteenth release through [4eacdd5](https://github.com/cktang88/3d-fps/commit/4eacdd5dcf4478033d48abd6cbfc3e3518d271b3). All 1,208 tests, the production build, the updated Depot plan, eleven lighting files, thirteen WebGL checks and the foreground bake passed. Confirmed GitHub main. This includes the close prop, stair, rainfall, paving and service hall work.
+- [x] Published [35f5e6b](https://github.com/cktang88/3d-fps/commit/35f5e6b) and [087a111](https://github.com/cktang88/3d-fps/commit/087a111a475418a22f338dc900cd737bf5942840) to main. Verified 76 Tideway and renderer tests, 77 Keel and impact tests, both route checks, production, the eleven lighting files, thirteen WebGL stages and the foreground bake.
 - [x] Study [photographic differences](PHOTOGRAPHIC_REALISM.md), including the developer reports, 77 location photos, 14 selected Bodycam press images, camera trajectories and the first inspection of surface scale.
 - [x] Measure the revised response on 36 matched device pairs and 42 game views. Review black loss at the tram and compare the high-key snow.
 - [x] Rebuild Depot's four dispatch applications. Verify the common shipment, switch and carton records. Measure shelf and unit loads using the scanned model bounds.
@@ -79,14 +97,14 @@ The remaining close-up items below are a deferred backlog. Wide views, movement 
 - [ ] Compare the Orchard bunches in front and back light and the fruit on the dish. Compare jar headspace, glaze, soil lines and the shadows between leaves in Saffron.
 - [x] Audit joins at triangle level in Depot. Classify intentionally offset paint separately. Repeat after wiring the workshop controls and attaching the notices.
 - [ ] Check brackets, cooling units, the radio mast, glazing and warehouse lighting from a playable height.
-- [ ] Start each site with bare walls. Justify every remaining sign with a specific action and viewer, remove navigational graphics, then measure its attachment and sightlines.
-- [ ] Verify physical wire, handle, pipe, rail, button, label and shutter dimensions at arm's reach. Check the freight geometry against real loaded and open containers.
+- [x] Remove giant navigation signs. Recheck the remaining operational, room, boarding and exit information against a real task and approach on each map. See the [sign review](PHOTOGRAPHIC_REALISM.md#sign-and-hardware-review) and site notes below.
+- [x] Compare wire, handle, pipe, rail, button, label and shutter dimensions at arm’s reach. Measure the side, interior and end doors of the rebuilt freight boxes. Keep the rotation checks below separate.
 - [x] Capture a first set of native 1920 × 1080 views on all six maps. Check actual internal and output resolution in the camera reads.
-- [ ] Inspect 3840 × 2160 detail on every map. Compare the actual pixels with the low-resolution sweeps and the retakes after the repairs.
+- [x] Inspect 3840 × 2160 details on all six maps. The review archive contains 29 native frames including retakes. It covers the Depot containers and desk, Orchard flight and press, Caldera panel and stair, Keel hose and drive, Saffron tap and vegetation, and Tideway underpass and ring. These are development checks. Compare the released maps at the common 1920 × 1080 size.
 - [ ] Test how local exposure and shutter response behave across abrupt changes in brightness and direction. Verify performance and controls at each setting.
 - [x] Check the revised newsstand stock at shelf height, reconcile the status of 83 lockers with their payment station and find the seven construction details responsible for 38 coplanar overlaps near service counters. Recheck the revised hall at 204 eye positions.
 - [x] Compare the closed tram doors in the shop reflection, the new book covers and physical drinks cabinet with their earlier frames. Verify the reader and knee clearances and the route back to the platform.
-- [ ] Refresh changed offline data for the revised maps, verify routes and spawn clearance, run the complete suite and production build again, and check the final branch.
+- [x] Rebuild the affected navigation, visibility and lighting for the stair and paving changes, then verify all starts, the full suite and the published revision through `4eacdd5`.
 
 ### Removing false details at the point of use
 
@@ -139,28 +157,28 @@ The remaining close-up items below are a deferred backlog. Wide views, movement 
 - [ ] Inspect the falloff in the station hall. Retake the Keel diffuser after changing the normal map on the surrounding steel.
 - [x] Test standing clearance and fall distance at every close inspection position with the player controller. Reposition the two blocked office approaches and repeat all 42 tests.
 - [x] Reproduce the blown-out pistol and striped rifle material with the actual compressed assets. Check the controlled retake under the same light. See [gun surfaces](GUN_SURFACES.md).
-- [ ] Investigate the dark discontinuity cutting through the curved intake pipe. Test a continuous transition with the live shader, measure its cost on the software rasterizer and retake the 4K view.
+- [x] Check the curved intake pipe and valve. The [close inspection](maps/CALDERA_FIELD.md) records the revised material, side-by-side samples and limitations.
 - [x] Compare direct and diffuse outdoor lighting against the hemispherical integral from raw environments. Record how the [daylight calibration](DAYLIGHT_CALIBRATION.md) treats haze, horizon, diffuse bounce, clipping and the sun's apparent diameter.
-- [ ] Measure real shutter and gain transitions and compare the results with the current camera in a bright turn and through a threshold.
+- [x] Measure shutter and gain from [the HERO6 walk and TUM threshold crossings](CAMERA_COLOR.md). Check a bright turn, a dark doorway, pause and aim in the WebGL meter test.
 - [ ] Inspect the latches and the contact between the head, threshold and door at all rotations. Keep the keeper fixed to the frame and check clearance through the opening arc.
 - [x] Quantify the [first-person materials](GUN_SURFACES.md) over the triangle area actually used. Test the revised shader and the treatment of small components independently of exposure.
 - [ ] Inspect both rolls of the animated models and check the sight, hands and metal grain in the 24 Hz sequences. Review smooth and rapid changes in brightness.
-- [ ] Compare the gallery by filtering for genuinely matched camera, resolution, weather, light and materials. Keep a separate comparison of the cumulative changes at the same locations.
+- [x] Separate the [three camera responses at fixed settings](CAMERA_COLOR.md#three-camera-settings) from the 24 comparisons at matched locations. The latter also include changes to geometry, materials and lighting.
 
 ### Perceived weight and motion
 
 - [x] Record the second 160-frame range movie with the Action response in the live pipeline. Compare the decoded movie at every frame. Two hits, 150 points, reload, P226 and reset. The average absolute change from compression is 1.89 eight-bit codes per channel. The view-dependent exposure calculation ran on all 160 frames. The shutter stayed closed for rotational blur on all 52 frames aiming down sights.
-- [ ] Reduce the mass of the 3.30 × 1.14 m sheets behind the two moving targets. Show what moves the targets and where the parts are supported. Check silhouettes and collisions from the back as well as both firing positions.
+- [x] Replace the 3.30 × 1.14 m sheets at the moving targets with [braced carriers and end stops](maps/RANGE_FIELD.md). Verify both sides of the cards, both starting lines and the score after a target passes.
 - [x] Compare actual camera movement with weapon lag across sensitivity settings, including inverted input. Revisit vertical acceleration when a foot touches down. See [weapon sway](WEAPON_SWAY.md).
 - [ ] Recheck sprinting, moving out of cover, climbing and switching weapons with the new foot motion.
 - [x] Measure triplanar blending around a round pipe. Remove the abrupt rotation at a diagonal normal. Compare the filtered shader with a higher sampling rate. Actual pipe and freight retakes remain open above.
 - [x] Inspect the opening of a shop inside a larger solid building. Follow the impact to the drawn rear wall instead of the back of the block. Check the jamb, a glancing exit, a reversed normal, and removing and restoring the glass.
 - [x] Compare [real fractured panes](GLAZING.md) with the Depot impact film. Measure the front, glancing and edge-on transmission with the game shader.
-- [ ] Check the moving pieces against their frame, the floor and partial openings. Walk through an adjacent opening and return. Repeat the full runtime pane audit with the revised map geometry.
+- [x] Review door contact and partial openings. Repeat the runtime pane checks and repair unreachable glazing. The last Tideway sweep broke and reset 927 panes, including 36 with solid backing, and reopened 39 physical openings.
 - [x] Trace the thrown canister in the Depot film. It struck the brick below the sill at frame 52 and bounced towards the yard. At frame 90 the cloud was behind the player.
 - [ ] Turn back, follow the plume from outside and walk into it. Check near-ground motion and spin at several update rates.
 - [x] Measure 24 HDR skies at three angular apertures. Test the diffuse contribution of an 18% gray card facing up, towards the light and away from it in 25 live shader configurations.
-- [ ] Inspect paired 1920 × 1080 exposures on the five daylight maps. Inspect the courtyard, the tower, snow, a close wall, gates and interiors from open ground and shelter. Keep the station night check separate.
+- [x] Inspect paired 1920 × 1080 frames on the five daylight maps. Include courtyards, snow, close walls, gates and interiors from open ground and shelter. Keep the Tideway night check separate.
 - [x] Check the working clearance over the orchard pail and repeat the contact, light and visibility checks after recessing the 64 vineyard windows and seating the sloping eaves.
 - [ ] Check remaining plaster repetition at player height. Check kitchen and ticket returns at the ferry, guard wires in the generator hall and four small panes in the shop stairwell.
 - [x] Compare the stair throw against window height. At +4° the throw crosses the opening at Y 2.38 m and ends inside the office. Check the fall on both sides of a 400 mm landing and test the cut glass at 77°.

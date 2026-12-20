@@ -770,14 +770,37 @@ For repeatable inspection, add these positions to the `keel` list used with `map
 
 ### The ridge above the machinery deck
 
-From the raised crossing at `ridge`, the two equipment bases need level support. The exposed snow in between has no reason to share their flat silhouette. The same function now deforms the upper ice core and wind crust. A broad rise behind the western unit runs into a hollow facing the shipway. The side cuts keep the standing width of the service aisles. Windrows on the front edges stop before the flat walking surface.
+Start at the [west safety line](../screenshots/keel/icegate.webp), walk to the [bend](../screenshots/keel/bluepass.webp), then look back across the [freight beds](../screenshots/keel/northface.webp). At the [east passage](../screenshots/keel/eastice.webp) the side of the ridge is close enough to see its joints. The two refrigerated units sit on prepared, level fill. The space in front of their grilles has to stay clear. Neither constraint requires a level skyline between them.
 
-- The first shape receded too far into the vertical condenser cut. The second keeps the upper side face above the bed. Across 2,542 horizontal samples on the two sides from 5.76 to 7.89 m, the snow was 6 to 49 mm proud of the ice core. The original [aisle coverage test](../../tools/qa/keel_cut.test.mjs) is unchanged.
-- The collision and navigation mesh follows the upper core. A triangle shell alone admitted a standing capsule placed inside the bank. A solid interior box ends below the lowest part of the crest. The [field test](../../tools/qa/keel_field.test.mjs) compares 88 downward shot rays with the core. Heights varied from 7.27 to 9.27 m. The thin decorative crust has no independent collider.
-- Rebuilt contacts, daylight, navigation and visibility. The all-start route test covered 19,895 ground points, 181 points at 1.7 m and 830 points at 3.4 m. The three lanes were traversed in both directions. All 14 doors and 16 patrol points connected.
+In `4eacdd5` the middle spur already rose between the units. The six exposed banks still started as flat-topped collision boxes. The old crust added relief to the side faces, but the edges, top planes and highlights still traced the boxes. Breaks in the normals showed up as straight lines all the way from the ground to the crown.
+
+- [x] Give each of the six banks a different lean, tapered corners, diagonal grooves and a split crown. Keep the cable line and lamp bracket clear below the deeper fractures. Wrap the normals across corners. On the two cargo beds and the central spur, apply the same folds to the ice and its thin wind crust. Leave the prepared surfaces under the skids flat.
+- [x] Use the ice mesh for shots, movement and the navigation raster. Keep simplified footprints for the overhead plan only. A hollow triangle shell admits a capsule placed entirely inside it. The first rectangular insert left 34 standing samples in pockets near the edge. An inset cross section near waist height now follows the perimeter, including the rotated ends. The decorative crust has no separate collision.
+- [x] Reject folds and check shading continuity across the rims. The [mesh checks](../../tools/qa/keel_cut.test.mjs) cover 31,932 triangles in the six banks, with at least 22 mm of inset at the sampled vertices. The [field checks](../../tools/qa/keel_field.test.mjs) compare 88 vertical shots on the middle spur with its visible core and 245 on the exposed banks. All hit ice within 3 mm of the core. Spur heights range from 7.14 to 9.68 m. The smallest sampled height range on any exposed bank is 3.20 m.
+- [x] Rebuild contacts, daylight, navigation and visibility. The route test covers 19,943 standing points on the ground, 181 at 1.7 m and 830 at 3.4 m. Check 14 doors in both directions, 16 patrol locations, all six lane crossings and 48 walks to the objectives.
+- [x] Replace the brown impact on the glacier with pale chips, a short crack and scattered grit. The snowy ground throws softer powder. Neither leaves a soil decal. The [100-frame route](../../tools/qa/keel_iceway.json) uses the actual player, aim and fire inputs in range mode. The two hits at frames 56 and 58 register on ice, 2.90 and 2.94 m above the path.
+
+### Ice colour and detail
+
+The [Perito Moreno photograph by Bruce Raup](https://nsidc.org/sites/default/files/images/Exploring%20the%20Perito%20Moreno%20Glacier_Bruce%20Raup_2019-12-19-33_6329.jpg) shows broad areas of comparatively smooth ice, bright edges and blue light deep in the cuts. The [Greenland iceberg by Hubert Neufeld](https://nsidc.org/learn/parts-cryosphere/glaciers/glacier-quick-facts) has quieter colour and a rougher face. Seven photographic crops had median luma from 77 to 140, with median blue minus red from 37 to 119. Lens, distance, snow cover and illumination vary, so use these ranges as a check on plausibility.
+
+The first broken geometry still washed out under the game lighting. The painted steel and the sky were already bright enough, so the adjustment is local to the ice. Keep the darker internal layers visible between the snow lips. Vary the density of trapped air across worn zones, reduce the normal perturbation on smooth faces and filter the fine grain from the projected footprint. The first textured pass made the whole wall look granular.
+
+Use the original 1920 × 1080 PNGs for measurement. Compute display luma as 0.2126 R + 0.7152 G + 0.0722 B in eight-bit values. The detail column is the standard deviation of luma minus a Gaussian blur at σ = 1.3 pixels. Bounds are in pixels from the top left. The early column uses the first broken crest with the previous shader. It includes some shape changes relative to the published result.
+
+| Region | Early median | Revised median | Early → revised detail | Early → revised fraction above 240 |
+| --- | ---: | ---: | ---: | ---: |
+| `icegate` left, (28,60)–(387,768) | 216 | 170 | 0.8 → 4.2 | 4.1% → 0.2% |
+| `icegate` right, (1616,251)–(1850,692) | 193 | 99 | 0.8 → 7.2 | 0% → 0% |
+| `northface` below the cargo, (1130,704)–(1535,948) | 213 | 135 | 0.6 → 5.0 | 5.6% → 0% |
+| `northface` bright lip, (973,461)–(1294,662) | 249 | 225 | 1.3 → 4.0 | 98.2% → 6.6% |
+
+With the [capture worker](../screenshots/README.md#capture-instructions) running, reproduce the stills and the input sequence with the last three commands.
 
 ```sh
-node --test tools/qa/keel_cut.test.mjs tools/qa/keel_field.test.mjs tools/qa/keel_lights.test.mjs
+node --test tools/qa/keel_*.test.mjs tools/qa/impact_*.test.mjs
 node tools/qa/map_routes.test.mjs --all-starts keel
 node tools/qa/map_photo.mjs keel --study --native=1080 --camera=action
+node tools/qa/map_photo.mjs keel --joins ridge northface bluepass eastice iceapproach icegate iceinlet shelf northshore southcliff --native=1080 --camera=action
+node tools/qa/traverse.mjs iceway --file=tools/qa/keel_iceway.json --quality=2 --width=1280 --camera=action
 ```

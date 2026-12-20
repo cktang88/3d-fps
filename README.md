@@ -1,8 +1,14 @@
 # IRONLINE — realistic browser FPS
 
-A tactical first-person shooter that runs in the browser: **three.js r186** rendering, **Rapier** physics,
-**Recast/Detour** navigation for bots, **pmndrs/postprocessing + N8AO** for the image pipeline and an
-**AMD FSR 1** upscaler.
+Play a tactical first-person shooter in the browser. Fight alongside bots, practice on the 5–50 m range or walk any of six maps in **Explore**.
+
+[![Entering the crane hall during Depot Control](docs/screenshots/warehouse.jpg)](docs/screenshots/warehouse.jpg)
+
+[Six maps in pictures](docs/screenshots/README.md) · [Before and after](docs/screenshots/CHANGES.md) · [Controls](#controls) · [Graphics settings](#settings) · [Performance](#requirements--performance)
+
+## Run locally
+
+Use Node.js 24 and a WebGL2 browser with hardware acceleration.
 
 ```bash
 npm ci
@@ -15,12 +21,12 @@ npm run build    # static build in dist/
 
 | Shooting Range | Depot Control |
 | --- | --- |
-| [![Shooting from the hip, then through clear glass, iron sights, a magnified lens and full-screen zoom](docs/gameplay/range.webp)](docs/gameplay/range.mp4) | [![Sprinting up the ramp into the yard bridge under fire](docs/gameplay/depot.webp)](docs/gameplay/depot.mp4) |
-| [Watch with sound · 4.3 s](docs/gameplay/range.mp4) | [Watch with sound · 2.4 s](docs/gameplay/depot.mp4) |
+| [![Eight targets at four distances on the west road](docs/screenshots/range.webp)](docs/screenshots/range.webp) | [![Looking across Depot from the yard bridge](docs/screenshots/sun.jpg)](docs/screenshots/sun.jpg) |
+| Press **F** to return to the firing line with a fresh loadout and score. | Hold the central yard with your squad. Hold **M** for the route map. |
 
-The previews loop silently. The MP4s include stereo game audio. Both clips use scripted inputs
-in Chromium at 832×468 on Medium, with the simulation advancing at a fixed 30 Hz.
-The range clip shows the earlier layout. [See the new 5–50 m range](docs/screenshots/range.webp).
+[Walk through Orchard](docs/gameplay/orchard-walk.mp4)
+
+The walkthrough uses scripted player input and the in-game Action camera. For earlier recordings with stereo sound, see the [sight demonstration](docs/gameplay/range.mp4) and the [bridge sprint](docs/gameplay/depot.mp4).
 Compare [Q/E leaning around cover](docs/FP_FRAMING.md#leaning-around-cover),
 [flash placement by attachment](docs/FP_FRAMING.md#flash-placement) and
 [shot feedback across five views](docs/FP_FRAMING.md#shot-feedback-in-motion).
@@ -47,15 +53,29 @@ The shooting range is on Ironline Depot.
 
 | [Caldera](docs/maps/caldera.md) | [Saffron](docs/maps/saffron.md) | [Tideway](docs/maps/tideway.md) |
 | --- | --- | --- |
-| [![Turbine gallery](docs/maps/caldera/photo/gallery-after.webp)](docs/maps/caldera.md) | [![Market arcade](docs/maps/saffron/photo/arcade-after.webp)](docs/maps/saffron.md) | [![Tram platform](docs/maps/tideway/photo/tram-after.webp)](docs/maps/tideway.md) |
-| Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain, or cut through the market. | Climb the ferry promenade or slip below it to the terminal. |
+| [![Looking into the turbine hall from the gallery](docs/screenshots/caldera/gallery.webp)](docs/screenshots/caldera/gallery.webp) | [![Fountain court framed by a market arch](docs/screenshots/saffron/arcTurn.webp)](docs/screenshots/saffron/arcTurn.webp) | [![The ferry seen from the wet boarding stairs](docs/screenshots/tideway/ferry.webp)](docs/screenshots/tideway/ferry.webp) |
+| Cross above the turbines or wind through the boiler tunnel. | Follow the bell tower to the fountain or cut through the market. | Climb to the promenade or slip below it into the terminal. |
 | [Power station plan](docs/maps/caldera.svg) | [Old town plan](docs/maps/saffron.svg) | [Ferry terminal plan](docs/maps/tideway.svg) |
 
-| [Orchard](docs/maps/orchard.md) | [Keel](docs/maps/keel.md) | [Ironline Depot](docs/depot-routes.svg) |
+| [Orchard](docs/maps/orchard.md) | [Keel](docs/maps/keel.md) | [Ironline Depot](docs/maps/DEPOT_FIELD.md) |
 | --- | --- | --- |
-| [![Estate](docs/maps/orchard/photo/westExit.webp)](docs/maps/orchard.md) | [![Arctic salvage](docs/maps/keel/photo/ribs-after.webp)](docs/maps/keel.md) | [![Depot warehouse](docs/maps/depot/photo/warehouse-after.webp)](docs/depot-routes.svg) |
+| [![Orchard’s timber press and arched loading doors](docs/screenshots/orchard/pressCourt.webp)](docs/screenshots/orchard/pressCourt.webp) | [![The open shipway at Keel](docs/screenshots/keel/ribs.webp)](docs/screenshots/keel/ribs.webp) | [![Looking along the receiving yard in daylight](docs/screenshots/depot/eastBay.webp)](docs/screenshots/depot/eastBay.webp) |
 | Climb to the cellar loft or cut through the trellises beneath the château. | Cross the salvage yard through a stripped ship or loop beneath the ice ridge. | Take the yard bridge, enter the crane hall or cross behind Dispatch. |
 | [Vineyard plan](docs/maps/orchard.svg) | [Shipyard plan](docs/maps/keel.svg) | [Depot plan](docs/depot-routes.svg) |
+
+## Light, color and scale
+
+[Open the full-resolution gallery](docs/screenshots/README.md) for four player viewpoints on each map. The screenshots use **High**, the **Action** camera and native **1920 × 1080** rendering. Select a frame to inspect it at full size.
+
+- **In Orchard**, use the loading doors to judge the paving. The scanned stones now cover 1.25 m across each repeat. The earlier surface stretched them across 3 m. [Measured surfaces and shader checks](docs/STREET_SURFACES.md)
+- **In Depot**, step from the yard into Repair. The ceiling strips light the floor, and the divider shades the return. Sign plates identify entrances and controls. [Depot field notes](docs/maps/DEPOT_FIELD.md)
+- **In Keel**, follow the lamp through the [ice passages](docs/screenshots/README.md#inside-the-ice-passages) and look back from the machinery deck. The level beds under the freight units meet a fractured ridge. [Shipyard construction and movement checks](docs/maps/KEEL_FIELD.md)
+- **Under Settings → Video**, try the same walk with Action, Mirrorless and Phone. They handle exposure, color and motion differently. [Camera measurements and LUT export](docs/CAMERA_COLOR.md)
+
+[Realism checklist](docs/FIDELITY.md) · [Graphics source survey](docs/GRAPHICS_COLLECTION.md) · [Rendering references](docs/REALTIME_REFERENCES.md)
+
+<details>
+<summary>Earlier visual studies, comparison tools and playtests</summary>
 
 Inspect [26 before-and-after pairs and their rendering costs](docs/maps/WEAR.md) across the six maps.
 The [close-up review](docs/maps/WEAR_REVIEW.md) compares the results with real locations and Escape from Tarkov.
@@ -64,9 +84,9 @@ The earlier surface pass includes [34 before-and-after views](docs/maps/SURFACES
 The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 [23 publisher images](docs/maps/references/README.md) from Counter-Strike, Valorant and Modern Warfare III.
 
-The six images above are game captures. The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts. The [surface audit](docs/maps/OVERLAP.md) covers depth conflicts, texture flicker and lighting changes across all six maps.
+The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts. The [surface audit](docs/maps/OVERLAP.md) covers depth conflicts, texture flicker and lighting changes across all six maps.
 
-The [six latest location studies](docs/maps/studies/README.md) show 24 matched views, real construction references, generated photographs and independent scores. The [photography brief](docs/maps/studies/PROMPT.md) explains how to repeat the process.
+The [six location studies](docs/maps/studies/README.md) show 24 matched views, real construction references, generated photographs and independent scores. The [photography brief](docs/maps/studies/PROMPT.md) explains how to repeat the process.
 
 With the dev server running, open [the comparison viewer](docs/maps/compare.html) at `/docs/maps/compare.html`. Drag across a frame to compare the earlier and revised game. Select **Show AI target** to compare the same location against its reference. Double-click a detail to zoom in on both images.
 
@@ -80,6 +100,8 @@ See [graphics prompts and versioned skills](docs/maps/GRAPHICS_PROMPTS.md) for c
 Use [`$ironline-map-detail`](.agents/skills/ironline-map-detail/SKILL.md) for geometry and routes,
 [`$ironline-surface-finish`](.agents/skills/ironline-surface-finish/SKILL.md) for materials, signage and camera color,
 and the [builder and reviewer briefs](docs/maps/DETAIL_PROMPTS.md) for new environments.
+
+</details>
 
 ## Sound and movement
 
@@ -97,8 +119,9 @@ and [see how each map reacts to the weather](docs/maps/AMBIENCE.md).
 
 ## Match conditions
 
-**Settings → Conditions** lets you set time and weather independently. Random changes the
-selected conditions at the next competitive match. Pause to check the current combination.
+**Settings → Conditions** lets you set time and weather independently on five maps.
+Tideway stays rainy at night. Random changes the selected conditions at the next
+competitive match. Pause to check the current combination.
 
 | Clear dawn | Misty day | Rain at dusk |
 | --- | --- | --- |
@@ -111,24 +134,22 @@ Each map loads one HDR and reuses its filtered texture for reflections.
 
 ## Depot Control
 
-![Depot crane hall, courtyard, southern entrance and western ruins](docs/screenshots/depot-views.webp)
+[![Four approaches to Depot’s loading bays and repair shop](docs/screenshots/depot-views.webp)](docs/screenshots/depot-views.webp)
 
-*Depot Control, clockwise from top left. The crane gate, the courtyard from inside the hall,
-the western ruins and the south entrance. Four 800×450 Medium frames from Chromium.*
-[View the route map](docs/depot-routes.svg) · [Playtest results and work queue](docs/QA_REPORT.md)
+The upper row follows the west service lane and east receiving yard. Below, the parcel entrance and repair shop show how light falls across the threshold. [View the route map](docs/depot-routes.svg) · [Playtest results and work queue](docs/QA_REPORT.md)
 
-| | |
-|---|---|
-| ![Inspection in the western courtyard](docs/screenshots/inspect.webp) | ![The red graphic stays inside the glass during zoom](docs/screenshots/zoom.webp) |
-| *Press I to inspect the current model* | *Zoomed view from the same spot* |
-| ![Golden-hour sun over the office block](docs/screenshots/sun.jpg) | ![Warehouse interior under sodium lamps](docs/screenshots/warehouse.jpg) |
-| *Low storm sun, god rays and wet asphalt* | *Warehouse: practical lamps, light shafts, dust* |
-| ![Warehouse catwalk](docs/screenshots/catwalk.jpg) | ![Container yard](docs/screenshots/containers.jpg) |
-| *Catwalk over the racking* | *Container yard after the rain* |
-
-*The four earlier interior and exterior studies above were captured in engine at 1600×900 on High.*
+| Weapon inspection | Aiming down sights |
+| --- | --- |
+| [![Inspecting the rifle](docs/screenshots/inspect.webp)](docs/screenshots/inspect.webp) | [![Aiming at the firing lane](docs/screenshots/zoom.webp)](docs/screenshots/zoom.webp) |
+| Press **I** to inspect the current weapon. | Hold the right mouse button to aim. |
+| [![Incoming fire in the central yard](docs/screenshots/courtyard.jpg)](docs/screenshots/courtyard.jpg) | [![Looking down from the warehouse catwalk](docs/screenshots/catwalk.jpg)](docs/screenshots/catwalk.jpg) |
+| Cross the marked control zone under fire. | Watch the warehouse floor from the catwalk. |
 
 ## Requirements & performance
+
+**FastRender** starts on. It combines draws, and in Tideway it also skips groups of
+triangles outside the camera view. **Triangle filtering** starts off because it adds
+CPU work every time you move. See [FastRender measurements and comparison settings](docs/PERF.md#fastrender-in-webgl).
 
 - A WebGL2 browser with hardware acceleration on. **Chrome** (or another Chromium browser) is recommended and
   is what the game is tested on.
@@ -288,7 +309,7 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 - **Video**: field of view (70–120, default 100), viewmodel FOV, quality (Auto / Low / Medium / High / Ultra), upscaling
   (Off / FSR Quality / Balanced / Performance / Dynamic), sharpness (RCAS with FSR, CAS without), render-resolution
   readout, render scale (upscaling off), show FPS, dynamic resolution, adaptive quality, reduce camera motion,
-  graphics benchmark, crosshair colour.
+  graphics benchmark, crosshair colour, camera profile and motion blur.
 - **Audio**: master volume.
 - **Match**: bot difficulty (Recruit / Regular / Hardened / Veteran), team size (1–8 including the player), and a separate
   invulnerability option for practice. Fall damage still applies.
@@ -296,6 +317,8 @@ Defaults (`src/core/Input.js`; also listed in the in-game *Controls* page).
 Settings, loadout and career XP are stored in `localStorage` (`ironline.settings`).
 
 ## Code map
+
+The game uses three.js r186, Rapier physics, Recast/Detour navigation, pmndrs/postprocessing, N8AO and AMD FSR 1.
 
 ```
 src/main.js             boot, main loop, pointer lock
