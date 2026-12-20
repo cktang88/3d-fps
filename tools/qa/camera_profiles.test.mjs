@@ -245,7 +245,16 @@ test('photo comparisons capture all looks at a common calibrated resolution and 
     assert.deepEqual(sample.view,[10]);
   }
   assert.equal(reads,3);
+  const hd={tag:'trial',views:[{...view,read:'[10]'}],bootSettings:{}};
+  nativeFrame(hd,['--native=1080']);
+  const readHD=Function('__game','return '+hd.views[0].read);
+  assert.throws(()=>readHD(g),/Native-resolution/);
+  r.outputSize=r.internalSize=hd;
+  assert.deepEqual(readHD(g),[10]);
+  assert.equal(reads,4);
   gl.isContextLost=()=>true;
+  assert.throws(()=>readHD(g),/Lost GL context on 1080p/);
+  r.outputSize=r.internalSize=job;
   assert.throws(()=>Function('__game','return '+job.views[0].read)(g),/Lost GL context/);
   assert.throws(()=>nativeFrame(job,['--camera=constructor']),/camera/);
 });
