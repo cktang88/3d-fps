@@ -154,9 +154,14 @@ export class FPCamera {
     // speed envelope. Halving it mid-stride jolts the world camera on zoom.
     this.sprintBob = clamp(this.sprintBob + (player.sprinting ? dt : -dt) / 0.14, 0, 1);
     const amp = 1 + smoothstep(this.sprintBob);
-    const bobY = Math.abs(Math.sin(this.bobPhase)) * 0.022 * this.bobAmount * amp - 0.01 * this.bobAmount;
-    const bobX = Math.cos(this.bobPhase) * 0.012 * this.bobAmount * amp;
-    const bobRoll = Math.cos(this.bobPhase) * 0.004 * this.bobAmount * amp;
+    // Keep the mean and first two harmonics of |sin(phase)|. This rounds
+    // the velocity reversal at foot contact without shifting the step.
+    const stride = Math.cos(this.bobPhase);
+    const step = 2 * stride * stride - 1; // cos(2 * phase)
+    const lift = (2 - 4 / 3 * step - 4 / 15 * (2 * step * step - 1)) / Math.PI;
+    const bobY = lift * 0.022 * this.bobAmount * amp - 0.01 * this.bobAmount;
+    const bobX = stride * 0.012 * this.bobAmount * amp;
+    const bobRoll = stride * 0.004 * this.bobAmount * amp;
 
     // Shake: noise * trauma^2.
     const sh = this.trauma * this.trauma * (s.reduceMotion ? 0.4 : 1);
