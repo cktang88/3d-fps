@@ -14,9 +14,13 @@ export function finishFor(id, name) {
     tint:[33,17,10], sat:1, wear:.035, keepDiffuse:.84, rmin:.39, roughBias:-.073,
   };
   if (n.startsWith('ak47') && n.includes('steel')) {
-    if (n.includes('bolt')) return { tint:[25,25,25], wear:.38, rmin:.34, metalLimit:.81 };
-    if (n.includes('blued')) return { tint:[8.7,8.9,9.6], wear:.31, rmin:.39, metalLimit:.66 };
-    return { tint:[10.5,10.2,10.2], wear:.22, rmin:.45, roughBias:.055 };
+    // All three steel names sample the same procedural stripes, at
+    // different scales and even across the direction of the stamping.
+    // Retain the measured linear centres and UV1 occlusion. The physical
+    // finish tile below supplies the directional grain on these parts.
+    if (n.includes('bolt')) return { coat:[.126,.128,.131,.422], wear:.38, rmin:.34, metalLimit:.81 };
+    if (n.includes('blued')) return { coat:[.039,.046,.047,.463], wear:.31, rmin:.39, metalLimit:.66 };
+    return { coat:[.054,.055,.056,.49], wear:.22, rmin:.45, roughBias:.055 };
   }
   if (id==='m4a1') return { tint:[.398,.42,.44], roughBias:.081, rmin:.395, wear:.22 };
   if (id==='p226' && n==='gun_atlas') return {
@@ -25,7 +29,10 @@ export function finishFor(id, name) {
     reflectedBase:.39, dark:.008, roughBias:.136, rmin:.412, wear:.18,
   };
   if (id==='mp5a5') return { tint:[1.4,1.44,1.5], roughBias:.11, rmin:.38, wear:.19 };
-  if (id==='awm') return { tint:[1.4,1.44,1.45], rmin:.42, wear:.12 };
+  if (id==='awm') return {
+    tint:[1.4,1.44,1.45], rmin:.42, wear:.12,
+    coatedStock:n==='lambert3'||n==='lambert2',
+  };
   if (id==='scarl' && n==='set_4') return { tint:[1.6,1.6,1.62], rmin:.4, wear:.1 };
   if (id==='m1911') return { rmin:.29, roughBias:.055, wear:.12, metalLimit:.76 };
   if (id==='shotgun') return { rmin:.36, roughBias:.045, wear:.26 };
@@ -129,4 +136,17 @@ export const surfaceMetal = /* glsl */`
   float metalWear=wearMask*smoothstep(.21,.62,metalnessFactor);
   metalnessFactor=clamp(min(metalnessFactor,gunFinish.y)+metalWear*.55,0.,1.);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.398,.41),metalWear*.7);
+`;
+
+// On the pistol the specular colour map is an authored reflectance
+// mask. The glTF emulates the specular-glossiness model with IOR 1000.
+// Use the same mask for pigment and normal-incidence response.
+// A modest insulating coat remains over the grip. The metal catches a
+// stronger return across the slide, with a shoulder on bright engravings.
+export const atlasReflection = /* glsl */`
+  #ifdef USE_SPECULAR_COLORMAP
+    vec3 atlasF0 = vec3(.027) + .38 * specularColorFactor;
+    material.specularColor = min(atlasF0, vec3(.17));
+    material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
+  #endif
 `;

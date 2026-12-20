@@ -48,9 +48,66 @@ The [live shader check](../tools/qa/finish_gl.mjs) exercises representative inpu
 | --- | --- | ---: |
 | Laminated wood | 0.194, 0.055, 0.017 | 0.569 |
 | Moulded magazine | 0.171, 0.041, 0.012 | 0.577 |
-| Blued receiver | 0.039, 0.046, 0.046 | 0.466 |
+| Blued receiver | 0.040, 0.046, 0.047 | 0.466 |
 | M4 | 0.038, 0.040, 0.043 | 0.449 |
 | MP5 | 0.021, 0.021, 0.022 | 0.419 |
 | P226 | 0.019, 0.020, 0.020 | 0.468 |
 
 Two differently scaled representations of one patch gave identical four-channel results. Check the actual moving model separately for edge flicker, missing fasteners, palm clearance, mismatched light and drift between a sight, its mount and the receiver. Native and upscaled game frames also need their own comparison. Keep camera response, weather, pose and output extent fixed within each pair.
+
+## What the source meshes changed
+
+The two rolls in the first daylight pass covered eleven loadout choices.
+The P226 picked up an almost white slide and the AK had a diagonal grating.
+A sample of diffuse colour and roughness alone missed both faults. A full
+mesh exposes three more variables – the imported index of refraction,
+the scale of the UVs and the way the finish follows an edge.
+
+The [rig test](../tools/qa/rig_gl.mjs) now imports the actual compressed
+GLBs, WebP images and material extensions with the game loader's decoders.
+It runs the same gun preparation and shader at the model's physical scale.
+A floating-point target records linear pigment, **F₀** (the fraction
+reflected at normal incidence) and roughness over the visible side.
+The camera position is fixed relative to the part. All other surfaces
+are hidden for the measurement. These are visible-pixel statistics.
+The earlier surface samples weight by area, including the back.
+
+| Part | Visible samples | Median F₀ before | Median F₀ after | New 5th to 95th percentile | Median roughness |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| P226 atlas | 74,288 | 0.3991 | 0.0575 | 0.0347–0.0595 | 0.4964 |
+| AK receiver | 118,403 | 0.0450 | 0.0432 | 0.0426–0.0488 | 0.4873 |
+| AWM stock material | 31,438 | 0.0001 | 0.0400 | 0.0400–0.0400 | 0.6463 |
+
+The [glTF specular extension](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular)
+scales dielectric F₀ by a colour. The importer preserved an index of
+1,000, giving a base factor near unity on these two sources. The pistol
+multiplied that by five and a texture. The green stock multiplied it by
+about 0.00171 and another texture. Either could look plausible in a
+diffuse-only check. A 1.5 index now gives the stock a 4% base. The pistol
+keeps the grip, serrations and engraved markings using 0.027 plus 0.38
+times its linear mask, limited to 0.17. No pixels in the repeat crossed
+0.95 F₀. The former pistol reached that range on 1.64% of the sample.
+These are coating approximations. The shaders do not claim a measured
+reflectance for a particular manufacturer's finish.
+
+The three AK steels reused one brushed pattern on both pigment and
+roughness. From this angle a line repeats once every 13.08 pixels on the
+top cover. A 314 × 20 pixel crop of the diagnostic image at (142, 129)
+gives a pigment modulation of 0.00584 at 24 cycles across the crop.
+It fell to 0.00035 when the steel began using measured base colours and
+the physical finish tile. The separate UV1 occlusion channel still
+shades the recesses. The test reads the harmonic directly in linear
+light and rejects a return above 0.001.
+
+```sh
+node tools/qa/rig_gl.mjs --images=/tmp/ironline-rigs
+node tools/qa/weapon_finish.mjs ak p226 m4 mp5 --width=1920
+node tools/qa/weapon_finish.mjs ak p226 m4 mp5 --width=1280 --fsr=quality --indoor
+```
+
+The four output images per model show the lit result, a false-colour
+material diagnostic, occlusion and normals. The second uses six times
+the linear pigment and F₀ in red and green. Blue is roughness. Check the
+actual moving gun against the sky and inside the operator's office as
+well. When a pair stays equipped, the inspection now uses the regular
+holster and draw. A model change waits for the requested slot to load.

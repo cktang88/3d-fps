@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { build } from 'vite';
 
-export async function renderStage(entry, examine) {
+export async function renderStage(entry, examine, input) {
   entry=resolve(entry);
   const result=await build({
     configFile:false,logLevel:'error',publicDir:false,
@@ -19,7 +19,7 @@ export async function renderStage(entry, examine) {
       if (m.type()==='error'||/GL_INVALID|INVALID_OPERATION|FRAMEBUFFER_INCOMPLETE/.test(m.text())) errors.push(m.text());
     });
     await page.addScriptTag({content:[result].flat()[0].output.find(f=>f.isEntry).code});
-    const value=await page.evaluate(examine);
+    const value=await page.evaluate(examine, input);
     if(errors.length) throw Error(errors.join('\n'));
     return value;
   } finally {

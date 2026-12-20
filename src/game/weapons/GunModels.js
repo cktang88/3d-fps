@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { finishFor, finishTexture, surfaceCommon, surfacePosition, surfacePigment, surfaceMetal, surfaceRoughness } from './GunSurface.js';
+import { finishFor, finishTexture, surfaceCommon, surfacePosition, surfacePigment, surfaceMetal, surfaceRoughness, atlasReflection } from './GunSurface.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FP_IDS, parseFP } from './FPRig.js';
 import { FPAnims } from './FPAnims.js';
@@ -70,7 +70,20 @@ export function applyGunLook(m, opts = {}) {
   // How much of the (warm golden-hour) IBL hue survives on diffuse / specular. Wood & cloth keep more.
   const keepD = opts.keepDiffuse ?? 0.45, keepS = opts.keepSpec ?? 0.3;
   m.userData.gunLook = true;
-  if (opts.reflectedBase && m.specularColorMap) m.specularColor.setRGB(5.,5.,5.);
+  const atlas = !!(opts.reflectedBase && m.specularColorMap);
+  if ((atlas || opts.coatedStock) && m.isMeshPhysicalMaterial) {
+    m.ior = 1.5;
+    m.specularColor.setScalar(1);
+    if (opts.coatedStock) m.specularColorMap = null;
+  }
+  if (opts.coat) {
+    const [r,g,b,roughness]=opts.coat;
+    m.color.setRGB(r,g,b);
+    m.roughness = roughness;
+    // The combined MR image remains bound through the occlusion slot.
+    m.map = m.roughnessMap = m.metalnessMap = null;
+    if (m.clearcoat) m.clearcoatRoughness = Math.max(m.clearcoatRoughness,.29);
+  }
   if (m.normalMap && m.normalScale) {
     const k = THREE.MathUtils.clamp(Math.abs(m.normalScale.x), 0.6, 1.25);
     m.normalScale.set(k * Math.sign(m.normalScale.x || 1), k * Math.sign(m.normalScale.y || 1));
@@ -103,8 +116,10 @@ export function applyGunLook(m, opts = {}) {
           reflectedLight.directSpecular = mix(vec3(dot(reflectedLight.directSpecular, LW)), reflectedLight.directSpecular, 0.6);
         }`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n'+surfaceMetal);
+    if (atlas) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>',
+      '#include <lights_physical_fragment>\n'+atlasReflection);
   };
-  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|gunlook4';
+  m.customProgramCacheKey = () => (prevKey ? prevKey() : '') + (atlas ? '|gunlook5-atlas' : '|gunlook5');
   m.needsUpdate = true;
   return m;
 }
