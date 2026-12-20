@@ -13,9 +13,10 @@
   button,select,input { cursor:pointer }
   button:hover,button[aria-pressed=true] { background:#ffd189; color:#171914 }
   select { flex:1; min-width:12em }
-  figure { cursor:ew-resize; touch-action:pan-y; user-select:none; position:relative; margin:0; background:#090a09; aspect-ratio:16/9 }
+  figure { overflow:hidden; cursor:ew-resize; touch-action:pan-y; user-select:none; position:relative; margin:0; background:#090a09; aspect-ratio:16/9 }
   img { pointer-events:none; width:100%; height:100%; object-fit:contain; display:block }
-  #old { position:absolute; inset:0; clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+  #frame.zoom img { transform:scale(2); transform-origin:var(--x,50%) var(--y,50%) }
+  #clip { position:absolute; inset:0; clip-path:inset(0 calc(100% - var(--split)) 0 0) }
   #divider { position:absolute; inset:0 auto 0 var(--split); border-left:2px solid white; box-shadow:0 0 3px #111 }
   input { padding:0; margin:8px 0 0; width:100%; accent-color:#ffd189; height:28px }
   #label, #current { position:absolute; bottom:10px; background:#111d; padding:3px 9px; left:10px; font-size:.9em }
@@ -24,21 +25,22 @@
   [hidden] { display:none }
   footer a:last-child { margin-left:auto }
 </style>
-<header><h1>Ironline / Map comparisons</h1><span id="number"></span></header>
+<header><h1>Ironline / Map comparisons</h1><span id="number" aria-live="polite"></span></header>
 <nav aria-label="View">
   <button id="prev" aria-label="Previous view">←</button>
   <select id="view" aria-label="Location"></select>
   <button id="next" aria-label="Next view">→</button>
+  <button id="zoom" aria-pressed="false" aria-describedby="note">2× detail</button>
   <button id="mode" aria-pressed="false">Show AI target</button>
 </nav>
 <figure id="frame">
   <img id="new" alt="Revised game">
-  <img id="old" alt="Earlier game">
+  <div id="clip"><img id="old" alt="Earlier game"></div>
   <div id="divider"></div>
   <span id="label"></span><span id="current">Revised game</span>
 </figure>
 <input type="range" min="0" max="100" value="45" id="slider" aria-label="Left image width in percent">
-<div id="note"></div>
+<div id="note" aria-live="polite"></div>
 <footer>
   <a id="before">Earlier game</a><a id="after">Revised game</a><a id="target">AI target</a>
   <a id="gallery">Gallery and prompts</a>
@@ -46,6 +48,8 @@
 <script>
   const get = id => document.getElementById(id);
   const views = {
+    Studies:{depot:'Depot · East loading bay',caldera:'Caldera · Cooling trench',orchard:'Orchard · Press court',
+      saffron:'Saffron · Fountain turn',keel:'Keel · Crew entrance',tideway:'Tideway · Ticket office'},
     Orchard:{grapevine:'Trellis',olive:'Olive forks',harvest:'Tasting counter',loft:'Walkway',westExit:'Vineyard approach',eastSpawn:'Cellar gate'},
     Caldera:{gallery:'Turbine gallery',ravine:'Ravine',westSpawn:'West entrance',eastSpawn:'East entrance'},
     Depot:{warehouse:'Crane hall',eastcourt:'Receiving',westSpawn:'West approach'},
@@ -70,36 +74,70 @@
     if (view.selectedIndex < 0) view.selectedIndex = 0;
     const [map,key] = view.value.split('/');
     const path = map+'/photo/'+key;
+    const study = map === 'studies', dir = 'studies/'+key+'/';
     const estate = map === 'orchard';
     const target = mode.getAttribute('aria-pressed') === 'true';
-    get('before').href = estate ? 'orchard/review/'+key+(key==='harvest'?'-initial':'-after')+'.webp' : path+'-before.webp';
-    get('after').href = path+(estate?'':'-after')+'.webp';
-    get('target').href = 'references/'+view.value+'.webp';
-    get('gallery').href = map.toUpperCase()+'_PHOTO.md';
+    get('before').href = study ? dir+'before.png' : estate ? 'orchard/review/'+key+(key==='harvest'?'-initial':'-after')+'.webp' : path+'-before.webp';
+    get('after').href = study ? dir+'after.png' : path+(estate?'':'-after')+'.webp';
+    get('target').href = study ? dir+'target.webp' : 'references/'+view.value+'.webp';
+    get('gallery').href = study ? dir+'README.md' : map.toUpperCase()+'_PHOTO.md';
     get('old').src = get(target?'target':'before').href;
     get('new').src = get('after').href;
     get('old').alt = get('label').textContent = target?'AI target':'Earlier game';
     get('number').textContent = (view.selectedIndex+1)+' / '+view.length;
-    get('note').textContent = (target?'AI-generated reference. Framing and geometry may differ. ':'Medium quality · Chromium · 1088 × 612. ')+
-      (view.value==='tideway/ferry'?'The original ferry camera lacks standing clearance. See the nearby playable view in the gallery.':'Drag the slider or use its arrow keys. Links below open full images.');
+    const disclaimer = study && key==='tideway'
+      ? 'The AI reference shows the earlier terminal in daylight. The game now uses a rainy night. '
+      : 'AI-generated reference. Framing and geometry may differ. ';
+    get('note').textContent = (target?disclaimer:'Medium quality · Chromium · '+(study?'832 × 468. ':'1088 × 612. '))+
+      (view.value==='tideway/ferry'?'The original ferry camera lacks standing clearance. See the nearby playable view in the gallery.':'Drag to compare. Double-click to zoom. Use the arrow keys on the 2× button to pan.');
     split();
   }
   function step(n) { location.hash = view.options[(view.selectedIndex+n+view.length)%view.length].value; }
   get('prev').onclick = () => step(-1);
   get('next').onclick = () => step(1);
   view.onchange = () => { location.hash = view.value; };
-  mode.onclick = () => { mode.setAttribute('aria-pressed',mode.getAttribute('aria-pressed')==='false'); render(); };
+  mode.onclick = () => {
+    mode.setAttribute('aria-pressed',mode.getAttribute('aria-pressed')==='false');
+    if (+slider.value === 0) slider.value = 50;
+    render();
+  };
   const frame = get('frame');
+  function centre(x,y) {
+    frame.style.setProperty('--x',x+'%');
+    frame.style.setProperty('--y',y+'%');
+  }
+  function zoom(x=50,y=50) {
+    centre(x,y);
+    get('zoom').setAttribute('aria-pressed',frame.classList.toggle('zoom'));
+  }
+  get('zoom').onclick = () => zoom();
+  get('zoom').onkeydown = e => {
+    if (e.key==='Escape' && frame.classList.contains('zoom')) return zoom();
+    const move = {ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];
+    if (!move) return;
+    e.preventDefault();
+    if (!frame.classList.contains('zoom')) zoom();
+    const adjust = (name,delta) => Math.max(0,Math.min(100,parseFloat(frame.style.getPropertyValue(name))+delta));
+    centre(adjust('--x',move[0]),adjust('--y',move[1]));
+  };
+  frame.ondblclick = e => {
+    const rect = frame.getBoundingClientRect();
+    zoom(100*(e.clientX-rect.left)/rect.width,100*(e.clientY-rect.top)/rect.height);
+  };
+  let pressX, dragging;
   function drag(e) {
     if (!frame.hasPointerCapture(e.pointerId)) return;
+    if (!dragging && Math.abs(pressX-e.clientX)<3) return;
+    dragging = true;
     const rect = frame.getBoundingClientRect();
     slider.value = 100*(e.clientX - rect.left)/rect.width;
     split();
   }
   frame.onpointerdown = e => {
     if (e.button !== 0) return;
+    dragging = false;
+    pressX = e.clientX;
     frame.setPointerCapture(e.pointerId);
-    drag(e);
   };
   frame.onpointermove = drag;
   slider.oninput = split;

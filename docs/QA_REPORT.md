@@ -12,7 +12,7 @@ runner in [tools/README.md](../tools/README.md). Run one timing job at a time on
 
 ### Visual review across six maps
 
-The [camera review](maps/PHOTO_REVIEW.md) separates improvements visible in the game from the photographic benchmark. The galleries use 1088 × 612 Chromium captures at Medium quality. The independent reviewer compared both starts and close or reverse angles. Open [the split viewer](maps/compare.html) through the local development server for 24 locations. The left side switches between the previous game and a labeled AI reference. Use the [map detail skill](../.agents/skills/ironline-map-detail/SKILL.md) for repeat captures and the camera checks below with the local job IDs.
+The [camera review](maps/PHOTO_REVIEW.md) separates improvements visible in the game from the photographic benchmark. The galleries use 1088 × 612 Chromium captures at Medium quality. The independent reviewer compared both starts and close or reverse angles. Open [the split viewer](maps/compare.html) through the local development server for those 24 locations and [six new studies](maps/studies/README.md) at 832 × 468. The left side switches between the previous game and a labeled AI reference. Use the [map detail skill](../.agents/skills/ironline-map-detail/SKILL.md) for repeat captures and the camera checks below with the local job IDs.
 
 ```sh
 node tools/qa/map_photo.mjs tideway --default
@@ -110,6 +110,7 @@ See [the six floor plans, route lengths and swapped-side results](maps/LANES.md)
 | 12 | Investigate a delayed prone exit on test floors | After landing, try going prone and then crouching on 20×1×20 and 7×1×20 half-extent boxes. A temporary floor overlap appeared intermittently with and without lean. A repeat on the 20 m fixture with a half-second pause in prone passed. Check input timing and whether it occurs on Depot before changing the movement controller. |
 | 13 | Recheck visual depth during movement | Compare the [signs and wear](maps/WEAR.md) during turns on Low and Medium. Check Caldera panel text, terminal glare and paper edges as mip levels change. Repeat the [reference comparisons](maps/ART_REVIEW.md) as walks, especially the forest edge, dim warehouse racks and the terminal hall. Record first-presentation cost, memory, p95 and p99 on hardware with matching settings. Keep the [34 camera pairs](maps/SURFACES.md) as still-image controls. |
 | 14 | Compare every map in motion against its [photographic targets](maps/PHOTO_REVIEW.md) | Check the remaining differences listed by camera from the reverse side. Record a moving Low and Medium comparison and measure timing on hardware with the same weather and shader warmup. |
+| 15 | Resolve the [location study](maps/studies/README.md) findings | Start at Tideway’s quay approach and tram entrance. Check projected size and material differences with `node tools/qa/map_overlap.mjs tideway --extended --check`. Inspect the seams while moving at standing and prone height. Repeat the four matched cameras per map with `--study` after addressing the independent reviewers’ observations. Check lane access and cover before accepting layout changes. |
 
 ### Zoom comparison
 

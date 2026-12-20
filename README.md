@@ -66,7 +66,9 @@ The [independent art review](docs/maps/ART_REVIEW.md) compares the results with
 
 The six images above are game captures. The [independent review](docs/maps/PHOTO_REVIEW.md) compares views from the player’s perspective with 24 AI-generated photographic targets and records remaining differences. Each gallery includes the source views, retakes and exact image prompts. The [surface audit](docs/maps/OVERLAP.md) covers depth conflicts, texture flicker and lighting changes across all six maps.
 
-With the dev server running, open [the comparison viewer](docs/maps/compare.html) at `/docs/maps/compare.html`. Drag across a frame to compare the earlier and revised game. Select **Show AI target** to compare the same location against its reference.
+The [six latest location studies](docs/maps/studies/README.md) show 24 matched views, real construction references, generated photographs and independent scores. The [photography brief](docs/maps/studies/PROMPT.md) explains how to repeat the process.
+
+With the dev server running, open [the comparison viewer](docs/maps/compare.html) at `/docs/maps/compare.html`. Drag across a frame to compare the earlier and revised game. Select **Show AI target** to compare the same location against its reference. Double-click a detail to zoom in on both images.
 
 [Caldera](docs/maps/CALDERA_PHOTO.md) · [Saffron](docs/maps/SAFFRON_PHOTO.md) · [Tideway](docs/maps/TIDEWAY_PHOTO.md) · [Orchard](docs/maps/ORCHARD_PHOTO.md) · [Keel](docs/maps/KEEL_PHOTO.md) · [Depot](docs/maps/DEPOT_PHOTO.md)
 
