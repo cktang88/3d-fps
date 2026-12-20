@@ -105,8 +105,10 @@ test('photo comparisons capture all looks at a common calibrated resolution and 
   nativeFrame(job,['--native=2160','--camera=all']);
   assert.deepEqual(job.views.map(v=>v.name),['booth-mirrorless','booth-phone','booth-action']);
   assert.equal(job.w,3840); assert.equal(job.h,2160);
-  const r={upscaling:'off',outputSize:job,internalSize:job,grade:{uniforms:new Map()},
-    lens:{shutter:{rotation:new Vector3()}},sharpen:{uniforms:new Map([['sharpness',{value:.5}]])},
+  let reads=0;
+  const gl={readPixels(){reads++;},isContextLost:()=>false};
+  const r={upscaling:'off',outputSize:job,internalSize:job,grade:{uniforms:new Map()},renderer:{getContext:()=>gl},
+    lens:{shutter:{rotation:new Vector3()}},sharpen:{uniforms:new Map([['sharpness',{value:.5}],['opticalSpread',{value:.11}]])},
     applySettings(){}};
   for(const k of ['cameraResponse','cameraCurve']) r.grade.uniforms.set(k,{value:new Vector3()});
   r.grade.uniforms.set('useCameraField',{value:false});
@@ -116,7 +118,11 @@ test('photo comparisons capture all looks at a common calibrated resolution and 
     Function('__game',v.eval)(g);
     const sample=Function('__game','return '+v.read)(g);
     assert.equal(sample.profile,v.name.split('-')[1]);
+    assert.equal(sample.spread,.11);
     assert.deepEqual(sample.view,[10]);
   }
+  assert.equal(reads,3);
+  gl.isContextLost=()=>true;
+  assert.throws(()=>Function('__game','return '+job.views[0].read)(g),/Lost GL context/);
   assert.throws(()=>nativeFrame(job,['--camera=constructor']),/camera/);
 });

@@ -13,11 +13,20 @@ export function nativeFrame(job, args) {
     job.w=native*16/9;
     job.h=native;
     Object.assign(job.bootSettings,{quality:2,renderScale:1,dynamicRes:false,upscaling:'off'});
+    // On software GL, a 4K night frame can still be queued behind the
+    // menu draw when the page is ready. Complete the GL work before the
+    // browser starts its separate screenshot timer. No work at runtime.
+    if (native===2160) job.timeoutS=Math.max(job.timeoutS || 0,900+360*job.views.length*(camera==='all'?3:1));
     // Never mistake a larger output canvas or an upscaled capture for native detail.
     for (const v of job.views) if(v.read) v.read=`(()=>{
       const r=__game.renderer;
       if(r.upscaling!=='off'||[r.outputSize,r.internalSize].some(s=>s.w!==${job.w}||s.h!==${job.h}))
         throw Error('Native-resolution check failed');
+      ${native===2160?`
+      const gl=r.renderer.getContext();
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      if(gl.isContextLost()) throw Error('Lost GL context on 4K frame');
+      `:''}
       return ${v.read};
     })()`;
   }
@@ -40,7 +49,8 @@ export function nativeFrame(job, args) {
         return {view:${v.read || 'null'}, profile:__game.settings.cameraProfile,
           meter:r.hdrExposure, response:u.get('cameraResponse').value.toArray(),
           curve:u.get('cameraCurve').value.toArray(), field:u.get('useCameraField').value,
-          turn:r.lens.shutter.rotation.toArray(), sharp:r.sharpen.uniforms.get('sharpness').value};
+          turn:r.lens.shutter.rotation.toArray(), sharp:r.sharpen.uniforms.get('sharpness').value,
+          spread:r.sharpen.uniforms.get('opticalSpread').value};
       })()`
     })));
   }
