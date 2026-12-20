@@ -31,7 +31,7 @@ With the shared QA runner active, run the following from the checkout. Replace `
 
 ```sh
 node tools/qa/map_photo.mjs depot --study
-node tools/qa/check_photos.mjs BASELINE_JOB RETAKE_JOB
+node tools/qa/check_photos.mjs --strict BASELINE_JOB RETAKE_JOB
 ```
 
-Require four matched standing views. Check both jobs used the same browser backend. In `tools/qa/results/JOB_ID`, keep the first camera's original PNG as the game baseline and its later PNG as the retake. Keep the source used to generate the target intact even when work on the main branch has moved the game forward. Update the secondary views as pairs. The [comparison viewer](../compare.html#studies/depot) reads these directly from disk.
+Require four matched standing views. Strict mode also checks the browser backend, GPU name, output and internal sizes, camera sequence and frame counts. In `tools/qa/results/JOB_ID`, keep the first camera's original PNG as the game baseline and its later PNG as the retake. Keep the source used to generate the target intact even when work on the main branch has moved the game forward. Update the secondary views as pairs. The [comparison viewer](../compare.html#studies/depot) reads these directly from disk.
