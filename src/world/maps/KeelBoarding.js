@@ -1,5 +1,7 @@
+import { railContacts } from '../RailContacts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
+import { bentStock } from '../BentStock.js';
 import { sheetWidth } from '../RoundStock.js';
 
 // The narrow rib stair climbs north. The two broad boarding stairs
@@ -14,60 +16,12 @@ export function flightPlan(s) {
 }
 const amber=0xe5a541, zinc=0x82929d, iron=0x28333b;
 
-// A round bend is tangent to both adjacent straights. Keep rings near
-// the turn instead of distributing them across a few metres of pipe.
+// One sweep carries the same mill scale along the grip and its returns.
 function bend(d,tubes,plan,z,points,radius,color,finish) {
-  const a=new THREE.Vector2(), b=new THREE.Vector2();
-  const path=points.map(([u,y])=>new THREE.Vector2(u,y));
-  const heading=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
-  const stations=[[path[0].x,path[0].y,heading(path[0],path[1])]];
-  for(let i=1;i<path.length-1;i++) {
-    const p=path[i];
-    a.subVectors(p,path[i-1]).normalize();
-    b.subVectors(path[i+1],p).normalize();
-    const angle=Math.atan2(a.cross(b),a.dot(b));
-    if(Math.abs(angle)<1e-6) continue;
-    const r=.092, offset=r*Math.tan(Math.abs(angle)/2);
-    const enter=p.clone().addScaledVector(a,-offset);
-    const centre=enter.clone().addScaledVector(new THREE.Vector2(-a.y,a.x),Math.sign(angle)*r);
-    const start=Math.atan2(enter.y-centre.y,enter.x-centre.x);
-    const pitch=Math.atan2(a.y,a.x), count=Math.ceil(Math.abs(angle)*5);
-    for(let j=0;j<=count;j++) {
-      const turn=angle*j/count;
-      stations.push([centre.x+r*Math.cos(start+turn),centre.y+r*Math.sin(start+turn),pitch+turn]);
-    }
-  }
-  stations.push([path.at(-1).x,path.at(-1).y,heading(path.at(-2),path.at(-1))]);
-
-  // One continuous sweep from foot to foot. The inside of a turn is
-  // shorter than the outside, so measure the length on each strip.
-  // The only cut in the finish is on the underside of the grip.
-  const p=[],normal=[],uv=[],index=[],n=10,tile=sheetWidth[finish];
-  const chord=2*radius*Math.sin(Math.PI/n);
-  const lengths=new Float64Array(n+1);
-  for(const [u,y,slope] of stations) {
-    for(let j=0;j<=n;j++) {
-      const phi=Math.PI+2*Math.PI*j/n, c=Math.cos(phi);
-      const nx=-Math.sin(slope)*c, ny=Math.cos(slope)*c, nz=Math.sin(phi);
-      const k=p.length/3, h=k-(n+1);
-      const x=u+radius*nx, v=y+radius*ny, w=radius*nz;
-      if(h<0) lengths[j]=radius*c*(slope-.25);
-      else {
-        lengths[j]+=Math.hypot(x-p[h*3],v-p[h*3+1]);
-        if(j>0) index.push(h-1,h,k-1, k-1,h,k);
-      }
-      p.push(x,v,w);
-      normal.push(nx,ny,nz);
-      uv.push((z+lengths[j])/tile,(points[0][0]-j*chord)/tile);
-    }
-  }
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.userData.detailUV=true;
-  g.setIndex(index).rotateY(plan.yaw).translate(...plan.point(0,0,z));
-  tubes.push(d.add(g,color,finish));
+  const stock=bentStock(points.map(([u,y])=>plan.point(u,y,z)),radius,{
+    bend:.092, sides:10, quarter:8, tile:sheetWidth[finish],
+  });
+  tubes.push(d.add(stock,color,finish));
 }
 
 // Exclude a body from the tube but keep the gaps open to sight and fire.
@@ -159,5 +113,5 @@ export function boardingRails(d,s,drift,variation) {
     }
   }
   // A shot that hits a bar strikes its actual curved surface.
-  d.level.game.physics.addTrimesh(new THREE.Mesh(mergeGeometries(tubes)),{surface:'metal'});
+  d.level.game.physics.addTrimesh(new THREE.Mesh(mergeGeometries(tubes)),{surface:'metal',fallRails:railContacts(tubes)});
 }

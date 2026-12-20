@@ -188,7 +188,7 @@ scale only supply proportions and evidence of use.
 | Press court | A forged yoke and lever put the middle of the grip 1.41 m above the working side. The follower fits inside the oak basket. The corner channel leads to a removable pail about 38 cm tall. Rinse water can reach the grate. |
 | Cellar | A pair of lights covers the handling aisle. Six 1.10 m long horizontal puncheons have top bungs, recessed heads and serials facing the aisle. Five use paired sleepers and chocks. One has rolled out on a transfer cradle. The last on each side clears a pier. A 1.17 m staff door opens between the racks. The existing wall remains solid. Additional roof covers the narrow strip over the stock. |
 | Storage racks | Bodies stop at the cabinet face. Rounds pass through open shelf space and stop at the timber back. Staggered bottle rows rest on two rails. Wine, case markings and capsules correspond to either Réserve 2017 lot 08 or Blanc 2019 lot 21. |
-| Stairs and terrace | Both 4 m wide flights keep the original 7 m run, 3 m rise, 15 treads and smooth player ramps. Rails return into the parapets at the landings. Retired barrels carry pinned table tops on the terrace. |
+| Stairs and terrace | Each 4 m wide approach rises 3 m in 7 m. Nine steps at either end lead to a 1.96 m level rest. The central rail stops clear of the crossing. Rails return into the parapets at the landings. Retired barrels carry pinned table tops on the terrace. |
 | Slate towers | Shallow bonded stone wraps the taller corners. Four folded gutters turn the hips. Each drains to one 84 mm downpipe and a cast iron foot by the wall. The upper shutters above the stairs and gallery have short stays. |
 | Tasting | Bottles are 30.2–31.6 cm tall, with two open for samples, corks on the bench, glassware, a price card and a spittoon. Two pours match the listed 2 × 5 cl. The 44 cm bronze dish carries two picked bunches. The host has a narrow lane behind the counter. |
 
@@ -1828,4 +1828,33 @@ also passed all 13 checks, including 48 walks to the three scoring areas.
 node tools/qa/map_overlap.mjs orchard --visible --extended --check
 node --test tools/qa/orchard_estate.test.mjs tools/qa/orchard_tree.test.mjs
 node tools/qa/map_photo.mjs orchard pressCourt entry --joins --native=1080 --camera=action
+```
+
+
+## Terrace approaches
+
+In the [Fontenay dormitory](https://commons.wikimedia.org/wiki/File:Dortoir_de_l%27Abbaye_de_Fontenay_06.jpg)
+and [Moyenmoutier entrance](https://commons.wikimedia.org/wiki/File:Abbaye_de_Moyenmoutier-Escalier_d%27entr%C3%A9e_de_l%27abbatiale.jpg),
+the scale reads from a sequence of short risers, the clear space beside
+the handrail and the way the flight meets the floor. Use these as visual
+references only. The available game footprint sets the actual dimensions.
+
+The old single run divided 7 m by 15 and produced steps 467 mm deep by
+200 mm high. Each new run is 2.52 m long with nine 280 mm goings and a
+166.7 mm rise per step. The two runs leave 1.96 m at the middle for
+changing sides with a load. Each step has a 15 mm lip. The main rails
+follow the climb, turn over the rest and meet the parapet. The centre
+rail breaks for the crossing. Two closed wedges per flight support the
+player and the landing has a full flat collider. Rounds can still travel
+between the iron uprights.
+
+The estate suite passed 37 checks including approaches in both directions
+and changes of side. The full route run passed 13 checks, including 48
+objective walks. Inspect the middle landing from both runs, then turn
+across its width. The middle of the opening should remain clear at eye
+height and underfoot.
+
+```sh
+node --test tools/qa/orchard_estate.test.mjs
+node tools/qa/map_routes.test.mjs --all-starts orchard
 ```

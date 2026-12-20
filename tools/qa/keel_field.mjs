@@ -2,10 +2,12 @@
 // node tools/qa/keel_field.mjs ascent landing hoist walk --clay
 // node tools/qa/keel_field.mjs --sheds
 // node tools/qa/keel_field.mjs --freight
+// node tools/qa/keel_field.mjs bank northCrown --dawn --mist --native=1080 --camera=mirrorless
 // node tools/qa/keel_field.mjs --poses hose drive > /tmp/keel-poses.json
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { cameraPose } from '../../src/world/MapViews.js';
+import { nativeFrame } from './native_frame.mjs';
 import { clayView } from './map_inspection.mjs';
 
 const cameras = [
@@ -114,7 +116,8 @@ function run(args) {
     return;
   }
 
-  const weather = args.includes('--rain') ? 'rain' : 'clear';
+  const weather = args.includes('--rain') ? 'rain' : args.includes('--mist') ? 'mist' : 'clear';
+  const time = args.includes('--dawn') ? 'dawn' : args.includes('--dusk') ? 'dusk' : 'day';
   const views = poses.map(pose => {
     return { ...cameraPose(pose), frames:5,
       eval:'__game.ambience.time=0;__game.settings.fov='+(pose[7] ?? 95),
@@ -134,9 +137,10 @@ function run(args) {
     map:'keel', tag:sheds?'keelSheds':'keelField', match:false, w:sheds?960:1088, h:sheds?540:612,
     bootSettings:{ quality:args.includes('--low')?0:1, qualityAuto:false, adaptiveQuality:false,
       dynamicRes:false, upscaling:'off', upscalingAuto:false, fpsCounter:false },
-    setup:`{const g=__game;g.menu.close();g.settings.timeOfDay='day';g.settings.weather='${weather}';g.level.beginConditions();}`,
+    setup:`{const g=__game;g.menu.close();g.settings.timeOfDay='${time}';g.settings.weather='${weather}';g.level.beginConditions();}`,
     script:'__game.level.contactInfo', views,
   };
+  nativeFrame(job,args);
   console.log(execFileSync(process.execPath,['tools/qa/submit.mjs','maps',JSON.stringify(job),'--nowait'],{encoding:'utf8'}).trim());
 }
 

@@ -1,3 +1,4 @@
+import { PAVING_WIDTH } from './Paving.js';
 import { chippedWindow, edgeGlass } from './GlazingEdge.js';
 import { fixtureUV } from './FixtureGlass.js';
 import { loadMapTextures } from './maps/MapTextures.js';
@@ -217,6 +218,7 @@ export class Level {
       // but stops no bullet, so shots past it leave no marks in the air.
       const data = { surface: opt.surface ?? this.mats.surface(m) };
       if (opt.clip) data.clip = true;
+      if (opt.guardedLanding) data.guardedLanding = true;
       const collider = this.game.physics.addStaticBox(V(cx, cy, cz), V(w / 2, h / 2, d / 2), q, data);
       if (opt.baseGround) this.baseGround = collider;
     }
@@ -467,6 +469,7 @@ export class Level {
    * Player collision and bot navigation share a smooth ramp along the stair pitch.
    */
   stairs(mat, x, z, dirAngle, width, rise, run, yBase = 0, opt = {}) {
+    if (opt.convex && opt.open) throw new Error('Convex stair collision requires a closed flight');
     const steps = opt.steps ?? Math.round(rise / 0.2);
     const sh = rise / steps, sr = run / steps;
     const fwd = V(Math.sin(dirAngle), 0, Math.cos(dirAngle));
@@ -517,7 +520,10 @@ export class Level {
     }
     ramp.rotateY(dirAngle);
     ramp.translate(x + fwd.x * run / 2, yBase, z + fwd.z * run / 2);
-    this.game.physics.addTrimesh(new THREE.Mesh(ramp), { surface: this.mats.surface(this.mats.get(mat)) });
+    // The diagonal between two coplanar triangles can deflect a capsule
+    // partway up a steep pitch. A closed wedge can use one convex face.
+    this.game.physics.addTrimesh(new THREE.Mesh(ramp), { surface: this.mats.surface(this.mats.get(mat)) },
+      { convex: opt.convex });
     this.navGeos.push(ramp);
     if (opt.open) {
       // Stringers (channel section) on both sides, following the pitch.
@@ -844,7 +850,7 @@ export class Level {
     }
 
     // ---------- Ground ----------
-    this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 3.2, map: false, baseGround: true });
+    this.box('ground', 0, -0.25, 0, 300, 0.5, 300, { uv: 2.1, map: false, baseGround: true });
     // Main road E–W and N–S service road + kerbs.
     // Navigation uses the full strips. End the visible pavement at the
     // crossing and yard edges instead of stacking road surfaces 2 mm apart.
@@ -863,7 +869,7 @@ export class Level {
     this.roadPaint(-B + 1, B - 1, 8.0, 0.12);
     // Concrete pads.
     this.box('concreteFloor', 0, 0.02, -38, 40, 0.04, 26, { uv: 3, collide: false, map: false });
-    this.box('paving', -2, 0.015, 26, 30, 0.03, 6, { uv: 2.5, collide: false, map: false });
+    this.box('paving', -2, 0.015, 26, 30, 0.03, 6, { uv: PAVING_WIDTH, collide: false, map: false });
     this.box('concreteDirty', 37, 0.014, 0, 34, 0.028, 50, { uv: 4, collide: false, map: false });
 
     this.buildPerimeter();
@@ -1247,7 +1253,7 @@ export class Level {
     // Tile stops at the brick. Fit the upstairs opening to the pitch of the 2.2 m stair.
     const tile = 0.06;
     this.box('tiles', -2, tile / 2, 38, 23.7, tile, 11.7, { collide: false, map: false, uv: 1.5 });
-    const slab = (a, b, c, d) => this.box('concreteFloor', (a + b) / 2, F - 0.12, (c + d) / 2, b - a, 0.24, d - c, { map: false, uv: 3 });
+    const slab = (a, b, c, d) => this.box('concreteFloor', (a + b) / 2, F - 0.12, (c + d) / 2, b - a, 0.24, d - c, { map: false, uv: 3, guardedLanding: true });
     slab(x0, 6.9, 32.15, 43.85);
     slab(6.9, x1, 40.2, 43.85);
     slab(6.9, x1, 32.15, 33.1);
@@ -1280,22 +1286,11 @@ export class Level {
     partition(-11.6, 38, -4.075, 38, F, [-7.35]);
     partition(-3.925, 38, 3.65, 38, F, [-1.55]);
 
-    // The stair is visible from the upstairs aisle. One solid curb and rail protect the open edge.
+    // The gallery guard wraps around the stair opening. The return along
+    // the window wall leaves the full width of the ledge accessible.
     const detail = { map: false, nav: false, collide: false, uv: 1 };
     this.stairs('concrete', 8, 33.1, 0, 2.2, F, 7.1, 0, { approach: 0.5 });
     stairRails(this, F);
-    // Floor plates carry the rail. Only the 6 mm kick strip closes the base.
-    this.box('steel',6.804,F+.078,36.2,.006,.15,8,detail);
-    for (const h of [.55,1.029])
-      this.cyl('steel',V(6.78,F+h,32.19),V(6.78,F+h,40.2),h>.8 ? .0212 : .016,10);
-    for (let i=0;i<=6;i++) {
-      const z=32.25+i*1.315;
-      this.box('steel',6.78,F+.006,z,.104,.012,.12,detail);
-      this.cyl('steel',V(6.78,F+.012,z),V(6.78,F+1.027,z),.0212,8);
-    }
-    this.game.physics.addStaticBox(V(6.78, F + 0.525, 36.2), V(0.06, 0.525, 4), null, { surface: 'metal' });
-    // Match the solid railing so Detour steers around its end when turning off the stairs.
-    this.navGeos.push(new THREE.BoxGeometry(0.12, 1.05, 8).translate(6.78, F + 0.525, 36.2));
     // The two counter positions face the driver entrance. The same
     // centerline locates the seated operator and all of their equipment.
     for (const { x, z, base:y, height:h } of officeDesks) {
@@ -1687,7 +1682,7 @@ export class Level {
       const k = Math.round(z / W) % 2, dx = k ? 0.03 : -0.02;
       this.spawnPanels.push([x + dx - face * 0.15, zc, -face]);
       // The solid and navigable hulls include the entire moulded edge.
-      this.box('concrete', x + dx, H / 2 + 0.25, zc, .3, H - .5, W, { uv: 2.2, surface: 'concrete', render: false });
+      this.box('concrete', x + dx, H / 2 + 0.25, zc, .3, H - .5, W, { uv: 1.1, surface: 'concrete', render: false });
       this.box('concreteDirty', x + dx, .25, zc, 1, .5, W, { uv: 2, surface: 'concrete', map: false, render: false });
       depotBarrier(this, x + dx, zc);
       // Water tracks the formwork at the vertical joints. Use the same

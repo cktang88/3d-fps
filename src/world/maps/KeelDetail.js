@@ -14,7 +14,9 @@ const noise = new ImprovedNoise();
 // A shared ring keeps normals continuous across the southward seam.
 export function fjord(level,snow) {
   const g=new THREE.BufferGeometry(), p=[], index=[];
-  const n=512, rows=18, smooth=THREE.MathUtils.smoothstep;
+  // Spend more samples around the rim where it meets the sky.
+  // The radial slope still fits the same 18,432 triangles.
+  const n=768, rows=12, smooth=THREE.MathUtils.smoothstep;
   for(let i=0;i<n;i++) {
     const a=Math.PI*2*i/n, u=Math.sin(a), v=-Math.cos(a);
     // Keep the highest outcrops either side of the north saddle.
@@ -37,7 +39,8 @@ export function fjord(level,snow) {
       const shoulder=smooth(f,.49+.14*spur,.75);
       const ridgeSlope=.45*smooth(f,.08,1.29)+.29*shoulder+.38*f**4;
       const fall=Math.abs(noise.noise(u*38+1.6*f,v*43+.8*f,8.7));
-      const y=-1.85+rise*ridgeSlope+foot*(8.2*spur+1.45*cut-4.9*fall);
+      const crestLine=noise.noise(x*.32,4.61,z*.27);
+      const y=-1.85+rise*ridgeSlope+foot*(8.2*spur+1.45*cut-4.9*fall)+.47*crestLine*f**4;
       p.push(x,y,z);
       if(j===rows) continue;
       const lo=i*(rows+1)+j, hi=(i+1)%n*(rows+1)+j;
@@ -49,7 +52,7 @@ export function fjord(level,snow) {
   g.computeVertexNormals();
   // Give the renderer separate bounds for each sector. Share the
   // exact end positions and normals, including the closing sector.
-  const span=16, stride=(rows+1)*3;
+  const span=n/32, stride=(rows+1)*3;
   for(let i=0;i<n;i+=span) {
     const part=new THREE.PlaneGeometry(1,1,rows,span);
     for(const name of ['position','normal']) {
@@ -164,12 +167,13 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
   const tint=new THREE.Color(), ledge=Math.abs(x)>0 && Math.abs(x)<20;
   const spur=x===iceSpur[0], pier=ledge && Math.abs(x)<11;
   const section=[0,0.044,0.127,0.29,0.5,0.71,0.873,0.956,1];
+  const shoulder=spur ? {} : null;
   for (const edge of edges) {
     const i='FRBL'.indexOf(edge);
     const [a,b]=corners[i], [c,e]=corners[(i+1)%4];
     const length=a===c ? depth : w;
     const apron=ledge && edge==='F';
-    const rows=pier ? 11 : ledge ? 8 : 10;
+    const rows=spur ? 18 : pier ? 11 : ledge ? 8 : 10;
     const cuts=Math.max(1,Math.round(length/(apron ? 1.34 : ledge ? 2.5 : 1.94))), n=cuts*8;
     // Omit the buried portion of the shared faces between the spur,
     // refrigerated freight decks and the two lower machine shelves.
@@ -178,7 +182,8 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
     const g=new THREE.PlaneGeometry(1,1,n,rows+2-first), p=g.attributes.position;
     const colors=[];
     for (let j=rows+2;j>=first;j--) {
-      const f=Math.min(j/rows,1);
+      // Triple the subdivisions above the buried base only.
+      const f=spur ? Math.min(j/10,.60+(j-6)/30,1) : Math.min(j/rows,1);
       // Give adjacent fractures independent widths and inclinations. A
       // few die away just above the ground, where the flow closes them.
       const seam=m=>m===0 || m===cuts ? m : m+THREE.MathUtils.clamp(
@@ -187,7 +192,7 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         // Concentrate columns near the joints, where the ice splinters.
         const block=Math.min(cuts-1,Math.floor(k/8));
         const r=k-8*block;
-        const t=THREE.MathUtils.lerp(seam(block),seam(block+1),section[r])/cuts;
+        const t=spur && end ? k/n : THREE.MathUtils.lerp(seam(block),seam(block+1),section[r])/cuts;
         const u=THREE.MathUtils.lerp(a,c,t), v=THREE.MathUtils.lerp(b,e,t);
         const px=x+u*w/2, pz=z+v*depth/2;
         const edgeIndex=block+(r>4?1:0);
@@ -235,17 +240,30 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
           bulge=j===rows+1 ? -.16 : -.48;
           y=j===rows+1 ? h+(pier ? .045 : Math.max(.11,crown+.03)) : h-.13;
         }
-        if ((k===0 && !edges.includes('FRBL'[(i+3)%4])) ||
-            (k===n && !edges.includes('FRBL'[(i+1)%4]))) {
+        // Both sides of the central cut run into the rear bank.
+        // Folding those ends inward would leave an inverted crease.
+        if (!spur && ((k===0 && !edges.includes('FRBL'[(i+3)%4])) ||
+            (k===n && !edges.includes('FRBL'[(i+1)%4])))) {
           bulge=j>rows ? -0.19*(j-rows+1) : -0.18;
           y=Math.min(y,h-0.1);
         }
         // Both faces use the same sample at a corner. Roll the lip
         // inward on both axes to leave no visible edge on the return.
         const dx=u*(a===c ? 1 : Math.abs(u)**5);
-        const dz=v*(b===e ? 1 : Math.abs(v)**5);
+        const dz=v*(b===e ? 1 : spur ? Math.max(0,v)**2 : Math.abs(v)**5);
         const recess=spur ? THREE.MathUtils.smoothstep(y,4.42,5.61) : 0;
-        const lateral=THREE.MathUtils.lerp(bulge,Math.min(bulge,.026+.016*chip),recess);
+        let lateral=bulge;
+        if (recess>0 && j<=rows) {
+          // The two aisles were trimmed level for the condenser grilles.
+          // Compact layers stand out after melt. Keep the loose edge of
+          // the last pass against the deck and round the frozen shoulder.
+          const bands=noise.noise(pz*.68,3.36*y+.8*ridges,2.61*u);
+          const snowLine=1-THREE.MathUtils.smoothstep(y,5.71,5.91+.121*ridges);
+          const bed=THREE.MathUtils.clamp(.024+.037*bands+.019*chip+.023*snowLine,.006,.052);
+          if (v>.81) bulge=Math.max(.234,bulge);
+          if (j===rows) y=Math.max(y,h+.06);
+          lateral=THREE.MathUtils.lerp(bulge,bed,recess);
+        }
         p.setXYZ(k+(rows+2-j)*(n+1),px+lateral*dx,y,pz+bulge*dz);
         const shade=.5+.28*f+.45*vein+.54*chip-.42*split+(j>=rows ? .24 : 0);
         const tone=THREE.MathUtils.lerp(shade,.88+.09*ridges+.13*chip,bank);
@@ -256,7 +274,25 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
     if (yaw) g.translate(-x,0,-z).rotateY(yaw).translate(x,0,z);
     g.computeVertexNormals();
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    if (spur) shoulder[edge]=g;
     d.add(g,0xffffff,'stone');
+  }
+  if (spur) {
+    // The two bends share positions. Blend their matching normals
+    // before batching to keep a hard line out of the wind-blown lip.
+    const front=shoulder.F.attributes.normal;
+    const width=shoulder.F.parameters.widthSegments;
+    const v=new THREE.Vector3(), other=v.clone();
+    for (const side of [shoulder.L,shoulder.R]) {
+      const normal=side.attributes.normal, left=side===shoulder.L;
+      const { widthSegments:n, heightSegments:rows }=side.parameters;
+      for (let row=0;row<=rows;row++) {
+        const a=row*(width+1)+(left ? 0 : width), b=row*(n+1)+(left ? n : 0);
+        v.fromBufferAttribute(front,a).add(other.fromBufferAttribute(normal,b)).normalize();
+        front.setXYZ(a,v.x,v.y,v.z);
+        normal.setXYZ(b,v.x,v.y,v.z);
+      }
+    }
   }
 }
 
@@ -338,9 +374,6 @@ function glacier(d) {
       // lip into a short horizontal return below the wind slab.
       const lower=.39+.097*slab+.089*(t-.5)*fault;
       const upper=.71+.074*fault-.101*(t-.5)*slab;
-      const h=f<=first ? f*lower/first : f<=second
-        ? lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth)
-        : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
       const chip=noise.noise(sampleX*1.84,.91,s*3.47);
       const rise=Math.max(10,baseRise+2.34*ridge+.68*fault+.75*slab*(t-.5)-.89*split+.51*chip);
       // A wind slab follows two shoulders above the 12.2 m perimeter.
@@ -349,10 +382,27 @@ function glacier(d) {
       const drift=noise.noise(sampleX*.047+s*16.7,4.81,3.04);
       const brow=1-THREE.MathUtils.smoothstep(Math.abs(sampleX-18*s+3*ridge),2.8,10);
       const shoulderRise=1-THREE.MathUtils.smoothstep(Math.abs(sampleX+13*s+2.3*drift),2.3,14);
-      const crown=Math.max(12.57,13.03+1.67*brow+2.5*shoulderRise+.98*drift+.64*ridge+.24*chip);
-      const shoulder=Math.max(7.5,2.64+lower*rise);
-      const y0=2.64+h*rise;
-      let y=y0<=shoulder ? y0 : shoulder+(y0-shoulder)*(crown-shoulder)/(2.64+rise-shoulder);
+      const chute=noise.noise(sampleX*.32,2.44,s*4.1);
+      const saddle=THREE.MathUtils.smoothstep(Math.abs(chute),.06,.37);
+      const crown=Math.max(12.57,13.02+1.67*brow+2.5*shoulderRise+.98*drift+.64*ridge+.24*chip
+        +.47*chute-.23*(1-saddle));
+      // The natural joint heights below the rock vary by more than
+      // a metre. Run a continuous bed through the upper faces so their
+      // triangles no longer shear a full course at every ice joint.
+      const ledge=10.94+.36*ridge+.22*drift;
+      let y;
+      if (f>=second) {
+        y=THREE.MathUtils.lerp(ledge,crown,(f-second)/(1-second));
+      } else {
+        const h=f<=first ? f*lower/first
+          : lower+.016+(upper-lower-.016)*(f-first-lipWidth)/(second-first-lipWidth);
+        y=2.64+h*rise;
+        if (f>first+lipWidth && y>7.5) {
+          const start=Math.max(7.5,2.64+(lower+.016)*rise);
+          const progress=(y-start)/(2.64+upper*rise-start);
+          y=THREE.MathUtils.lerp(start,ledge,progress);
+        }
+      }
       // Lean each joint by elevation so adjacent strips cannot fold.
       const x=columnAt((y-2.64)/baseRise);
       const melt=noise.noise(x*1.74,y*1.13,s*1.24);
@@ -364,9 +414,17 @@ function glacier(d) {
       const tier=f<=first ? 1.39 : f<=second ? .92+.29*slab : .49-.22*fault;
       const depth=tier+.19*slab+.36*(t-.5)*fault+.57*melt+.27*strat-.44*Math.abs(chip);
       const top=THREE.MathUtils.smoothstep(y,7.5,crown);
-      const toe=THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
-      const cap=.39+.36*drift+.24*ridge+.19*melt+.17*chip;
-      let z=33.42-room*THREE.MathUtils.lerp(toe,cap,top);
+      // Steep rock crosses the vertical joints. Above the cut the
+      // exposed ledges break into oblique gullies and snow pockets.
+      const bed=noise.noise(x*.24+y*.18,y*.36+ridge*.31,s*6.14);
+      const fill=THREE.MathUtils.smoothstep(y,7.5,9.37);
+      const gully=1-THREE.MathUtils.smoothstep(Math.abs(bed),.058,.24);
+      const bedding=y+.064*x*s+.28*chip+.63*ridge;
+      const lip=1-THREE.MathUtils.smoothstep(Math.abs(bedding-10.94),.12,.69);
+      const rock=.71+.42*bed+.38*melt+.18*strat+.24*chip-.46*gully+.36*lip;
+      const toe=THREE.MathUtils.clamp(THREE.MathUtils.lerp(depth*(1-.94*split),rock,fill),.025,1.66);
+      const cap=.51+.4*drift+.32*ridge+.23*melt+.14*chip+.17*chute;
+      let z=33.42-room*THREE.MathUtils.lerp(toe,cap,top*top);
       // The lee face turns back over the cut. Its return continues
       // behind the perimeter without crossing the crest.
       if (row===-1) {
@@ -378,7 +436,7 @@ function glacier(d) {
       }
       pos.setXYZ(i,-x*s,y,s*z);
       const lipFace=f===first+lipWidth || f===second+lipWidth;
-      const tone=THREE.MathUtils.lerp(.51+.45*melt+.36*strat+.08*fault+(lipFace ? .23 : 0)-.57*split,
+      const tone=THREE.MathUtils.lerp(.51+.45*melt+.36*strat+.08*fault+(lipFace ? .23 : 0)-.57*split*(1-fill)-.21*gully*fill,
         .91+.17*strat+.23*melt+.075*chip,top);
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);

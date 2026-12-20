@@ -732,3 +732,38 @@ node tools/qa/map_routes.test.mjs --all-starts keel
 node tools/qa/map_overlap.mjs --extended --check keel
 node tools/qa/map_photo.mjs keel board mezzanine descent shoe grip --poses=tools/qa/scale_views.json --native=1080 --camera=mirrorless
 ```
+
+#### The cut between the cold freight platforms
+
+- [x] Inspect both heights at the west machine platform, the landing, the upper wall and the walk.
+- [x] Check whether the wall can be cut straight enough for servicing and still read as wind-packed snow.
+- [x] Trace the straight dark joins in the high rock, then check continuity and silhouette after reshaping.
+- [x] Recheck the slot covers, clearance, geometry and play data.
+
+The earlier six-camera Mirrorless pass `1797767956083` included the first snow-retention change. Standing clearance passed in all six views at 1920 × 1080. At `ribStair`, 0.39% of the near bank exceeded luma 250 and none of the distant ridge did. The camera, stairs and contact atlas had changed since the Action control, and the daylight and visibility files were older. Use these frames to locate the remaining faults. They predate the changes below.
+
+The [Tateyama snow corridor photographs](https://www.alpen-route.com/en/how-to-enjoy/landmarks/) show the contrast between [the shaded side of a cleared path and the sunlit face](https://www.alpen-route.com/en/assets_v2/img/how-to-enjoy_landmarks/pt-snow02@2x.jpg). A steep, straight cut makes sense beside the condensers. Its edge carries lateral scrape marks, a rounded shoulder and loose snow at the foot. The central spur now exposes 6–53 mm of relief above the bed. I clipped its triangles at deck height, then cast 364 rays from the two aisles. Five rays had exposed the core in the first trial. All hit the outer layer first after closing the lower return. Clear depth beyond the west and east grilles stayed at 759 and 756 mm respectively, above the 730 mm test envelope.
+
+The rock at Kings Bay has dark beds crossing uneven ice. In Keel a sample at one joint jumped 1.57 m in height over 3 cm in plan. The almost horizontal normal along that triangle produced a straight dark stroke. One continuous upper bed now crosses the fractures. All 6,289 lower wall vertices at or below 7.5 m kept their positions. Across 253 north and 138 south joins on the upper courses, the 90th percentile height step fell from 1.47 m on both banks to 34 and 23 mm. The [mesh test](../../tools/qa/keel_cut.test.mjs) checks triangle quality on 9,521 upper faces. The worst inverse mean ratio fell from 171 to 11. An equilateral triangle scores one.
+
+The fjord uses 768 angular sectors and 12 radial intervals, replacing 512 × 18 at the same 18,432 triangles. The longest rim edge shrank from 5.42 to 4.14 m. All 1,536 unpaired edges belong to the inner and outer rims. The shoulder added 1,152 triangles and no batches. Collision, navigation, stairs, doors and indoor volumes matched the control. The extended overlap audit found zero visible pairs from 249 eyes. The 45 field, cut, lamp and joint checks passed before checking the newly generated contact atlas.
+
+For repeatable inspection, add these positions to the `keel` list used with `map_photo.mjs --poses`. In the slots inspect the meeting of the white lip, the top of the blue wall and the bed below the vent.
+
+```json
+{"keel":[
+  ["bank",-9.12,3.4,-17.45,-9.12,10.65,-33.3,84],
+  ["northCrown",-9.38,0,-9.66,-19.86,14.82,-32.5,49],
+  ["westPad",-12.64,4.56,-29.61,-10.11,7.16,-29.53,77],
+  ["eastPad",12.64,4.56,-29.61,10.11,7.16,-29.53,77],
+  ["westSlot",-3.61,5.66,-27.14,-3.72,6.97,-29.95,84],
+  ["eastSlot",3.61,5.66,-27.14,3.72,6.97,-29.95,84]
+]}
+```
+
+### Separating the far ridge from the cut
+
+- [x] Compare daylight, low sun and overcast snow with first-party photography. The [Kings Bay airstrip](https://kingsbay.no/wp-content/uploads/2021/02/flightinfo.jpg) and [Nuuk harbor](https://www.ral.gl/wp-content/uploads/2026/08/Irena-og-Tukuma-Nuuk-havn-scaled.webp) show exposed rock well below the brightness of the snow it supports. At 600 pixels wide, median display luma on selected rock and snow patches measured 82 and 177 at Kings Bay, 99 and 212 at Nuuk. The [Port of Longyearbyen](https://portlongyear.no/wp-content/uploads/2023/11/Port-Longyear_header-image_jan_01-01-uai-258x145.jpg) shows warm light on the higher snow while rock in shade stays blue. Exposures, weather and distance differ across these photos.
+- [x] Reproject the existing Mirrorless clear-day control at 1920 × 1080. At `northCrown`, 139,550 far-ridge pixels measured 219 / 230 / 247 at the 10th, 50th and 90th percentiles of display luma. Exclude five pixels along the silhouette. The median viewing distance was 194 m. The height fog integral there gave a mixing weight of 0.396. Even the exposed rock read near 222. Keep the air and the snow albedo. Lower the bare stone reflectance, and give the wind pattern more influence than the small crust noise. Low uses the same exposed stone and one filtered noise sample beyond 90 m.
+- [x] Check the [snow shader](../../src/world/maps/KeelWeather.js) on both quality paths. A controlled GLES replay used the real geometry, frost GLSL, noise, projection and weather parameters, with approximate surface illumination. Clear-day luma at `northCrown` shifted from 215 / 227 / 245 to 198 / 205 / 244 and the median blue minus red difference rose from 16 to 26. The estimated midpoint shifted from 231 to 227 in mist, 215 to 204 in rain and 215 to 196 at dawn. Mist still hides distant detail and the snow stays bright. The game has no separate snowfall setting. These are replay estimates. Native browser views remain the check for the final lighting.
+- [x] Compare foreground diffuse color in the full shader. Across `northCrown`, `ribStair`, `bank`, `eastPad` and `walk`, none of 7,358,920 foreground samples changed after a five-pixel boundary exclusion. No geometry changed in this pass. All 46 field, cut, lamp and steel tests passed, including the regenerated contact check.

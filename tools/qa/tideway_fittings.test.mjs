@@ -288,18 +288,39 @@ test('throw ring tape meets both neighbours and the four grabline lengths hang c
     }
     const lines=parts('rubber'),ends=[];
     assert.equal(lines.length,4);
-    for(const g of lines){
-      const {radius,path}=g.parameters;
+    for(const [index,g] of lines.entries()){
+      const {radius,path,tubularSegments:n,radialSegments:r}=g.parameters;
       near(radius,.005);
-      assert(Math.abs(path.getLength()-.767)<.001);
+      assert(Math.abs(path.getLength()-.767)<.0001);
       ends.push(path.getPoint(0),path.getPoint(1));
+      const mid=path.getPointAt(.5);
+      if(index===0) {
+        assert(Math.abs(mid.y-1.27-.085)<.003 && s*mid.x>9.3,'top line sags in front');
+      } else if(index===2) {
+        assert(Math.abs(mid.y-1.27+.516)<.003,'lower loop hangs free');
+      } else {
+        assert(Math.abs(mid.y-1.27+.088)<.003 && Math.abs(mid.z+21.8)>.37,'side has weight');
+      }
       const p=g.attributes.position;
+      const v=new Vector3(), centre=new Vector3(), tan=new Vector3();
+      let min=Infinity, max=0;
       for(let j=0;j<p.count;j++){
+        if(j%(r+1)===0){
+          const u=j/(r+1)/n;
+          path.getPointAt(u,centre);
+          const t=path.getTangentAt(u);
+          if(j>0) assert(tan.angleTo(t)<.3,'no sharp bend at the webbing');
+          tan.copy(t);
+        }
+        const radial=v.fromBufferAttribute(p,j).distanceTo(centre);
+        min=Math.min(min,radial);
+        max=Math.max(max,radial);
         const dr=Math.hypot(p.getZ(j)+21.8,p.getY(j)-1.27)-.306;
         const depth=p.getX(j)-s*9.237;
         // Clear the weld and the folded tape even at the ends.
         assert(Math.hypot(dr/.063,depth/.056)>1.011);
       }
+      assert(Math.abs(max-radius)<.00001 && Math.abs(min-radius+.00057)<.00001);
     }
     for(const a of ends) {
       near(Math.abs(a.z+21.8),.265);

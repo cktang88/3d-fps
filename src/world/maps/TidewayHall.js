@@ -1520,32 +1520,13 @@ function newsagent(d, level, P, svc) {
   }
   stockShelves(d,P,glow);
   drinkCooler(d,P,glow,level,glass);
-  // The clerk faces the entrance from the ticket-control side. Turn the
-  // counter across the floor. There is just over a metre of staff aisle
-  // between the back of the counter and the short wall shelving.
-  const till = faceMatrix(9.74,0,7.1,-halfPi);
-  const register = Object.create(d);
-  register.add = (g,...finish) => d.add(g.applyMatrix4(till),...finish);
-  const cabinet = (x,y,z,w,h,dep,col,kind='laminate',r=0) => register.box(x,y,z,w,h,dep,col,kind,r);
-  const top = 0.985;
-  cabinet(0,0.06,0,1.24,0.12,0.54,anodised);
-  cabinet(0,0.535,0,1.30,0.83,0.60,0xe8e6e0);
-  cabinet(0,top-0.0175,0,1.34,0.035,0.64,0xb48b5e,'laminate',0.004);
-  // Sleeping touchscreen on a weighted pedestal. No unattended purchases.
-  cabinet(0.26,top+0.008,-0.024,0.24,0.016,0.18,anodised,'powder',0.005);
-  cabinet(0.26,top+0.117,-0.033,0.054,0.202,0.046,anodised,'powder');
-  cabinet(0.26,top+0.21,-0.066,0.332,0.222,0.026,black,'laminate',0.006);
-  cabinet(0.26,top+0.21,-0.080,0.31,0.194,0.003,0x0b141a,'glass');
-  for(let i=-5;i<=5;i++) cabinet(0.26+i*0.019,top+0.275,-0.052,0.0035,0.036,0.003,0x262b2d);
-  // Same reader as the rest of the station on the lower shop worktop.
-  const mount = Object.create(register);
-  mount.add = (g,...finish) => register.add(g.translate(0,top-1.18,0),...finish);
-  const card = (id,w,h,xf) => svc(id,w,h,till.clone().multiply(new THREE.Matrix4().makeTranslation(0,top-1.18,0)).multiply(xf));
-  cardTerminal(mount,card,0.06,0.205,1);
+  newsCounter(d,P,svc);
   // Late editions face the concourse. A single sloping steel tray sits
   // on two sled feet, its turned-up front edge under the paper folds.
-  const rack = m.clone().multiply(faceMatrix(1.81,0,-0.17,0));
-  const tilt = 0.86, height = 0.735, foot = 0.78;
+  const rack = m.clone().multiply(faceMatrix(1.88,0,-0.17,0));
+  // Put the whole paper above the low security bar in a standing
+  // approach. The upper copies can be lifted out from the staff side.
+  const tilt = 0.86, height = 1.085, foot = 0.78, post = height - .185;
   const pad = rack.clone().multiply(new THREE.Matrix4().makeRotationX(-tilt).setPosition(0,height,0));
   const steel = (frame,x,y,z,w,h,depth,col=anodised) =>
     d.add(new THREE.BoxGeometry(w,h,depth).translate(x,y,z).applyMatrix4(frame),col,'powder');
@@ -1556,23 +1537,82 @@ function newsagent(d, level, P, svc) {
     const x = k*foot/2;
     for (const sign of sides) steel(rack,x,0.004,sign*0.118,0.032,0.008,0.04,black);
     steel(rack,x,0.019,0,0.032,0.022,0.302);
-    steel(rack,x,0.29,0,0.025,0.52,0.025);
+    steel(rack,x,(post+.030)/2,0,0.025,post-.030,0.025);
     // A mitred top edge meets the underside at both ends of each web.
     const bracket = new THREE.BoxGeometry(0.006,1,0.244);
     const p = bracket.attributes.position;
     for (let i=0; i<p.count; i++) {
       const top = height - 0.003/Math.cos(tilt) - p.getZ(i)/Math.tan(tilt);
-      p.setY(i,p.getY(i)>0 ? top : 0.55);
+      p.setY(i,p.getY(i)>0 ? top : post);
     }
     bracket.computeVertexNormals();
     d.add(bracket.translate(x,0,0).applyMatrix4(rack),anodised,'powder');
   }
-  steel(rack,0,0.524,0,foot-0.025,0.022,0.021);
+  steel(rack,0,post-.026,0,foot-0.025,0.022,0.021);
   for (let i=0; i<3; i++) {
     const stack = pad.clone().multiply(new THREE.Matrix4().makeTranslation(0.28*(i-1),0,0.003));
     foldedPaper(d,P,stack,i);
   }
-  tillStock(d,P,till,top);
+}
+
+function newsCounter(d,P,svc) {
+  // The clerk faces the entrance from the ticket-control side. Turn the
+  // counter across the floor. There is just over a metre of staff aisle
+  // between the back of the counter and the short wall shelving.
+  const till = faceMatrix(9.74,0,7.1,-halfPi);
+  const register = Object.create(d);
+  register.add = (g,...finish) => d.add(g.applyMatrix4(till),...finish);
+  const cabinet = (x,y,z,w,h,dep,col,kind='laminate',r=0) => register.box(x,y,z,w,h,dep,col,kind,r);
+  const top = 0.985;
+  cabinet(0,0.06,0,1.24,0.12,0.54,anodised);
+  cabinet(0,.535,0,1.30,.83,.60,0x756357);
+  cabinet(0,top-.0175,0,1.34,.035,.64,0xae865c,'laminate',.004);
+  cabinet(0,.183,.302,1.292,.118,.004,stainless,'stainless');
+  cabinet(0,.905,.302,1.286,.036,.004,0x574537);
+  // The till drawer opens to the operator. Leave the other half of
+  // the worktop clear for folding a bag and handing purchases across.
+  cabinet(.258,.866,-.303,.365,.099,.006,anodised,'powder');
+  cabinet(.258,.875,-.308,.36,.075,.004,0x24282c);
+  register.rod([.258,.881,-.31],[.258,.881,-.314],.008,stainless,'stainless',8);
+  cabinet(0,.475,-.303,1.264,.674,.006,0x67564a);
+  cabinet(0,.475,-.307,.007,.672,.002,0x362c22);
+  // Sleeping screen. The rear ventilation, clamp and cable show
+  // through the front of the shop.
+  const x=.26;
+  cabinet(x,top+.008,-.024,.24,.016,.18,anodised,'powder',.005);
+  cabinet(x,top+.111,-.024,.054,.19,.046,anodised,'powder');
+  const panel=(u,v,z,w,h,t,col,kind='laminate',r=0)=>{
+    const angle=.24, s=Math.sin(angle), c=Math.cos(angle);
+    register.box(x+u,top+.215+c*v-s*z,-.061+s*v+c*z,w,h,t,col,kind,r,0,angle);
+  };
+  panel(0,0,0,.332,.222,.026,0x33383b,'laminate',.006);
+  panel(0,0,-.0145,.31,.194,.003,0x0b141a,'glass');
+  panel(0,-.006,.022,.097,.069,.018,0x292e31,'powder');
+  panel(.072,-.063,.018,.015,.012,.01,anodised);
+  for(let i=-5;i<=5;i++) panel(i*.019,.068,.014,.0035,.037,.002,0x0d1011);
+  // Compact receipt printer with a covered paper roll. Both leads
+  // leave the worktop through ferrules, clear of the scanning surface.
+  const printer=-.45;
+  cabinet(printer,top+.064,-.178,.145,.128,.164,0x323738,'laminate',.009);
+  cabinet(printer,top+.135,-.151,.14,.014,.1,0x25282b,'laminate',.005);
+  cabinet(printer,top+.129,-.211,.101,.002,.011,0x060709);
+  for (const [u,v,port] of [[printer+.068,-.042,[printer+.034,.066,-.097]],[x+.166,.013,[x+.072,.148,-.067]]]) {
+    register.rod([u,top,v],[u,top+.004,v],.018,black,'laminate',10);
+    const [px,py,pz]=port;
+    register.pipe([[u,top+.003,v],[u,top+.029,v],[px,top+py-.022,pz+.027],
+      [px,top+py,pz]],.003,0x151719,'laminate',5,8);
+  }
+  // Flush barcode reader. Its narrow stainless surround takes the
+  // wear from books and bottles sliding across the glass.
+  cabinet(-.099,top+.001,-.066,.188,.002,.185,stainless,'stainless');
+  cabinet(-.099,top+.0025,-.066,.163,.001,.16,0x1d252b);
+  cabinet(-.099,top+.0035,-.066,.146,.001,.142,0x152326,'glass');
+  // Same reader as the rest of the station on the lower shop worktop.
+  const mount = Object.create(register);
+  mount.add = (g,...finish) => register.add(g.translate(0,top-1.18,0),...finish);
+  const card = (id,w,h,xf) => svc(id,w,h,till.clone().multiply(new THREE.Matrix4().makeTranslation(0,top-1.18,0)).multiply(xf));
+  cardTerminal(mount,card,0.06,0.205,1);
+  tillStock(d,P,till);
 }
 
 // ------------------------------------------------------------------ Pier 06

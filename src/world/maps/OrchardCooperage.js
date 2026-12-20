@@ -1,3 +1,4 @@
+import { PAVING_WIDTH } from '../Paving.js';
 // The old cooperage backs onto a lower stretch of the estate wall.
 // At the eastern gate, turn west through the vaulted passage to the
 // tasting terrace or follow the cart road around the two great tuns.
@@ -17,7 +18,7 @@ function yard(l,{edge,cypress,leaf,low}) {
     .map(p=>new THREE.Vector2(...p)));
   const slab=new THREE.ExtrudeGeometry(outline,{depth:.5,bevelEnabled:false})
     .rotateX(-pi/2).translate(0,-.5,0);
-  l.mesh('paving',slab,{worldUV:3});
+  l.mesh('paving',slab,{worldUV:PAVING_WIDTH});
   l.navGeos.push(slab);
   l.game.physics.addTrimesh(new THREE.Mesh(slab),{surface:'concrete'});
   low(12.15,32.38,12.87,.76,5.89,'concreteDirty',.255);

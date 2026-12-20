@@ -952,19 +952,33 @@ function saddle(d,x,rear) {
 function grabline() {
   const mirror=points=>points.map(([x,y,z])=>[-x,y,z]);
   const bow=points=>[...points,...mirror(points.slice(0,-1)).reverse()];
-  // Enter each web loop tangent to the rim. The two ends start a
-  // fraction above the combined thickness of the tape and weld.
-  const end=(a,b,sign)=>[0,.012,.019].map(t=>{
-    const r=Math.SQRT2*.265, angle=Math.atan2(b,a)+sign*t/r;
-    return [(r+.054*t)*Math.cos(angle),(r+.054*t)*Math.sin(angle),0];
-  });
-  const top=bow([...end(1,1,1),[.239,.293,.011],[.226,.287,.035],[.207,.253,.060],
-    [.174,.196,.069],[.106,.1497,.072],[.053,.1163,.064],[0,.1124,.059]]);
-  const side=[...end(1,1,-1),[.3403,.199,.006],[.4009,.093,.008],[.4129,-.067,.013],
-    [.4099,-.204,.017],[.3819,-.29,.022],[.355,-.297,.018],[.33,-.276,.009],
-    [.318,-.253,.004],[.298,-.243,.002],...end(1,-1,1).reverse()];
-  const bottom=bow([...end(1,-1,-1),[.239,-.303,.008],[.229,-.349,.013],[.171,-.433,.027],
-    [.081,-.4807,.028],[0,-.4907,.026]]);
+  // Fixed rest curves from the gravity and bending study. Each metre
+  // of line carries the same weight. The first 10.6 mm lie inside or
+  // just beyond the keeper. Allow a fraction of a mm to centre each exit.
+  const top=bow([
+    [.265,.265,0],[.25747,.27253,.00044],[.25103,.27904,.00545],
+    [.24527,.28215,.01386],[.24029,.2821,.02327],[.23564,.2793,.03244],
+    [.23104,.27438,.04069],[.22634,.26792,.04773],[.21634,.25206,.05773],
+    [.19994,.22548,.06421],[.18222,.19899,.06639],[.1628,.17363,.06715],
+    [.11749,.12872,.06755],[.06244,.09672,.06761],[0,.08483,.06762]
+  ]);
+  const side=[
+    [.265,.265,0],[.27253,.25747,0],[.28703,.24227,.00336],
+    [.30495,.21716,.01157],[.3195,.1901,.02027],[.33087,.16129,.02803],
+    [.34187,.12095,.03605],[.35065,.06881,.04211],[.35923,.00569,.04727],
+    [.36938,-.05713,.05316],[.38242,-.11926,.06048],[.39859,-.18061,.06831],
+    [.40649,-.2115,.07056],[.41147,-.24296,.06889],[.41103,-.26362,.06389],
+    [.40574,-.28203,.0548],[.39486,-.29498,.04208],[.37963,-.29946,.02811],
+    [.36281,-.29513,.01599],[.34645,-.28457,.00751],[.33045,-.27141,.00265],
+    [.31312,-.25929,.00045],[.3034,-.25496,.00002],[.29299,-.25272,-.00012],
+    [.28236,-.25336,-.00008],[.27275,-.25769,0],[.265,-.265,0]
+  ];
+  const bottom=bow([
+    [.265,-.265,0],[.26132,-.26868,0],[.25747,-.27253,0],
+    [.24517,-.28991,0],[.22968,-.31786,0],[.21463,-.34606,0],
+    [.19311,-.38283,0],[.1622,-.42618,0],[.11725,-.47148,0],
+    [.0624,-.50383,0],[0,-.51587,0]
+  ]);
   return [top,side,bottom,mirror(side)];
 }
 
@@ -1045,12 +1059,12 @@ export function lifebuoys(d) {
       arc(angle+tape/2,quarter-tape,0xcd491e);
       d.add(keeper(angle,local,s),white,'powder');
     }
-    // Three strands, a groove every 27.5 mm and five samples per groove.
+    // Three strands, a groove every 27.5 mm and six to seven samples per groove.
     // Darken the short length trapped against each folded keeper.
     const line=new THREE.Color(0xd0c3a9);
     for(const points of grabline()) laidRope(d,points.map(local),.005,
       (c,t,u)=>c.copy(line).multiplyScalar(.69+.31*THREE.MathUtils.smoothstep(Math.min(u,1-u),0,.06)),
-      9,182);
+      12,240,.00057);
     // Open 4 mm bracket. The top of the shelf meets the inner edge at
     // 1.513 m. Leave room for a hand to lift the buoy over the return.
     d.box(out(.254),1.44,z,.008,.215,.097,steel,'metal',.002);

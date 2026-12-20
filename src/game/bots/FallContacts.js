@@ -8,7 +8,9 @@ const local = new Vector3(), closest = new Vector3(), normal = new Vector3();
 function snapshotBox(center, rotation, shape) {
   const half = new Vector3().copy(shape.halfExtents);
   const bounds = new Box3(half.clone().negate(), half.clone());
-  bounds.applyMatrix4(new Matrix4().makeRotationFromQuaternion(rotation).setPosition(center));
+  // Rapier translations are plain vectors. Matrix4.setPosition expects
+  // either a THREE.Vector3 or three numbers.
+  bounds.applyMatrix4(new Matrix4().makeRotationFromQuaternion(rotation).setPosition(center.x, center.y, center.z));
   return { bounds, center, half, rotation, inverse: rotation.clone().invert() };
 }
 
@@ -89,24 +91,73 @@ function rampDistance(ramp, pos, reach) {
   return length;
 }
 
+function closeEnough({min, max}, p, r) {
+  return p.y >= min.y-r && p.y <= max.y+r && p.x >= min.x-r && p.x <= max.x+r && p.z >= min.z-r && p.z <= max.z+r;
+}
+
+function railDistance(rail, pos, reach) {
+  // A rolled corner is a short chain of capsules. Push from its closest
+  // axis exactly once, even where two spans meet on the inside of a bend.
+  let best = Infinity;
+  for (const s of rail.segments) {
+    const x = pos.x-s.a.x, y = pos.y-s.a.y, z = pos.z-s.a.z;
+    const d = s.axis;
+    const t = Math.max(0,Math.min(1,(x*d.x+y*d.y+z*d.z)*s.scale));
+    const dx = x-t*d.x, dy = y-t*d.y, dz = z-t*d.z;
+    const distance = dx*dx+dy*dy+dz*dz;
+    if (distance < best) {
+      best = distance;
+      if (best > 1e-16) normal.set(dx,dy,dz);
+      else {
+        // Pick a deterministic perpendicular for a point on the axis.
+        normal.set(0,1,0);
+        if (d.y*d.y*s.scale > .99) normal.set(1,0,0);
+        normal.addScaledVector(d,-normal.dot(d)*s.scale);
+      }
+    }
+  }
+  const span = reach + rail.radius;
+  if (best > span*span) return Infinity;
+  normal.normalize();
+  return Math.sqrt(best) - rail.radius;
+}
+
 /** Take one read-only snapshot per fall. Solver iterations never call Rapier. */
 export class FallContacts {
   constructor(physics, origin) {
     this.solids = [];
+    this.rails = [];
     const world = physics?.world;
     if (!world?.collidersWithAabbIntersectingAabb) {
       this.floor = origin.y;
       return;
     }
     const center = new Vector3(origin.x, origin.y - 3.5, origin.z);
-    world.collidersWithAabbIntersectingAabb(center, new Vector3(4, 6.5, 4), c => {
+    const half = new Vector3(4, 6.5, 4);
+    world.collidersWithAabbIntersectingAabb(center, half, c => {
       if (!(c.collisionGroups() >>> 16 & G.WORLD) || c.isSensor() || !c.isEnabled()) return true;
       const body = c.parent();
       if (body && !body.isFixed()) return true;
+      // The triangles of separate rails do not bound one convex
+      // solid. Reuse their short spans and leave shot geometry intact.
+      const rails = physics.dataOf?.(c)?.fallRails;
+      if (rails) {
+        for (const group of rails) {
+          const { min, max } = group.bounds;
+          if (max.x >= center.x - half.x && min.x <= center.x + half.x &&
+              max.z >= center.z - half.z && min.z <= center.z + half.z &&
+              max.y >= center.y - half.y && min.y <= center.y + half.y) this.rails.push(group);
+        }
+        return true;
+      }
       const shape = c.shape;
-      if (shape.type !== ShapeType.Cuboid && shape.type !== ShapeType.TriMesh) return true;
+      const hull = shape.type === ShapeType.ConvexPolyhedron;
+      if (shape.type !== ShapeType.Cuboid && shape.type !== ShapeType.TriMesh && !hull) return true;
       const p = c.translation(), q = new Quaternion().copy(c.rotation()).normalize();
-      this.solids.push(shape.type === ShapeType.Cuboid ? snapshotBox(p, q, shape) : snapshotRamp(p, q, shape));
+      // The input point cloud has no indices. Query the constructed
+      // hull for its reduced vertex list and matching face indices.
+      const geometry = hull ? { vertices: c.vertices(), indices: c.indices() } : shape;
+      this.solids.push(shape.type === ShapeType.Cuboid ? snapshotBox(p, q, shape) : snapshotRamp(p, q, geometry));
       return true;
     });
   }
@@ -120,14 +171,25 @@ export class FallContacts {
     let supported = false;
     const reach = radius + REST;
     for (let i = 0; i < this.solids.length; i++) {
-      const solid = this.solids[i], { min, max } = solid.bounds;
-      if (pos.y < min.y - reach || pos.y > max.y + reach ||
-          pos.x < min.x - reach || pos.x > max.x + reach ||
-          pos.z < min.z - reach || pos.z > max.z + reach) continue;
+      const solid = this.solids[i];
+      if (!closeEnough(solid.bounds, pos, reach)) continue;
       const d = solid.faces ? rampDistance(solid, pos, reach) : boxDistance(solid, pos);
       if (d > reach) continue;
       if (d < radius) pos.addScaledVector(normal, radius - d);
       if (normal.y > 0.5) supported = true;
+    }
+    // First keep the body clear of the main stair and guard, then
+    // resolve projecting grips. A nearby batch can span an entire deck.
+    for (let i = 0; i < this.rails.length; i++) {
+      const group = this.rails[i];
+      if (!closeEnough(group.bounds, pos, reach)) continue;
+      for (const rail of group.rails) {
+        if (!closeEnough(rail.bounds, pos, reach)) continue;
+        const d = railDistance(rail, pos, reach);
+        if (d > reach) continue;
+        if (d < radius) pos.addScaledVector(normal, radius - d);
+        if (normal.y > 0.5) supported = true;
+      }
     }
     return supported;
   }

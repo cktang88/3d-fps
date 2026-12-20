@@ -291,7 +291,8 @@ export function buildBulkheads(l, { sign, trim, teal, red, hot, ice, gold }) {
     fork(2.19*s,13.89,12.86*s,10.7,13.6,4.25,red,-1);
     trunk(5.525*s,-7.38,6.36,1,teal);
     trunk(4.117*s,7.3,7.891,-1,red);
-    trunk(22.535*s,-8.26,5.021,-1,teal);
+    // Leave enough bare concrete for the foot of the stair rail.
+    trunk(22.705*s,-8.26,4.681,-1,teal);
 
     // The low pipeway turns outboard around the boiler-side cabinets.
     box('concreteDirty',21.97*s,2.125,12.226,2.54,4.25,2.748);

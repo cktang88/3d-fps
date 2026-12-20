@@ -1,3 +1,4 @@
+import { PAVING_WIDTH } from '../Paving.js';
 import { bulletin, junctionCallingAt, nightLine, salesHours, stops, tramFares } from './TidewayService.js';
 import * as THREE from 'three';
 import { markGlass } from '../GlassBreak.js';
@@ -1103,10 +1104,11 @@ function streetAtlas() {
   });
   // Kitchen printer. Keep these two jobs on the same stock and on
   // the printed atlas. The smaller order needs less roll below the cut.
-  for (const [id, x, height, time, items] of [
+  const takeaway = [
     [47, 1224, 210, '20:09', ['1 Doner wrap', '  No tomato', '1 Chips', '1 Canned drink']],
     [48, 1380, 150, '20:11', ['1 Falafel box', '  Sauce apart']],
-  ]) cell('docket' + id, x, 1160, 144, height, (w, h) => {
+  ];
+  for (const [id, x, height, time, items] of takeaway) cell('docket' + id, x, 1160, 144, height, (w, h) => {
     const ink = '#373631';
     rect(0, 0, w, h, '#e9e7dc');
     text('#' + id, 12, 26, 16, ink, 'left', 'bold', 'monospace');
@@ -1115,6 +1117,24 @@ function streetAtlas() {
     rect(12, 62, w - 24, 1, ink);
     items.forEach((name, i) => text(name, 12, 83 + 22 * i, 10, ink, 'left', 'normal', 'monospace'));
     rect(12, h - 24, w - 24, 1, ink);
+  });
+  // The clerk sees the same pending orders as the cook. No payment
+  // in progress, so the separate customer pad stays on Ready.
+  cell('grillSale', 1544, 1504, 232, 148, (w, h) => {
+    rect(0, 0, w, h, '#15212b');
+    text('Takeaway', 10, 15, 12, '#dde9ec', 'left');
+    pill(w - 91, 5, 84, 20, 4, '#23695e');
+    text('+ New order', w - 49, 15, 10, '#f4fcfb');
+    takeaway.forEach(([id, , , time, items], i) => {
+      const x = 6 + i * 113;
+      rect(x, 32, 107, 110, '#dce6ea');
+      rect(x, 32, 107, 23, '#375569');
+      text('#' + id, x + 7, 44, 12, '#fcfdfd', 'left');
+      text(time, x + 100, 44, 10, '#d7e2e9', 'right');
+      items.forEach((name, j) => text(name, x + 7, 65 + 14 * j, 10, '#1c2e39', 'left', 'normal'));
+      pill(x + 5, 119, 97, 18, 3, '#bdd1d9');
+      text('Collect', x + 54, 128, 10, '#213843');
+    });
   });
   // Time remaining or the price to start a cycle, on the 177 mm readouts.
   for (const [i, digits, unit] of [[0, '4.00', '£'], [1, '1.00', '£'], [2, '18', 'min'], [3, '06', 'min']])
@@ -1945,7 +1965,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
 
   // ---- Footway and kerb ----
   const width = STREET.x1 - STREET.x0;
-  level.box(footway, 0, FOOT / 2, (KERB + FACE) / 2, width, FOOT, FACE - KERB, { uv: 1.2, map: false });
+  level.box(footway, 0, FOOT / 2, (KERB + FACE) / 2, width, FOOT, FACE - KERB, { uv: PAVING_WIDTH, map: false });
   {
     // The raised footway at the boarding kerb: a height field over the level
     // stretch and its falls. Players and bots walk on it; the kerb face in
@@ -1975,7 +1995,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const solidGeo = mergeGeometries([top.toNonIndexed(), front]);
     level.game.physics.addTrimesh(new THREE.Mesh(solidGeo), { surface: 'concrete' });
     level.navGeos.push(solidGeo);
-    level.mesh(footway, top, { worldUV: 1.2, cast: false });
+    level.mesh(footway, top, { worldUV: PAVING_WIDTH, cast: false });
   }
 
   // ---- Building row ----
@@ -3480,7 +3500,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const pans = [
       [0xb17616, 0xffda5b, 6, 7], [0x3e391d, 0xa4a260, 5, 6],
       [0x611138, 0xc07489, 6, 7], [0x305d22, 0xd4dc8b, 5, 6],
-      [0x821302, 0xff9148, 4, 5], [0x235815, 0xb0df6f, 5, 6],
+      [0x780708, 0xe02d13, 4, 5], [0x235815, 0xb0df6f, 5, 6],
     ];
     pans.forEach(([dark, light, cols, rows], i) => {
       const x = center + (i - 2.5) * 0.276, low = new THREE.Color(dark), high = new THREE.Color(light);
@@ -3495,27 +3515,56 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const cuts = [], vertices = [], colours = [], index = [];
       const face = (p, ...t) => cuts.push({ p, c: t.map(tone), n: [0, 1, 0] });
       for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-        const u = grain ? (random() - 0.5) * 0.211 : ((col + random() * 0.6 + 0.2) / cols - 0.5) * 0.194;
-        const v = grain ? (random() - 0.5) * 0.27 : ((row + random() * 0.6 + 0.2) / rows - 0.5) * 0.25;
+        const u = grain ? (random() - 0.5) * 0.211 : ((col + random() * 0.6 + 0.2) / cols - 0.5) * (i === 4 ? 0.21 : 0.194);
+        const v = grain ? (random() - 0.5) * 0.27 : ((row + random() * 0.6 + 0.2) / rows - 0.5) * (i === 4 ? 0.26 : 0.25);
         const y = height(u, v), a = random() * 2 * PI, c = cos(a), s = sin(a);
         const at = (r, t, h) => [u + c * r - s * t, y + h, v + s * r + c * t];
         if (i === 4 || i === 5) {
-          // Keep a smooth arc along a tomato wedge or a curled leaf.
-          // The cut face turns into its skin, the leaf into an uneven
-          // edge with a paler vein. Both ends go down into the filling.
-          const tomato = i === 4, l = 0.021 + random() * 0.011, w = 0.013 + random() * 0.006;
+          const l = 0.021 + random() * 0.011, w = 0.013 + random() * 0.006;
           const crest = 0.013 + random() * 0.015, tilt = (random() - 0.5) * 0.015;
           const phase = 2 * PI * random(), shade = 0.65 + random() * 0.35;
+          if (i === 4) {
+            // Each wedge has a straight core between two flat cuts
+            // and a curved skin. Some pieces land skin side up.
+            const skinUp = phase < 1.5, beta = skinUp ? 1.56 + 0.5 * phase : 0.03 + 0.5 * cos(phase);
+            const core = skinUp ? -0.011 : crest * 0.47 - 0.006 * sin(beta);
+            const pulp = new THREE.Color(0xf2a980), seedColour = new THREE.Color(0xd18445);
+            // Each strip has its own edge normals. At each end the
+            // cross section narrows to a point on the core.
+            const strip = section => {
+              for (let r = 0; r <= 6; r++) {
+                const a = PI * r / 6, arc = sin(a), dx = -cos(a);
+                for (let t = 0; t < section.length; t++) {
+                  const [radius, angle, body, rib = body] = section[t];
+                  const d = radius * w * 2.15 * arc, tint = r === 2 || r === 4 ? rib : body;
+                  const h = core + dx * tilt + d * sin(beta - angle);
+                  vertices.push(...at((l + 0.003) * dx, d * cos(beta - angle) - w * 0.67, max(1.021 - y, h)));
+                  const colour = tint.isColor ? tint.clone() : low.clone().lerp(high, tint);
+                  colours.push(...colour.multiplyScalar(shade * (0.47 + arc * 0.53)).toArray());
+                  if (!r || !t) continue;
+                  const j = vertices.length / 3 - 1, prev = j - section.length;
+                  if (r > 1) index.push(prev - 1, prev, j);
+                  if (r < 6) index.push(prev - 1, j, j - 1);
+                }
+              }
+            };
+            // Pale pith and seed chamber, then the peel and underside.
+            strip([[0, 0, pulp], [0.2, 0, 0.87, pulp], [0.34, 0, 0.28, seedColour],
+              [0.58, 0, 0.19], [0.8, 0, 0.96], [1, 0, 0.68]]);
+            strip([[1, 0, 0.75], [1, 0.42, 0.75], [1, 0.84, 0.56], [1, 1.26, 0.44]]);
+            strip([[1, 1.26, 0.49], [0, 1.26, 0.75]]);
+            continue;
+          }
+          // Curled leaf with an uneven edge and a paler vein.
           for (let r = 0; r <= 4; r++) {
             const a = PI * (0.04 + 0.92 * r / 4), arc = sin(a);
             for (let t = 0; t <= 3; t++) {
               const k = t * 2 / 3 - 1, end = t === 0 || t === 3;
               const curl = sin(phase + a * 3 + k) * 0.005, progress = -cos(a);
-              const span = tomato ? w * arc : w * (0.5 + arc * 0.5) + curl;
-              const dy = tomato ? (end ? -0.014 : 0) : (end ? curl * 1.3 : -0.004);
+              const span = w * (0.5 + arc * 0.5) + curl;
+              const dy = end ? curl * 1.3 : -0.004;
               const h = (crest + k * tilt + dy + 0.009) * arc - 0.012;
-              const color = tomato ? (end ? 0.15 : t === 1 ? 0.52 : 0.79 + 0.18 * sin(a * 5))
-                : 0.08 + random() * 0.47 + (end ? 0 : 0.28);
+              const color = 0.08 + random() * 0.47 + (end ? 0 : 0.28);
               vertices.push(...at(l * progress, k * span, h));
               colours.push(...tone(color * shade * (0.35 + arc * 0.65)));
               if (r && t) {
@@ -3559,11 +3608,12 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       // The tips sit in the filling. Angle the handles towards the
       // cook and stagger their ends across the row.
       const side = i % 2 ? -1 : 1;
-      const reach = [0.178, 0.194, 0.192, 0.207, 0.174, 0.203][i];
-      // Rest two pairs on the rear roll. At 166 mm from the jaws
-      // the shaft centre sits one radius (5 mm) above the lip.
-      const rise = i === 3 || i === 5 ? 0.028 * (reach + 0.015) / 0.166 : i === 4 ? 0.133 : 0.152;
-      const handle = [x - side * (0.034 + random() * 0.081), 1.036 + rise, z - reach];
+      const reach = [0.178, 0.194, 0.223, 0.207, 0.184, 0.203][i];
+      // At z - 151 mm, the shaft centre sits one radius (8 mm for
+      // a spoon, 5 mm for a tong) above the rear roll.
+      const y = i < 2 ? 1.055 + 0.012 * (reach - 0.008) / 0.143
+        : 1.036 + 0.028 * (reach + 0.015) / 0.166;
+      const handle = [x - side * (0.034 + random() * 0.081), y, z - reach];
       if (i < 2) {
         W.rod([x, 1.055, z - 0.008], handle, 0.008, 0x2c2524, 'laminate', 6);
         W.turn(prof([0.013, 0], [0.035, 0.022], [0.031, 0.022], [0.013, 0.003]),
@@ -3838,7 +3888,19 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(till, 0.876, z - 0.308, 0.414, 0.112, 0.016, ink, 'metal');
     W.box(till, 1.03, z - 0.038, 0.182, 0.02, 0.136, ink, 'laminate');
     W.rod([till, 1.04, z - 0.038], [till, 1.225, z - 0.038], 0.021, ink, 'metal', 8);
-    W.box(till, 1.225, z - 0.074, 0.31, 0.21, 0.042, ink, 'laminate', 0.005, 0, 0.21);
+    const monitor = g => g.rotateX(0.21).translate(till, 1.225, z - 0.074);
+    W.box(till, 1.225, z - 0.074, 0.31, 0.21, 0.042, 0x394147, 'laminate', 0.005, 0, 0.21);
+    lit.shape('grillSale', monitor(new THREE.PlaneGeometry(0.282, 0.181).rotateY(PI)
+      .translate(0, 0, -0.022)).applyMatrix4(W.m), undefined, 0.38);
+    // The tilt plate meets the post. A service loop from the underside
+    // returns into a grommet in the base, away from the card reader.
+    W.add(monitor(new THREE.BoxGeometry(0.074, 0.061, 0.014).translate(0, -0.008, 0.027)), 0x293035, 'metal');
+    for (let i = 0; i < 3; i++)
+      W.add(monitor(new THREE.BoxGeometry(0.106, 0.003, 0.003)
+        .translate(0, 0.047 + i * 0.009, 0.021)), 0x0c1012, 'laminate');
+    W.rod([till + 0.066, 1.039, z - 0.004], [till + 0.066, 1.043, z - 0.004], 0.011, ink, 'rubber', 8);
+    W.pipe([[till + 0.057, 1.129, z - 0.084], [till + 0.057, 1.085, z - 0.08],
+      [till + 0.064, 1.067, z - 0.015], [till + 0.066, 1.041, z - 0.004]], 0.003, 0x101619, 'rubber', 5, 7);
     paymentPad(W, till - 0.186, z + 0.205);
     // The clerk can tear off the receipt without reaching across the
     // reader. Keep a clear landing between the napkins and glass guard.
@@ -3846,9 +3908,6 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(printer, 1.077, z - 0.124, 0.127, 0.114, 0.127, 0x343a40, 'powder', 0.006);
     W.box(printer, 1.136, z - 0.104, 0.095, 0.004, 0.014, ink, 'rubber');
     W.box(printer, 1.149, z - 0.107, 0.079, 0.024, 0.001, 0xe2e3d9, 'laminate', 0, 0, -0.19);
-    for (let i = 0; i < 3; i++)
-      W.box(till, 1.237 + i * 0.009, z - 0.049 + i * 0.0019,
-        0.106, 0.003, 0.004, 0x0c1012, 'laminate', 0, 0, 0.21);
     const napkins = till - 0.581;
     W.box(napkins, 1.087, z + 0.138, 0.146, 0.134, 0.107, steel, 'stainless', 0.007);
     W.box(napkins, 1.093, z + 0.193, 0.112, 0.048, 0.003, ink, 'rubber');

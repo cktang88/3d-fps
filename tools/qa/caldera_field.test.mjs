@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Box3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector2, Vector3 } from 'three';
 import { canvasDocument, loadMap } from './depot_fixture.mjs';
 import { G, groups } from '../../src/core/Physics.js';
-import { MOVE } from '../../src/game/Player.js';
+import { MOVE, Player } from '../../src/game/Player.js';
 import { DetailLayer } from '../../src/world/DetailLayer.js';
 import { Level } from '../../src/world/Level.js';
 import { GlassBreak } from '../../src/world/GlassBreak.js';
@@ -418,8 +418,8 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
   await t.test('Gallery steps use separate cuts of painted steel above the collision ramp',()=>{
     const cuts=new Set(),rows=new Map(sides.map(s=>[s,new Set()]));
     for(const {arguments:[mat,,,,w,,d],result} of structure.mock.calls) {
-      if(w!==3.4 || Math.abs(d-8/18)>.0001) continue;
-      assert.equal(mat,'metalPainted');
+      if(w!==3.4 || Math.abs(d-.28)>.0001) continue;
+      assert.equal(mat,'calderaTread');
       const {position:p,uv,normal:n}=result.attributes;
       const top=Math.max(...Array.from({length:p.count},(_,i)=>p.getY(i)));
       const corner=Array.from({length:p.count},(_,i)=>i).find(i=>Math.abs(n.getX(i))>.99 &&
@@ -429,23 +429,98 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
       cuts.add([phase(uv.getX(corner)),phase(uv.getY(corner))].join(','));
       rows.get(Math.sign(p.getX(corner))).add(phase(uv.getY(corner)));
     }
-    assert.equal(cuts.size,36,'Repeated patch at the top of a riser');
-    for(const row of rows.values()) assert.equal(row.size,18,'Riser wear repeats a row within a flight');
+    assert.equal(cuts.size,40,'Repeated patch at the top of a riser');
+    for(const row of rows.values()) assert.equal(row.size,20,'Riser wear repeats a row within a flight');
   });
-  await t.test('Gallery fall protection uses continuous round tubes on the stairs and landing',()=>{
-    const rails=tubes.mock.calls.filter(({arguments:[mat]})=>mat.name==='safetyRail');
-    for(const s of sides) for(const z of [-8.3,-11.7]) {
-      for(const [y,diameter] of [[.46,.0337],[1.02,.0424]]) {
-        const at=(x0,y0,x1,y1)=>rails.some(({arguments:[,a,b,r]})=>
-          a.distanceTo(new Vector3(s*x0,y0,z))<.001 && b.distanceTo(new Vector3(s*x1,y1,z))<.001 &&
-          Math.abs(2*r-diameter)<.0001);
-        assert(at(20,y,12,y+3.6),'Rail climbs stair');
-        assert(at(0,y+3.6,12,y+3.6),'Landing returns to same joint');
+  await t.test('Two ten-riser flights per approach with clear headroom above the noses',()=>{
+    const stairs=game.level.footSurfaces.filter(q=>q.width===3.4 && q.z===-10);
+    assert.equal(stairs.length,4);
+    assert.equal(game.materials.surface(game.materials.get('calderaTread')),'metal');
+    const up=new Vector3(0,1,0);
+    for(const s of sides) for(const [x,h] of [[20,0],[14.8,1.8]]) {
+      const stair=stairs.find(q=>Math.abs(q.x-s*x)<.001);
+      assert(stair && stair.y===h && stair.dx===-s);
+      assert.equal(stair.steps,10);
+      assert(Math.abs(stair.run/stair.steps-.28)<.0001);
+      assert(Math.abs(stair.rise/stair.steps-.18)<.0001);
+      for(const z of [-10.82,-9.21]) {
+        for(let i=0;i<10;i++) {
+          const p=new Vector3(s*(x-i*.28),h+(i+1)*.18+.01,z);
+          assert(!ph.raycast(p,up,2.03,G.WORLD),'Headroom above '+p.toArray());
+        }
+        const floor=ph.raycast(new Vector3(16*s,1.9,z),down,.2,G.WORLD);
+        assert(floor && Math.abs(floor.point.y-1.8)<.001 && floor.normal.y>.999,'Level crossing');
       }
-      const upright=rails.filter(({arguments:[,a,b,r]})=>a.z===z && Math.sign(a.x)===s &&
-        a.x===b.x && b.y-a.y>=1 && r<=.022);
-      assert.equal(upright.length,15,'Uprights at each third tread, then 1.5 m intervals');
     }
+  });
+  await t.test('A shot can pass between grips and strike the actual tubes and posts',()=>{
+    const north=new Vector3(0,0,-1),south=new Vector3(0,0,1);
+    function tube(p,n,z,r) {
+      const h=ph.raycast(p,n,1.2,G.WORLD,undefined,true);
+      assert(h && h.data.surface==='metal' && Math.abs(h.point.z-z+n.z*r)<.001,
+        'Tube at '+[p.x,p.y,z]+' hit '+h?.point.toArray());
+    }
+    for(const s of sides) {
+      for(const [x,h] of [[20,0],[14.8,1.8]]) {
+        for(const u of [.7,1.86]) {
+          const y=h+.18+u*.18/.28;
+          const at=(k,z=-10.83)=>new Vector3(s*(x-u),y+k,z);
+          tube(at(.918),south,-9.97,.0212);
+          tube(at(.918),north,-11.572,.0212);
+          tube(at(.918,-9.17),south,-8.37,.0212);
+          tube(at(.535),north,-11.69,.01685);
+          tube(at(1.053),north,-11.69,.0212);
+          for(const n of [north,south]) {
+            const p=at(.37);
+            assert(ph.raycast(p,n,1.1,G.WORLD)?.data.clip,'Exclude a player');
+            assert(!ph.raycast(p,n,1.1,G.WORLD,undefined,true),'Allow a shot through space');
+          }
+        }
+        const mid=new Vector3(s*(x-1.26),h+1.22,-10.83);
+        tube(mid,north,-11.69,.0212);
+        tube(mid,south,-9.97,.0212);
+      }
+      tube(new Vector3(7*s,4.62,-9.1),south,-8.3,.0212);
+      tube(new Vector3(7*s,4.06,-9.1),south,-8.3,.01685);
+    }
+  });
+  await t.test('Climb and descend in either lane and cross at the break between rails',()=>{
+    const player=game.player=new Player(game);
+    let drift=0;
+    function walk(p,yaw,arrived,hz=60,sprint=false,settle=10) {
+      const z=p.z;
+      player.spawn(p,yaw);
+      for(let i=0;i<4*hz;i++) {
+        const moveY=i<settle?0:1;
+        player.update(1/hz,{moveX:0,moveY,sprint:moveY===1 && sprint});
+        ph.step(1/hz);
+        if(Math.abs(yaw)===Math.PI/2) drift=Math.max(drift,Math.abs(player.position.z-z));
+        if(arrived(player.position)) return;
+      }
+      assert.fail('Blocked at '+player.position.toArray()+' from '+p.toArray());
+    }
+    for(const s of sides) {
+      for(const z of [-10.82,-9.21]) {
+        const up=p=>s*p.x<11.25 && Math.abs(p.y-3.6)<.07;
+        const down=p=>s*p.x>20.75 && Math.abs(p.y)<.07;
+        // Change the phase of the controller's sweep over the diagonal
+        // of the old triangle ramp. An otherwise successful trip from
+        // x=-21 could deflect the player sideways by 228 mm.
+        for(const shift of [-.05,0,.05,.1,.15]) {
+          walk(new Vector3((21+shift)*s,.02,z),s*Math.PI/2,up);
+          walk(new Vector3((11-shift)*s,3.62,z),-s*Math.PI/2,down);
+        }
+        for(const hz of [24,60,120]) for(const sprint of [false,true]) {
+          walk(new Vector3(20.95*s,.03,z),s*Math.PI/2,up,hz,sprint,14);
+          walk(new Vector3(11.05*s,3.63,z),-s*Math.PI/2,down,hz,sprint,14);
+        }
+      }
+      for(const d of sides)
+        walk(new Vector3(16*s,1.82,-10-d*.95),d===1?Math.PI:0,
+          p=>d*(p.z+10)>.95 && Math.abs(p.y-1.8)<.07);
+    }
+    assert(drift<.015,'Threshold or wedge deflected a straight trip by '+drift+' m');
+    t.diagnostic('88 gallery trips, four crossings, max drift '+(1000*drift).toFixed(2)+' mm');
   });
   await t.test('Gallery sockets bear on the stringers with both anchors on the plate',()=>{
     const fittings=[];
@@ -456,7 +531,8 @@ test('Caldera fixtures, glazing and equipment sight lines', async t=>{
         fittings.push({b,c,size:b.getSize(new Vector3())});
       }
     }
-    for(const z of [-8.3,-11.7]) for(let x=-11.25;x<12;x+=1.5) {
+    const z=-8.3;
+    for(let x=-11.25;x<12;x+=1.5) {
       const at=(y,dz=0)=>fittings.find(({c})=>c.distanceTo(new Vector3(x,y,z+dz))<.001);
       const foot=at(3.623), socket=at(3.667), tee=at(4.62), stem=at(4.59);
       assert(foot && socket && tee && stem,'Missing joint at '+[x,z]);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { signMaterial, signPanel } from './Signage.js';
 import { calderaPrint, drumPanel } from './CalderaPrint.js';
 import { service, servicePanel, localControl, disconnect, voltageLabel } from './CalderaService.js';
+import { galleryAccess } from './CalderaAccess.js';
 import { plantFinishes } from './CalderaStation.js';
 import { dressGenerators } from './CalderaDetail.js';
 import { fanBank } from '../FanBank.js';
@@ -311,15 +312,7 @@ export function build(l) {
   // North gallery is a loop over the cold-run connections.
   box('metalPainted',0,3.39,-10,24,0.42,3.4);
   for (const s of SIDES) {
-    // The inclined wall terminates at the landing. A plain steel
-    // shutter covers the exposed edge without trapping controls behind it.
-    trim(steel,s*11.97,1.52,-10,0.16,2.87,3.27);
-    for(const a of SIDES) {
-      const z=-10+1.78*a;
-      beam(gold,v(s*12,3.28,z),v(s*19.24,0.05,z),0.103,0.115,detail);
-      trim(steel,s*13.33,0.98,z,2.48,1.89,0.15);
-      for (let j=0;j<9;j++) trim(dark,s*13.33,.39+j*.14,z,1.98,.021,.22);
-    }
+    galleryAccess(l,s,yellow);
     for(const a of SIDES) {
       const x=16*a, z=13.52*s;
       trim(steel,x,2.05,z,3.54,3.55,0.23);
@@ -337,40 +330,6 @@ export function build(l) {
         stripe('paint',x+1.42*k,12.004*s,.56,.051);
       }
       trim(dark,x,5.99,z,5.46,0.48,0.44);
-    }
-    l.stairs('metalPainted',20*s,-10,-s*P/2,3.4,3.6,8);
-    // Fold a bare steel nosing over each painted tread. Stop short of
-    // the post welds and follow the visual steps above the ramp.
-    const {steps,rise,run} = l.footSurfaces.at(-1);
-    for(let i=0;i<steps;i++) {
-      const x=s*(20-i*run/steps), top=(i+1)*rise/steps;
-      trim(steel,x-s*.023,top+.001,-10,.054,.006,3.27);
-      trim(steel,x+s*.002,top-.01,-10,.004,.016,3.27);
-    }
-    for (const z of [-8.3,-11.7]) {
-      // Welded tube with a smaller knee rail. Continue both bars from
-      // the stair up to the deck on the same line as their colliders.
-      const grip=.0212, middle=.01685, pitch=Math.atan2(3.6,8);
-      const tilt = new THREE.Quaternion().setFromAxisAngle(v(0,0,1), -s*pitch);
-      for (const [y,r] of [[.46,middle],[1.02,grip]]) {
-        cyl(yellow,v(s*20,y,z),v(s*12,y+3.6,z),r,10,detail);
-        l.game.physics.addStaticBox(v(16*s,1.8+y,z),v(Math.hypot(4,1.8),r,r),tilt,{surface:'metal'});
-        box(gold,s*6,y+3.6,z,12,2*r,2*r,{ ...high, render:false });
-        cyl(yellow,v(0,y+3.6,z),v(s*12,y+3.6,z),r,10,detail);
-      }
-      for(let i=0;i<=6;i++) {
-        const x=s*(20-i*8/6), deck=i*.6;
-        // Six equal bays. Every third tread seats a post.
-        cyl(yellow,v(x,deck,z),v(x,deck+1.022,z),grip,8,detail);
-        trim(steel,x,deck+.011,z,.127,.022,.091);
-      }
-      trim(steel,s*6.025,3.538,z,12.05,.137,.065);
-      for (let x=.75;x<12;x+=1.5) {
-        cyl(yellow,v(x*s,3.59,z),v(x*s,4.62,z),grip,8,detail);
-        // Weld a seat across the beam for the two flange anchors.
-        trim(steel,x*s,3.612,z,.085,.012,.155);
-      }
-      trim('lightCool',6*s,3.163,z,1.213,.038,.095);
     }
     box('metalPainted',s*3,4.69,-10-0.67*s,2,2.18,1.72);
     trim(steel,s*3,5.793,-10-0.67*s,2.057,.043,1.79);

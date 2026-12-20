@@ -157,10 +157,12 @@ export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric
     window(centers[0], 4.98, -24.5, 0, false, side < 0 ? 0 : 1);
     window(centers[2], 4.98, -24.5, 0, false, side < 0 ? 1 : 0);
     if (side < 0) window(-17, 2.16, -27.6, -back / 2, false, 1);
-    // Low stone returns run alongside the rising treads.
-    block('brick', 13.5 * side, 16.68 * side, -19.5, -17.5, 3.72);
-    box('limestone', 15.09 * side, 3.81, -18.5, 3.18, .18, 2.15, trim);
-    mosaic(side * 13.5, 3.22, -19.515, 6.93, .196, back);
+    // Return the west cheek all the way to the bath house. Stop the
+    // glazed course 50 mm inside each outside corner.
+    const end = side < 0 ? 17.3 : 16.68;
+    block('brick', 13.5 * side, end * side, -19.5, -17.5, 3.72);
+    box('limestone', (13.5 + end) * side / 2, 3.81, -18.5, end - 13.5, .18, 2.15, trim);
+    mosaic((10.02 + end) * side / 2, 3.22, -19.515, end - 10.12, .196, back);
   }
   row('rose', -13.5, -8.4, -19.5, -8.08, 7.2, 1);
   row('plasterWhite', -8.4, -2.6, -19.5, -8.08, 8.65, 1);
@@ -233,7 +235,7 @@ export function oldTown(level, ornaments, { arch, box, ceramic, entrance, fabric
   // around the corner of the former reservoir keeper's flat.
   row('plaster', -24.5, -17.3, -21.42, -17.5, 7.8, -1);
   window(-22.56, 2.39, -21.42, back, false, 0);
-  window(-17.3, 2.17, -19.96, back / 2, false, 1);
+  window(-17.3, 2.17, -20.39, back / 2, false, 1);
   row('ochre', 17, 20.73, -31, -22.72, 8.23, 1);
   shop(18.865, -22.72, 3.66, 1, 0, 5);
   window(20.73, 2.26, -25.2, back / 2, false, 2);

@@ -21,13 +21,13 @@ import scaleViews from './scale_views.json' with { type: 'json' };
 // Authored waypoints [x, z, elevation] give each route an identity. Every
 // connecting line on the plan comes from the live Detour pathfinder.
 const maps = {
-  caldera: { halfWidth: 42, halfDepth: 36, crossover: [[0, -21], [-9, -14], [0, -7.86], [0, 0], [10, 7.85], [0, 14], [0, 20]], lanes: [
+  caldera: { halfWidth: 42, halfDepth: 36, landings: [[-16,1.8,-10],[16,1.8,-10]], crossover: [[0, -21], [-9, -14], [0, -7.86], [0, 0], [10, 7.85], [0, 14], [0, 20]], lanes: [
     ['Cold Run', [-23, -21], [-16, -23], [0, -21], [16, -33], [23, -21]],
     ['High gallery', [-21, -10], [0, -10, 3.6], [21, -10]],
     ['Turbine hall', [-18, 0], [0, 0], [18, 0]],
     ['Boiler tunnel', [-25, 20], [-17, 29], [0, 20], [3.1, 20], [21, 20]],
   ] },
-  saffron: { halfWidth: 42, halfDepth: 31, crossover: [[0, -22, 2.8], [0, -13.1], [0, 0], [0, 21]], lanes: [
+  saffron: { halfWidth: 42, halfDepth: 31, landings: [[-12,2.8*12/17,-22],[12,2.8*12/17,-22]], crossover: [[0, -22, 2.8], [0, -13.1], [0, 0], [0, 21]], lanes: [
     ['Cistern walk', [-21, -23.6], [-3.4, -22, 2.8], [0, -22, 2.8], [22, -21]],
     ['Fountain court', [-21, 2.4], [0, 0], [21, -2.4]],
     ['Silk souk', [-19, 21], [0, 21], [2.6, 21], [19, 21]],
@@ -38,7 +38,7 @@ const maps = {
     ['Concourse', [-20, 5.9], [-11.7, -3.05], [0, 0], [11.7, 3.05], [20, -5.9]],
     ['Tram lane', [-23, 21], [-18, 24.2], [-5, 24.2], [0, 18], [10, 18], [23, 18]],
   ] },
-  orchard: { halfWidth: 33, halfDepth: 32, crossover: [[0, -13, 3], [0, 0], [-10.75, 6.5], [-10.75, 9.5], [0, 15]],
+  orchard: { halfWidth: 33, halfDepth: 32, landings: [[-14.5,1.5,-13],[14.5,1.5,-13]], crossover: [[0, -13, 3], [0, 0], [-10.75, 6.5], [-10.75, 9.5], [0, 15]],
     circuits: [
       ['Outer estate', 173, [-21, -13], [0, -13, 3], [21, -13], [21.5, 0], [21.5, 12],
         [19, 17], [17, 24.5], [12, 28], [7, 25], [6.85, 18.2], [0, 15], [-18, 15], [-21.5, 12], [-21.5, 0]],
@@ -188,6 +188,14 @@ function floorCoverage(t, game, { halfWidth, halfDepth, landings=[] }) {
         const raised = ph.raycast(p.set(i * step, y + 0.5, j * step), down, 0.5, G.WORLD);
         if (!raised || raised.normal.y < 0.8 || raised.point.y - y > LINK_RISE || raised.point.y - y <= 0.04) continue;
         if (standsOver(raised.point)) links.set(i + j * stride, raised.point.y);
+        continue;
+      }
+      // The press head is within 40 mm of the rest on the two
+      // opposite stairs. Check the fixture, then leave it out of the
+      // flood through the 1.5 m floor. The approach still needs a route.
+      if (floor.data?.fixture === 'winepress') {
+        assert.equal(floor.data.surface, 'wood');
+        assert(Math.hypot(p.x-4,p.z-5) <= .832 && Math.abs(floor.point.y-1.46)<.001);
         continue;
       }
       p.y = floor.point.y;

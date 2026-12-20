@@ -1,3 +1,5 @@
+import { PAVING_WIDTH } from '../Paving.js';
+import { cisternFlight, bellFlight } from './SaffronStairs.js';
 import * as THREE from 'three';
 import { plank, soukZ, citrus, exposedStone, eaves, runoff, roofBeams,
   belfry, campanileDoor, fallbackPalm, palmCrown, petals, sconce } from './SaffronMarket.js';
@@ -296,7 +298,7 @@ export function build(level) {
     level.mats.mats[name] = m;
     level.mats.surfaceOf.set(m, level.mats.surface(level.mats.get(parent)));
     const wall = name === 'ochre' || name === 'rose';
-    level.mats.applyUnify(m, { grime: wall?0.91:0.25, wet: wall?0.5:0.16, sat: 1, contact: wall?1:0.7, streaks: wall?1:0.25 });
+    level.mats.applyUnify(m, { site:wall, grime: wall?0.91:0.25, wet: wall?0.5:0.16, sat: 1, contact: wall?1:0.7, streaks: wall?1:0.25 });
     // Apply the softer rind after applyUnify has normalized the shared scan.
     if (name==='olive' || name==='orange' || name==='terracotta') {
       if(name!=='terracotta') m.map=peel;
@@ -612,7 +614,7 @@ export function build(level) {
   box('paving', 0, -0.25, 0, 120, 0.5, 120, { baseGround: true, map: false, render: false });
   function paving(mat, x, z, w, d) {
     const g = new THREE.PlaneGeometry(w, d).rotateX(-PI / 2).translate(x, 0, z);
-    level.mesh(mat, g, { worldUV: mat === 'paving' ? 2.8 : 2, cast: false });
+    level.mesh(mat, g, { worldUV: mat === 'paving' ? PAVING_WIDTH : 2, cast: false });
   }
   function border(mat, w, d, innerW, innerD) {
     for (const s of sides) {
@@ -808,7 +810,7 @@ export function build(level) {
   deco('celadon', 0, 3.46, -24.28, 20.06, 0.21, 0.47);
   deco('limestone', 0, 3.69, -24.28, 20.09, 0.09, 0.51);
   for (const s of sides) {
-    level.stairs('limestone', s * 17, -22, -s * PI / 2, 5, 2.8, 7, 0, { name: 'Cistern' });
+    cisternFlight(ornaments,s);
     box('plaster', 6 * s, 3.27, -19.72, 8, 0.94, 0.42);
     deco('terracotta', 6 * s, 3.74, -19.72, 8.09, 0.11, 0.49);
     box('plaster', 5 * s, 3.26, -24.28, 10, 0.92, 0.42);
@@ -847,7 +849,7 @@ export function build(level) {
   fabric('shade', 1, 0, 7.06, -22, 5.3, 2.69, 0, -PI / 2);
   plank(level,0,6.836,-22,.132,.105,1.224);
   lantern(0,5.87,-22,.967,false);
-  level.stairs('limestone', 0, -13.86, PI, 3.65, 2.8, 5.64, 0, { name: 'Bell stair' });
+  bellFlight(ornaments);
   cisternTap(ornaments,print);
   // Two weaving halls meet across an offset palm court.
   for (const s of sides) {
@@ -1089,10 +1091,6 @@ export function build(level) {
       ornaments.box(-29.848,2.68,-4.69,.024,.18,.40,0xc1ae92,'stone');
       print('Vicolo',-29.834,2.68,-4.69,.392,.172,yaw);
     }
-    for (let i=0;i<14;i++) {
-      const z=-13.86-(i+0.5)*5.64/14;
-      deco('terracotta', 1.73*s, (i+1)*0.2+0.005, z, 0.153, 0.014, 0.394);
-    }
     mosaic(s * 5.07, 2.81, -20.32, 9.81, .196, null);
     mosaic(s * 5.07, 2.81, -23.62, 9.81, .196, null);
     mosaic(s * 6, 3.39, -19.968, 7.93, .198, PI);
@@ -1146,15 +1144,6 @@ export function build(level) {
   finish(fitWindow);
   // The gilded lip catches highlights above the overflow.
   water(level,Materials.unify.uTime);
-  for(let i=0;i<14;i++) {
-    const z=-13.86-i*5.64/14, top=(i+1)*0.2;
-    // Dark band across the riser, with worn ceramic insets at both returns.
-    ornaments.box(0,top-0.043,z,3.648,0.056,0.043,0x975337,'stone');
-    for(const side of sides) {
-      ornaments.box(side*1.826,top-0.091,z-0.197,0.041,0.16,0.392,0xc67947,'stone');
-      if(i>=2) mosaic(side*1.834,top-0.316,z-0.197,0.378,0.227,side*PI/2,0.205);
-    }
-  }
   level.mesh('ochre', new THREE.TorusGeometry(0.82, 0.025, 5, 24).rotateX(PI / 2).translate(-2.6, 2.155, -1), trim);
   fountain(ornaments,mosaic);
   towerStair(ornaments,glazing);

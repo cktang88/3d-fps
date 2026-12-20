@@ -365,13 +365,21 @@ Rays through the assembled shelf at x 30.736, 28.990 and 26.584 m
 find the upper face of each bracket and the underside of the shelf
 at y 1.456 m. The guard meets its channel at y 1.026 m. The six cold
 pan lips are at y 1.059 m. All five 11 mm gaps expose the worktop
-at y 1.020 m. The cucumber and lettuce tongs now rest on the rear
-lip, with the tomato and cabbage handles above them. In section at
-z 27.2105 m the two low shafts meet the rolled steel to within
-0.1 mm. Compare their profiles with the
+at y 1.020 m. All six handles lean towards the cook, with their
+working ends in the filling. At z 27.2107 m the two spoons and eight
+arms of the tongs meet the rolled steel to within 0.33 mm. The spoons
+have 8 mm shaft radii and the arms 5 mm. Compare their profiles with the
 [cold service photograph](https://commons.wikimedia.org/wiki/File:Salad_bar.JPG).
-Look along the rim for the round skin of the cucumber, the lighter cut
-face on each tomato and a crease in each folded leaf.
+
+In the [tomato cutting photographs](https://feelgoodfoodie.net/recipe/how-to-cut-a-tomato/)
+the flesh around the seeds is darker than the pith. The core runs
+straight along each wedge. The skin follows the curve of the fruit
+and meets the flat cut at a sharp edge. Look for those three differences
+on the 48–70 mm wedges. Some pieces lie skin side up, as in the
+[second cutting sequence](https://www.acouplecooks.com/how-to-cut-a-tomato/).
+The twenty wedges fit inside the rolled lip. Each one crosses the
+surface of the filling beneath it. In the adjacent trays look for the
+round skin on each slice of cucumber and the folds in the lettuce.
 
 **How the counter works.** Follow one order from the customer keypad.
 The clerk has a receipt printer behind it. The gap between the napkin
@@ -394,6 +402,17 @@ and 82 mm long. Their top 3 mm sit in the metal rail, leaving the
 lower ends free to curl towards the cook. Both use the existing
 paper texture sheet without emission. Expect a few lines of type at
 street distance. Read the order details up close.
+
+The ticket office and newsagent have closed. The grill is still
+working through those orders. As on [Epos Now's restaurant terminals](https://www.eposnow.com/uk/),
+the clerk has a large display and the customer a separate card reader.
+The guest sees the vents and tilt bracket on the back of the till,
+a short lead into the stand and a reader waiting on “Ready”. No charge
+is in progress. The clerk sees the two pending orders and a new-order
+control, consistent with a [takeaway order queue](https://squareup.com/gb/en/point-of-sale/restaurants).
+The 282 × 181 mm display faces the staff aisle. Its contents and the
+kitchen slips share the same data. They show the orders current at
+20:12 and do not update as the match progresses.
 
 Compare the [flat handles on a delivery bag](https://www.biopak.com/uk/bags/paper-bags)
 with the folded tops behind the till. Two bundles of gusseted bags
@@ -596,13 +615,58 @@ A ray through the centre of each printed surface finds a sheet 0.5 mm
 behind it, then the remaining layers at 4.2 mm intervals, ending on the
 tray. Each paper has a curved fold and the top copy curls up at one
 corner. Snack packets have two sides meeting along their crimps. The
-small confectionery tickets measure 87 × 35 mm. The shop's own chiller
+small confectionery tickets measure 67 × 28 mm. The shop's own chiller
 has no advertising header. Its glass doors and narrow light strips keep
 the stocked shelves visible after closing.
 
 These are sightline and construction checks on scenery behind glass. The
 shops remain outside the playable route. The clearances are measurements
 of the model and carry no building-code claim.
+
+### At the news counter after closing
+
+In the native 1920 × 1080 frames from run `1797767955966_maps_tidewayWork1080`,
+look at the old `newsRack` and `newsRegister`. The bars on each front page
+were 4 mm thick at the scale of a newspaper. A security rail crossed
+two headlines. The till, two shelves and the back wall carried the same
+upright sweets. The 26 mm card-reader stem ended short of its casing.
+Both positions passed the standing check in rain at 20:12. These
+frames predate the changes below.
+
+- [x] Compare [WHSmith at St Pancras](https://stpancras-highspeed.com/shop/whsmith/)
+  with the [Imperial College London shop counter](https://www.spacepole.com/knowledge-hub/case-studies/spar-at-imperial-college-london).
+  The station has orderly magazine runs, books on edge and hanging packs.
+  The London checkout has short channels of wrapped bars facing the queue
+  and a clear work surface by the scanner. There are now four channels on
+  the front of the till, partly sold down to nine bars. Three packs hang
+  to their right. Behind the clerk, spare till rolls, bag bundles and
+  closed cupboards replace the second sweet display. Deeper channels on
+  the magazine wall hold a few spare packets of the same flavour.
+- [x] Check the operator and customer sides separately. The
+  [receipt printer](https://www.eposnow.com/uk/store/hardware/pos-printers/)
+  feeds toward the clerk. Books can slide over the
+  [horizontal scanner](https://www.datalogic.com/eng/automatic-data-capture/fixed-retail-scanners/single-plane-scanners-pg-8.html).
+  A cash drawer opens on the staff side. Two short leads enter the
+  counter through grommets. The dark touch screen and offline terminal
+  belong to a closed newsagent. The swivel reader uses an internal cable,
+  as on [SpacePole payment stands](https://www.spacepole.com/products/spacepole-payment).
+  The back plate, pivot and clamp also support the six readers at the
+  café and ticket counters.
+- [x] Check access from the inside of the locked doorway. A 4 mm grid
+  of the model from 38 mm to 1.81 m above the floor admits a 740 mm
+  diameter circle to the staff position, printer and till, and a 660 mm
+  circle behind each stack of newspapers. Those are separate access
+  checks. The shop remains outside the player route.
+- [x] Look through the window at the raised 1,085 mm tray. Each edition
+  now has columns of print, a price and an issue line. Thursday 17
+  December is a fictional issue date. The ferry delay is yesterday's
+  report, independent of the service board. From a 1.67 m eye, only the
+  bottom fold may disappear behind the tray lip. The assembled
+  [shop checks](../../tools/qa/tideway_news.test.mjs) also sample the
+  worktops and all seven reader mounts.
+- [ ] Compare `newsRack` at its original aim with `newsPages` at 60°.
+  Approach the register side at `newsTill` to see the printer lead,
+  then step back to `newsRegister` for the monitor lead and queue.
 
 ## At the window after the scale pass
 
@@ -687,13 +751,40 @@ the original pixels unless a smaller size is specified.
   At (839, 457)–(1590, 860), the service shelf hides part of the hot
   line. The fryer is easier to distinguish by its handles than its face.
 
-For a repeat, look at the same crops for the cut flank of the spit,
-the tucked edges of the short and long orders and the two pairs of tongs
-lying against the rear lip. Check the shelf contact in the pale fridge
-separately. The food and packing changes leave the cabinet untouched.
+### The next inspection at the grill
+
+The three 1920 × 1080 night rain views in
+`1797769878363_maps_tidewayWork1080` had all 69 contact batches installed.
+They used 77 draws at the counter, 80 at the wells and 77 at the hot
+line. These frames predate the final changes to the handles, wedges
+and register.
+
+- [x] In `grillCounter`, inspect the two lengths of docket and folded
+  bags at (700, 195)–(1023, 406). The small print is difficult to read at
+  this range. At (1195, 420)–(1475, 669) the card reader showed “Ready”.
+  The monitor back looked as dark as an unlit screen. The new support,
+  vents and lead help explain which way it faces.
+- [x] In `grillWells`, the cabbage tongs at (716, 378)–(951, 639) and
+  tomato tongs at (1090, 418)–(1396, 660) appeared to stand on their
+  tips. The round pieces in the latter pan looked peach coloured.
+  The median RGB of the 10,342 pixels where red exceeded both other
+  channels by over 20 was (209, 126, 99). This gives a repeatable
+  comparison for the new wedge shapes under the same light.
+- [x] In `grillHot`, the layered cut of the spit and metal tray separate
+  against the heated panel. The serving shelf still obscures part
+  of the fryer from the pavement.
+- [x] Recheck the six handles, register, payment pad and printed slips
+  in the [assembled shop test](../../tools/qa/tideway_takeaway.test.mjs).
+  A local overlap scan found no visible coplanar pairs from 444 player
+  eyes along the frontage. The register uses previously blank space
+  on the street texture sheet. No other printed areas changed.
+- [ ] Repeat the first two native views after the lighting rebuild.
+  Check the pale chiller shelf separately. The latest food changes
+  leave the cabinet untouched.
 
 ```sh
 node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller grillHot --rain --native=1080 --camera=mirrorless
+node --test tools/qa/tideway_takeaway.test.mjs
 ```
 
 ## Route and time
@@ -910,3 +1001,12 @@ node tools/qa/glass_coverage.mjs tideway
 ## Full station pane check after the pier changes
 
 In `1797769738886_glass_glasscov_tideway`, the runner shot, shattered, collapsed and restored all 929 glass panels. Three obsolete meter covers have gone since the 932-panel run. All 33 breakable barriers opened. Unlinked glass barriers fell from one to zero. There were 895 open sight lines and 34 with a solid backing such as a display. Of the 11 body-sized openings, eight allowed passage on foot and five supported a vault, with some overlap. On one side of the quay pane centred at (−2.48, 1.51, −10.19) there was no initial standing position. This build predates the non-breakable laundry guards.
+
+After the quay glazing and waiting-seat corrections,
+`1797773819600_glass_glasscov_tideway` hit, shattered, collapsed and
+restored all 927 breakable panels. All 39 linked barriers opened.
+No glass collider lacked a pane. Of 927 shots, 891 opened a sight
+line and 36 encountered solid backing. Of the ten openings large
+enough to enter, eight supported walking and four a vault, with
+some overlap. The quay crossing at (−0.39, 1.52, −10.19) was among
+them. All ten had an approach, and no openings remained after reset.

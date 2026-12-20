@@ -144,7 +144,10 @@ function door(d, print, x, z, face, number, style, sideWall, glass, cut) {
           box(u,1.526+s*.58,.064,span-.196,.027,.177,paint);
         }
         box(u,1.78,.065,span-.197,.029,.18,paint);
-      } else box(u,(base+top)/2,.092,span-.016,top-base,.048,paint);
+      } else {
+        // House the backing board 3 mm inside the rails at top and bottom.
+        box(u,(base+top)/2,.092,span-.016,top-base-.006,.048,paint);
+      }
       for (const s of sides) box(u+s*(span/2-.042),(base+top)/2,shop ? .068 : .134,.084,top-base,shop ? .184 : .051,paint);
       // Set the rails back 3 mm from the stiles, with a 1.5 mm seam.
       box(u,(base+.255)/2,.13,span-.171,.255-base,.049,paint);

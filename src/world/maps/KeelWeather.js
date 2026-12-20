@@ -345,6 +345,29 @@ const glacier = /* glsl */`
     float pocket = smoothstep(.32,.77,mass.g*.73 + sheet.r*.38);
     float foot = 1.-smoothstep(.0,.07+.29*cuts.g+.15*mass.b,p.y);
     float frost = smoothstep(.323,.853,n.y + .27*mass.r + .12*sheet.g + .57*foot);
+    vec2 cutRelief = vec2(0.);
+    // Each condenser aisle exposes compressed snow layers. Measure
+    // from the deck at the front corner of the central cut. Continue
+    // the grain around the corner by projecting along both faces.
+    #ifdef USE_COLOR
+      vec3 slot = vec3(abs(p.x),p.y,p.z)-vec3(3.2,5.71,-28.2);
+      if (abs(slot.x)<.34 && slot.y>-.23 && slot.z> -3.36 && slot.z<.96) {
+        vec3 across = vec3(-sign(p.x),0.,1.);
+        mat2 bands = mat2(3.37,0.,.08,1.18);
+        float section = p.y+.038*sheet.r+.027*cuts.g+.016*skin.g;
+        vec4 pack = textureGrad(uNoise,bands*vec2(section,dot(across,p)),
+          bands*vec2(dx.y,dot(across,dx)),bands*vec2(dy.y,dot(across,dy)));
+        float ridge = smoothstep(.48,.76,.76*pack.a+.24*pack.g+.22*(skin.g-.5));
+        float hem = 1.-smoothstep(.02,.26,slot.y-.072*sheet.g);
+        float crown = smoothstep(1.56,2.38,slot.y+.31*(cuts.b-.5));
+        float retained = clamp(.018+.34*pack.g+.043*skin.g+.213*ridge+.11*pack.r+.52*hem+.47*crown,0.,1.);
+        float cover = 1.-smoothstep(.14,.34,abs(slot.x));
+        cover *= smoothstep(-3.36,-2.49,slot.z)*(1.-smoothstep(.4,.96,slot.z));
+        cover *= smoothstep(-.23,-.04,slot.y);
+        frost = mix(frost,max(frost,retained),cover);
+        cutRelief = cover*vec2(.52*(pack.a-.5)+.24*(pack.g-.5),.16*(pack.r-.5));
+      }
+    #endif
     // Meltwater drains in short, irregular vertical channels. Reflect
     // the sky from the small ripples, even on the otherwise flat faces.
     float runoff = .16*skin.a+.38*skin.g+.28*cuts.g+.18*sheet.r;
@@ -364,6 +387,7 @@ const glacier = /* glsl */`
     vec3 relief = foldX*(.37*(cuts.g-.5)+.15*(skin.a-.5)) + bedY*.28*(cuts.r-.5)
       + grainX*(.46*(skin.g-.5)+.35*(sheet.r-.5)) + grainY*(.32*(skin.r-.5)+.27*(sheet.g-.5));
     vec3 grad = slope*axis + relief*(1.-.6*frost);
+    grad.yz += cutRelief;
     grad -= n*dot(n,grad);
     vec3 facet = normalize(n-grad*min(1.,.42/max(.001,length(grad))));
     vec3 iceNormal = normalize(mix(mat3(viewMatrix)*facet,normal,.010+.095*frost));
@@ -451,11 +475,16 @@ const glacier = /* glsl */`
           float edge = min(abs(bedding-10.95),1.74*abs(bedding-13.49));
           float ledge = 1.-smoothstep(.04,.57,edge);
           float deposit = .36*mass.g+.31*sheet.g+.21*skin.g+.12*cuts.r;
-          // Snow persists in pockets on steep walls. Leave the lips of
-          // the projecting beds exposed and retain snow on their tops.
-          float dust = smoothstep(.332,.703,deposit+.48*n.y-.335*ledge+.27*(cuts.b-.5)+.19*(skin.r-.5));
-          vec3 rock = vec3(.119,.111,.104)*(.46+.31*cuts.b+.65*skin.r+.27*layer)*cavity;
-          diffuseColor.rgb = mix(diffuseColor.rgb,mix(rock,snow,dust),highCut);
+          // The cut crosses dark sedimentary beds. Exposed seams
+          // shed snow in strips. The mineral face stays cooler than
+          // the refrozen cap over it.
+          mat2 grainBed = mat2(-.065,.794,.96,.08);
+          vec4 strata = textureGrad(uNoise,grainBed*p.xy+.031*skin.rg,grainBed*dx.xy,grainBed*dy.xy);
+          float iceBreak = .39*strata.a+.46*strata.g+.15*skin.g;
+          float dust = smoothstep(.371,.669,deposit+.48*n.y-.335*ledge+.27*(cuts.b-.5)+.19*(skin.r-.5)+.32*(iceBreak-.5));
+          vec3 rock = vec3(.102,.119,.142)*(.19+.31*cuts.b+.46*skin.r+.66*iceBreak+.36*layer)*cavity;
+          vec3 capSnow = snow*vec3(.76,.83,.92)*(.62+.57*iceBreak+.18*skin.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb,mix(rock,capSnow,dust),highCut);
           roughnessFactor = mix(roughnessFactor,.84,highCut);
           keelFilm *= 1.-highCut;
         }
@@ -486,15 +515,29 @@ const shelteredFloor = /* glsl */`
       normal = normalize(mix(normal,mat3(viewMatrix)*n,.72*seep*grit));
 `;
 
-// Keep the gritted walkway and the bare concrete below it at low
-// quality. Only these two surfaces need an extra noise sample. The deck
-// uses a dry steel base, without ripples or the polished water film.
+// The distant ridge receives the same atmospheric scatter as the yard.
+// Keep bare stone dark under that veil and leave level shelves snow-white.
+const fjordBed = 'vec3(.021,.043,.092)';
+
+// On Low retain broad breaks in the distant snowline with one filtered
+// sample. The deck keeps its gritted surface without the water film.
 const liteSnow = /* glsl */`
     vec3 p = vUWP;
     vec3 n = normalize(vUWN);
+    // The shore starts at 91 m. Both projections see a full quad.
+    bool shore = dot(p.xz,p.xz)>8100.;
     vec2 uv = p.xz;
+    if (shore) uv = abs(p.z)>31.5 && p.y>2.66
+      ? vec2(p.x+p.z*.26,p.y+p.z*.08) : p.xz+p.y*vec2(.37,.91);
     vec2 dx = dFdx(uv), dy = dFdy(uv);
-    if (abs(p.y)<.001 && n.y>.9 && p.z< -10. && p.z> -27. && abs(p.x)<14.) {
+    if (shore) {
+      vec2 scale = vec2(.044,.111);
+      vec4 drift = textureGrad(uNoise,uv*scale,dx*scale,dy*scale);
+      float cap = smoothstep(.53,.81,n.y+.35*(drift.r-.5));
+      diffuseColor.rgb = mix(${fjordBed},vec3(.69,.77,.84),cap)*(.77+.34*drift.g);
+      roughnessFactor = .84;
+      normal = normalize(mix(normal,mat3(viewMatrix)*n,.71));
+    } else if (abs(p.y)<.001 && n.y>.9 && p.z< -10. && p.z> -27. && abs(p.x)<14.) {
       vec4 crust = textureGrad(uNoise,uv*.34,dx*.34,dy*.34);
       vec4 drift = crust.rabg;
       ${shelteredFloor}
@@ -583,11 +626,11 @@ export function frostFinish(mat, deck = false) {
       // The exposed bands continue across adjacent gullies.
       float bed = p.y+.051*p.x+.057*p.z+1.94*(drift.g-.5)+.71*(crust.r-.5);
       float scarp = 1.-smoothstep(.13,1.82,min(abs(bed-66.8),.8*abs(bed-79.7)));
-      // Bare rock breaks through the distant snowfields sooner
-      // than on the sheltered shelves below.
-      float slope = smoothstep(.457,.81,n.y+.23*(drift.r-.5)+.18*(crust.g-.5)
-        +.26*seam+.31*(flakes.g-.5)-.38*scarp);
-      vec3 rock = mix(vec3(.11,.15,.194),vec3(.69,.77,.84),slope);
+      // Let wind and slope define continuous patches. Fine crust only
+      // breaks their edges, so white flecks do not fill distant faces.
+      float slope = smoothstep(.53,.81,n.y+.35*(drift.r-.5)+.14*(crust.g-.5)
+        +.18*seam+.22*(flakes.g-.5)-.36*scarp);
+      vec3 rock = mix(${fjordBed},vec3(.69,.77,.84),slope);
       rock *= .77+.34*flakes.r+.18*seam;
       diffuseColor.rgb = mix(blueIce,rock,mountain);
       normal = normalize(mix(normal,mat3(viewMatrix)*n,.71*mountain));

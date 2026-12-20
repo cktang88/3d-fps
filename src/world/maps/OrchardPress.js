@@ -128,7 +128,7 @@ function pail(l,d) {
 export function pressDrive(l,d) {
   const wood=ratchet(l,d);
   wood.push(pail(l,d));
-  solidParts(l,'wood',wood);
+  solidParts(l,'wood',wood,{fixture:'winepress'});
   const lip=new THREE.CylinderGeometry(.766,.766,.031,32,1,true);
   d.add(lip.translate(4,1.457,5),0x583a27,'wood');
   d.add(oakHead(.768,3.774,8).rotateX(-pi/2).translate(4,1.473,5),0x865b36,'wood');

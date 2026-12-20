@@ -85,8 +85,17 @@ export function counterEnds(d, svc, kiosk) {
 export function cardTerminal(d, svc, x, z, face) {
   const m = new THREE.Matrix4().makeRotationY(face > 0 ? 0 : Math.PI)
     .multiply(new THREE.Matrix4().makeRotationX(-0.48)).setPosition(x, 1.287, z);
-  d.rod([x,1.18,z],[x,1.192,z],0.047,0x2a2d30,'laminate',16);
-  d.rod([x,1.192,z],[x,1.262,z-face*0.033],0.013,0x2a2d30,'laminate',10);
+  // A hollow stand carries the power and data lead through the
+  // worktop. The tilting carrier cups the pin at the top of the post.
+  const tilt = move(m, 0, -.007, -.041);
+  const pivot = new THREE.Vector3().setFromMatrixPosition(tilt);
+  d.rod([x,1.18,z],[x,1.19,z],.044,0x2a2d30,'laminate',14);
+  d.rod([x,1.19,z],[x,1.201,z-face*.005],.018,dark,'laminate',10);
+  d.rod([x,1.193,z],pivot.toArray(),.013,0x2a2d30,'laminate',10);
+  d.add(new THREE.BoxGeometry(.058,.087,.005).applyMatrix4(move(m,0,-.007,-.019)),0x42484b,'powder');
+  for (const side of [-1,1])
+    d.add(new THREE.BoxGeometry(.005,.026,.028).applyMatrix4(move(m,side*.017,-.007,-.0355)),dark,'laminate');
+  d.rod([x-.021,pivot.y,pivot.z],[x+.021,pivot.y,pivot.z],.009,steel,'stainless',10);
   d.add(new THREE.BoxGeometry(0.087,0.164,0.033).applyMatrix4(m),dark,'laminate');
   svc('terminal',0.07,0.047,move(m,0,0.044,0.017));
   svc('tvmPad',0.076,0.072,move(m,0,-0.028,0.017));

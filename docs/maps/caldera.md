@@ -39,7 +39,7 @@ follows the steam pipes back toward the fans.
 | Plan | Character | Connection |
 | --- | --- | --- |
 | A · Cold Run | Service tunnel, cooling trench and open cliff walk | Both openings in the south wall of the trench lead under the gallery. The passages meet at a single door into the hall. |
-| B · High gallery | A 3.6 m high metal deck with offset switchgear cabinets | Stairs at both ends lead back to the lower floor. The door to the turbines is beneath the deck. |
+| B · High gallery | A 3.6 m high metal deck with offset switchgear cabinets | Two flights at each end lead back to the floor. Cross between the handrails on the level stretch halfway down. The turbine door is beneath the deck. |
 | C · Turbine hall | An eight-sided hall with a skylight and two cylindrical generators | The wide openings with sloping upper corners lead to the relay rooms. The small plates on the pressure doors name the cooling bay and boiler house. |
 | D · Boiler tunnel | A deep western return, low ducts and paired extractor fans | The opening in the north wall leads to a fork. Each branch reaches a different side of the turbine hall. |
 
@@ -47,12 +47,12 @@ Run `node tools/qa/map_routes.test.mjs --all-starts caldera` from the project
 root to walk all four routes in both directions, cross the six connecting
 doorways and four intake exits, and reach all three control areas from
 each of the 16 team starts.
-The test checks the upper gallery and the ground floor independently.
+The test checks the ground floor, both [mid-level landings](CALDERA_FIELD.md#gallery-stairs-and-cooling-aisle) and the upper gallery independently.
 
 The boiler control area sits 3.1 m east of the centre line. Including
 the central connections, the mean shortest walk to the boiler is 53.5 m
-from the west and 52.6 m from the east. The cold trench favours the west
-at 49.0 m against 50.4 m from the east.
+from the west and 52.4 m from the east. The cold trench favours the west
+at 49.1 m against 50.4 m from the east.
 
 The earlier layout allowed a straight walk between all three control areas.
 In `node tools/qa/lane_access.mjs caldera`, 22 of 138 probes can still change

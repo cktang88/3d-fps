@@ -204,17 +204,81 @@ const papers = [
 ];
 function spread(i) { return [2+204*i,1546,196,246]; }
 function paperPrint(c,photos) {
+  // Newsprint columns. A 3 px rule across this crop would print as a
+  // solid 4 mm stripe, visible from the other side of the concourse.
+  const serif='Georgia,serif';
+  const copy=(x,y,w,h,story)=>{
+    const lines=[''];
+    c.font='4.7px '+serif;
+    for (const word of story.split(' ')) {
+      const line=lines.at(-1);
+      const next=line?line+' '+word:word;
+      if(line && (c.measureText?.(next)?.width??next.length*2.35)>w) lines.push(word);
+      else lines[lines.length-1]=next;
+    }
+    const pitch=Math.min(6.1,h/lines.length);
+    for(let i=0;i<lines.length;i++) type(c,lines[i],x,y+pitch*(i+.81),Math.min(4.7,pitch*.88),'#413e38',w,serif,'normal');
+  };
   for (const [i,[name,col,head,pic]] of papers.entries()) cell(c,spread(i),(w,h)=>{
-    rect(c,0,0,w,h,'#ece9df'); rect(c,0,0,w,38,col);
+    rect(c,0,0,w,h,i===1?'#eee9da':'#e6e4da');
+    if(i!==1) rect(c,0,0,w,35,col);
     c.textAlign='center';
-    type(c,name,w/2,28,22,'#fff',w-12,i%2?'Georgia, serif':'sans-serif','900');
+    type(c,name,w/2,22,19,i===1?col:'#fff',w-12,i===1?serif:'sans-serif','900');
+    const small=i===1?col:'#fff';
+    type(c,['Morning edition','Coastal edition','City final'][i],98,31,5,small,62,serif,'normal');
+    type(c,['Page 1    £1.20','Page 1    £1.50','Page 1    95p'][i],164,31,5,small,47,serif);
     c.textAlign='left';
-    type(c,head,8,66,22,'#111',w-16,'sans-serif','900');
-    photo(c,photos,pic,8,78,w*.55,80);
-    for (let l=0;l<14;l++) {
-      const side=l<8;
-      rect(c,8+(side?w*.58:0),side?82+l*10:172+(l-8)*10,
-        (side?w*.36:w-16)*(.79+.2*((l*7+i*13)%9)/8),3,'#5d5b57');
+    type(c,'Thursday 17 December',8,31,5,small,57,serif,'normal');
+    if (i===0) {
+      type(c,head,7,58,22,'#191a1b',w-14,'sans-serif','900');
+      photo(c,photos,pic,7,65,116,106);
+      type(c,'Gusts hit quay',129,73,9,col,60,serif);
+      copy(129,78,60,90,
+        'Strong winds kept a ferry in port for two hours yesterday as heavy seas swept across the harbour. Spray ' +
+        'reached the top of the sea wall just before dusk. Crews added extra lines to the ship at Pier 06. The ' +
+        'master sailed on the ebb tide.');
+      rect(c,7,178,182,.65,'#78776b');
+      copy(7,183,87,56,
+        'The port asked passengers to check with staff before travelling. People already at the terminal watched ' +
+        'crews work from the hall windows. The café stayed open until its usual closing time. A second sailing ' +
+        'to Bay Central was called off.');
+      copy(100,183,88,56,
+        'Trams continued to run along the waterfront despite the weather. At Old Port, shopkeepers took in ' +
+        'pavement boards as the wind rose. A harbour patrol inspected the footpath and landing steps this ' +
+        'morning. Both have reopened.');
+    } else if(i===1) {
+      rect(c,7,34,182,1,col);
+      photo(c,photos,pic,7,40,182,77);
+      type(c,head,7,140,21,col,w-14,serif);
+      copy(7,148,57,90,
+        'The old fish pier will reopen to the public under plans approved on Tuesday. The council voted to ' +
+        'repair the timber deck and replace rusted iron steps at the east end. Local boat owners will keep ' +
+        'access to the inner berth throughout the work.');
+      copy(70,148,57,90,
+        'A survey last spring found rot in the timber where it meets the piles. Repairs will start at the shore ' +
+        'end when the spring tides ease. Each section of the old deck will be lifted by hand to protect the ' +
+        'ironwork beneath.');
+      copy(132,148,57,90,
+        'At the hearing, residents asked for another bench near the landing. The harbour master favours leaving ' +
+        'the turning area clear for the fish vans. A final decision on seating will follow a site visit next ' +
+        'month.');
+    } else {
+      rect(c,0,34,w,3,'#aa392b');
+      photo(c,photos,pic,98,43,91,135);
+      type(c,head,7,60,18,'#202427',86);
+      type(c,'Bridge tolls go up in April',7,74,7,'#993726',85);
+      copy(7,80,85,98,
+        'Passengers on the cross-river coaches will pay more from April after the bridge company announced a ' +
+        'rise in tolls. The operator said it could no longer absorb the cost of daily crossings. A monthly ' +
+        'season ticket bought before the new fares come into force will remain valid until it expires. The first ' +
+        'coach of the day leaves from the east bank and connects with the early island ferry.');
+      rect(c,7,184,182,.65,'#78776b');
+      copy(7,190,87,49,
+        'Regular commuters asked for more evening journeys on the route. At present the last coach leaves before ' +
+        'the late shift finishes at the docks. The company will consult drivers on a revised timetable.');
+      copy(100,190,88,49,
+        'Fares on local trams are set separately by the town council and will stay at their current level. The ' +
+        'change will also leave the price of a combined ferry and tram ticket unchanged.');
     }
     rect(c,0,0,3,h,'#00000015');
   });
@@ -346,7 +410,7 @@ function fixture(d,P,m) {
 // slab and on the back wall so that trim changes cannot lift the stock.
 function bay(x,z,yaw) { return new THREE.Matrix4().makeRotationY(yaw).setPosition(x,0,z); }
 const rail=0x394149, upright=0x67503d, board=0xac8863;
-const lean=-.19, copies=[.018,.036,.024,.042];
+const lean=-.19, copies=[.018,.036,.024,.042], offsets=[0,4,9,14];
 function reading(f,x,y,width,index) {
   // Slight recline against the rack. Stop the lower edges at a raised lip.
   const tilt=(w,h,t,u,v)=>new THREE.BoxGeometry(w,h,t).translate(0,h/2,v)
@@ -356,7 +420,7 @@ function reading(f,x,y,width,index) {
   f.box(x,y+.013,.292,width,.026,.009,rail,'powder');
   f.box(x,y+.012,.107,width,.024,.162,board);
   for(let j=0;j<4;j++) {
-    const k=(index+(j>>1)*9)%editions.length, u=x+(j-1.5)*width/4;
+    const k=(index+offsets[j])%editions.length, u=x+(j-1.5)*width/4;
     const h=[.282,.295,.265,.277,.268][k%5], w=h*.707, t=copies[(index*3+j)%4];
     f.add(tilt(w,h,t,u,t/2),0xe4dfd0);
     f.print(new THREE.PlaneGeometry(w,h).translate(0,h/2,t+.00065)
@@ -413,39 +477,94 @@ function snackBag(seed) {
   return g;
 }
 function savoury(f,x,y,width,index) {
-  const n=width>.8?5:4;
+  const n=5;
   f.box(x,y+.012,.304,width,.024,.007,rail,'powder');
   for(let j=0;j<n;j++) {
     const seed=j+index*3, u=x+(j-(n-1)/2)*width/n;
     if(seed%13===4) continue;
     const z=seed%7===0?.148:.226+.006*(seed%3);
-    const bag=snackBag(seed).rotateY(.14*Math.sin(seed*5)).translate(u,y,z);
-    f.print(bag,packet((index+(j>=3?1:0))%6));
+    const crop=packet((index+(j>=3?1:0))%6);
+    f.print(snackBag(seed).rotateY(.14*Math.sin(seed*5)).translate(u,y,z),crop);
+    // The deeper channels carry a second packet of the same flavour.
+    if(z>.2 && seed%5===0)
+      f.print(snackBag(seed+7).rotateY(-.08).translate(u,y,.101),crop);
   }
 }
-function counterTray(f,x,y,z,width,n,offset) {
-  f.box(x,y+.007,z-.078,width,.014,.16,rail,'powder');
-  for(let j=0;j<n;j++) {
-    const u=x+(j-(n-1)/2)*width/n, k=(offset+j)%8, w=width/n-.005;
-    f.box(u,y+.045,z-.078,w,.062,.155,0x9e856a);
-    for (let m=-1;m<=1;m++) {
-      const h=.123+.007*((k+m+2)%3), px=u+m*w/3;
-      f.box(px,y+.076+h/2,z-.032,w*.31,h,.031,0x664334);
-      f.front(px,y+.076+h/2,z-.0156,w*.31,h,bar(k));
+// A partly sold tray of wrapped bars on the customer side, next to
+// small travel accessories. Thin crimped ends fold against a stouter core.
+function wrapped(f,x,y,k) {
+  const w=.046, h=.126+(k%3)*.007;
+  const shell=new THREE.BoxGeometry(w,h,.024,1,3,1);
+  const skin=new THREE.PlaneGeometry(w,h,1,3);
+  for (const g of [shell,skin]) {
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const tip=Math.abs(p.getY(i))>h*.4;
+      p.setY(i,Math.sign(p.getY(i))*(h*.5-(tip?0:.012)));
+      const depth=tip?.0012:.012;
+      p.setZ(i,g===skin?depth+.0005:Math.sign(p.getZ(i))*depth);
     }
-    f.front(u,y+.045,z,.087,.035,price(k));
+    g.computeVertexNormals();
+    g.rotateZ(-Math.PI/2).translate(x,y,.012);
+  }
+  f.add(shell,0x63453a);
+  f.print(skin,bar(k));
+}
+export function tillStock(d,P,m) {
+  const f=fixture(d,P,m);
+  // The plinth and full front panel can take a knock from a case.
+  // Only the tray projects into the aisle. Clear the worktop for bags.
+  const tray=fixture(d,P,m.clone().multiply(new THREE.Matrix4().makeRotationX(-1).setPosition(-.272,.682,.434)));
+  tray.box(0,.081,-.003,.603,.162,.006,rail,'powder');
+  tray.box(0,-.003,.012,.603,.006,.028,rail,'powder');
+  f.box(-.272,.658,.434,.603,.044,.012,rail,'powder');
+  for(let i=-2;i<=2;i++) tray.box(i*.149,.075,.011,.002,.15,.022,rail,'powder');
+  for(const [j,[k,n]] of [[0,3],[1,1],[6,2],[5,3]].entries()) {
+    const u=(j-1.5)*.149;
+    f.front(u-.272,.658,.4407,.067,.028,price(k));
+    // A partly sold row slides against the outer lip of the shelf.
+    for(let slot=0;slot<n;slot++) wrapped(tray,u,(slot+.5)*.046,k);
+  }
+  // Easy to reach from the queue. The peg goes through the card slot.
+  for(const [j,k] of [3,4,5].entries()) {
+    const x=.155+.158*j;
+    f.box(x,.795,.315,.033,.053,.03,rail,'powder');
+    f.box(x,.798,.366,.006,.006,.087,0x8d9493,'stainless');
+    f.box(x,.732,.377,.102,.144,.045,0x374558);
+    f.front(x,.732,.4001,.102,.144,card(k));
   }
 }
-export function tillStock(d,P,m,top) {
-  const f=fixture(d,P,m);
-  // The two trays bolt directly onto the front of the till. Clear the
-  // payment terminal, the cashier and the footprint of the paper stand.
-  for(const [y,k] of [[.286,0],[.562,4]]) counterTray(f,0,y,.458,1.16,5,k);
-  counterTray(f,-.35,top,.234,.348,2,1);
+
+// Packaging and spare receipt rolls within the clerk's reach. The
+// cabinets below the shelves close off reserve stock from the aisle.
+function supplies(f,x,y,bay) {
+  if(bay===1) {
+    for(const side of [-1,1]) for (let j=0;j<3;j++) {
+      const u=x+side*.177, v=y+j*.055;
+      f.box(u,v+.0275,.174,.322,.055,.249,0xb88c58+j*0x050505);
+      for(const k of [-1,1]) f.box(u+.087*k,v+.0275,.299,.014,.055,.002,0xe9cfaa);
+    }
+  } else {
+    const hand=bay===0?-1:1;
+    f.box(x+.156*hand,y+.093,.182,.397,.186,.259,0xa88055);
+    f.box(x+.156*hand,y+.093,.312,.055,.186,.002,0xdcbd8b);
+    for(let i=0;i<3;i++) for(let j=0;j<2;j++) {
+      const u=x-hand*(.129+i*.086), v=y+.04+j*.08;
+      f.add(new THREE.CylinderGeometry(.039,.039,.08,10).translate(u,v,.214),0xe3e0d6);
+      if(j) f.add(new THREE.CylinderGeometry(.008,.008,.001,7).translate(u,v+.0405,.214),0x604b36);
+    }
+  }
+}
+function cupboards(f,x,y,width) {
+  for(const side of [-1,1]) {
+    f.box(x+side*width/4,y+.177,.338,width/2-.004,.351,.018,0x595454);
+    f.box(x+side*.04,y+.28,.354,.016,.082,.014,0x909394,'stainless');
+  }
 }
 function hanging(f,x,y,width,index) {
-  for(let i=0;i<5;i++) for(let j=0;j<2;j++) {
-    const u=x+(i-2)*width/5, v=y+.097+j*.174, k=(index*2+(i>=3?1:0))%6;
+  for(let i=0;i<4;i++) for(let j=0;j<2;j++) {
+    if (j===0 && (i+index)%4===1) continue;
+    const u=x+(i-1.5)*width/4, v=y+.097+j*.174, k=(index*2+((i+j)>>1))%6;
     // Peg enters the slot centred 6 mm below the top edge.
     f.box(u,v+.066,.145,.006,.006,.242,0x6a6c69,'stainless');
     f.box(u,v,.215,.102,.144,.045,0x303f56);
@@ -467,11 +586,12 @@ export function stockShelves(d,P,glow) {
       for(const [i,y] of tiers.entries()) {
         f.box(x,y,.196,width,.024,.34,0xcec1a8);
         f.box(x,y+.004,.372,width,.037,.012,rail,'powder');
-        if(i===0) savoury(f,x,y+.012,width,j+(long?0:3));
+        if(i===0&&!long) cupboards(f,x,y+.012,width);
+        else if(i===0) savoury(f,x,y+.012,width,j);
         else if(i===tiers.length-2) fiction(f,x,y+.012,width,j+(long?0:2));
         else if(i===tiers.length-1) continue;
         else if(long) reading(f,x,y+.012,width,(i-1)*6+j);
-        else if(i===1) counterTray(f,x,y+.012,.34,width-.04,4,j*3);
+        else if(i===1) supplies(f,x,y+.012,j);
         else hanging(f,x,y+.012,width,j);
       }
     }

@@ -41,9 +41,9 @@ function cast(x,z,sections,close) {
 // Pitch the shoulder to shed water to its clipped toe. The stem supports
 // the seal, decals and electrical fittings up to the 3.4 m upper edge.
 export function depotBarrier(level,x,z) {
-  // One form-finished mix per stem, with new impressions in each mould.
+  // Concrete034 spans 1.10 × .55 m. Each casting starts in a different part of the scan.
   // Leave the coarser aggregate for the foot where wheels abrade it.
-  const stem=level.mesh('concrete',cast(x,z,[[.5,.15],[3.4,.15],[3.409,.14,true]],true),{worldUV:2.2});
+  const stem=level.mesh('concrete',cast(x,z,[[.5,.15],[3.4,.15],[3.409,.14,true]],true),{worldUV:1.1});
   const uv=stem.attributes.uv, panel=Math.floor(z/1.5);
   for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)+panel*.124,uv.getY(i)+panel*.293);
   level.mesh('concreteDirty',cast(x,z,[[0,.5],[.471,.5],[.487,.484],[.5,.15]]),{worldUV:2});

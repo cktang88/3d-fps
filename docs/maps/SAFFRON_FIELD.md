@@ -4,10 +4,14 @@
 
 This review follows the player and the people who would use the market. For each fixture, check what supports it, who needs to see or reach it, how it was installed and where it leads. Preserve the two team entrances, the bell stair, all three through routes and every cross street.
 
-Start with [the tableware](#tableware-and-water-carriers), [the arcade and home entrances](#arcades-and-home-entrances), [the fruit displays and fitted rails](#fruit-displays-and-fitted-rails), [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
+Start with [the cistern walk and bell stair](#cistern-walk-and-bell-stair), [the tableware](#tableware-and-water-carriers), [the arcade and home entrances](#arcades-and-home-entrances), [the fruit displays and fitted rails](#fruit-displays-and-fitted-rails), [the new rooms, shutters and glazed entries](#upper-rooms-and-shop-glazing), [the street changes](#what-remains-on-the-streets), [the standing retakes](#standing-retakes), [the preserves](#a-closer-look-at-the-preserves), [the planting and scan credits](#close-planting-and-scan-sources) and [the player routes](#motion-checks). The [provisional scale comparison](#provisional-scale-check) and [test record](#test-record) retain measurements from earlier iterations. In particular, the shop boards, route arrows and ceramic orange in the earlier shots are gone.
 
 ## Checklist
 
+- [x] Compare the street stairs with Caltagirone and North African passages. Measure the stride, landing depth, worn noses, grip clearance and drainage.
+- [x] Close the blind slot beside the bath house, verify the shutter from three heights and reach the cistern tap from the bell stair.
+- [x] Check all approaches both ways, boot contact on the actual stone, the camera trajectory, cover and all 365 overlap positions. Recess the boards inside the house door rails.
+- [ ] Revisit the five new stair views in the native renderer after the visibility and lighting updates. Check for flicker at mortar joints, glints on the grip and contact under the lip.
 - [x] Compare pictured dishes, glazed pitchers and a daily water carrier. Check the shelf, hanging cords, rim scale, grip clearance and the inside and outside of all eight handle ends.
 - [x] Refit the arches, align the grain and joints of all outside timber doors, give both houses at the arcade an entrance and check the upper landing from the street.
 - [ ] Review the new arches and entrances in native daylight and in motion, including the return beneath the covered walk.
@@ -78,6 +82,46 @@ Start with [the tableware](#tableware-and-water-carriers), [the arcade and home 
 - [x] Retake the original views in the game and inspect opposite angles, in color and with materials removed.
 - [x] Check the full stair walk in the live game, from the porch to the water notice.
 - [x] Check envelope and player clearance, route access, vertex and triangle costs and map-specific tests. Record anything still unresolved.
+
+## Cistern walk and bell stair
+
+The two outer stairs were built from 14 slabs, each 5 m across, 200 mm high and 500 mm deep. Turning at the foot, the west bath house faced a 620 mm wide blind slot and the bottom of the east stair met the keeper’s house. The bell flight had the same tall rise. A red strip marked every edge while side mosaics faced into the gap beside the house.
+
+### Evidence and dimensions
+
+[Via S. Agostino, Caltagirone](https://commons.wikimedia.org/wiki/File:Caltagirone,_scala_in_via_S.Agostino_-_panoramio.jpg) shows a deep pause in the flight, uneven stone repairs and a single slim iron grip on bent wall brackets. The [second passage](https://commons.wikimedia.org/wiki/File:Scale_a_Caltagirone.jpg) has dark margins against the plaster. [Santa Maria del Monte](https://commons.wikimedia.org/wiki/File:Scalinata_di_Santa_Maria_del_Monte,_Caltagirone,_Sicily,_Italy_(4894141011).jpg) shows how a broad stair can meet dwellings without a central barrier. Its [close view](https://commons.wikimedia.org/wiki/File:Escalier_à_Caltagirone.jpg) gives a useful proportion for the projecting stone cap, roughly 25 of the 85 pixels of a near riser. Its elaborate artwork belongs to that particular route.
+
+The dimensions below use [Italy’s DM 236/1989, sections 4.1.10 and 8.1.10](https://www.bosettiegatti.eu/info/norme/statali/1989_0236.htm) as a modern check on the walking rhythm. It recommends a public going of at least 300 mm with twice the rise plus the going between 620 and 640 mm. The photos establish form and construction. Their perspective cannot establish an exact rise.
+
+| Route | Rises | Rise × going | Twice rise plus going | Rest |
+| --- | ---: | ---: | ---: | --- |
+| West and east, before | 14 | 200 × 500 mm | 900 mm | None |
+| West and east, revised | 12 + 5 | 164.7 × 300 mm | 629.4 mm | 1.34 m from nose to nose, including the last going |
+| Bell, before | 14 | 200 × 402.9 mm | 802.9 mm | Street and terrace |
+| Bell, revised | 18 | 155.6 × 313.3 mm | 624.4 mm | 1.66 m between tower and stair, then the terrace |
+
+* **Lower turns.** A single 20-rise pitch would preserve the original ramp and still put a step against the house. Recess the outer flights 860 mm to leave a turning space. Continue the west cheek to the bath house and move the shutter 430 mm north. The 1.24 m wide head now clears both corners. Stop the glazed course 50 mm before each outer corner. The earlier strip projected 285 mm into the air. East and west retain their 5 m width.
+* **Masonry.** Fit short slabs 52–59 mm thick over the core. The chipped nose projects 20–22 mm beyond the riser where unworn. Each slab rises 3 mm towards the higher step so the front can drain. A new cut of the stone scan begins at each 4.8 mm mortar joint. The working contact edge is 18 mm forward of the original block.
+* **Water.** The downpipes in [Chefchaouen](https://commons.wikimedia.org/wiki/File:Blue_Alley_at_Chefchaouen_-_panoramio.jpg) and the near-flush grate in [Rabat](https://commons.wikimedia.org/wiki/File:Whitewashed_Street_in_Kasbah_-_Rabat_-_Morocco.jpg) helped set the street detail. Each 135 mm gap between the bell stair and a house now carries a stone channel with a 78 mm low centre and a 184 × 258 mm slotted gully at street level. The east side begins beside the arcade, so the first two steps have a solid exposed cheek. Water flow is implied by the fall.
+* **Hand support.** The walls close the high sides of all three flights. An iron grip runs along the clear approach wall, with a 37 mm diameter, 50.5 mm finger clearance, brackets at most 1.22 m apart and both ends turned into the masonry. The centre is 918 mm above the line of the noses. No new blocking post or body collider crosses the stair. A new accessible public route would also require provisions such as paired rails, full extensions and tactile warnings. This is an older street with a later single grip.
+* **Destination.** The apparent doorway beyond the bell stair is a tap and basin on the cistern parapet. Its front edge stands 4.53 m beyond the ramp crest, about 4.87 m from the last nose. The shade piers leave 3.61 m between the tile bases. The player can reach the handle from the walk within a 630 mm shoulder reach and see the warning from the top. The valve remains static. The separate private stair visible through the round tower light already uses a 182 × 265 mm step, giving 629 mm.
+
+### Movement and view checks
+
+The first-person geometry study compared approaches, landings, side walls and descents, including oblique views of the bath house shutter from the first run, rest and crest. It used the real meshes and sampled finishes in a single-core projection. Its shadows, simplified glass, signs and shading cannot verify the renderer’s final exposure. Native stills from the previous layout include `1797744185828` stair and `1797744185406` terrace. The new `workplaces.mjs` poses are `bellAscent`, `cisternWest`, `bathShutter`, `bellGully` and `bellTreads`.
+
+* A 60 Hz Rapier replay crossed all three routes both ways in three lanes each at a walk, sprint and crouch. All 54 runs stayed grounded. Peak change in eye height including the step offset was 42.1 mm per walk frame and 62.2 mm per sprint frame. An outer ascent took six extra walk frames. The full navigation route along the cistern grew from 45.339 to 45.394 m. The bell route remained 28.069 m.
+* The [197-frame bell rehearsal](#motion-checks) repeated at 24 Hz with the current player, camera and collision. Movement multipliers 0.92, 0.95, 0.98 and 1.00 stayed grounded. At 0.95 and 1.25× zoom, the notice remains centred at (540, 226), 39 pixels across at 1088 × 612.
+* A separate check adapted the character and skinning probes from `stair_contact_motion.mjs`. Project each boot’s skinned vertices against upward-facing rendered triangles throughout the six crossings at 60 Hz. With 1,326 foot samples, the worst per-crossing 95th percentile intrusion was 5 mm. One descending boot reached 42 mm at the bottom angle change. The longest interval with both boots more than 50 mm above the stone was 50 ms. The controller retains a smooth pitch.
+* **Cover changed low down.** The new outer ramps range from 344 mm below to 192 mm above their old height. The 9,552 straight sightlines from just beyond either end stayed clear. In a second sample of 3,936 rays from the upper walk, 306 changed visibility. Of these, 270 aimed 80 or 480 mm above the floor and the other 36 came from prone observers. All standing and crouching views to 1.05 and 1.52 m high targets retained their result. The bell ramp and the cover behind the two upper piers stayed in place.
+* Direct static meshes remained at 56, with 417,270 triangles and 21,426,422 buffer bytes compared with 404,530 and 20,587,686. This counts the headless geometry, excluding instanced and batched props. The stone and iron reuse the existing finishes. The new inputs were navigation `f0bd5975` and visibility `c640b51a`.
+* The first overlap sweep caught eight shared faces between the drain bed and iron edges. Recessing the bed cleared them. A separate 20-eye check found a distant home door’s backing sharing the end grain of its top rail from the west landing. A 3 mm recess at both ends keeps that board housed inside its rails. All 26 tests in `saffron_trade.test.mjs` passed. Rerunning the following commands reported zero visible overlaps across the 345 extended and 20 workplace eye positions.
+
+```sh
+node tools/qa/saffron_trade.test.mjs
+node tools/qa/map_overlap.mjs saffron --visible --extended --check
+node tools/qa/workplaces.mjs saffron --overlap
+```
 
 ## Tableware and water carriers
 

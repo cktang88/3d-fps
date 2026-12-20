@@ -610,6 +610,88 @@ test('Saffron market access, sightlines and support', async t => {
     }
     assert.equal(occupied.size,lights.length);
   });
+  await t.test('stone risers, the boot contact edge and the real landings follow each other', () => {
+    const flights=level.footSurfaces.filter(s=>s.steps && s.z<-13);
+    assert.equal(flights.length,5);
+    const stone=surfaces.filter(({mesh})=>mesh.material.name==='detail-stone');
+    for (const f of flights) {
+      const g=f.run/f.steps, h=f.rise/f.steps;
+      assert(g>=.30-1e-7 && 2*h+g>=.62 && 2*h+g<=.64);
+      const at=(a,y,w=0)=>[f.x+a*f.dx+w*f.dz,y,f.z+a*f.dz-w*f.dx];
+      for (let i=0;i<f.steps;i++) {
+        const y=f.y+h*(i+1), a=g*(i+.5);
+        // The collider is the ramp. The boot lands on the dressed stone
+        // directly above it and climbs early at the projecting lip.
+        const ramp=physics.raycast(new Vector3(...at(a,y+.1)),new Vector3(0,-1,0),.4);
+        assert(Math.abs(ramp.point.y-(y-h*.5))<.001);
+        for (const w of [-.37*f.width,.13,.37*f.width]) {
+          const top=sightline(at(a,y+.035,w),at(a,y-.01,w),stone);
+          assert(top && Math.abs(top.point.y-y)<.007,'unsupported stone at '+at(a,y,w));
+        }
+        const face=sightline(at(g*i-.06,y-.04,.13),at(g*i,y-.04,.13),stone);
+        assert(face && Math.abs(.06-face.distance-f.lip)<.011,'tread edge misses the bot support');
+      }
+    }
+    for (const side of [-1,1]) {
+      const [first,second]=flights.filter(f=>f.x*side>1).sort((a,b)=>a.y-b.y);
+      assert(Math.abs(first.y+first.rise-second.y)<.001 && Math.abs(second.y+second.rise-2.8)<.001);
+      const rest=Math.abs(first.x-second.x)-first.run;
+      assert(rest+first.run/first.steps>1.25);
+      for (const t of [.08,.5,.92]) {
+        const x=second.x+side*rest*t, y=second.y;
+        const floor=sightline([x,y+.03,-22],[x,y-.004,-22],stone);
+        assert(floor && Math.abs(floor.point.y-y)<.007);
+      }
+      const gripY=.918+(2.4-.542)*2.8/(17*.3);
+      const grip=sightline([14.6*side,gripY,-22+2.29*side],[14.6*side,gripY,-22+2.5*side]);
+      assert.equal(grip.object.material.name,'detail-metal');
+      assert(Math.abs(grip.distance-.1225)<.003,'grip clearance to the supporting wall');
+      const channel=u=>sightline([side*1.89,2.8*u+.06,-13.86-5.64*u],
+        [side*1.89,2.8*u-.04,-13.86-5.64*u],stone);
+      const grate=sightline([side*1.86,.05,-13.73],[side*1.86,0,-13.73]);
+      assert.equal(grate.object.material.name,'detail-metal');
+      assert(Math.abs(grate.point.y-channel(.0003).point.y)<.003);
+      assert(Math.abs(channel(.9997).point.y-2.8)<.01);
+    }
+  });
+  await t.test('keep both directions clear on all three approaches and a hand within reach of the tap', () => {
+    const tick=(cmd={})=>{
+      visitor.update(1/60,{moveX:0,moveY:0,...cmd});
+      physics.step(1/60);
+    };
+    assert(solid(new Vector3(-17,1.6,-19.35)) && !solid(new Vector3(-17,1.6,-19.65)),'blind slot by the bath house');
+    const shutter=sightline([-15.13,2.21,-21.17],[-17.33,1.81,-20.39]);
+    assert(shutter.point.x< -17.10 && shutter.point.x> -17.3,'west stair clips the shutter');
+    for (const [x,z,dx,dz,len] of [[-17,-22,1,0,7],[17,-22,-1,0,7],[0,-13.86,0,-1,5.64]]) {
+      for (const dir of [-1,1]) {
+        const a=dir===1?-.8:len+.8;
+        visitor.spawn(new Vector3(x+a*dx,dir===1?.03:2.83,z+a*dz),Math.atan2(-dir*dx,-dir*dz));
+        for (let i=0;i<10;i++) tick();
+        const start=visitor.position.clone();
+        let travelled=0;
+        for (let i=0;i<180 && travelled<len+1.32;i++) {
+          const y=visitor.eyePosition.y+visitor.stepOffset;
+          tick({moveY:1,sprint:true});
+          assert(visitor.grounded && !visitor.mantle);
+          assert(Math.abs(visitor.eyePosition.y+visitor.stepOffset-y)<.075,'step in the view');
+          const p=visitor.position;
+          travelled=dir*((p.x-start.x)*dx+(p.z-start.z)*dz);
+        }
+        assert(travelled>=len+1.32 && Math.abs(visitor.position.y-(dir===1?2.8:0))<.055);
+      }
+    }
+    printedFace([0,4.47,-19.85],[0,4.487,-24.33]);
+    visitor.spawn(new Vector3(0,2.84,-19.85),0);
+    for (let i=0;i<85;i++) tick({moveY:1});
+    const shoulder=visitor.eyePosition.clone().add(new Vector3(0,-.27,0));
+    const handle=new Vector3(0,4.219,-24.24);
+    assert(shoulder.distanceTo(handle)<.63 && physics.lineOfSight(shoulder,handle));
+    // Sight down the stairs clears both piers. Their solid flanks still
+    // protect someone crossing the shaded walk.
+    assert(physics.lineOfSight(new Vector3(0,1.1,-13),shoulder));
+    for (const s of [-1,1])
+      assert(!physics.lineOfSight(new Vector3(0,3.9,-22),new Vector3(6*s,4.45,-22)));
+  });
   await t.test('all closed entries have a clear approach, backing and readable street number', () => {
     assert.equal(thresholds.length,40);
     for (const {x,z,width,yaw} of thresholds) {
@@ -683,7 +765,14 @@ test('Saffron market access, sightlines and support', async t => {
       }
       for (const center of shop ? [-.36,.36] : [0]) {
         grain(center,.51,true);
-        if (!shop) grain(0,1.33,true);
+        if (!shop) {
+          grain(0,1.33,true);
+          // Sight along the backing just behind the rails. Its end grain
+          // used to share the upper and lower faces of the frame.
+          const head=sightline(spot(0,h-.013,.059),spot(0,h-.04,.059),timber);
+          const foot=sightline(spot(0,.06,.059),spot(0,.08,.059),timber);
+          assert(Math.abs(head.point.y-(h-.0285))<.0005 && Math.abs(foot.point.y-.071)<.0005);
+        }
         const rail=grain(center,h-.136,false);
         assert(Math.abs(cut(center,h-.031).distance-rail)<1e-5,'short head rail');
         assert(Math.abs(cut(center,.074).distance-rail)<1e-5,'short kick rail');

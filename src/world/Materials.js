@@ -1,3 +1,4 @@
+import { laidPaving } from './Paving.js';
 import { fixtureGlass } from './FixtureGlass.js';
 import * as THREE from 'three';
 import { surfaceNoise } from './SurfaceNoise.js';
@@ -52,7 +53,7 @@ const DEFS = {
   // Round-2 sets (Poly Haven / ambientCG, CC0) — see README credits.
   planks: { set: 'WeatheredPlanks', tint: 0xb3a998, normal: 1.3, surface: 'wood', grime: 0.4, wet: 0.9, rmin: 0.5 },
   rustSheet: { set: 'RustyCorrugated', tint: 0xd2c2b2, sat: 0.62, normal: 1.6, metal: 0.3, surface: 'metal', grime: 0.35, wet: 0.75, rmin: 0.32 },
-  ceilingTile: { set: 'OfficeCeiling006', tint: 0xcfc8bb, normal: 1, surface: 'concrete', grime: 0.3, wet: 0, rmin: 0.6 },
+  ceilingTile: { set: 'OfficeCeiling006', tint: 0xcfc8bb, normal: 1, surface: 'concrete', grime: 0.08, streaks: 0, wet: 0, rmin: 0.6 },
   wornPlaster: { set: 'PaintedPlaster015', tint: 0xc4bcae, normal: 1.2, surface: 'concrete', grime: 0.35, wet: 0.5, rmin: 0.5 },
   facadeA: { set: 'Facade018A', tint: 0xa89d92, sat: 0.8, normal: 1, surface: 'concrete', grime: 0.5, wet: 0.6, rmin: 0.2 },
   facadeB: { set: 'Facade020A', tint: 0xa89d92, sat: 0.8, normal: 1, surface: 'concrete', grime: 0.5, wet: 0.6, rmin: 0.2 },
@@ -324,8 +325,43 @@ if (uUnifyMode < 1.5) {
   float gk = uUni.x;
   diffuseColor.rgb *= mix(1.0 - gk * 0.55, 1.0 + gk * 0.18, smoothstep(0.2, 0.8, g));
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.97, 0.86), n2.g * gk * 0.8);
-  // ground-contact dirt band on non-horizontal faces (bottom ~0.9 m)
+  // Large walls and paving use the same roof and obstacle field as
+  // reflections. Sample out in front of a wall to avoid seeing its
+  // own height. The close footprint resolves the edge of a doorway.
+  // The wide one includes rain reaching under a canopy from the side.
+  float rainReach = outside, skirt = 0., shelter = 0.;
   float contact = (1.0 - smoothstep(0.0, 0.9 + n2.g * 0.4, P.y)) * (1.0 - up) * uUni2.y;
+  #ifdef IRON_SITE
+    if (uUnifyMode < .5 && uOccOn > .5) {
+      vec2 plan = (P.xz + N.xz * .54 - uOccBox.xy) * uOccBox.zw;
+      vec4 nearSite = textureLod(uOccTex, plan, .85);
+      vec4 blockSite = textureLod(uOccTex, plan, 2.65);
+      // The two heights are premultiplied by overhead coverage. A
+      // bridge shelters the street beneath it, never its own top.
+      float roof = nearSite.a * smoothstep(.0,.22,nearSite.g-(P.y+.06)*nearSite.a);
+      float lee = blockSite.a * smoothstep(.0,.42,blockSite.g-(P.y+.06)*blockSite.a);
+      shelter = clamp(.7*roof+.3*lee,0.,1.);
+      rainReach = outside * (1.-.96*shelter);
+      // Splash heights vary with exposure and the surrounding grade.
+      // The upper tail is broken by changes in porosity, not a level line.
+      float frontage = smoothstep(.24,.78,.53*n1.g+.32*n2.g+.15*grain.g);
+      float splash = .07 + (.13+.58*frontage)*rainReach;
+      float ragged = .09*(grain.g-.52)+.14*(n2.a-.45);
+      contact = (1.-smoothstep(.0,splash,max(0.,P.y+ragged))) *
+        (1.-up) * uUni2.y * (.43+.69*rainReach);
+      // Paving alongside raised edges collects deposits. The walkable
+      // centre stays scoured. Do not paint halos above a lower floor.
+      float nearEdge = smoothstep(.044,.51,nearSite.r-P.y);
+      float bank = smoothstep(.10,1.3,blockSite.r-P.y);
+      skirt = up * (.55*nearEdge+.45*bank) * (.38+.62*rainReach);
+      float soil = smoothstep(.29,.78,grain.r*.34+n2.g*.33+n1.b*.33);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.62,.65,.57),skirt*(.38+.62*soil));
+      // Shelter leaves exposed wall material cleaner around the
+      // opening, with an irregular rain line beyond the eave.
+      float face = smoothstep(.64,.94,n1.g*.31+n2.g*.46+grain.a*.23+.17*streak);
+      diffuseColor.rgb *= 1. + gk*(.09*frontage - .36*face*rainReach);
+    }
+  #endif
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.56, 0.48), contact * 0.75);
   // indoor dust on up-facing surfaces
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.28, 0.25) * (0.7 + 0.6 * n2.g), up * ind * 0.22 * uUni2.y);
@@ -336,6 +372,9 @@ if (uUnifyMode < 1.5) {
     float wash = (1.0 - up) * (0.16 + 0.84 * contact) * grain.a;
     float broken = smoothstep(0.54, 0.83, n2.a * 0.32 + grain.g * 0.43 + wash * 0.41 + n1.r * 0.16);
     patina = broken * uUni2.z;
+    #ifdef IRON_SITE
+      patina *= .5+.50*rainReach;
+    #endif
     diffuseColor.rgb *= (1.0 + (grain.g - 0.5) * gk * 0.37)
       * mix(vec3(1.0), vec3(0.67,0.56,0.48), patina);
   }
@@ -371,9 +410,13 @@ if (uUnifyMode < 1.5) {
     }
   #endif
   // 3. wetness
-  float wetK = uWet * uUni.y * outside;
+  float wetK = uWet * uUni.y * rainReach;
   streak = smoothstep(0.42, 0.78, streak) * (1.0 - up) * uUni2.z;
   float baseWet = 0.12 + 0.3 * (1.0 - smoothstep(0.0, 0.6, P.y));
+  #ifdef IRON_SITE
+    baseWet = .09 + .49*contact;
+    roughnessFactor += .055*skirt;
+  #endif
   float wet = wetK * clamp(up * 0.8 + streak * 0.75 + (1.0 - up) * baseWet, 0.0, 1.0);
   // Damp vs drying patches; in steady rain the wet film is continuous.
   wet *= mix(mix(0.3, 0.78, uRain), 1.0, smoothstep(0.3, 0.72, g));
@@ -402,8 +445,8 @@ if (uUnifyMode < 1.5) {
       float kerb = textureLod(uOccTex, (P.xz - uOccBox.xy) * uOccBox.zw, 2.0).r - P.y;
       pf += 0.05 * smoothstep(0.02, 0.15, kerb) * uOccOn;
       // A soaked ring (darker, glossier film) round each puddle.
-      soak = smoothstep(0.665, 0.715, pf) * up * outside * uWet;
-      pud = smoothstep(0.715, 0.737, pf) * up * outside * uUni.z * uWet;
+      soak = smoothstep(0.665, 0.715, pf) * up * rainReach * uWet;
+      pud = smoothstep(0.715, 0.737, pf) * up * rainReach * uUni.z * uWet;
       wet = max(wet, soak);
     }
   }
@@ -597,7 +640,8 @@ export class Materials {
         normalScale: new THREE.Vector2(d.normal, d.normal),
       });
       m.name = key;
-      this.applyUnify(m, { wear: d.surface === 'metal', grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: 1, paint: d.paint, ribs: RIBS[d.set] });
+      this.applyUnify(m, { site: d.surface === 'concrete' || d.surface === 'dirt', wear: d.surface === 'metal', grime: d.grime, wet: d.wet, puddle: d.puddle ?? 0, rmin: d.rmin, sat: d.sat ?? 0.86, contact: 1, streaks: d.streaks ?? 1, paint: d.paint, ribs: RIBS[d.set] });
+      if (key === 'paving') laidPaving(m);
       this.mats[key] = m;
       this.surfaceOf.set(m, d.surface);
     }
@@ -714,6 +758,7 @@ export class Materials {
         Object.assign(sh.uniforms, daylight);
         sh.fragmentShader = '#define IRON_DAYLIGHT\n' + DAYLIGHT_PARS + sh.fragmentShader;
       }
+      if (p.site && p.occ !== false) sh.fragmentShader = '#define IRON_SITE\n' + sh.fragmentShader;
       if (p.occ === false) sh.fragmentShader = '#define IRON_NOOCC\n' + sh.fragmentShader;
       if (bakeActive()) {
         Object.assign(sh.uniforms, bakeUniforms);
@@ -811,7 +856,7 @@ export class Materials {
             #endif
           }`);
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (hasContacts() ? 'C' : '') + (hasDaylight() ? 'D' : '') + (p.occ === false ? 'N' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + '|unify' + (uPaint ? 'P' : p.scanMean ? 'T' : '') + (uRibs ? 'R' : '') + (wear ? 'W' : '') + (bakeActive() ? 'B' : '') + (hasContacts() ? 'C' : '') + (hasDaylight() ? 'D' : '') + (p.occ === false ? 'N' : p.site ? 'S' : '');
     mat.needsUpdate = true;
     applyProbes(mat);
   }

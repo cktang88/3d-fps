@@ -1,3 +1,4 @@
+import { PAVING_WIDTH } from '../Paving.js';
 // Orchard • slate towers and a working vineyard on a hillside.
 import * as THREE from 'three';
 import { archBlock } from './OrchardAshlar.js';
@@ -271,7 +272,7 @@ export function build(l) {
   ]);
   const paving=patch(33.5,-23.5,23.5), vineyard=patch(22.5,7.3,22.7);
   paving.holes.push(vineyard);
-  l.mesh('paving',new THREE.ShapeGeometry(paving).rotateX(-P/2),{worldUV:3});
+  l.mesh('paving',new THREE.ShapeGeometry(paving).rotateX(-P/2),{worldUV:PAVING_WIDTH});
   l.mesh('ground',new THREE.ShapeGeometry(vineyard).rotateX(-P/2),{worldUV:2,cast:false});
   for(const s of S){
     low(s*33.35,0,0.7,46,5.8,'concreteDirty',.30);

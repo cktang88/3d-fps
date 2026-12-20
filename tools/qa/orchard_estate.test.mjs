@@ -882,27 +882,72 @@ test('Orchard working areas',async t=>{
     assert(roofs.length>0);
   });
 
+  await t.test('both landings connect the two clear lanes and keep socketed ends',()=>{
+    const {bottom,run,width,z,going,steps,rise}=flight;
+    const faces=level.group.getObjectByName('detail-stone');
+    const count=level.footSurfaces.filter(f=>f.steps && [z-1,z+1].includes(f.z));
+    assert.equal(count.length,8);
+    for(const s of [-1,1]) {
+      for(const t of [-1,1]) {
+        const a=z+t*width/4,b=z-t*width/4;
+        const path=[[s*(bottom+.84),a],[s*(bottom-run/2),a,rise/2],
+          [s*(bottom-run/2),b,rise/2],[s*(bottom-run-.84),b,rise]];
+        walk('changing sides on the rest',path);
+        walk('crossing back',path.reverse());
+      }
+      for(const f of count.filter(f=>Math.sign(f.x)===s)) {
+        assert.equal(f.steps,9);
+        const h=f.rise/f.steps;
+        for(let j=0;j<f.steps;j++) {
+          const point=new Vector3(f.x-s*going*(j+.5),f.y+h*(j+1)+.03,f.z);
+          const hit=new Raycaster(point,new Vector3(...down),0,.05).intersectObject(faces,false)[0];
+          assert(hit && hit.distance>.022 && hit.distance<.029,'missing tread under boot '+point.toArray());
+        }
+        for(const end of [false,true]) {
+          const u=end ? f.run-.5*going : .5*going;
+          const x=f.x-s*u, y=f.y+.96+(end?f.rise:1.5*h)-(end?.12:.118);
+          const at=dy=>cast([x,y+dy,z-.11],[0,0,1],.15);
+          assert.equal(at(.024)?.data.surface,'wood','exposed metal in the bend');
+          assert.equal(at(0)?.data.surface,'metal');
+          assert.equal(at(-.043)?.data.surface,'metal');
+          assert(Math.abs(at(0).distance-(.11-.0235))<.001);
+        }
+      }
+    }
+  });
+
   await t.test('railings follow both stair slopes and leave line of sight through the gaps',()=>{
     for(const s of [-1,1]) {
-      for(const t of [-1,1])for(const f of [.18,.54,.91]) {
-        const point=[s*(flight.bottom-f*flight.run),f*flight.rise+.71,flight.z];
-        const dir=[0,0,t], reach=flight.width/2+.02;
-        assert(cast(point,dir,reach,false)?.data.clip);
-        assert.equal(cast(point,dir,reach),null);
-        point[1]=f*flight.rise+1.061;
-        const cap=cast(point,dir,reach);
-        assert.equal(cap.data.surface,'wood');
-        assert(Math.abs(cap.distance-(1.888-.021))<.001);
-        point[1]=f*flight.rise+.434;
-        assert.equal(cast(point,dir,reach).data.surface,'metal');
-        // Every narrow picket stops a shot. A point 10 mm from its
-        // centre is already clear of the iron, well inside the gap.
-        const picket=Math.floor(f*60/12)*12+4;
-        const a=(picket+.5)/60;
-        const bar=[s*(flight.bottom-a*flight.run),a*flight.rise+.72,flight.z];
-        assert.equal(cast(bar,dir,reach).data.surface,'metal');
-        bar[0]+=.01;
-        assert.equal(cast(bar,dir,reach),null);
+      const {bottom,run,going,steps,z,width,rise}=flight;
+      const reach=width/4+.02, stride=going+rise/steps;
+      assert(stride>.55 && stride<.7);
+      assert(run-steps*going*2>=1.84);
+      for(const t of [-1,1])for(const i of [0,1]){
+        const dir=[0,0,t],lane=z+t*width/4;
+        const start=i*(run-steps*going);
+        for(const j of [1,4,7]) {
+          const h=i*rise/2+(j+1)*rise/(steps*2);
+          const point=[s*(bottom-start-j*going),h+.69,lane];
+          assert(cast(point,dir,reach,false)?.data.clip);
+          assert(!cast(point,dir,reach),'gap '+point);
+          for(const aim of [dir,[0,0,-t]]) {
+            point[1]=h+.96;
+            const cap=cast(point,aim,reach);
+            assert.equal(cap?.data?.surface,'wood',point+' '+aim);
+            assert(Math.abs(cap.distance-(aim===dir?.867:.979))<.002);
+          }
+          point[1]=h+.42;
+          assert.equal(cast(point,dir,reach)?.data.surface,'metal');
+          // Every narrow picket stops a shot. A point 10 mm off
+          // centre is inside the gap.
+          point[0]-=s*going/6;
+          point[1]=h+.71;
+          assert.equal(cast(point,dir,reach)?.data.surface,'metal');
+          point[0]+=.01;
+          assert(!cast(point,dir,reach),'picket too wide '+point);
+        }
+        const cross=[s*(bottom-run/2),rise/2+.63,lane];
+        assert(!cast(cross,[0,0,-t],1.7,false),'landing not passable');
       }
       const tabletop=cast([s*4.78,4.6,-14.57],down,1);
       assert(Math.abs(tabletop.point.y-4.196)<.001);

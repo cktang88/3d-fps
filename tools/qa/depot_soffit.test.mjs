@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
+import { Mesh, MeshStandardMaterial, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
+import { Assets } from '../../src/core/Assets.js';
+import { G, Physics, groups } from '../../src/core/Physics.js';
+import { Player } from '../../src/game/Player.js';
 import { Level } from '../../src/world/Level.js';
 import { Materials } from '../../src/world/Materials.js';
 import { officeDesks } from '../../src/world/DepotOffice.js';
+import { officeSoffits } from '../../src/world/DepotSoffit.js';
 import { canvasDocument } from './depot_fixture.mjs';
 
 const V=(...a)=>new Vector3(...a);
@@ -14,11 +18,12 @@ const middle=g=>bounds(g).getCenter(V());
 
 // Run the real office builder, including its partitions, glazing, fixtures,
 // steps and gallery. Only the bitmaps, GLBs and physics backend are stubbed.
-function office() {
-  const mats=new Materials({}), props=[], ramps=[];
+function office(backend) {
+  const mats=new Materials({}), props=[], ramps=[], guards=[];
   mats.get=name=>mats.mats[name]??=new MeshStandardMaterial({name});
-  const physics={addStaticBox(){},addTrimesh:m=>ramps.push(m.geometry)};
-  const level=new Level({mapId:'depot',physics},mats);
+  const physics=backend??{addStaticBox(){},addTrimesh:(m,d)=>(d.guard?guards:ramps).push(m.geometry)};
+  const game={mapId:'depot',physics,settings:{holdCrouch:true}};
+  const level=game.level=new Level(game,mats);
   level.prop=key=>props.push(key);
   const old=globalThis.document;
   try {
@@ -29,10 +34,34 @@ function office() {
     else globalThis.document=old;
   }
   const parts=name=>level.batches.get(mats.get(name)).geos.map(({g})=>g);
-  return {level,props,ramps,parts};
+  return {game,level,props,ramps,guards,parts};
 }
-const {level,props,ramps,parts}=office();
+const {level,props,ramps,guards,parts}=office();
 const panels=parts('lightPanel'), steel=parts('steel');
+
+test('fibre retains its scan and soft relief without the exterior mineral stains',async()=>{
+  const assets=new Assets({capabilities:{getMaxAnisotropy:()=>8}});
+  assets.tex.loadAsync=async()=>new Texture();
+  const mats=await new Materials(assets).load();
+  officeSoffits(new Level({mapId:'depot'},mats),3.4);
+  const tile=mats.get('ceilingTile');
+  for(const channel of ['map','normalMap','roughnessMap'])
+    assert.equal(tile[channel],assets.materialsets.OfficeCeiling006[channel]);
+  assert.ok(tile.normalScale.x>0 && tile.normalScale.x<.06);
+  near(tile.normalScale.y,tile.normalScale.x);
+  // Read the uniforms Three actually binds. Changing userData after
+  // material creation would leave the original exterior preset in use.
+  function uniforms(m) {
+    const shader={...ShaderLib.standard,uniforms:{}};
+    m.onBeforeCompile(shader);
+    return shader.uniforms;
+  }
+  const {uUni,uUni2}=uniforms(tile);
+  assert.ok(uUni.value.x>0 && uUni.value.x<=.1);
+  assert.equal(uUni.value.y,0);
+  assert.equal(uUni2.value.z,0);
+  assert.equal(uniforms(mats.get('concrete')).uUni2.value.z,1);
+});
 
 test('the lay-in grid covers both soffits, clears the whole stair cut and samples unprinted fibre rows',()=>{
   const surfaces=parts('ceilingTile');
@@ -119,7 +148,7 @@ test('both rail returns and six intermediate posts stand on real treads inside t
   assert.equal(plates.length,10);
   const all=steel.map(g=>new Mesh(g));
   const step=flight.run/flight.steps, rise=flight.rise/flight.steps;
-  for(const x of [6.99,9.01]) {
+  for(const x of [6.99,8.93]) {
     for(let i=0;i<flight.steps;i+=4) {
       const z=flight.z+step*i;
       const plate=plates.find(g=>Math.abs(middle(g).x-x)<.00001&&bounds(g).min.z>z&&bounds(g).max.z<z+step);
@@ -140,4 +169,113 @@ test('both rail returns and six intermediate posts stand on real treads inside t
       near(grip.point.y-top,.954,.004);
     }
   }
+});
+
+test('eight sockets bear on the slab face and keep the original ledge clear',()=>{
+  const plates=steel.filter(g=>Math.abs(size(g).y-.173)<.00001);
+  assert.equal(plates.length,8);
+  assert.equal(plates.filter(g=>size(g).x<.01).length,6);
+  for(const g of plates) {
+    const b=bounds(g);
+    assert.ok(b.min.y>3.16 && b.max.y<3.4);
+    if(size(g).x<.01)near(b.max.x,9.1);
+    else near(b.min.z,33.1);
+  }
+  assert.equal(guards.length,1);
+  const guard=guards[0];
+  assert.ok(guard.index.count/3<1600);
+  near(bounds(guard).max.x,9.1);
+  near(bounds(guard).max.y,4.45,.002);
+  assert.equal(level.railVaults.length,4);
+  assert.ok(level.railVaults.every(w=>!level.windows.includes(w)));
+});
+
+test('gallery shots meet steel only, with open gaps on all three sides',async t=>{
+  const physics=await Physics.create();
+  t.after(()=>physics.world.free());
+  office(physics);
+  physics.step(1/60);
+  const metal=new Mesh(guards[0]);
+  for(const [x,z,d] of [[6.21,35,V(1,0,0)],[9.46,35,V(-1,0,0)],[7.7,32.62,V(0,0,1)]]) {
+    for(const h of [.06,.27,.55,.83,1.03,1.2]) {
+      const p=V(x,3.4+h,z);
+      const hit=physics.raycast(p,d,.8,G.WORLD,undefined,true);
+      if(h===.27||h===.83||h===1.2)assert.ok(!hit,`blocked gap at ${x}, ${z} +${h}`);
+      else {
+        assert.ok(hit?.data?.guard && hit.data.surface==='metal');
+        const [face]=new Raycaster(p,d,0,.8).intersectObject(metal);
+        near(hit.distance,face.distance,.0001);
+      }
+    }
+  }
+});
+
+test('the gallery protects walkers and supports deliberate drops and the top-step return',async t=>{
+  const physics=await Physics.create();
+  t.after(()=>physics.world.free());
+  physics.addStaticBox(V(-2,-.05,38),V(12,.05,6),null,{surface:'concrete'});
+  const {game}=office(physics);
+  const player=game.player=new Player(game);
+  const body=player.collider;
+  const dt=1/60;
+  let vaults=0;
+  function step(input={}) {
+    player.update(dt,{moveX:0,moveY:0,...input});
+    physics.step(dt);
+    physics.world.intersectionsWithShape(body.translation(),body.rotation(),body.shape,other=>{
+      const c=body.contactCollider(other,0);
+      assert.ok(!c||c.distance>=-.01,'capsule through guard or slab');
+      return true;
+    },undefined,groups(65535,G.WORLD),body);
+    return player.position;
+  }
+  function start(x,y,z,yaw) {
+    player.spawn(V(x,y,z),yaw);
+    player.events.onMantle=()=>vaults++;
+    vaults=0;
+    for(let i=0;i<20;i++)step();
+    assert.ok(player.grounded);
+  }
+  const west=Math.PI/2, east=-west;
+  start(9.46,3.44,41.46,0);
+  for(let i=0;i<150&&player.position.z>32.71;i++)step({moveY:1});
+  assert.ok(player.position.z<32.72 && player.grounded);
+  player.yaw=west;
+  for(let i=0;i<40;i++)step({moveY:1});
+  assert.ok(player.position.x<7.54 && player.position.y>3.39);
+  for(const [x,z,yaw] of [[9.46,36,west],[6.3,36,east],[8,32.62,Math.PI]]) {
+    start(x,3.44,z,yaw);
+    for(let i=0;i<35;i++)step({moveY:1});
+    assert.ok(player.grounded && player.position.y>3.39);
+    assert.equal(vaults,0);
+  }
+  for(const [x,y,z,yaw,reverse] of [
+    [9.46,3.44,33.44,west-42*Math.PI/180],
+    [6.30,3.44,39.25,east],
+    [8.72,3.44,32.62,Math.PI],
+    [8.39,3.05,39.37,east,true],
+  ]) {
+    start(x,y,z,yaw);
+    player.velocity.set(0,0,-8.2);
+    step({jumpPressed:true,jumpHeld:true,moveY:1});
+    assert.equal(player.mantle?.type,'vault');
+    let landed=false;
+    for(let i=0;i<115;i++) {
+      const p=step({moveY:1,jumpHeld:true});
+      if(player.mantle||!player.grounded)continue;
+      // The capsule can graze a post or step edge during descent.
+      // Require a real surface under the centreline before declaring arrival.
+      const floor=physics.raycast(V(p.x,p.y+.22,p.z),V(0,-1,0),.45,G.WORLD,body,true);
+      if(floor&&!floor.data.guard&&(reverse?p.x>9.38 && floor.point.y>=3.39:floor.point.y<3.38)){
+        landed=true;
+        break;
+      }
+    }
+    assert.ok(landed,`no landing from ${x}, ${z}`);
+    assert.equal(vaults,1,'held jump chained through the opposite guard');
+  }
+  // A point probe lands on the slab behind the rail. A crouched body
+  // cannot cross that horizontal leg without first clearing the steel.
+  player.spawn(V(7.26,2.35,37.5),west);
+  assert.equal(player.tryMantle(false),false);
 });

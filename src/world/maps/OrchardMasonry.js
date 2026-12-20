@@ -14,7 +14,7 @@ const limewash = /* glsl */`
     vec3 relief = texture2D(estateRelief, courseUv).rgb * 2.0 - 1.0;
     float pits = clamp(0.57 - sampledDiffuseColor.g + 0.46 * (grain.g - 0.5), -0.5, 0.5);
     float scar = 0.48 * grain.r + 0.28 * n2.g + 0.16 * grain.g + 0.08 * n1.r
-      + 0.14 * pits + 0.24 * contact - estateCoat.x;
+      + 0.14 * pits + 0.24 * contact - .06*shelter - estateCoat.x;
     float exposed = smoothstep(-0.012, 0.018, scar) * (1.0 - up);
     float rim = (1.0 - smoothstep(0.008, 0.055, abs(scar))) * (1.0 - up);
     // Old limewash mottles gently. A wide swing on this half-metre noise
@@ -38,7 +38,7 @@ const limewash = /* glsl */`
     // the coping gather olive growth. Dry lime flecks survive above it.
     float runoff = grain.a * 0.31 + n2.a * 0.25 + grain.g * 0.26 + grain.r * 0.18;
     float waterline = P.y + .51*(grain.r-.5) + .38*(n2.g-.5) - .25*(n1.a-.5);
-    float foot = 1.0 - smoothstep(.02, .83, waterline);
+    float foot = (1.0 - smoothstep(.02, .19+.50*rainReach, waterline)) * (.40+.60*rainReach);
     float moss = smoothstep(0.64, 0.98, runoff + 0.32 * foot + 0.19 * pits) * max(foot, .14) * (1.0 - up);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.39,0.47,0.24), moss);
     float salt = smoothstep(0.78, 0.95, 0.69 * grain.g + 0.34 * block.r + 0.24 * n2.r);
@@ -78,29 +78,11 @@ const limewash = /* glsl */`
   #endif
 `;
 
-// The paver scan includes bright mineral chips and yellow-green seams.
-// On the court floor those chips fall below a pixel at a shallow angle.
-// Bias just the colour sample and temper its contrast around the scan
-// mean. Relief and roughness still describe the full cobble edge.
-const pavingColor = /* glsl */`
-  #ifdef USE_MAP
-    vec4 sampledDiffuseColor = texture2D(map,vMapUv,.36);
-    sampledDiffuseColor.rgb = mix(sampledDiffuseColor.rgb,vec3(.33,.303,.232),.17);
-    diffuseColor *= sampledDiffuseColor;
-  #endif
-`;
-
 export function masonry(l) {
   const paving = l.mats.get('paving');
   // Keep the PBR sets aligned. Tints also carry the palette on Low, which
   // skips the chipped finish and both of its extra texture reads.
   paving.color.setHex(0xb6b4b2);
-  const prepare=paving.onBeforeCompile, pavingKey=paving.customProgramCacheKey.bind(paving);
-  paving.customProgramCacheKey=()=>pavingKey()+'|orchardPavers';
-  paving.onBeforeCompile=(shader,renderer)=>{
-    prepare.call(paving,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',pavingColor);
-  };
   l.mats.get('ground').color.setHex(0xd3bcaa);
   // Mean linear reflectance of the two scans under the carriage roofs.
   // Keep each room's tint and its normal map in the sheltered part.

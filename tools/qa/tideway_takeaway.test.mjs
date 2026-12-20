@@ -1,7 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, BufferGeometry, Mesh, Raycaster, Triangle, Vector3 } from 'three';
-import { loadMap } from './depot_fixture.mjs';
+import { canvasDocument, loadMap } from './depot_fixture.mjs';
+import { streetLayers } from '../../src/world/maps/TidewayStreet.js';
+import { bulletin } from '../../src/world/maps/TidewayService.js';
+
+test('the grill clerk sees the two kitchen orders while the payment pad is idle', () => {
+  const doc = canvasDocument(), previous = globalThis.document;
+  const ctx = doc.createElement('canvas').getContext('2d');
+  const sales = [], slips = [], pad = [];
+  let page;
+  ctx.translate = (x, y) => {
+    page = x === 1544 && y === 1504 ? sales : y === 1160 && (x === 1224 || x === 1380) ? slips
+      : x === 1712 && y === 648 ? pad : undefined;
+  };
+  ctx.fillText = s => page?.push(s);
+  try {
+    globalThis.document = doc;
+    streetLayers({});
+  } finally {
+    globalThis.document = previous;
+  }
+  const kitchen = slips.filter(s => s !== 'TAKEAWAY');
+  assert.deepEqual(kitchen.filter(s => s.startsWith('#')), ['#47', '#48']);
+  assert.deepEqual(kitchen.filter(s => /^\d\d:\d\d$/.test(s)), ['20:09', '20:11']);
+  assert.ok('20:11' < bulletin && sales.includes('+ New order') && pad.includes('Ready'));
+  assert.deepEqual(sales.filter(s => kitchen.includes(s)), kitchen);
+});
 
 // Work in the assembled shop. These checks include the local wall rotation,
 // the detail merge and the slot offsets of the stock behind the front row.
@@ -91,25 +116,49 @@ test('Tideway takeaway, noodle counter and self-service laundry', async t => {
   for (const x of [25.94, 26.2, 26.52])
     measure('clear handover', [x, 1.5, 27.06], down, 0.48);
 
-  // Slice each low tong arm and the rear roll separately. The jaws
-  // sit in the filling and the arm just touches the top of the steel.
+  // From the staff aisle the display should be just proud of the shell.
+  // From the other side verify that the stand and lead meet the base.
+  const displays = byName('tideway-street-lit');
+  const face = measure('order screen', [25.18, 1.72, 27.62],
+    new Vector3(0, -0.4904, -0.46448).normalize().toArray(), 0.67545, [...room, ...displays]);
+  assert.ok(displays.includes(face.object) && face.face.normal.y > 0.2 && face.face.normal.z > 0.97);
+  assert.ok(Math.abs(face.uv.x * 2048 - 1660) < 1 && Math.abs((1 - face.uv.y) * 2048 - 1578) < 1);
+  measure('screen case', [25.18, 1.225, 27.48], [0, 0, -1], 0.3245);
+  measure('support post', [25.18, 1.218, 26.80], back, 0.277);
+  measure('tilt plate', [25.21, 1.217, 26.80], back, 0.301);
+  measure('reader', [25.366, 1.375, 26.69],
+    new Vector3(0, -0.24, 0.15).normalize().toArray(), 0.2821, displays);
+  measure('cable entry', [25.114, 1.07, 27.064], down, 0.021, byName('detail-rubber'));
+  measure('stand', [25.114, 1.07, 27.064], down, 0.030, byName('detail-laminate'));
+
+  // Probe each of the eight tong arms and two spoons separately from
+  // the rear roll. Their undersides should just touch the steel.
   const steel = byName('detail-stainless'), stock = byName('detail-laminate');
-  for (const x of [26.9096, 27.4713]) {
+  for (const x of [26.9096, 26.937, 27.2914, 27.3164, 27.4713, 27.4992, 27.8683, 27.898, 28.0418, 28.4027]) {
     measure('rear lip', [x, 1.08, 27.2107], down, 0.021, steel);
-    measure('tong underside', [x, 1.052, 27.2107], up, 0.007, stock);
+    measure('utensil underside', [x, 1.052, 27.2107], up, 0.007, stock);
   }
+  const wedges = new Box3(), pith = new Box3();
   const bundles = [new Box3(), new Box3(), new Box3()];
   const roast = new Box3(), q = new Vector3();
   for (const mesh of stock) {
-    const p = mesh.geometry.attributes.position;
+    const { position: p, color } = mesh.geometry.attributes;
     for (let i = 0; i < p.count; i++) {
       q.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+      // The skin and light core must both be present inside the pan.
+      if (q.x > 27.12 && q.x < 27.39 && q.z > 26.89 && q.z < 27.23 && q.y > 1.02 && q.y < 1.10 && color.getX(i) > 0.15) {
+        if (color.getY(i) < 0.1 * color.getX(i)) wedges.expandByPoint(q);
+        if (color.getY(i) > 0.27 * color.getX(i)) pith.expandByPoint(q);
+      }
       if (q.x > 25.73 && q.x < 26.92 && q.z > 28.42 && q.z < 29.2 && q.y > 1.34 && q.y < 2)
         bundles[q.x < 26.18 ? 0 : q.x < 26.49 ? 1 : 2].expandByPoint(q);
       if (q.x > 31.68 && q.x < 32.28 && q.z > 28.42 && q.z < 29.1 && q.y > 1.04 && q.y < 2)
         roast.expandByPoint(q);
     }
   }
+  assert.ok(wedges.min.x > 27.138 && wedges.max.x < 27.374 && wedges.min.z > 26.912 && wedges.max.z < 27.208);
+  assert.ok(wedges.getSize(q).x > 0.20 && pith.getSize(q).x > 0.18);
+  assert.ok(pith.max.y > 1.059 && pith.min.y < 1.059 && wedges.max.y < 1.09);
   for (const bundle of bundles) {
     const centre = bundle.getCenter(q);
     assert.ok(Math.abs(bundle.min.y - 1.53) < 0.0001, 'packing misses shelf');

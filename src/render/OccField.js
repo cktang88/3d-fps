@@ -130,7 +130,7 @@ export function buildOccField(physics, { cell = 0.25, maxCells = 1.1e6, margin =
         ext[0] = Math.min(ext[0], p.x - rx); ext[1] = Math.min(ext[1], p.z - rz);
         ext[2] = Math.max(ext[2], p.x + rx); ext[3] = Math.max(ext[3], p.z + rz);
       }
-    } else if (type === R.ShapeType.TriMesh) {
+    } else if (type === R.ShapeType.TriMesh || type === R.ShapeType.ConvexPolyhedron) {
       const vs = c.vertices(), is = c.indices();
       if (!vs?.length || !is?.length) return;
       items.push({ kind: 1, vs, is });

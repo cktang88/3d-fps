@@ -899,7 +899,7 @@ export class Player {
     for (const w of list) {
       if (!w.vaultable || p.y < w.y0 - 0.2 || p.y > w.y0 + w.sill + 0.1) continue;
       const dx = p.x - w.x, dz = p.z - w.z;
-      const across = dx * w.nz - dz * w.nx, fit = w.w * 0.5 - MOVE.radius - 0.08;
+      const across = dx * w.nz - dz * w.nx, fit = w.w * 0.5 - MOVE.radius - (w.endMargin ?? 0.08);
       if (Math.abs(across) > (w.snap ? w.w * 0.5 - 0.1 : fit)) continue;
       const along = dx * w.nx + dz * w.nz, side = along < 0 ? 1 : -1;
       if (w.only && side !== w.only) continue;
@@ -911,7 +911,7 @@ export class Player {
       const peak = p.clone().addScaledVector(dir, Math.max(0, Math.abs(along) - margin));
       peak.x += shift * w.nz; peak.z -= shift * w.nx;
       peak.y = w.y0 + w.sill + 0.14;
-      const end = peak.clone().addScaledVector(dir, Math.abs(along) - Math.max(0, Math.abs(along) - margin) + margin + 0.12);
+      const end = peak.clone().addScaledVector(dir, Math.abs(along) - Math.max(0, Math.abs(along) - margin) + margin + (w.runout ?? 0.12));
       const sweep = (a, b) => this.phys.world.castShape(
         { x: a.x, y: a.y + MOVE.crouchHeight / 2, z: a.z }, { x: 0, y: 0, z: 0, w: 1 },
         _v.subVectors(b, a), this.crouchShape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
@@ -930,7 +930,7 @@ export class Player {
       this.mantle = {
         type: 'vault', window: true, t: 0, duration: clamp(0.51 - speed * 0.017, 0.38, 0.51) + (lift ? 0.1 : 0),
         start: p.clone(), lift, peak, end, fwd: dir, ledgeY: w.y0 + w.sill,
-        crouchAfter: this.crouching && !this.sliding, exitSpeed: clamp(speed * 0.78, 2.8, 5.5),
+        crouchAfter: this.crouching && !this.sliding, exitSpeed: clamp(speed * 0.78, 2.8, w.exitCap ?? 5.5),
       };
       this.sliding = this.sprinting = this.tacSprint = this.grounded = false;
       this.lastGroundedTime = -Infinity;
@@ -954,6 +954,12 @@ export class Player {
     const fwd = this.forward(new THREE.Vector3());
     const windowVault = this._tryWindow(fwd);
     if (windowVault !== null) return windowVault;
+    // A held jump must not chain through a second guard across the
+    // flight. Only a fresh press requests a deliberate rail vault.
+    if (fromJumpPress && this.game.level?.railVaults) {
+      const railVault = this._windowIn(this.game.level.railVaults, fwd);
+      if (railVault !== null) return railVault;
+    }
     const R = 0.7;
     let wallDist = Infinity;
     for (const h of [0.55, 0.95, 1.4]) {
@@ -967,7 +973,7 @@ export class Player {
     const top = this.position.clone().addScaledVector(fwd, probeFwd).setY(this.position.y + 2.5);
     const down = new THREE.Vector3(0, -1, 0);
     const topHit = this.phys.raycast(top, down, 2.5, G.WORLD);
-    if (!topHit) return false;
+    if (!topHit || (!fromJumpPress && topHit.data?.guard)) return false;
     // On a curved or sloping surface, a point ray locates the panel but
     // places the capsule's uphill side inside it. Check the actual landing
     // footprint against the solid, even if a broken pane now admits rays.
@@ -994,6 +1000,15 @@ export class Player {
     };
     const ledgePos = topHit.point.clone().addScaledVector(fwd, 0.25);
     if (!clear(ledgePos, MOVE.crouchHeight)) return false;
+    if (topHit.data?.guardedLanding) {
+      // A floor probe can land beyond a thin guard. Check the whole
+      // horizontal leg at the top of the lift before stepping across.
+      const start = this.position.clone().setY(ledgePos.y + MOVE.crouchHeight / 2 + 0.05);
+      const across = _v.subVectors(ledgePos, this.position).setY(0);
+      if (this.phys.world.castShape(start, { x: 0, y: 0, z: 0, w: 1 }, across,
+        this.crouchShape, 0, 1, true, this.R.QueryFilterFlags.EXCLUDE_SENSORS,
+        groups(0xffff, G.WORLD), this.collider)) return false;
+    }
 
     // Vault: thin obstacle with floor on the far side at about our level.
     let type = ledge > MOVE.vaultMax ? 'mantle' : 'climb';

@@ -4,7 +4,8 @@ Review the [station](caldera.md) as a working facility from the position of
 an operator walking between the intake rooms, turbine floor, high gallery,
 cooling trench and boiler. The same openings carry combat traffic.
 
-Start with the [generator hall](#generator-hall-connections),
+Start with [gallery access](#gallery-stairs-and-cooling-aisle),
+the [generator hall](#generator-hall-connections),
 [installed scale and purpose](#installed-scale-and-purpose),
 [the 1080p inspection](#what-emerged-at-native-resolution) or
 [cost and replay](#cost-and-replay). The [first build](#first-build-notes)
@@ -87,6 +88,173 @@ fixtures removed in the scale pass.
 - [x] Check the six lead paths per machine, the support under the cable entry, fan seating, step height, upper gate, lock collision and headroom.
 - [x] Compare the navigation input, all 22 local bot journeys, edge contacts and two control approaches.
 - [ ] Recheck the in-game entrance, gallery, inward fan, terminal and ladder once lighting and visibility have caught up with the machinery.
+
+## Gallery stairs and cooling aisle
+
+A plain stair to the high deck once had an awkwardly long stride. The
+rear guard on the landing also ran through a wall. The two ends now
+share the following arrangement over the cold return. The [4K stair
+measurements](#fan-controls-and-stair-materials-at-4k) below describe
+the earlier single flight.
+
+| Dimension | Single flight | Installed access |
+| --- | --- | --- |
+| Width, lift and overall length | 3.4 × 3.6 × 8 m | Unchanged |
+| Steps from the floor | 18 at 200 × 444 mm | Two runs of 10 at 180 × 280 mm |
+| Pitch and twice the rise plus going | 24.2°, 844 mm | 32.7°, 640 mm |
+| Level rest | None | Full width for 2.4 m at 1.8 m height |
+| Clearance behind wall grip | 18.8 mm | 88.8 mm |
+| Usable width between grips | One undivided span | 1,560 and 1,558 mm, lanes meet on the rest |
+
+In the [turbine room photograph](https://commons.wikimedia.org/wiki/File:Modern_Steam_Turbine_Generator.jpg)
+compare the small silver access stair to the casing and people alongside.
+At [Murray 1](https://commons.wikimedia.org/wiki/File:Snowy_hydro_murray_1_machine_hall_floor.jpg)
+the painted guard picks out the actual drop. The [utility stair](https://commons.wikimedia.org/wiki/File:Laufgitter_Treppe_und_Laufgitter-Gang_P4420737-HDR.jpg)
+shows how small the individual connections look from the next flight.
+Use these relationships for placement and the following references for
+scale. They do not establish structural or code compliance.
+
+- [OSHA 1910.25(b) and (c)](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.25)
+  specify uniform steps, a 30–50° pitch, 2.03 m head clearance, at least
+  240 mm going and at most 240 mm rise. The landing is at least as wide as
+  the flight and at least 760 mm deep. [Approved Document K](https://assets.publishing.service.gov.uk/media/60d5bdcde90e07716f516cfd/Approved_Document_K.pdf)
+  gives a separate stride check of 550–700 mm in Table 1.1 and 16 risers
+  per utility flight in paragraph 1.18. Twenty rises over the full 8 m
+  would still give a 760 mm stride. Two 3.2 m runs would pitch at 29.4°.
+- [Table D-2](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.28)
+  calls for an intermediate grip above 2.2 m width. The 42.4 mm steel
+  centre rail returns into the first and last treads of each run, leaving
+  the rest free for crossing. On the open edge a separate grip sits
+  75.6 mm clear of the painted guard. Along the pitch line, nominal grip
+  and guard tops sit 939 and 1,074 mm above the noses. Check
+  [1910.29(f)](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29)
+  for the 760–970 mm grip, 57 mm finger clearance and 1.07 m guard.
+  The rear duct encloses the top deck. The exposed edge keeps 16 bolted
+  sockets, steel seats, a toe plate and a knee rail.
+
+The wall grille stops 364 mm before the first step to leave room for
+the turned grip. The plenum has one louvred opening on its exposed face
+and a pair of lift-off panels with 45 mm clear behind the pulls. Check
+from the working aisle opposite the controls. There is no second grille
+opening into the concrete. Wall plates and welded saddles carry the
+grips independently of the hot pipes. Each 78 mm threshold is secured on
+the tread side and laps the next deck, allowing relative movement. The
+simulation does not model thermal expansion.
+
+A dark 31 mm abrasive strip fits inside a folded 56 mm nosing with a
+15 mm return. There are 40 individual cuts of a lighter, lower gloss
+version of the existing steel scan. The finish changes only the access
+and plinth. The same metal sound and impact material remain. The tube
+sweeps in `BentStock.js` keep a circular centre-line bend at each corner,
+rotate each ring with its tangent and unwrap the inside and outside of
+each turn at their respective lengths. The stock widths come from
+`RoundStock.js`.
+
+### Checks on this revision
+
+- [x] `node tools/qa/bent_stock.test.mjs` checks ring fit, stock gauge,
+  seam placement, normal direction and UV scale. Short and reversing
+  sections fail before geometry is submitted.
+- [x] `node tools/qa/caldera_field.test.mjs` checks headroom over every
+  nose in both lanes, separate wear rows, rail strikes through the body
+  clips, free space for shots, the open rest, and standing at all 55 controls.
+  A separate vertical probe of 300 points on the rendered approach,
+  noses and landings found no opaque geometry within the required 2.03 m.
+  A shallow threshold screw tested as a solid could deflect a runner
+  by 401 mm. The countersinks now stay in the finish.
+- [x] An additional 60 Hz walk from (−21, 0.02, −10.82) caught a
+  triangle seam at the start of the upper pitch. After ten idle ticks,
+  the controller reported a third surface normal (−0.780, 0.531, −0.330)
+  at tick 111. This turned a straight climb 228 mm sideways. Enabling
+  Rapier's internal-edge correction did not fix the sweep. The same eight
+  corners now define one convex wedge for each closed flight. Across
+  the two sides, two directions, two lanes, five starting offsets and
+  separate walk and sprint trials at 24, 60 and 120 Hz, all 88 trips
+  finish with at most 2.53 mm lateral drift. Four crossings run between
+  the centre grips. The original 279 input frames from `intake` reach
+  (−11.074, 3.620, −10.362) in the headless controller.
+- [x] `node tools/qa/stair_collision.test.mjs` checks the unchanged
+  navigation faces, impacts, reflection field and body support. A round
+  with 2.5 penetration clears the 58.6 mm end of the wedge and stops
+  in a 341 mm section. A 920 mm section exposed a difference. The
+  previous triangle skin yielded two false 20 mm exits beyond the
+  600 mm reverse probe. The closed return now stops the round at the
+  first metal impact. The gaps between tubes remain open to fire.
+- [x] The source route trial used a scratch plan and both landing
+  seeds. It passed all 48 objective walks and the four routes in both
+  directions. It found 82 standing samples at 1.8 m and 365 on the deck.
+  A separate Detour Crowd replay made 22 journeys at each of 30, 60
+  and 120 Hz. These included both lanes, lateral changes on the rest
+  and a through walk. The 309-eye overlap audit found no visible pairs
+  after refitting the folded lips, toe returns and pulls.
+- [ ] Recheck the current `galleryStairs`, `galleryEntry` and `gallery`
+  frames in game with refreshed contact, daylight and visibility data.
+  The early first-person comparisons use real geometry and UVs with
+  approximate lighting. Check the rail silhouette from (−21.2, 1.67,
+  −9.72), the hood and pulls from (10.9, 1.67, −12.45), and the
+  descent from (−11.29, 5.27, −10.72). Compare individual edges in
+  motion before judging the contrast of the lighter finish.
+
+### Character contact at the handrail
+
+The controller, shots and fallen characters need different information
+from this assembly. The controller uses narrow barriers against the drop
+and between lanes. A bullet ignores those barriers and tests the actual
+merged tube triangles. Those triangles describe many separate objects.
+Treating every triangle as the face of a single convex solid rejected
+contacts against projecting grips. In a test at the first flight, a
+particle of radius 100 mm went 59 mm into the open-side grip. On the
+wall side a second test gave 51 mm. Both now stop at the steel.
+
+`RailContacts.js` reads the transformed side rings before assembly and
+groups the resulting short spans by position. This is an explicit
+option for stationary rail batches. Supply the parts in world space
+at their final size. Caldera and Keel pass `fallRails: railContacts(parts)`
+with the shot collider. Orchard's `solidParts` accepts `{rail:true}` for
+the same purpose. `FallContacts.js` keeps the nearby groups, solves the
+main structure and guards first, then checks limb spheres against the
+closest span of each nearby rod. A missed bound skips a whole group of
+up to ten rods. A separate correction passes the three numeric Rapier
+coordinates to Three.js when building the bounds of a box. The previous
+object overload silently produced non-finite bounds.
+
+These tests concern the visual fall. Tube ends are rounded and a square
+picket uses a circular section. Small foot plates and screws shorter than
+40 mm contribute no separate limb contact. Movement clips can still hold
+a limb in a visible opening. The solver checks joint spheres rather than
+every skinned vertex, so a sleeve or clothing between joints can still
+pass through the edge. It does not add actors or change a bullet query.
+
+- [x] `node tools/qa/rail_contacts.test.mjs` checks a bent return, a
+  knee rail, a curved pipe, rotated square pickets, shot gaps, the clip
+  and a remote snapshot. `node tools/qa/fall_contacts.test.mjs` also checks
+  ordinary box, ramp, sensor and moving-body cases.
+- [x] `node tools/qa/rail_falls.mjs caldera keel` starts the shipped
+  skeleton from the wall, edge and both sides of a centre grip. The
+  comparison toggles only the optional contact data and measures the
+  greatest overlap between a limb sphere and the reference stock at
+  every 90 Hz physics step. Reported spans exceed 60 mm and pass within
+  3.5 m of the starting point. The earlier Orchard tests used the
+  original iron spindles before the stair rebuild.
+
+| Pose or CPU sample | Mesh only | Rail spans |
+| --- | --- | --- |
+| Caldera west rest toward the wall, toward the drop | 120.21 and 80.31 mm | Both under 0.01 mm |
+| Caldera lower divider, both directions | 0.16 and 0 mm | Both under 0.01 mm |
+| Keel boarding rest, both directions | Under 0.01 mm | Under 0.01 mm |
+| Keel lower divider, both directions | 51.07 and 56.67 mm | Both under 0.01 mm |
+| Caldera nearby snapshot, then 72 sample contacts | 2,217 µs and 30 µs | 334 µs and 51 µs |
+| Keel nearby snapshot, then 72 sample contacts | 2,537 µs and 18 µs | 42 µs and 23 µs |
+
+These are medians of nine CPU samples on one low-priority Linux core,
+with the 72 contact figure scaled from 720 checks per sample. The near
+snapshots retain eight Caldera groups or four Keel groups. The separate
+probe at (0, 0, 28) retains none in either case. Preparing a nearby fall
+became cheaper, while checking actual rod contact adds some work each tick.
+These timings vary under concurrent load and exclude skinning and rendering.
+For the original Orchard stair, two pre-integration trials at x = 15,
+z = −14.35 and −11.65 found peaks of 2.2 and 8.4 mm. Both fell below
+0.1 mm in the grouped prototype. Recheck the positions after layout changes.
 
 ## Generator hall connections
 
@@ -302,7 +470,7 @@ small voltage warnings. The player route map remains available.
 
 | Place | Earlier | Installed | Physical check |
 | --- | --- | --- | --- |
-| Gallery and stair | 75 mm square bars, 105 mm posts, 78 mm deck grips | 42.4 mm round grip and posts, 33.7 mm knee rail | [Galvanized tube sizes 7 and 6](https://www.simplifiedbuilding.co.uk/tube/steel-tube). Same joints on both flights and deck. Bullet and body boxes follow the reduced bar diameters. |
+| Gallery and stair | 75 mm square bars, 105 mm posts, 78 mm deck grips | 42.4 mm round grip and posts, 33.7 mm knee rail | [Galvanized tube sizes 7 and 6](https://www.simplifiedbuilding.co.uk/tube/steel-tube). The later [access pass](#gallery-stairs-and-cooling-aisle) separates the wall grips and edge guards. Shot surfaces follow the individual tubes. |
 | Gallery connections | 149 × 64 × 93 mm top block, 212 × 192 × 34 mm base | Round tee 55 mm along the grip, 60 mm to the bottom of the socket. Oval foot 75 × 140 × 10 mm with 102 mm anchor centers | [Kee Klamp 10-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=7) and [62-7](https://cdn.simplifiedbuilding.co.uk/downloads/catalogues/Kee-Components-Catalogue-2019.pdf#page=16). Two set screws face the aisle. Both anchors bear on an 85 × 155 × 12 mm welded seat across the 65 mm stringer. |
 | Upper deck and access covers | Holes about 139 × 29.5 mm in the tread, 42 mm lid slots and 52 mm square fasteners | 82 × 17.5 mm holes, 18 mm lid slots with a 6 mm lip and 22 mm fasteners | [Lionweld Kennedy Safegrid](https://lk-uk.com/data-downloads/steel/safegrid/) distinguishes regular traffic below a walkway from occasional access by the size of sphere retained, 20 versus 35 mm. The lower aisle carries regular traffic. The model retains a solid backing. |
 | Drum inspection platform | 80 mm rails, 74 mm supports | 42.4 mm grip and posts, 33.7 mm lower bar and gate | Top edge about 1.08 m above deck. Compare [guard heights](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.29). |

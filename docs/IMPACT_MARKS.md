@@ -9,6 +9,7 @@
 - [x] Measure a full ring and repeated resets across all six map builders.
 - [x] Test the rendered material in direct light, cast shadow, indoor shade, wet weather and Low mode.
 - [x] Check local reflection and daylight response in the same WebGL fixture.
+- [x] Review all eight native Depot images from standing, crouching and prone movement. Compare the six visible contacts to the known metal and concrete profiles.
 
 ## What was visible
 
@@ -90,3 +91,18 @@ The largest eight-write update was 27,292 bytes. Each map reported zero net Arra
 Use the low valley on a corrugated container, a wall end, the tapered concrete foot and an open box interior. After the immediate dust clears, move sideways and lower the eye to check for gaps and marks hanging over an edge. Reverse through the open box to see the other face. Try direct sun and rain separately. A reflective parent sheet can still clip near the sun. Check that the chip remains attached through that glare. Change rounds before the pools fill and again after filling them.
 
 For the two native Depot checks use the red shell centred at (33, 15) and the toe at (51.53, 11.25). Starting feet at (33, 0.02, 17.80) face approximately north for the shell. From (49.91, 0.02, 10.86) face east and look down about 43 degrees at the concrete. The two runs use three M4 taps each, a standing walk, a crouched strafe and a prone crawl. Separate actual hit coordinates and fitted vertices in the trace so that a change in recoil or spread cannot be mistaken for a moved drawing.
+
+### Native Depot results
+
+The clear daytime captures used a 1920 × 1080 action camera, no shutter blur and no upscaling. Both scripts simulated 24 frames per second, kept recoil between turns and fired on frames 13, 19 and 25. Each retained 27 rounds. The camera started at 1.67 m, fell to 1.12 m in the crouch and ended at 0.54 m prone. Frame 26 still includes powder smoke, optic glare and particles. The later frames reveal the finished patches.
+
+| Capture | Standing after strafe | Crouch | Prone | Correction along the shot, mm |
+| --- | ---: | ---: | ---: | --- |
+| `1797772436395_graphics_impactSteel` | 69 | 97 | 129 | 10.67, 42.87, 0.00 |
+| `1797772436437_graphics_impactToe` | 63 | 88 | 118 | 11.77, 8.28, 13.50 |
+
+Each visible steel mark used 20 vertices and ten triangles over the folded profile. Each concrete mark used four vertices and two triangles on the same incline. Comparing the fitted centres against the piecewise profiles gave less than 0.001 mm residual in all six cases, before the small draw bias. The closed container lacks inward-facing lining. Its six intervening exit and opposite-side events had no matching inner face and took the ordinary quad fallback. Those surfaces were hidden from this path.
+
+The crouched steel view separates the shoulder, valley and crest clearly. The chips stayed on the same paint scratches through the change of side and eye height. The valley centre would shift by about 47 pixels at that angle with the old representative 5 mm offset. From prone, the first and third steel chips still have similar bright crescents. Their highlights reached display luma 251/255. These are the most conspicuous repetition left in the sample.
+
+At the concrete toe the prone view lay just 6.0–7.2° above the struck face. The broken rims compressed to thin marks, with the dark pits visible on top. None projected beyond the chamfer or onto the vertical face. The modelled previous offset would move the centres by roughly 13–22 pixels. The upper bound of the new bias projects to under one pixel. These are pinhole estimates using the recorded eye, aim and 95° horizontal field. Camera shake and lens effects can change individual pixel positions. The three unobstructed concrete crops in this view peaked at 115–132/255.

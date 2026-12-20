@@ -1963,19 +1963,30 @@ function hawser(d, p, [bx, by, bz, bs], r0 = 0.034) {
 // Laid rope along a smooth path: a tube whose normals tilt across three
 // strands, so it catches the light as rope, not hose. tone(c, s, u) sets
 // the colour at arc length s (u = s over the length).
-export function laidRope(d, pts, r, tone, radial = 8, perM = 40) {
+export function laidRope(d, pts, r, tone, radial = 8, perM = 40, groove = 0) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V(...p)));
   const L = curve.getLength(), segs = Math.max(4, Math.ceil(L * perM));
   const g = new THREE.TubeGeometry(curve, segs, r, radial, false);
   g.deleteAttribute('uv');
   const nr = g.attributes.normal, col = [], T = V(0, 0, 0), n = V(0, 0, 0), c = new THREE.Color();
+  const side = V(0,0,0), point = V(0,0,0), pos = g.attributes.position;
   for (let i = 0; i <= segs; i++) {
     curve.getTangentAt(i / segs, T);
     const s = i / segs * L;
     tone(c, s, s / L);
     for (let j = 0; j <= radial; j++) {
       const k = i * (radial + 1) + j, phase = 3 * j / radial * tau - tau * s / (5.5 * r), lay = Math.cos(phase);
-      n.fromBufferAttribute(nr, k).addScaledVector(T, 0.4 * Math.sin(phase)).normalize();
+      n.fromBufferAttribute(nr, k);
+      if (groove > 0) {
+        // On the throw rings the lay can span several pixels. Recess
+        // the valley between adjacent strands without widening the rope.
+        // Use both derivatives of the same helical profile for its normal.
+        const inset = groove * (1 - lay) * .5, slope = groove * Math.sin(phase) * .5;
+        point.fromBufferAttribute(pos,k).addScaledVector(n,-inset);
+        pos.setXYZ(k,point.x,point.y,point.z);
+        side.crossVectors(n,T);
+        n.addScaledVector(side,3 * slope / (r - inset)).addScaledVector(T,-tau * slope / (5.5 * r)).normalize();
+      } else n.addScaledVector(T, 0.4 * Math.sin(phase)).normalize();
       nr.setXYZ(k, n.x, n.y, n.z);
       const f = 0.84 + 0.16 * lay;
       col.push(c.r * f, c.g * f, c.b * f);

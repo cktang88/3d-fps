@@ -222,7 +222,9 @@ function gallery(d,mark) {
   const l = d.level, foot=galleryFlange();
   for (const s of sides) {
     const z = -10+s*1.7;
-    for(let i=0;i<16;i++) {
+    // The duct wall protects the rear. Only the edge over the turbine
+    // aisle needs a freestanding guard and welded flange seats.
+    if(s>0) for(let i=0;i<16;i++) {
       const x = 1.5*i-11.25;
       // Both anchors straddle the rail along the direction of loading.
       d.add(foot.clone().translate(x,3.618,z),iron,'metal');

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bentStock } from './BentStock.js';
 const V=(...p)=>new THREE.Vector3(...p);
 const plain={map:false,collide:false,nav:false,cast:false};
 const grid=.6, drop=.035;
@@ -85,9 +87,9 @@ export function officeLights(l,F) {
 // Set five uprights into real treads, inside the slab cut, and form
 // each end post from the rail itself. Dimensions in metres.
 export function stairRails(l,F) {
-  const tread=7.1/17, rise=F/17, pitch=F/7.1;
+  const tread=7.1/17, rise=F/17;
   const point=(x,i)=>V(x,(i+1)*rise,33.1+(i+.39)*tread);
-  for(const x of [6.99,9.01]) {
+  for(const x of [6.99,8.93]) {
     const a=point(x,0), b=point(x,16);
     const rail=p=>p.clone().add(V(0,.93+.39*rise,0));
     const lo=rail(a),hi=rail(b);
@@ -96,48 +98,84 @@ export function stairRails(l,F) {
       l.box('steel',x,p.y+.006,p.z,.12,.012,.14,plain);
       if(i&&i!==16)l.cyl('steel',V(x,p.y+.012,p.z),rail(p),.0212,10,{open:true});
     }
-    l.mesh('steel',bentGrip(lo,hi,a.y+.012,b.y+.012,pitch));
+    const line=[V(x,a.y+.012,a.z),lo,hi,V(x,b.y+.012,b.z)];
+    l.mesh('steel',bentStock(line,.0212,{bend:.076}));
     l.cyl('steel',lo.add(V(0,-.48,0)),hi.add(V(0,-.48,0)),.016,8,{open:true});
   }
+  galleryGuard(l,F);
 }
 
-// Sweep continuous 42.4 mm stock around two 76 mm centreline bends.
-// Sample the curved ends more often than the straight span. Accumulate
-// real travel to keep the brushed finish at a constant scale.
-function bentGrip(a,b,start,end,slope) {
-  const radius=.0212, bend=.076, sides=12, angle=Math.atan2(1,slope);
-  const p=[],n=[],uv=[],index=[];
-  let length=0, lastY=start, lastZ=a.z;
-  function ring(y,z,turn) {
-    const s=Math.sin(turn), c=Math.cos(turn);
-    length+=Math.hypot(y-lastY,z-lastZ);
-    lastY=y; lastZ=z;
-    const base=p.length/3;
-    for(let j=0;j<=sides;j++) {
-      const t=j*2*Math.PI/sides, u=Math.sin(t), nx=Math.cos(t), ny=-s*u, nz=c*u;
-      p.push(a.x+nx*radius,y+ny*radius,z+nz*radius);
-      n.push(nx,ny,nz);
-      uv.push(radius*t,length);
-      if(base&&j<sides) {
-        const i=base+j,k=i-sides-1;
-        index.push(k,i,k+1,i,i+1,k+1);
-      }
+// The 750 mm strip beside the window has no room for a surface
+// baseplate. Mount the east and north returns on the concrete fascia.
+// The west gallery still has space for its original deck plates.
+function galleryGuard(l,F) {
+  const west=6.78, east=9.05, north=33.15, end=40.16;
+  const height=1.0502, top=F+height-.0212, foot=F-.176;
+  const pieces=[];
+  function rod(a,b,r,open=true) {
+    pieces.push(l.cyl('steel',V(...a),V(...b),r,10,{open}));
+  }
+  function bend(line,r) {
+    pieces.push(l.mesh('steel',bentStock(line,r,{bend:.076,sides:10,quarter:5})));
+  }
+  function plate(x,y,z,w,h,d) {
+    const g=l.box('steel',x,y,z,w,h,d,{map:false,nav:false,collide:false,uv:1});
+    g.deleteAttribute('uv1'); // same attributes as the tubes for merging
+    pieces.push(g);
+  }
+
+  // Both top rails turn down into the last upright. Close the north
+  // connection to the gallery, with a continuous grip around the corner.
+  const last=40.115, stop=40.14;
+  bend([[west,top,north],[east,top,north],[east,top,last],[east,foot,last]],.0212);
+  bend([[west,F+.55,north],[east,F+.55,north],[east,F+.55,last]],.016);
+  bend([[west,top,32.15],[west,top,stop],[west,F+.012,stop]],.0212);
+  rod([west,F+.55,32.15],[west,F+.55,stop],.016);
+  for(let i=0;i<=6;i++){
+    const z=32.25+i*1.315;
+    plate(west,F+.006,z,.104,.012,.12);
+    if(i!==6)rod([west,F+.012,z],[west,top,z],.0212);
+  }
+
+  // Six-millimetre toe boards sit 3 mm above the walking surface.
+  const corner=east+.024, start=west+.023;
+  plate(west+.021,F+.078,36.2,.006,.15,8);
+  plate((start+corner)/2,F+.066,north-.021,corner-start,.126,.006);
+  plate(east+.021,F+.066,(north-.018+end)/2,.006,.126,end-north+.018);
+
+  // The tubular socket connects to a 100 x 173 mm plate via a short web.
+  function upright(x,z,side,terminal=false) {
+    if(!terminal)rod([x,foot,z],[x,top,z],.0212);
+    rod([x,foot-.002,z],[x,F-.028,z],.029,false);
+    const a=F-.108;
+    if(side){
+      plate(9.096,a,z,.008,.173,.100);
+      plate(9.083,a,z,.03,.123,.016);
+    }else{
+      plate(x,a,33.104,.100,.173,.008);
+      plate(x,a,33.117,.016,.123,.03);
     }
   }
-  ring(start,a.z,0);
-  function elbow(y,z,from,to,count) {
-    for(let j=0;j<=count;j++) {
-      const t=from+(to-from)*j/count;
-      ring(y+bend*Math.sin(t),z-bend*Math.cos(t),t);
-    }
-  }
-  elbow(a.y-bend*Math.tan(angle/2),a.z+bend,0,angle,5);
-  elbow(b.y-bend*Math.tan((Math.PI-angle)/2),b.z-bend,angle,Math.PI,8);
-  ring(end,b.z,Math.PI);
-  const g=new THREE.BufferGeometry();
-  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
-  g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
-  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  g.setIndex(index);
-  return g;
+  for(let i=0;i<=5;i++)upright(east,last-(5-i)*1.365,true,i===5);
+  for(const x of [7.024,8.038])upright(x,north,false);
+
+  // Shots and the player see exactly the steel. Only the navmesh
+  // generator uses simple closed strips to steer around the ends.
+  const collider=new THREE.Mesh(mergeGeometries(pieces));
+  l.game.physics.addTrimesh(collider,{surface:'metal',guard:true});
+  const mid=(north+end)/2, span=end-north;
+  l.navGeos.push(new THREE.BoxGeometry(.12,height,8).translate(west,F+height/2,36.2));
+  l.navGeos.push(new THREE.BoxGeometry(.045,height,span).translate(east,F+height/2,mid));
+  l.navGeos.push(new THREE.BoxGeometry(east-west,height,.045).translate((east+west)/2,F+height/2,north));
+
+  // The exit speed across the narrow flight leaves space to land on
+  // the steps before reaching the opposite guard. The reverse crossing
+  // from the top three treads has just 10 mm of spare runout at the wall.
+  const drop={vaultable:true,only:1,y0:F,sill:height,thick:.044,snap:true,endMargin:.19};
+  l.railVaults=[
+    {...drop,x:west,z:mid,w:span,nx:1,nz:0,exitCap:2.8,runout:.21},
+    {...drop,x:east,z:mid,w:span,nx:-1,nz:0,exitCap:2.8},
+    {...drop,x:(6.9+east)/2,z:north,w:east-6.9,nx:0,nz:1},
+    {...drop,x:east,z:end-.58,w:1.16,nx:1,nz:0,y0:F-.6,sill:height+.6,endMargin:.08,exitCap:2.8,runout:.01},
+  ];
 }

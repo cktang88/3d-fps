@@ -226,11 +226,15 @@ export class Physics {
         }
       } else if (sh.type === T.Capsule) {
         if (!(sh.halfHeight >= 0 && sh.halfHeight < 100 && sh.radius > 0 && sh.radius < 100)) bad = `capsule ${sh.halfHeight}/${sh.radius}`;
-      } else if (sh.type === T.TriMesh) {
+      } else if (sh.type === T.TriMesh || sh.type === T.ConvexPolyhedron) {
         const v = sh.vertices, ix = sh.indices;
-        for (let i = 0; i < v.length && !bad; i++) if (!(Math.abs(v[i]) < Physics.LIMIT)) bad = `trimesh vertex ${i} = ${v[i]}`;
-        for (let i = 0; i < ix.length && !bad; i++) if (!(ix[i] < v.length / 3)) bad = `trimesh index ${i} = ${ix[i]}`;
-        if (!bad && ix.length % 3) bad = `trimesh index count ${ix.length}`;
+        const type = sh.type === T.TriMesh ? 'trimesh' : 'convex hull';
+        for (let i = 0; i < v.length && !bad; i++) if (!(Math.abs(v[i]) < Physics.LIMIT)) bad = `${type} vertex ${i} = ${v[i]}`;
+        // Rapier generates the hull's faces from the point cloud.
+        if (ix) {
+          for (let i = 0; i < ix.length && !bad; i++) if (!(ix[i] < v.length / 3)) bad = `${type} index ${i} = ${ix[i]}`;
+          if (!bad && ix.length % 3) bad = `${type} index count ${ix.length}`;
+        }
       }
     }
     if (bad) {
@@ -342,9 +346,9 @@ export class Physics {
     return this.addStaticBox(center, size, quat, data);
   }
 
-  addTrimesh(mesh, data = {}) {
+  addTrimesh(mesh, data = {}, { convex = false } = {}) {
     mesh.updateWorldMatrix(true, false);
-    let g = mesh.geometry.index ? mesh.geometry : mesh.geometry;
+    const g = mesh.geometry;
     const posAttr = g.attributes.position;
     const verts = new Float32Array(posAttr.count * 3);
     const v = new THREE.Vector3();
@@ -352,12 +356,20 @@ export class Physics {
       v.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
       verts[i * 3] = v.x; verts[i * 3 + 1] = v.y; verts[i * 3 + 2] = v.z;
     }
-    let idx;
-    if (g.index) idx = new Uint32Array(g.index.array);
-    else { idx = new Uint32Array(posAttr.count); for (let i = 0; i < idx.length; i++) idx[i] = i; }
+    let shape;
+    if (convex) {
+      // Only for closed, convex geometry. A hull would fill openings
+      // between rails or across a recess in a larger triangle batch.
+      shape = this.R.ColliderDesc.convexHull(verts);
+      if (!shape) throw new Error('Cannot build a solid hull from the mesh');
+    } else {
+      let idx;
+      if (g.index) idx = new Uint32Array(g.index.array);
+      else { idx = new Uint32Array(posAttr.count); for (let i = 0; i < idx.length; i++) idx[i] = i; }
+      shape = this.R.ColliderDesc.trimesh(verts, idx);
+    }
     const body = this.world.createRigidBody(this.R.RigidBodyDesc.fixed());
-    const c = this.world.createCollider(
-      this.R.ColliderDesc.trimesh(verts, idx).setCollisionGroups(groups(G.WORLD, 0xffff)), body);
+    const c = this.world.createCollider(shape.setCollisionGroups(groups(G.WORLD, 0xffff)), body);
     return this.tag(c, data);
   }
 
