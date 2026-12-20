@@ -35,7 +35,9 @@ export const trackRuns = [
 // and on the flat roof over the mill's locked service annexes.
 export const freightDecks=[
   [20.4,26.3,-0.55,'containerRed',5.1],[-24,27.26,0.53,'containerWhite',5.42],
-  [-6.8,-29.36,-0.25,'containerTan',5.66],[6.8,-29.36,0.25,'containerTan',5.66],
+  // The doors open over the lower loading ledges. Leave room inside
+  // for a mechanic between each condenser and the central cut.
+  [-7.18,-29.36,Math.PI-.022,'containerTan',5.66],[7.18,-29.36,.022,'containerTan',5.66],
 ];
 // General cargo at rail level uses the same twenty-foot footprint and
 // door hardware as the refrigerated units above the yard.

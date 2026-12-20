@@ -578,7 +578,7 @@ Rays through x 1196–1257 and y 124–199 hit 495 points on the underside of th
 - [x] Check both faces of all sixteen flared knees, the stair shoes, the clearance to the cooler and the access to the overhead walk.
 - [x] Compare the physics, navigation and lighting records before and after and run both Keel suites against the updated contacts.
 - [ ] Recheck `ribs`, `gantry`, `ice`, `hall`, `ribStair`, `ascent` and the four close inspections in the lit game.
-- [ ] Review the repeated ice silhouettes beyond the stair in their own pass.
+- [x] Review the repeated ice silhouettes beyond the stair in their own pass.
 
 I used 32 distinct route and field cameras at their recorded horizontal angles. A 960 × 540 depth pass over opaque, stationary triangles measured the middle half of the image height. Red oxide covered 14.9% and polar blue 11.9%, averaging the cameras equally. Red alone covered 47.6% in `ribs`, 43.2% in `ribyard` and 67.4% in `northTurn`. The stair tread covered 28.9% in `ascent`. The estimate omits transparent and instanced objects, batched props, motion and the HUD. It measures area, with no weighting for time spent in each lane.
 
@@ -596,4 +596,59 @@ The static map moved from 119 meshes and 294,766 triangles to 118 and 296,716. B
 node --test tools/qa/keel_field.test.mjs tools/qa/keel_lights.test.mjs
 node tools/qa/keel_field.mjs --poses frameKnee lowerPlate railReturn coolerDoors > /tmp/keel-plate.json
 node tools/qa/map_photo.mjs keel frameKnee lowerPlate railReturn coolerDoors --native=1080 --camera=mirrorless --poses=/tmp/keel-plate.json
+```
+
+### Arctic horizon and cold freight
+
+- [x] Compare the operating quays, snow line and apparent mountain heights with first-party photographs from Svalbard and Greenland.
+- [x] Check the silhouette, joins, bases of the distant cranes, service clearances and swept space of the freight doors.
+- [x] Run the routes from every start, check the jump limits and repeat the spawn sightline scan with the two high units repositioned.
+- [x] Verify the regenerated navigation, visibility, contact and daylight assets.
+- [ ] Check the revised bank, two end doors and inside service aisles in native lit images.
+
+#### What belongs beyond the yard
+
+In [Port Longyear's pier photograph](https://portlongyear.no/wp-content/uploads/2024/02/Port-Longyear_Pier.jpg), low saddles separate flat summit shoulders. Snow fills grooves below the crest while dark rock breaks through steeper faces. [Kings Bay's working harbour](https://kingsbay.no/wp-content/uploads/2021/04/harbour_header-scaled.jpg) shows distinct layers between the cargo, the nearest dark hill and the much bluer hills across the water. The [airport view](https://kingsbay.no/flight-harbour-fuel/) shows several dark beds running across the snowy slopes. [Royal Arctic Line's winter berth in Nuuk](https://www.ral.gl/wp-content/uploads/2026/08/Irena-og-Tukuma-Nuuk-havn-scaled.webp) gives a second check of the scale beside working ships.
+
+I estimated the vertical angle from the snow apron to the summit using the focal lengths in two image files. In [the service building view](https://kingsbay.no/wp-content/uploads/2021/05/D.Wojtanowicz_Service-bygge_01-1200x801.jpg), the Nikon D810 at 29 mm gives about 6.8°. At 900 × 601, the mountain behind the blue house spans y 254–343 at x 625. In [Christophe Brochard's valley view](https://nyalesundresearch.no/wp-content/uploads/2020/11/brochard-christophe-g06-img-201907176i7a1901-scaled.jpg), the Canon 5D Mark IV at 22 mm gives about 10.1° at x 410, y 144–258 in a 1,000 × 667 copy. The estimates assume the full 36 mm sensor width and a centred projection. The original crops and the size of the actual mountains are unknown.
+
+At the standing position in `1797734601093_maps_keelField/ribStair`, the eye is 1.67 m up, 23.90 m from the 12.2 m collision boundary. That wall alone subtends 23.8° above level when viewed square on. The yard now reads as a cut through frozen ground. The near face keeps room for the playable shelves, with two broad shoulders carrying wind-packed snow. The high band exposes rock along the bedding and retains blue ice in the lower runoff channels. A separate ridge across the inlet rises at most about 5.8° above the near crest across the stair view. The three distant gantries stand on concrete quays. The highest ground no longer starts under their legs.
+
+#### Geometry and image checks
+
+I compared the first row of vertices on the vertical face, before the crest turns away from the player. Count peaks with a prominence of at least 0.7 m. For total vertical travel, sum the absolute height changes between successive columns across the 90 m width.
+
+| Measurement | Previous | Revised |
+| --- | ---: | ---: |
+| North and south peaks per face | 24 each | 2 each |
+| North vertical travel | 139.07 m | 19.21 m |
+| South vertical travel | 134.23 m | 15.91 m |
+| North visible crest range | 12.64–18.79 m | 12.57–15.77 m |
+| Backward-facing triangles on the wall and its top return | 28 | 0 |
+| Near north cut pixels at `ribStair` | 79,477 | 60,739 |
+| Distant terrain pixels at `ribStair` | 1,643 | 16,723 |
+| Sky pixels at `ribStair` | 70,580 | 74,306 |
+
+The pixel counts are from the same 960 × 540 depth measurement used for the plate study. The old dodecahedra behind the wall and 60 thin strips on its inner face occupied zero pixels in a further 149 projections at 640 × 360, including looks from the high freight roofs. The straight cap extended past the ends of the cut and appeared in nine poses. Those three layers were removed. The collision boundary remains intact. The revised face concealed the backing wall in all 149 projections.
+
+The skyline crest now runs 183–217 m from map centre. Its 18,432 triangles have positive horizontal projected area. All 1,024 unpaired edges occur along the two rims. Shared vertices have matching normals and no triangle has collapsed UVs. With Keel's clear density of 0.006 and 0.06 height falloff, the exterior fog integral over the northern ridge estimated 39–44% haze from the stair. This excludes direct scattering and the camera's exposure curve.
+
+For a controlled appearance check, I rendered the frost and painted steel shader patches offscreen with fixed light and a simplified sky. For pairs of pixels four rows apart inside the same surface, the upper quartile of absolute luma differences on the near cut rose from 15.8 to 22.8 on a 0–255 scale. The summit in the service building photo gave 12.0. The high-contrast airport slope gave 41.8. The different weather, image scales and processing make these visual references only. The trial omits local lighting, baked occlusion, temporal reconstruction, HUD and moving props.
+
+#### Why the upper shelf changed
+
+The grey rectangle behind the stair is the flank of a refrigerated container. Before the revision, ice projected 533 mm into the west door hardware and 452 mm into the east condenser envelope. Both units moved 380 mm outboard and now sit within 0.022 rad of the quay axis. The west box turned end for end. The doors face outward above the lower loading ledges. The two compressors face service aisles in the middle. The exposed end of the snow lip tapers below the sill and the supporting skids bear on prepared fill. These are closed freight units, with no new player doors.
+
+Clipping the ice triangles to the two end envelopes gives minimum clear depths of 768 mm west and 764 mm east beyond the compressor faces. The tests reserve 730 mm along the full working width and a 1,244 mm deep volume for the doors to swing through 90°. They check 84 points under the skids, 20 standing positions on fill, and the continuity of the bank and distant shoreline. The controller walked both ways around each high unit, starting on the pad. With a stop at every corner, these four loops totalled 94.80 m over 2,660 simulation steps at 60 Hz. All 48 walks from home pads to objectives passed, as did the separate chained jump checks. All 16 starts stayed clear beyond 45 m across 931,177 sightline pairs. The 5,184 team jitter combinations exposed no spawn pair.
+
+After regeneration, the navigation and visibility signatures are `7299ddfd` and `25cd95b0`. Visibility uses 130 targets. The 9,961 contact patches and 156 × 23 × 120 daylight grid matched the client keys `bedecabd6773b4f8460c73a36ddc1ad0` and `03b2c9541c9c5f56396eaa30e38b31b6`. The 38 field and lamp checks and 13 route checks passed against these files, including both directions through 14 doorways.
+
+Static cost fell from 118 meshes and 296,716 triangles to 115 and 290,464. Buffer storage fell from 13,656,112 to 13,265,268 bytes. All five detail batches remain. Treating the distant ground as one piece initially raised the triangle count submitted in a view. Dividing it into 32 sectors lets the renderer cull hidden arcs independently. Summed across the same 32 cameras, the visible runs for the snow, glacier and dirty concrete batches fell from 790,298 to 640,612 triangles and from 320 to 265 runs before optional packing. This isolates the terrain materials with frustum culling active and visibility data disabled.
+
+```sh
+node --test tools/qa/keel_field.test.mjs tools/qa/keel_lights.test.mjs
+node tools/qa/map_routes.test.mjs --all-starts keel
+node tools/qa/spawn_sightlines.mjs 0.5 2 keel
+node tools/qa/keel_field.mjs --poses ribStair bank northCrown westPad eastPad westSlot eastSlot walk > /tmp/keel-bank.json
+node tools/qa/map_photo.mjs keel ribStair bank northCrown westPad eastPad westSlot eastSlot walk --native=1080 --camera=mirrorless --poses=/tmp/keel-bank.json
 ```

@@ -58,10 +58,11 @@ The beams use brushed steel under colored paint. The surviving hull sheets use t
 weathered metal scan. Three public three.js examples informed the construction.
 
 - The [terrain example](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_terrain.html)
-  combines several scales of noise. Keel subdivides the mountain triangles and samples noise in
-  world coordinates to sculpt the slopes. Shared vertices smooth out the surface within each
-  elevation band. The cliff combines inclined melt channels with horizontal layers of ice.
-  The relief narrows above both climbable shelves to leave space for jumping.
+  combines several scales of noise. Keel builds one continuous fjord skyline and shares
+  normals along the seams between its 32 sectors. Closer to the yard, the snow laps over
+  an excavated rock face. Two cold freight units stand on levelled pads along the north
+  cut. Their doors face the lower loading ledges, with a maintenance aisle behind each
+  cooling unit. See the [angle and clearance checks](KEEL_FIELD.md#arctic-horizon-and-cold-freight).
 - The [spline extrusion example](https://github.com/mrdoob/three.js/blob/dev/examples/webgl_geometry_extrude_splines.html)
   uses a tube around a curve. Each winch has a [54-turn winding](../../src/world/maps/KeelDetail.js)
   with a 52 mm pitch. The four outdoor drums are stationary. The two indoor drums

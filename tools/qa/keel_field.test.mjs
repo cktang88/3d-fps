@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { CatmullRomCurve3, Matrix4, Raycaster, ShaderLib, Texture, Vector3 } from 'three';
+import { Box3, CatmullRomCurve3, Matrix4, Raycaster, ShaderLib, Texture, Triangle, Vector3 } from 'three';
 import { G } from '../../src/core/Physics.js';
 import { Player } from '../../src/game/Player.js';
 import { DECAL_ATLAS } from '../../src/world/Materials.js';
@@ -401,6 +401,100 @@ test('Keel working routes', async t => {
         if (z < -25) assert(hits.some(h => h.object.name.startsWith('lvl_concreteDirty') &&
           Math.abs(h.point.y-base-.05)<.005), 'Missing prepared ice bed at '+p.toArray());
       }
+    }
+  });
+
+  await t.test('the cold freight has clear door swings, compressor aisles and supporting skids', () => {
+    const bank=game.level.group.children.filter(m=>m.name==='detail-stone'||m.name.startsWith('lvl_glacier@'));
+    const bed=game.level.group.children.filter(m=>m.name.startsWith('lvl_concreteDirty@'));
+    // The two leaves turn from the centre to 90 degrees. Include the
+    // handles, and leave 730 mm beyond the grille at the opposite end.
+    const swing=new Box3(new Vector3(3.026,.09,-1.2),new Vector3(4.27,2.5,1.2));
+    const aisle=new Box3(new Vector3(-3.89,.09,-1.2),new Vector3(-3.03,2.5,1.2));
+    const tri=new Triangle(), down=new Vector3(0,-1,0);
+    const units=freightDecks.filter(q=>q[1]<0);
+    assert.equal(units.length,2);
+    for(const [x,z,yaw,,base] of units) {
+      assert(x*Math.cos(yaw)>0,'Cold freight doors face the spur');
+      const world=new Matrix4().makeRotationY(yaw).setPosition(x,base,z);
+      for(const mesh of bank) {
+        const local=world.clone().invert().multiply(mesh.matrixWorld);
+        const p=mesh.geometry.attributes.position, ix=mesh.geometry.index.array;
+        const n=mesh.userData.mainCount ?? ix.length;
+        for(let i=0;i<n;i+=3) {
+          tri.a.fromBufferAttribute(p,ix[i]).applyMatrix4(local);
+          tri.b.fromBufferAttribute(p,ix[i+1]).applyMatrix4(local);
+          tri.c.fromBufferAttribute(p,ix[i+2]).applyMatrix4(local);
+          assert(!swing.intersectsTriangle(tri),'Obstructed cold freight door at x = '+x);
+          assert(!aisle.intersectsTriangle(tri),'Ice in compressor aisle at x = '+x);
+        }
+      }
+      const checkFill=(u,v)=>{
+        const start=new Vector3(u,.16,v).applyMatrix4(world);
+        const [hit]=new Raycaster(start,down,0,.19).intersectObjects(bed,false);
+        assert(hit && Math.abs(hit.point.y-base-.05)<.005,'Missing fill at '+start.toArray());
+      };
+      for(const side of sides) {
+        for(const u of [-3.17,-2.94,-1.5,0,1.5,2.94,3.17])
+          for(const v of [1.101,1.21,1.317]) checkFill(u,side*v);
+        const station=side<0 ? -3.54 : 3.491;
+        for(const v of [-.96,-.52,0,.52,.96]) {
+          checkFill(station,v);
+          player.spawn(new Vector3(station,.05,v).applyMatrix4(world),yaw);
+          assert(player.canStand(),'No operator clearance beside the unit at x = '+x);
+        }
+      }
+    }
+  });
+
+  await t.test('a mechanic can walk around each high reefer in either direction', t => {
+    let frames=0, metres=0;
+    const previous=new Vector3();
+    const walk=moveY=>{
+      previous.copy(player.position);
+      player.update(1/60,{moveX:0,moveY,walk:true});
+      game.physics.step(1/60);
+      assert(player.canStand() && Math.abs(player.position.y-5.68)<.04,
+        'Left the service aisle at '+player.position.toArray());
+      metres+=previous.distanceTo(player.position);
+      frames++;
+    };
+    for(const s of sides) for(const reverse of [false,true]) {
+      const stops=[[3.61,-27.26],[3.61,-31.84],[10.675,-31.84],[10.675,-27.26],[3.61,-27.26]]
+        .map(([x,z])=>new Vector3(s*x,5.68,z));
+      if(reverse) stops.reverse();
+      player.spawn(stops[0],0);
+      for(const target of stops.slice(1)) {
+        for(let i=0;i<240 && player.position.distanceTo(target)>.066;i++) {
+          player.yaw=Math.atan2(player.position.x-target.x,player.position.z-target.z);
+          walk(1);
+        }
+        assert(player.position.distanceTo(target)<=.066,'Blocked near '+target.toArray());
+        // Include the stopping distance and the turn onto each narrow ledge.
+        for(let i=0;i<10;i++) walk(0);
+      }
+    }
+    t.diagnostic(frames+' frames, '+metres.toFixed(2)+' m around the cold freight');
+  });
+
+  await t.test('the wind slab covers the collision wall and the fjord closes around the yard', () => {
+    const bank=game.level.group.getObjectByName('detail-stone');
+    const ridge=game.level.group.children.filter(m=>m.name.startsWith('lvl_snow@'));
+    const ray=new Raycaster();
+    for(const side of sides) for(let x=-44;x<45;x+=4) {
+      ray.set(new Vector3(x,12.4,29*side),new Vector3(0,0,side));
+      ray.near=0;
+      ray.far=6;
+      assert(ray.intersectObject(bank,false).length,'Open cut at '+ray.ray.origin.toArray());
+      ray.ray.origin.y=16.75;
+      assert(!ray.intersectObject(bank,false).length,'Isolated spike above the bank at x = '+x);
+    }
+    ray.near=90;
+    ray.far=230;
+    for(let i=0;i<96;i++) {
+      const a=(i+.5)*Math.PI/48;
+      ray.set(new Vector3(0,8,0),new Vector3(Math.sin(a),0,Math.cos(a)));
+      assert(ray.intersectObjects(ridge,false).length,'Missing coastline at angle '+a);
     }
   });
 

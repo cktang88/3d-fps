@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { crewFinish, frostFinish, saltFinish, shipwayFinish, treadFinish } from './KeelWeather.js';
 import { equipmentMarkings } from './KeelMarkings.js';
-import { dressKeel, sculpt } from './KeelDetail.js';
+import { dressKeel, fjord } from './KeelDetail.js';
 import { berthGates, deckHousing, fitDryDock, freightDecks, millDrums, powerUnits, screenDepth, screenZ, yardBox } from './KeelLanes.js';
 import { gearStores } from './KeelOperations.js';
 import { berthExterior, berthPitch } from './KeelBerths.js';
@@ -44,46 +44,6 @@ export function build(level) {
   const teal = paint('polar',0x36738e,.19,1), oxide = paint('oxide',0xb34e38,.19,1);
   const safety = paint('hoist',0xff9d16,0.18), white = paint('whiteMetal',0xe4eaec);
   const brass = paint('brass',0xe1a861,0.71,0.36);
-  function berg(x,y,z,w,h,d,i=0) {
-    const g = new THREE.DodecahedronGeometry(1,0);
-    const p = g.attributes.position;
-    for (let k=0;k<p.count;k++) {
-      const v = p.getY(k);
-      p.setXYZ(k,p.getX(k)*(1-v*0.38)+v*0.3, v, p.getZ(k)*(1-v*0.31));
-    }
-    g.rotateY(i*1.7).scale(w,h,d).translate(x,y,z);
-    g.computeVertexNormals();
-    level.mesh(i%3 ? ice : snow,sculpt(g,2,1.78),{worldUV:8,cast:false});
-  }
-  // Irregular terraced peaks and low moraine, with a broken snow line.
-  // All the slopes of each material merge into the regular static batches.
-  function peak(x,z,height,seed) {
-    const faces = [[],[],[]];
-    const rnd = k => 0.5+0.5*Math.sin(seed*27.1+k*41.5);
-    const segments = 11;
-    let ring;
-    for (const layer of [0,1,2,3]) {
-      const next=[];
-      for (let i=0;i<segments;i++) {
-        const angle = i*Math.PI*2/segments;
-        const r = [19,12,7,0][layer] * (0.55+0.7*rnd(i*7));
-        const y = height * ([0,0.41,0.63,1][layer]+(layer<3 ? 0.26*rnd(i*5+layer) : 0));
-        next.push([x+Math.cos(angle)*r+layer*(rnd(2)-0.5)*5,y-3,z+Math.sin(angle)*r+layer*(rnd(3)-0.5)*4]);
-      }
-      if (ring) for (let i=0;i<segments;i++) {
-        const j=(i+1)%segments;
-        faces[layer-1].push(...ring[i],...next[i],...ring[j]);
-        if (layer<3) faces[layer-1].push(...ring[j],...next[i],...next[j]);
-      }
-      ring=next;
-    }
-    for (const [i,mat] of [z<0&&Math.abs(x)<48?ice:'concreteDirty',ice,snow].entries()) {
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(faces[i],3));
-      g.computeVertexNormals();
-      level.mesh(mat,sculpt(g,z<0 && Math.abs(x)<48 ? (i===2 ? 6 : 3) : 2,3.95,i),{worldUV:9,cast:false});
-    }
-  }
   function cover(m,x,z,w,h,d,foot=0.28,cap=snow) {
     solid(m,x,z,w,h,d);
     if (cap) art(cap,x,h,z,w+0.09,0.08,d+0.08);
@@ -204,6 +164,7 @@ export function build(level) {
   }
 
   box(snow,0,-0.4,0,90,0.8,68,{baseGround:true, map:false,uv:3.5});
+  fjord(level,snow);
   const berthSlab = crewFinish(level);
   const tread = treadFinish(level);
   // Crushed frost, rails and a dark shipway beneath the rib arches.
@@ -212,28 +173,11 @@ export function build(level) {
     // Seat the outer six metres beyond the last sleeper in the snow.
     art(steel,0,.017,s*4.5,48,.033,.067);
     for (let i=-18;i<=18;i+=2) art('woodDark',i,0.01,s*4.5,0.16,0.014,1.3);
-    for (let i=-7;i<=7;i++) {
-      const x=i*11;
-      const h=13+((i+8)*17)%19;
-      peak(x,s*(65+3*(i%3)),h*1.35,i+11);
-      peak(71*s,x,h,i+15);
-    }
     // Keep the sheer above a chained mantle from the highest freight roof.
     // Keep the collision shell intact. The ice fits between the side walls
     // and laps over the locked sheds beyond the two crew rooms.
     box(ice,0,6.1,s*33.78,90,12.2,0.44,{render:false});
     box(ice,0,6.1,s*33.79,88.96,12.2,0.46,{...trim,cast:true});
-    for (let i=-7;i<=7;i++) {
-      const h = 8+3*Math.sin(i*4.8);
-      berg(i*6.4,-1,41.5*s,7.8,h,5.8,i+7);
-      if (s>0) continue;
-      for (const k of [0,1,2,3]) {
-        const n = i*6.4, y = 4.1+k*1.16;
-        const edge = u => V(u,y+0.32*Math.sin(u*2+k),-33.566);
-        beam(k===1 ? white : snow,edge(n),edge(n+6.4),0.064,0.03+0.06*Math.cos(i+3*k)**2,trim);
-      }
-      art(snow,i*6.4,12.21,-33.77,6.4,0.19,0.61);
-    }
     solid('facadeB',44.74*s,0,0.52,11,68);
     // One dry assembly room per crew. The whole floor stays open, with
     // the trusses, lights and supply lines carried by the outside walls.
@@ -436,7 +380,6 @@ export function build(level) {
     for (const t of sides) art(steel,6*s,2.921,-21+t*.079,1.33,.122,.009);
     light(6*s,2.56,-21,0xffb24c,32,8);
     cover(ice,16*s,-29.9,10,4.56,6.26);
-    for (let j=0;j<4;j++) berg((13.3+j*1.8)*s,7.25,-35.91,1.4,2+j*0.54,1.59,j);
     winch(24*s,-15.44);
   }
   flight(-9.12,-10.6,Math.PI,3,6.5,{name:'Rib stair'});

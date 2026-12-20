@@ -9,52 +9,57 @@ const half = Math.PI / 2, sides = [-1,1];
 const cold = 0xa4b7c1, rust = 0xad4130, ink = 0x22313a, gold = 0xffb336;
 const noise = new ImprovedNoise();
 
-// Subdivide the mountain triangles in world space. Keep the original extrema:
-// each shelf remains inside its baked visibility bounds. Shared vertices give
-// each band a smooth normal field, with creases at changes of material.
-export function sculpt(g, steps, amount, band=-1) {
-  g.computeBoundingBox();
-  const {min,max}=g.boundingBox, src=g.attributes.position;
-  const v=[], ix=[], ids=new Map();
-  function point(a,b,c,wa,wb,wc) {
-    const x=(wa*src.getX(a)+wb*src.getX(b)+wc*src.getX(c))/steps;
-    let y=(wa*src.getY(a)+wb*src.getY(b)+wc*src.getY(c))/steps;
-    const z=(wa*src.getZ(a)+wb*src.getZ(b)+wc*src.getZ(c))/steps;
-    const key=Math.round(x*1000)+','+Math.round(y*1000)+','+Math.round(z*1000);
-    if(ids.has(key)) return ids.get(key);
-    if (Math.max(wa,wb,wc)<steps) {
-      const fold=noise.noise(x*0.15,y*0.13,z*0.16);
-      const vein=noise.noise(x*0.39,y*0.36,z*0.34);
-      // Join the three material bands at their original shared edge.
-      // The middle band alternates triangles from the lower and upper ring.
-      const summit=band===2;
-      const t=(summit || a%6===0 ? wb : wb+wc)/steps;
-      const taper=band<0 ? 1 : 4*t*(1-t);
-      if (summit && t>0) {
-        // Lift an asymmetric shoulder toward the crown. Snow caps vary from
-        // long sloping ridges to broad rounded summits, with no point at the top.
-        const exponent=3.45+1.42*Math.sin(x*0.46+z*0.27);
-        y=max.y-(max.y-y)*Math.pow(1-t,exponent-1);
-      }
-      y=THREE.MathUtils.clamp(y+amount*taper*(fold+0.39*vein)*(summit?0.36:0.72),min.y,max.y);
-    }
-    const id=v.length/3;
-    ids.set(key,id); v.push(x,y,z);
-    return id;
-  }
-  for(let i=0;i<src.count;i+=3) {
-    const vertex=(r,c)=>point(i,i+1,i+2,steps-r-c,r,c);
-    for(let a=0;a<steps;a++) for(let b=0;b<steps-a;b++) {
-      const u=vertex(a+1,b), w=vertex(a,b+1);
-      ix.push(vertex(a,b),u,w);
-      if(a+b+1<steps) ix.push(u,vertex(a+1,b+1),w);
+// One continuous fjord skyline with a low opening to the east. The
+// highest shoulders are back across the inlet, away from the quays.
+// A shared ring keeps normals continuous across the southward seam.
+export function fjord(level,snow) {
+  const g=new THREE.BufferGeometry(), p=[], index=[];
+  const n=512, rows=18, smooth=THREE.MathUtils.smoothstep;
+  for(let i=0;i<n;i++) {
+    const a=Math.PI*2*i/n, u=Math.sin(a), v=-Math.cos(a);
+    // Keep the highest outcrops either side of the north saddle.
+    // The range varies separately from the relief along the skyline.
+    const ridge=noise.noise(u*3,8.16,v*3);
+    const cap=noise.noise(u*9,5.41,v*9);
+    const north=smooth(-v,.14,.87);
+    const saddle=smooth(Math.abs(u+.104),.06,.37);
+    const crest=noise.noise(u*26,19.1,v*26);
+    const rise=41+10*Math.sin(2*a-.4)+22*ridge+6*cap+3.4*crest
+      +north*(29+30*saddle)-13*smooth(u,.56,.96);
+    const distance=201+31*noise.noise(u*4,6.3,v*4)+12*cap;
+    for(let j=0;j<=rows;j++) {
+      const f=j/rows;
+      const r=91+(distance-91)*f;
+      const x=u*r, z=v*r;
+      const spur=noise.noise(x*.028,7.6,z*.028);
+      const cut=noise.noise(x*.126,4.3,z*.126);
+      const foot=smooth(f,0,.36);
+      const shoulder=smooth(f,.49+.14*spur,.75);
+      const ridgeSlope=.45*smooth(f,.08,1.29)+.29*shoulder+.38*f**4;
+      const fall=Math.abs(noise.noise(u*38+1.6*f,v*43+.8*f,8.7));
+      const y=-1.85+rise*ridgeSlope+foot*(8.2*spur+1.45*cut-4.9*fall);
+      p.push(x,y,z);
+      if(j===rows) continue;
+      const lo=i*(rows+1)+j, hi=(i+1)%n*(rows+1)+j;
+      index.push(lo,hi,lo+1, hi,hi+1,lo+1);
     }
   }
-  const geom=new THREE.BufferGeometry();
-  geom.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-  geom.setIndex(ix);
-  geom.computeVertexNormals();
-  return geom;
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // Give the renderer separate bounds for each sector. Share the
+  // exact end positions and normals, including the closing sector.
+  const span=16, stride=(rows+1)*3;
+  for(let i=0;i<n;i+=span) {
+    const part=new THREE.PlaneGeometry(1,1,rows,span);
+    for(const name of ['position','normal']) {
+      const source=g.attributes[name].array, dest=part.attributes[name].array;
+      const last=(i+span)%n;
+      dest.set(source.subarray(i*stride,(i+span)*stride));
+      dest.set(source.subarray(last*stride,(last+1)*stride),span*stride);
+    }
+    level.mesh(snow,part,{worldUV:9,cast:false});
+  }
 }
 
 // The 90 m cliff runs along the edge of the play area. Split after computing
@@ -112,25 +117,26 @@ function snowBank(d, from, to, width, height, x, z, y, angle) {
   d.add(g,0xffffff,'stone');
 }
 
-// Striated ice at the base of the calving face. Follow the shallow cut
+// Striated ice at the foot of the cut. Follow the lower wall
 // at shoulder height, then let each fractured slab lean out independently.
 // The last two rows carry the crust back over the edge into the ice.
 function iceCrust(d,x,z,w,h,depth,yaw,edges) {
   const corners=[[-1,1],[1,1],[1,-1],[-1,-1]];
   const slate=new THREE.Color(0x1c5773), frost=new THREE.Color(0xebf8ff);
   const tint=new THREE.Color(), ledge=Math.abs(x)>0 && Math.abs(x)<20;
+  const spur=x===iceSpur[0], pier=ledge && Math.abs(x)<11;
   const section=[0,0.044,0.127,0.29,0.5,0.71,0.873,0.956,1];
   for (const edge of edges) {
     const i='FRBL'.indexOf(edge);
     const [a,b]=corners[i], [c,e]=corners[(i+1)%4];
     const length=a===c ? depth : w;
     const apron=ledge && edge==='F';
-    const rows=ledge && Math.abs(x)<11 ? 11 : ledge ? 8 : 10;
+    const rows=pier ? 11 : ledge ? 8 : 10;
     const cuts=Math.max(1,Math.round(length/(apron ? 1.34 : ledge ? 2.5 : 1.94))), n=cuts*8;
     // Omit the buried portion of the shared faces between the spur,
     // refrigerated freight decks and the two lower machine shelves.
     const end=edge==='L' || edge==='R';
-    const first=end && x===0 ? 6 : ledge && end && x*a>0 && Math.abs(x)<11 ? 5 : 0;
+    const first=end && spur ? 6 : pier && end && x*a>0 ? 5 : 0;
     const g=new THREE.PlaneGeometry(1,1,n,rows+2-first), p=g.attributes.position;
     const colors=[];
     for (let j=rows+2;j>=first;j--) {
@@ -159,35 +165,28 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         const tooth=Math.min(section[r]/apex,(1-section[r])/(1-apex));
         const crest=0.38+0.62*ridges+0.37*chip-0.32*split
           +tooth*(0.67+0.48*Math.sin(7.5*block+x));
-        // On the central spur a tilted slab has broken across the older
-        // vertical splits. Roll its high edge over onto a lower terrace.
-        // Taper before the corner so the return still shares its edge.
-        const spur=x===iceSpur[0] && edge==='F' ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.71,1) : 0;
-        const breakLine=f-.75+.16*u;
-        const shelf=THREE.MathUtils.smoothstep(breakLine,-.036,.08);
-        const cut=spur*THREE.MathUtils.smoothstep(f,.48,1);
-        const eroded=apron ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.74,.98) : 0;
-        const curl=Math.max(-.021,.053+.27*crest+.16*chip+.071*lean-.086*split);
-        const crown=ledge ? THREE.MathUtils.lerp(.059+.15*crest,curl,eroded)
-          : Math.max(-.03,crest+cut*(.45*u-.34+.29*lean*tooth));
-        let y=f*(h+crown)-0.043;
+        // The load beds are levelled. A wind-packed lip curls back
+        // from the cut beneath the support skids. At the central cut
+        // a single shoulder sits between the two condenser aisles.
+        const flank=apron ? 1-THREE.MathUtils.smoothstep(Math.abs(u),.7,1) : 0;
+        // Sweep the ends below the door swing and the compressor sills.
+        const drift=.056+.021*chip+flank*(.071+.126*ridges+.075*chip);
+        const crown=pier ? drift : ledge ? .059+.15*crest
+          : spur ? .227+.19*ridges+.138*chip : Math.max(-.03,crest);
+        let y=f*(h+crown)-.043;
         const vein=noise.noise(px*0.22,2.31*y+0.41*ridges,pz*0.39);
         const reach=THREE.MathUtils.smoothstep(y,z<-31 ? 3.08 : 2.02,h-0.36);
         const anchor=z<-31 ? 0.069 : 0.119;
         const foot=0.086*(1-THREE.MathUtils.smoothstep(y,0,0.82));
-        const shoulder=reach*(ledge ? .34+.28*eroded : 1);
-        let bulge=anchor+foot+shoulder*(0.34+0.29*ridges)
-          +(0.09+0.28*shoulder)*(chip+0.57*vein-0.82*split)
-          +0.41*shoulder*lean*tooth
-          +spur*shoulder*(.31-.46*shelf+.23*u+.14*lean*tooth);
-        // The working shelf has a level bed behind this ragged lip.
-        // A shear across the vertical fractures leaves a broken step.
-        if(apron) {
-          const breakAt=.54+.11*lean+.067*(t-.5);
-          const undercut=THREE.MathUtils.smoothstep(f,breakAt-.13,breakAt+.04);
-          bulge+=eroded*reach*(.21*undercut-.093+.19*chip+.083*vein-.063*split);
-          y+=eroded*Math.sin(Math.PI*f)*(.146*chip+.106*lean+.113*tooth);
-        }
+        const shoulder=reach*(ledge ? .34+.28*flank : 1);
+        let bulge=anchor+foot+shoulder*(.34+.29*ridges)
+          +(.09+.28*shoulder)*(chip+.57*vein-.82*split)+.41*shoulder*lean*tooth;
+        // Snow banks against the lip, then eases towards the cleared
+        // bed above. Keep the inner sides clear of the compressor panels.
+        const bank=pier || spur ? THREE.MathUtils.smoothstep(y,h-2.08,h-.66) : 0;
+        const taper=1-THREE.MathUtils.smoothstep(y,h-.71,h+.08);
+        const snow=.151+.123*ridges+.07*chip+taper*(.227+.39*flank+.116*vein);
+        bulge=THREE.MathUtils.lerp(bulge,snow,bank);
         // Keep the valleys in front of the positive Z deflection of
         // iceFoot. Ease into the limit so the faults retain their shape.
         if (v===1) {
@@ -196,11 +195,7 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         }
         if (j>rows) {
           bulge=j===rows+1 ? -.16 : -.48;
-          y=j===rows+1 ? h+Math.max(.11,crown+.03) : h-.13;
-          if(apron && j===rows+1) {
-            bulge+=eroded*(.12*chip+.083*lean);
-            y=THREE.MathUtils.lerp(y,h+.036+.74*crown+.067*chip,eroded);
-          }
+          y=j===rows+1 ? h+(pier ? .045 : Math.max(.11,crown+.03)) : h-.13;
         }
         if ((k===0 && !edges.includes('FRBL'[(i+3)%4])) ||
             (k===n && !edges.includes('FRBL'[(i+1)%4]))) {
@@ -211,9 +206,11 @@ function iceCrust(d,x,z,w,h,depth,yaw,edges) {
         // inward on both axes to leave no visible edge on the return.
         const dx=u*(a===c ? 1 : Math.abs(u)**5);
         const dz=v*(b===e ? 1 : Math.abs(v)**5);
-        p.setXYZ(k+(rows+2-j)*(n+1),px+bulge*dx,y,pz+bulge*dz);
-        const tone=0.5+0.28*f+0.45*vein+0.54*chip-0.42*split+(j>=rows ? 0.24 : 0)
-          -.38*spur*Math.max(0,1-Math.abs(breakLine-.08)*8);
+        const recess=spur ? THREE.MathUtils.smoothstep(y,4.42,5.61) : 0;
+        const lateral=THREE.MathUtils.lerp(bulge,Math.min(bulge,.026+.016*chip),recess);
+        p.setXYZ(k+(rows+2-j)*(n+1),px+lateral*dx,y,pz+bulge*dz);
+        const shade=.5+.28*f+.45*vein+.54*chip-.42*split+(j>=rows ? .24 : 0);
+        const tone=THREE.MathUtils.lerp(shade,.88+.09*ridges+.13*chip,bank);
         tint.copy(slate).lerp(frost,THREE.MathUtils.clamp(tone,0,1));
         colors.push(tint.r,tint.g,tint.b);
       }
@@ -264,8 +261,8 @@ function glacier(d) {
   const col = new THREE.Color();
   iceCrust(d,...iceSpur);
   snowBank(d,-3.32,3.32,0.82,0.63,0,-28.2,0,0);
-  // Only the west shelf has a bare end, where the Iceway doglegs
-  // past the sign. The other sides all meet solid ice.
+  // Only the west shelf has a bare end, where the iceway turns
+  // by the guarded lamp. The other sides all meet solid ice.
   iceCrust(d,-16,-28.56,10,4.56,3.58,0,'L');
   snowBank(d,-1.87,1.82,0.8,0.51,-21,-28.56,0,-half);
   for(const s of sides) {
@@ -300,7 +297,7 @@ function glacier(d) {
       const fault=Math.cos(block*4.1+s);
       const split=edge===0 ? 1 : edge===1 ? .81 : edge===2 ? .14 : 0;
       // Tilt each shelf independently and compress the two rows at its
-      // lip into a short horizontal return. Sink the crest at the faults.
+      // lip into a short horizontal return below the wind slab.
       const lower=.39+.097*slab+.089*(t-.5)*fault;
       const upper=.71+.074*fault-.101*(t-.5)*slab;
       const h=f<=first ? f*lower/first : f<=second
@@ -308,18 +305,18 @@ function glacier(d) {
         : upper+.016+(.984-upper)*(f-second-lipWidth)/(1-second-lipWidth);
       const chip=noise.noise(sampleX*1.84,.91,s*3.47);
       const rise=Math.max(10,baseRise+2.34*ridge+.68*fault+.75*slab*(t-.5)-.89*split+.51*chip);
-      // Ragged seracs over a common shoulder. Offset the peaks toward
-      // one edge of each slab and let the occasional split reach all the
-      // way through the ridge, leaving a much lower saddle between spires.
-      const summit=0.5+0.29*slab;
-      const crest=Math.max(0,Math.min(t/summit,(1-t)/(1-summit)));
-      const tooth=crest*(1.53+1.23*fault+.84*ridge)
-        +.62*Math.max(0,Math.cos(8.5*t+fault))*Math.sin(t*Math.PI);
-      const lift=tooth*THREE.MathUtils.smoothstep(f,0.69,1);
-      let y=2.64+h*rise+lift;
-      // Lean each fracture by its actual elevation. Using the row number
-      // folds the narrow triangles back over one another at chipped edges.
-      const x=columnAt(h*rise/baseRise)+0.135*lift*slab;
+      // A wind slab follows two shoulders above the 12.2 m perimeter.
+      // Retain the cut at player height and compress the higher ledges
+      // into the remaining space without reversing their order.
+      const drift=noise.noise(sampleX*.047+s*16.7,4.81,3.04);
+      const brow=1-THREE.MathUtils.smoothstep(Math.abs(sampleX-18*s+3*ridge),2.8,10);
+      const shoulderRise=1-THREE.MathUtils.smoothstep(Math.abs(sampleX+13*s+2.3*drift),2.3,14);
+      const crown=Math.max(12.57,13.03+1.67*brow+2.5*shoulderRise+.98*drift+.64*ridge+.24*chip);
+      const shoulder=Math.max(7.5,2.64+lower*rise);
+      const y0=2.64+h*rise;
+      let y=y0<=shoulder ? y0 : shoulder+(y0-shoulder)*(crown-shoulder)/(2.64+rise-shoulder);
+      // Lean each joint by elevation so adjacent strips cannot fold.
+      const x=columnAt((y-2.64)/baseRise);
       const melt=noise.noise(x*1.74,y*1.13,s*1.24);
       const strat=noise.noise(x*.24,y*2.12+ridge,s*1.78);
       const shelf=s<0 ? 1-THREE.MathUtils.smoothstep(Math.abs(Math.abs(x)-16),5,7) : 0;
@@ -328,19 +325,23 @@ function glacier(d) {
       // two neighbouring faces are sheared almost flush with each other.
       const tier=f<=first ? 1.39 : f<=second ? .92+.29*slab : .49-.22*fault;
       const depth=tier+.19*slab+.36*(t-.5)*fault+.57*melt+.27*strat-.44*Math.abs(chip);
-      let z=33.42-room*THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
-      // Carry snow over the crest. The return hides the straight cap of
-      // the perimeter wall at the low points between the ice spires.
+      const top=THREE.MathUtils.smoothstep(y,7.5,crown);
+      const toe=THREE.MathUtils.clamp(depth*(1-.94*split),.025,1.66);
+      const cap=.39+.36*drift+.24*ridge+.19*melt+.17*chip;
+      let z=33.42-room*THREE.MathUtils.lerp(toe,cap,top);
+      // The lee face turns back over the cut. Its return continues
+      // behind the perimeter without crossing the crest.
       if (row===-1) {
-        z=33.84+0.47*ridge;
-        y+=0.24+0.46*chip;
+        z=34.04+.12*ridge;
+        y+=.31+.14*chip;
       } else if (row===-2) {
-        z=35.84+0.39*chip;
-        y-=1.1+0.54*lift;
+        z=35.84+.14*chip;
+        y-=.38+.21*drift;
       }
       pos.setXYZ(i,-x*s,y,s*z);
-      const lip=f===first+lipWidth || f===second+lipWidth || f===1;
-      const tone=.51+.45*melt+.36*strat+.08*fault+(lip ? .23 : 0)-.57*split;
+      const lipFace=f===first+lipWidth || f===second+lipWidth;
+      const tone=THREE.MathUtils.lerp(.51+.45*melt+.36*strat+.08*fault+(lipFace ? .23 : 0)-.57*split,
+        .91+.17*strat+.23*melt+.075*chip,top);
       col.copy(low).lerp(high,THREE.MathUtils.clamp(tone,0,1));
       colors.push(col.r,col.g,col.b);
     }
@@ -816,6 +817,9 @@ function distantCranes(d) {
   const cranes=[[49,15,19,half],[21,-45,22,0],[-12,46,18,Math.PI]];
   for(const [x,z,h,angle] of cranes) {
     const c=Math.cos(angle),s=Math.sin(angle);
+    // Give both pairs of legs a footing on the quay outside the cut.
+    d.level.box('concreteDirty',x,-.31,z,12,.84,8,
+      {rot:angle,collide:false,map:false,nav:false,cast:false});
     const point=(u,y,v=0)=>[x+u*c+v*s,y,z-u*s+v*c];
     const beam=(a,b,w,color)=>d.rod(point(...a),point(...b),w,color,'paint',4);
     const box=(u,y,v,w,t,b,color,kind)=>d.box(...point(u,y,v),w,t,b,color,kind,0,angle);

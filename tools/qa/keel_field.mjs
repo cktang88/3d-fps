@@ -84,7 +84,17 @@ const framing = [
   ['railReturn', -9.05,0,-9.5, -7.755,.94,-11.18, 51],
   ['coolerDoors', 21.13,0,-24.42, 20,1.36,-26.77, 76],
 ];
-export const keelCameras = [...cameras,...outside,...details,...freight,...instruments,...framing];
+// Compare the skyline behind the rib stair and check that both
+// refrigeration panels and the doors have room on their load beds.
+const bank = [
+  ['bank', -9.12,3.4,-17.45, -9.12,10.65,-33.3, 84],
+  ['northCrown', -9.38,0,-9.66, -19.86,14.82,-32.5, 49],
+  ['westPad', -12.64,4.56,-29.61, -10.11,7.16,-29.53, 77],
+  ['eastPad', 12.64,4.56,-29.61, 10.11,7.16,-29.53, 77],
+  ['westSlot', -3.61,5.66,-27.14, -3.72,6.97,-29.95, 84],
+  ['eastSlot', 3.61,5.66,-27.14, 3.72,6.97,-29.95, 84],
+];
+export const keelCameras = [...cameras,...outside,...details,...freight,...instruments,...framing,...bank];
 
 function run(args) {
   const names = args.filter(k => !k.startsWith('--'));

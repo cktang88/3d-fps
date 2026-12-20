@@ -434,8 +434,29 @@ const glacier = /* glsl */`
         lightIn += directionalLights[0].color*(.032*wrap+.116*forward);
       #endif
       float rim = pow(1.-clamp(dot(eye,facet),0.,1.),3.);
+      // The high cut exposes beds of dark stone. Snow follows the
+      // shoulders and the chutes where runoff freezes below the rock.
+      // Only the vertex-coloured bank reaches this part of the yard.
+      float highCut = 0.;
+      #ifdef USE_COLOR
+        if (p.y>7.5 && abs(p.z)>31.5) {
+          float runoffLine = p.y + 4.6*(mass.r-.5) + 2.4*(sheet.b-.5)
+            + 1.52*(cuts.g-.5) + .54*(skin.g-.5);
+          highCut = smoothstep(7.5,9.4,p.y)*smoothstep(8.72,10.08,runoffLine);
+          float bedding = p.y - .064*p.x + .21*(abs(p.z)-33.)
+            + .77*(mass.r-.5) + .31*(sheet.g-.5) + .16*(skin.r-.5);
+          float edge = min(abs(bedding-10.95),1.74*abs(bedding-13.49));
+          float ledge = 1.-smoothstep(.04,.57,edge);
+          float deposit = .36*mass.g+.31*sheet.g+.21*skin.g+.12*cuts.r;
+          float dust = smoothstep(.21,.59,deposit+.39*n.y-.28*ledge+.27*(cuts.b-.5)+.19*(skin.r-.5));
+          vec3 rock = vec3(.119,.111,.104)*(.46+.31*cuts.b+.65*skin.r+.27*layer)*cavity;
+          diffuseColor.rgb = mix(diffuseColor.rgb,mix(rock,snow,dust),highCut);
+          roughnessFactor = mix(roughnessFactor,.84,highCut);
+          keelFilm *= 1.-highCut;
+        }
+      #endif
       totalEmissiveRadiance += lightIn*attenuation*(.31+.39*scatter+.28*rim)
-        *(1.-frost)*cavity*(1.-core);
+        *(1.-frost)*cavity*(1.-core)*(1.-highCut);
     } else if (abs(p.z)>34. || abs(p.x)>45. || p.y>12.4) {
       float cap = smoothstep(.48,1.06,n.y+.28*mass.r+.48*skin.g);
       diffuseColor.rgb = mix(vec3(.11,.15,.19),vec3(.69,.77,.84),cap)*(.72+.51*sheet.r);
@@ -554,7 +575,11 @@ export function frostFinish(mat, deck = false) {
       // splits even on their shaded side. Snow and exposed rock stay opaque.
       totalEmissiveRadiance += (1.-mountain)*(vec3(.001,.048,.069)*channel*(1.-powder)
         + vec3(.16,.25,.29)*fissure);
-      float slope = smoothstep(.46,.99,n.y+.29*drift.r+.54*crust.g+.14*seam+.49*(flakes.g-.5));
+      // The exposed bands continue across adjacent gullies.
+      float bed = p.y+.051*p.x+.057*p.z+1.94*(drift.g-.5)+.71*(crust.r-.5);
+      float scarp = 1.-smoothstep(.13,1.82,min(abs(bed-66.8),.8*abs(bed-79.7)));
+      float slope = smoothstep(.29,.65,n.y+.23*(drift.r-.5)+.18*(crust.g-.5)
+        +.26*seam+.31*(flakes.g-.5)-.38*scarp);
       vec3 rock = mix(vec3(.11,.15,.194),vec3(.69,.77,.84),slope);
       rock *= .77+.34*flakes.r+.18*seam;
       diffuseColor.rgb = mix(blueIce,rock,mountain);
