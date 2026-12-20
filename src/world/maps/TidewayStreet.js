@@ -1101,6 +1101,21 @@ function streetAtlas() {
       ['Chicken shish', 8.5], ['Mixed grill', 12], ['Doner wrap', 7.5], ['Falafel box', 7], ['Chips', 3], ['Canned drink', 1.5],
     ]);
   });
+  // Kitchen printer. Keep these two jobs on the same stock and on
+  // the printed atlas. The smaller order needs less roll below the cut.
+  for (const [id, x, height, time, items] of [
+    [47, 1224, 210, '20:09', ['1 Doner wrap', '  No tomato', '1 Chips', '1 Canned drink']],
+    [48, 1380, 150, '20:11', ['1 Falafel box', '  Sauce apart']],
+  ]) cell('docket' + id, x, 1160, 144, height, (w, h) => {
+    const ink = '#373631';
+    rect(0, 0, w, h, '#e9e7dc');
+    text('#' + id, 12, 26, 16, ink, 'left', 'bold', 'monospace');
+    text(time, w - 12, 26, 10, ink, 'right', 'normal', 'monospace');
+    text('TAKEAWAY', 12, 48, 10, ink, 'left', 'bold', 'monospace');
+    rect(12, 62, w - 24, 1, ink);
+    items.forEach((name, i) => text(name, 12, 83 + 22 * i, 10, ink, 'left', 'normal', 'monospace'));
+    rect(12, h - 24, w - 24, 1, ink);
+  });
   cell('laundry', 1792, 640, 256, 256, (w, h) => {
     rect(0, 0, w, h, '#f3f6f7'); rect(0, 0, w, 46, '#1f4f86');
     text('WASHHOUSE', 128, 24, 21, '#ffffff');
@@ -1288,7 +1303,8 @@ function streetAtlas() {
   // Eight along one row; the ninth fills the spare cell at its end.
   stickers.forEach((paint, i) => cell('stk' + i, i < 8 ? i * 128 : 1920, 1664, 128, 128, (w, h) => { paint(w, h); age(w, h, 0.1); }));
 
-  // ---- Encaustic threshold mosaic, 256 x 256: tesserae, border and number ----
+  // The doors have individual numbers over the glass. The shared 256 px
+  // threshold mosaics carry only the tiled border.
   for (let k = 0; k < 2; k++) cell('mosaic' + k, 1024 + k * 256, 1664, 256, 256, (w, h) => {
     const t = 6;
     for (let y = 0; y < h; y += t) for (let x = 0; x < w; x += t) {
@@ -1300,7 +1316,6 @@ function streetAtlas() {
     ctx.globalCompositeOperation = 'multiply';
     rect(0, 0, w, h, 'rgba(120,110,95,0.35)');
     ctx.globalCompositeOperation = 'source-over';
-    text(k ? '43' : '45', 128, 128, 90, 'rgba(25,25,28,0.9)', 'center', 'bold', 'serif');
     for (let x = 0; x < w; x += t) rect(x, 0, 1, h, 'rgba(70,62,52,0.55)');
     for (let y = 0; y < h; y += t) rect(0, y, w, 1, 'rgba(70,62,52,0.55)');
     age(w, h, 0.3);
@@ -1413,27 +1428,17 @@ function streetAtlas() {
     for (let r = 10; r <= 34; r += 12) { ctx.beginPath(); ctx.arc(64, 112, r, -2.4, -0.7); ctx.stroke(); }
   });
   // ---- The concourse seen through the hall's street windows ----
-  // The far wall of an interior-mapped room 5 m wide and 4.6 m high, so a
-  // pixel is 3.7 times taller than wide: lettering is drawn squashed to
-  // come out upright. Grey laminate lining to 2.4 m under a stainless cap,
-  // pale paint above washed by the fittings, a lit ticket fascia, a
-  // departures board and a shop's closed grille.
+  // Every window samples this lining at a different offset. A sign or
+  // departure display here would promise the same service behind each
+  // pane. Use laminate and the oak slats under a stainless cap.
   cell('hallBack', 1024, 1920, 512, 128, (w, h) => {
-    const sy = 27.8 / 102.4, Y = m => h - m * 27.8;
-    const squashed = fn => { ctx.save(); ctx.scale(1, sy); fn(1 / sy); ctx.restore(); };
+    const Y = m => h - m * 27.8;
     rect(0, 0, w, Y(2.43), grad(0, 0, 0, Y(2.43), [[0, '#f1e6d2'], [0.35, '#d9d3c7'], [1, '#cfcac0']]));
     rect(0, Y(2.4), w, h - Y(2.4), '#8a9096');
     for (let x = 0; x < w; x += 123) rect(x, Y(2.4), 2, h - Y(2.4), '#4b5055');
     rect(0, Y(2.43), w, 2, '#e8ecee'); rect(0, h - 3, w, 3, '#c3c8cb');
     rect(20, Y(2.4), 170, Y(0.1) - Y(2.4), '#d8c39a');
     for (let x = 22; x < 190; x += 5) rect(x, Y(2.4), 2, Y(0.1) - Y(2.4), '#6d6a64');
-    rect(14, Y(2.62), 182, Y(2.4) - Y(2.62), '#13294a');
-    squashed(k => text('TICKETS · TRAVEL CENTRE', 105, Y(2.51) * k, 13, '#f2f2f2'));
-    rect(300, Y(3.25), 170, Y(2.62) - Y(3.25), '#0b0c0d');
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) rect(308 + c * 54, Y(3.15) + r * 4.4, [44, 30, 22][c] - (r * 7 + c * 5) % 9, 2.2, '#ffb02e');
-    glow(385, Y(2.9), 60, 'rgba(255,170,60,0.18)');
-    rect(214, Y(3.9), 52, Y(3.35) - Y(3.9), '#ffd200');
-    squashed(k => text('Way out →', 240, Y(3.62) * k, 9, '#111'));
     age(w, h, 0.08);
   });
   // Litter prints (stopFurniture litter): a sodden free newspaper opened
@@ -3236,7 +3241,7 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     const pans = [
       [0xb17616, 0xffda5b, 6, 7], [0x3e391d, 0xa4a260, 5, 6],
       [0x611138, 0xc07489, 6, 7], [0x305d22, 0xd4dc8b, 5, 6],
-      [0xa72411, 0xff8b45, 4, 5], [0x456617, 0xd5df78, 5, 6],
+      [0x821302, 0xff9148, 4, 5], [0x235815, 0xb0df6f, 5, 6],
     ];
     pans.forEach(([dark, light, cols, rows], i) => {
       const x = center + (i - 2.5) * 0.276, low = new THREE.Color(dark), high = new THREE.Color(light);
@@ -3245,20 +3250,45 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       const dx = (random() - 0.5) * 0.14, dz = (random() - 0.5) * 0.18;
       const height = (u, v) => 1.036 + 0.013 * min(1, hypot(u - dx, v - dz) * 10);
       const grain = i < 2;
-      W.add(field(0.238, 0.298, grain ? 11 : 6, grain ? 13 : 7,
+      W.add(field(0.235, 0.295, grain ? 11 : 6, grain ? 13 : 7,
         (u, v) => height(u, v) + (grain ? 0.004 - random() * 0.012 : -random() * 0.007),
         () => tone(random() * (grain ? 0.96 : 0.45))).translate(x, 0, z), 0xffffff, 'leaf');
-      const cuts = [];
+      const cuts = [], vertices = [], colours = [], index = [];
       const face = (p, ...t) => cuts.push({ p, c: t.map(tone), n: [0, 1, 0] });
       for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
         const u = grain ? (random() - 0.5) * 0.211 : ((col + random() * 0.6 + 0.2) / cols - 0.5) * 0.194;
         const v = grain ? (random() - 0.5) * 0.27 : ((row + random() * 0.6 + 0.2) / rows - 0.5) * 0.25;
         const y = height(u, v), a = random() * 2 * PI, c = cos(a), s = sin(a);
         const at = (r, t, h) => [u + c * r - s * t, y + h, v + s * r + c * t];
-        if (i === 2 || i === 5) {
-          // Fold one cabbage shred or a lettuce leaf along its vein.
-          const w = i === 2 ? 0.004 : 0.017, l = 0.019 + random() * 0.012;
-          const crest = i === 2 ? 0.008 + random() * 0.008 : 0.009 + random() * 0.021;
+        if (i === 4 || i === 5) {
+          // Keep a smooth arc along a tomato wedge or a curled leaf.
+          // The cut face turns into its skin, the leaf into an uneven
+          // edge with a paler vein. Both ends go down into the filling.
+          const tomato = i === 4, l = 0.021 + random() * 0.011, w = 0.013 + random() * 0.006;
+          const crest = 0.013 + random() * 0.015, tilt = (random() - 0.5) * 0.015;
+          const phase = 2 * PI * random(), shade = 0.65 + random() * 0.35;
+          for (let r = 0; r <= 4; r++) {
+            const a = PI * (0.04 + 0.92 * r / 4), arc = sin(a);
+            for (let t = 0; t <= 3; t++) {
+              const k = t * 2 / 3 - 1, end = t === 0 || t === 3;
+              const curl = sin(phase + a * 3 + k) * 0.005, progress = -cos(a);
+              const span = tomato ? w * arc : w * (0.5 + arc * 0.5) + curl;
+              const dy = tomato ? (end ? -0.014 : 0) : (end ? curl * 1.3 : -0.004);
+              const h = (crest + k * tilt + dy + 0.009) * arc - 0.012;
+              const color = tomato ? (end ? 0.15 : t === 1 ? 0.52 : 0.79 + 0.18 * sin(a * 5))
+                : 0.08 + random() * 0.47 + (end ? 0 : 0.28);
+              vertices.push(...at(l * progress, k * span, h));
+              colours.push(...tone(color * shade * (0.35 + arc * 0.65)));
+              if (r && t) {
+                const last = vertices.length / 3 - 1;
+                index.push(last - 5, last - 4, last, last - 5, last, last - 1);
+              }
+            }
+          }
+        } else if (i === 2) {
+          // Narrow folded cabbage shreds.
+          const w = 0.004, l = 0.019 + random() * 0.012;
+          const crest = 0.008 + random() * 0.008;
           const start = at(-l, 0, -0.011), end = at(l, 0, -0.01), mid = at(0, 0, crest);
           const tint = 0.1 + 0.48 * random();
           for (const sign of sides) {
@@ -3266,23 +3296,10 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
             face([start, b, mid], 0.1, tint, tint + 0.42);
             face([mid, b, e, end], tint + 0.42, tint, tint / 2, 0.2);
           }
-        } else if (i === 4) {
-          // A tomato wedge, skin around the outside and a paler core.
-          const l = 0.024 + random() * 0.009, crest = 0.009 + random() * 0.017;
-          const tip = at(-l, 0, -0.011), end = at(l, 0, -0.01);
-          const a = at(-l / 2, 0, crest), b = at(l / 2, 0, crest * 0.75);
-          for (const sign of sides) {
-            const edge = at(0, 0.019 * sign, crest * random()), cut = at(0, 0.017 * sign, -0.011);
-            face([tip, a, edge], 0.23, 0.72, 0.11);
-            face([a, b, edge], 0.72, 0.6, 0.1);
-            face([b, end, edge], 0.6, 0.23, 0.11);
-            face([tip, edge, cut], 0.23, 0.11, 0);
-            face([end, edge, cut], 0.23, 0.11, 0);
-          }
         } else {
           // Scattered kernels and olives, then oblique cucumber discs
           // with a band of skin round the pale cut face.
-          const slice = i === 3, count = slice ? 6 : 4, r = slice ? 0.018 : i ? 0.011 : 0.007;
+          const slice = i === 3, count = slice ? 8 : 4, r = slice ? 0.018 : i ? 0.011 : 0.007;
           const thickness = (slice ? 0.008 : 0.001) + random() * 0.006;
           const tilt = slice ? 0.2 + random() * 0.48 : 0.1;
           const edge = (j, top) => {
@@ -3298,11 +3315,16 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
           }
         }
       }
-      W.add(quads(cuts).translate(x, 0, z), 0xffffff, 'leaf');
+      const garnish = vertices.length ? geometry(vertices, index, colours) : quads(cuts);
+      W.add(garnish.translate(x, 0, z), 0xffffff, i === 4 ? 'laminate' : 'leaf');
       // The tips sit in the filling. Angle the handles towards the
       // cook and stagger their ends across the row.
       const side = i % 2 ? -1 : 1;
-      const handle = [x - side * (0.024 + random() * 0.055), 1.155 + random() * 0.054, z - 0.183];
+      const reach = [0.178, 0.194, 0.192, 0.207, 0.174, 0.203][i];
+      // Rest two pairs on the rear roll. At 166 mm from the jaws
+      // the shaft centre sits one radius (5 mm) above the lip.
+      const rise = i === 3 || i === 5 ? 0.028 * (reach + 0.015) / 0.166 : i === 4 ? 0.133 : 0.152;
+      const handle = [x - side * (0.034 + random() * 0.081), 1.036 + rise, z - reach];
       if (i < 2) {
         W.rod([x, 1.055, z - 0.008], handle, 0.008, 0x2c2524, 'laminate', 6);
         W.turn(prof([0.013, 0], [0.035, 0.022], [0.031, 0.022], [0.013, 0.003]),
@@ -3391,24 +3413,51 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
       W.rod([x, 1.318, z + 0.038], [x, 1.5, z + 0.294], 0.008, trim, 'metal', 4);
     }
     W.box(rack, 1.512, z + 0.327, 0.82, 0.024, 0.014, trim, 'metal');
-    for (const [dx, h] of [[-0.208, 0.116], [-0.113, 0.082]])
-      W.box(rack + dx, 1.5 - h / 2, z + 0.326, 0.076, h, 0.001, white, 'laminate');
-    for (let i = 0; i < 4; i++)
-      W.box(rack - 0.423 + 0.003 * (i % 2), 1.547 + 0.034 * i, z + 0.162,
-        0.245, 0.034, 0.26 - 0.005 * i, i % 2 ? 0xbe9160 : 0xc89b6b, 'laminate');
-    // Folded bags. Thin gussets fold in between front and back.
+    // 80 mm thermal paper. Tuck the cut edge into the rail and let
+    // the free end curl out a little, as it does off a short roll.
+    for (const [dx, id, h] of [[-0.208, 47, 0.116], [-0.113, 48, 0.082]]) {
+      const slip = new THREE.PlaneGeometry(0.08, h, 1, 3), p = slip.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, (h / 2 - p.getY(i)) ** 2);
+      slip.computeVertexNormals();
+      print.shape('docket' + id, slip.translate(rack + dx, 1.503 - h / 2, z + 0.326).applyMatrix4(W.m));
+    }
+    // Stacked kraft cartons. Flared sides end under each locking lid.
+    for (let i = 0; i < 4; i++) {
+      const x = rack - 0.423 + 0.004 * sin(i * 4), y = 1.53 + 0.044 * i, f = z + 0.164 + 0.005 * cos(i);
+      W.add(sweep(prof([-0.009, 0], [0, 0.04]), rect(0.232, 0.246), true)
+        .rotateX(-PI / 2).translate(x, y, f), i % 2 ? 0xac8354 : 0xbc9063, 'laminate');
+      W.box(x, y + 0.042, f, 0.238, 0.004, 0.252, 0xd2b389, 'laminate');
+      W.box(x, y + 0.034, f + 0.124, 0.054, 0.012, 0.004, 0xc09b6c, 'laminate');
+    }
+    // Flat-handle bags lean into the wall. The gussets tuck in on
+    // both sides and open slightly at the folded base on the shelf.
     for (const [dx, h, n] of [[0.231, 0.267, 4], [-0.079, 0.221, 3]]) {
-      const x = rack + dx;
       for (let i = 0; i < n; i++) {
-        const front = z + 0.046 + i * 0.033, rise = h + 0.006 * sin(i * 7);
-        const bag = [[-0.108, 0.023], [0.108, 0.023], [0.101, 0.012],
-          [0.108, 0], [-0.108, 0], [-0.101, 0.012]];
-        const path = bag.map(([u, v]) => [x + u, front + v]);
-        W.add(sweep(prof([0, 0], [0, rise], [0.001, rise], [0.001, 0]),
-          path.map(([u, v]) => [u, -v]), true).rotateX(-PI / 2).translate(0, 1.53, 0),
-        i % 2 ? 0xb48758 : 0xd3a875, 'laminate');
-        if (i === n - 1)
-          W.box(x, 1.56, front + 0.026, 0.202, 0.06, 0.006, 0xb48152, 'laminate');
+        const x = rack + dx + 0.012 * sin(5 * i), rise = h - i * 0.009;
+        const bottom = z + 0.061 + 0.02 * i, top = z + 0.032 + 0.015 * i;
+        const path = [[-0.108, -1], [0.108, -1], [0.097, 0],
+          [0.108, 1], [-0.108, 1], [-0.097, 0]];
+        const bag = sweep(prof([0, 0], [0, rise], [-0.001, rise], [-0.001, 0]),
+          path.map(([u, v]) => [u, v * 0.008]), true).rotateX(-PI / 2);
+        const p = bag.attributes.position;
+        for (let j = 0; j < p.count; j++) {
+          const t = p.getY(j) / rise;
+          p.setZ(j, p.getZ(j) * (1 - t * 0.5) + bottom + (top - bottom) * t);
+        }
+        bag.computeVertexNormals();
+        W.add(bag.translate(x, 1.53, 0), i % 2 ? 0xbb9161 : 0xcea777, 'laminate');
+        for (const s of sides) {
+          const handle = [[-0.052, -0.006], [-0.052, 0.037], [-0.042, 0.047],
+            [0.042, 0.047], [0.052, 0.037], [0.052, -0.006]];
+          W.add(sweep(prof([0.008, 0], [-0.008, 0]), handle, false, false)
+            .rotateX(-0.10).translate(x, 1.53 + rise, top + s * 0.003), 0xab8156, 'laminate');
+        }
+        if (i === n - 1) {
+          const flap = [[-0.108, 0], [0.108, 0], [0.068, 0.054], [-0.068, 0.054]];
+          const tilt = Math.atan2(top - bottom - 0.004, rise);
+          W.add(block(flap, 0.002).rotateX(tilt).translate(x, 1.53, bottom + 0.0078),
+            0xb68c5d, 'laminate');
+        }
       }
     }
     W.box(rack + 0.19, 1.076, z + 0.126, 0.356, 0.112, 0.165, 0xe5e6da, 'powder');
@@ -3462,12 +3511,36 @@ export function tramStreet(level, d, { lit, print, rooms = () => {}, footway = '
     W.box(sx, 1.997, sz - 0.12, 0.117, 0.062, 0.388, 0x666c71, 'metal');
     W.rod([sx, 1.038, sz], [sx, 1.966, sz], 0.012, steel, 'metal', 6);
     W.rod([sx, 1.078, sz], [sx, 1.085, sz], 0.106, steel, 'stainless', 12);
-    W.turn(prof([0.09, 0], [0.16, 0.25, 1], [0.15, 0.6, 1], [0.12, 0.8], [0, 0.82]),
-      sx, 1.085, sz, 0x8a4a24, 'paint', 18, { flutes: 9, depth: 0.06 });
+    // Successive slices leave a narrow base, uneven ridges of browned
+    // edges and a freshly cut flank. Keep the shaft inside the stack.
+    const layers = 54, segments = 16, crown = [], roast = [];
+    const dark = new THREE.Color(0x321506), light = new THREE.Color(0xc99460), colour = new THREE.Color();
+    let seed = 8291;
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i <= layers; i++) {
+      const t = i / layers;
+      const r = 0.076 + 0.073 * (1 - (1 - t) ** 1.4) - 0.039 * t ** 12;
+      crown.push([r + 0.006 * (next() - 0.5), 0.785 * t, true]);
+    }
+    crown.push([0.011, 0.804]);
+    const meat = lathe(crown, segments), vertex = meat.attributes.position;
+    for (let i = 0; i < vertex.count; i++) {
+      const j = i % segments, k = floor(i / segments);
+      const a = j * 2 * PI / segments, x = vertex.getX(i), y = vertex.getY(i), v = vertex.getZ(i);
+      const ripple = 0.0022 * sin(2 * a + 0.78 * k) + 0.0028 * (next() - 0.5);
+      const cut = max(0, cos(a - 0.64)) ** 6;
+      const f = 1 + (k === 0 || k > layers ? 0 : 0.042 * (next() - 0.5) - cut * 0.15);
+      vertex.setXYZ(i, x * f, y + (k ? 0.004 * cos(2 * a + k * 0.68) + ripple : 0), v * f);
+      const brown = 0.45 + 0.18 * cos(3.26 * k + 1.58 * sin(2 * a)) + 0.52 * (next() - 0.58) + cut * 0.22;
+      colour.lerpColors(dark, light, max(0, min(1, brown))).toArray(roast, i * 3);
+    }
+    meat.setAttribute('color', new THREE.Float32BufferAttribute(roast, 3));
+    meat.computeVertexNormals();
+    W.add(meat.translate(sx, 1.085, sz), 0xffffff, 'laminate');
     // One extractor over the entire hot line. Leave a clear throat
     // behind the turned-down fascia and run the riser to the ceiling.
     const hood = end - 6.95;
-    W.box(hood, 2.385, z + 0.545, 3.2, 0.21, 1.05, steel, 'metal');
+    W.box(hood, 2.385, z + 0.545, 3.2, 0.21, 1.05, steel, 'stainless');
     W.box(hood, 2.25, z + 1.055, 3.2, 0.06, 0.03, steel, 'stainless');
     W.box(hood, 2.23, z + 1.074, 3.2, 0.019, 0.008, 0x858b8e, 'stainless');
     W.box(hood, 2.274, z + 0.475, 3.08, 0.012, 0.81, ink, 'metal');

@@ -251,7 +251,8 @@ Run `node tools/qa/map_routes.test.mjs tideway --all-starts` for spawns, routes,
 The walkthrough crosses 12 doorways in both directions and checks 18 patrol positions.
 It also walks from all 16 team starting positions to each of the three rotating objectives.
 The two ranks of four start within 5.3 m of each other, behind the solid section of wall
-between the exits. The 8.3 m windbreak keeps sprint jumps from clearing the edge of the deck.
+between the exits. A 1.10 m galvanised rail marks the quay edge. The movement
+boundary behind it extends to 8.3 m to contain sprint jumps from the promenade.
 Run `node tools/qa/map_views.mjs tideway` against
 the shared Chromium runner for the concourse, ferry, upper walk, tram, kiosk and underpass.
 

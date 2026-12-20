@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferGeometry, Mesh, Raycaster, Triangle, Vector3 } from 'three';
+import { Box3, BufferGeometry, Mesh, Raycaster, Triangle, Vector3 } from 'three';
 import { loadMap } from './depot_fixture.mjs';
 
 // Work in the assembled shop. These checks include the local wall rotation,
@@ -15,10 +15,10 @@ test('the Tideway takeaway has a sealed work bay, usable stations and seated dri
   room.push(...byName('tideway-street-floors'));
   const ray = new Raycaster();
   const down = [0, -1, 0], up = [0, 1, 0], back = [0, 0, 1];
-  function measure(part, origin, direction, expected) {
+  function measure(part, origin, direction, expected, meshes = room) {
     ray.set(new Vector3(...origin), new Vector3(...direction));
     ray.far = expected + 0.004;
-    const hit = ray.intersectObjects(room, false)[0];
+    const hit = ray.intersectObjects(meshes, false)[0];
     assert.ok(hit && Math.abs(hit.distance - expected) < 0.001,
       part + ' at ' + origin + ' expected ' + expected + ' m, got ' + hit?.distance);
   }
@@ -48,16 +48,56 @@ test('the Tideway takeaway has a sealed work bay, usable stations and seated dri
   for (const x of [25.94, 26.2, 26.52])
     measure('clear handover', [x, 1.5, 27.06], down, 0.48);
 
+  // Slice each low tong arm and the rear roll separately. The jaws
+  // sit in the filling and the arm just touches the top of the steel.
+  const steel = byName('detail-stainless'), stock = byName('detail-laminate');
+  for (const x of [26.9096, 27.4713]) {
+    measure('rear lip', [x, 1.08, 27.2107], down, 0.021, steel);
+    measure('tong underside', [x, 1.052, 27.2107], up, 0.007, stock);
+  }
+  const bundles = [new Box3(), new Box3(), new Box3()];
+  const roast = new Box3(), q = new Vector3();
+  for (const mesh of stock) {
+    const p = mesh.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      q.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+      if (q.x > 25.73 && q.x < 26.92 && q.z > 28.42 && q.z < 29.2 && q.y > 1.34 && q.y < 2)
+        bundles[q.x < 26.18 ? 0 : q.x < 26.49 ? 1 : 2].expandByPoint(q);
+      if (q.x > 31.68 && q.x < 32.28 && q.z > 28.42 && q.z < 29.1 && q.y > 1.04 && q.y < 2)
+        roast.expandByPoint(q);
+    }
+  }
+  for (const bundle of bundles) {
+    const centre = bundle.getCenter(q);
+    assert.ok(Math.abs(bundle.min.y - 1.53) < 0.0001, 'packing misses shelf');
+    assert.ok(bundle.min.z >= 28.78 && bundle.max.z <= 29.08, 'packing overhangs or crosses splashback');
+    measure('under packing', [centre.x, 1.55, centre.z], down, 0.02, steel);
+  }
+  assert.ok(Math.abs(roast.min.y - 1.085) < 0.0001 && roast.max.y > 1.87 && roast.max.y < 1.966,
+    'meat must rest on the spit plate clear of the motor');
+  assert.ok(roast.max.z < 28.874 && roast.max.x - roast.min.x > 0.23, 'check guard clearance and width');
+  measure('spit plate', [32.03, 1.1, 28.702], down, 0.015, steel);
+
   // Isolate the top faces once, then check the actual bottom rings from
   // the print batch. Recessed and second-rank bottles use different z.
   const decks = coolerShelves(byName('detail-powder'));
-  const feet = new Map();
+  const feet = new Map(), slips = [new Box3(), new Box3()];
   for (const mesh of byName('tideway-street-print')) {
     const p = mesh.geometry.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const q = new Vector3().fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
-      if (onShelf(q)) feet.set(q.toArray().map(v => v.toFixed(5)).join(), q);
+      q.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+      if (onShelf(q)) feet.set(q.toArray().map(v => v.toFixed(5)).join(), q.clone());
+      if (q.x > 26.3 && q.x < 26.5 && q.y > 1.34 && q.y < 1.525 && q.z > 28.74 && q.z < 28.80)
+        slips[q.x < 26.4 ? 0 : 1].expandByPoint(q);
     }
+  }
+  for (const [i, slip] of slips.entries()) {
+    const size = slip.getSize(q);
+    assert.ok(Math.abs(size.x - 0.08) < 0.0001 && Math.abs(size.y - [0.082, 0.116][i]) < 0.0001,
+      'kitchen orders use 80 mm stock with different cut lengths');
+    assert.ok(slip.max.y > 1.5 && slip.max.y < 1.524 && slip.max.z > 28.766 && slip.max.z < 28.78,
+      'cut paper must enter the rail');
+    measure('order rail', [slip.getCenter(q).x, 1.501, 28.7], back, 0.066);
   }
   assert.equal(feet.size, 71 * 8, '71 direct containers with eight rim points each');
   ray.far = 0.02;

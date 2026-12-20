@@ -26,6 +26,7 @@ See the [terminal](TIDEWAY_FIELD.md), [harbour](TIDEWAY_HARBOUR_FIELD.md),
 - [x] Compare the projected tram door against the loaded leaves and check parallax through both windows.
 - [x] Inspect eight standing views of the grill, newsagent and lanterns. Compare the same camera angles at the shop windows and enlarge the areas around the fixtures.
 - [x] Trace the cold pans, serving utensils, shelf, chiller base and pulls through the loaded meshes.
+- [x] Check that the low tongs touch metal, the packing sits on its shelf, the two orders fit the menu and the spit clears the heater.
 - [x] Check every drink in the grill cabinet for support. Separate the bottle and can finishes from the paper shelf tickets.
 - [x] Reduce the two price boards. Test the prices from the seats and queue and check the worktop lighting.
 - [x] Retake the grill, check the reflected tram and zoom in on the food, prices, chiller and bottle shoulders.
@@ -307,16 +308,42 @@ Rays through the assembled shelf at x 30.736, 28.990 and 26.584 m
 find the upper face of each bracket and the underside of the shelf
 at y 1.456 m. The guard meets its channel at y 1.026 m. The six cold
 pan lips are at y 1.059 m. All five 11 mm gaps expose the worktop
-at y 1.020 m.
+at y 1.020 m. The cucumber and lettuce tongs now rest on the rear
+lip, with the tomato and cabbage handles above them. In section at
+z 27.2105 m the two low shafts meet the rolled steel to within
+0.1 mm. Compare their profiles with the
+[cold service photograph](https://commons.wikimedia.org/wiki/File:Salad_bar.JPG).
+Look along the rim for the round skin of the cucumber, the lighter cut
+face on each tomato and a crease in each folded leaf.
 
 **How the counter works.** Follow one order from the customer keypad.
 The clerk has a receipt printer behind it. The gap between the napkin
 holder and the guard leaves 580 mm clear to pass a bag over the counter.
-Two order slips hang below the packing shelf. The stacks of paper and
+Two order slips hang below the packing shelf. The bags, cartons and
 foil cutter stay on the other side of a splash plate from the sinks.
 Compare the [counter in Chicago](https://commons.wikimedia.org/wiki/File:Chinese_restaurant_counter_Northside_Chicago.jpg)
 and the [hot station in Thiruvananthapuram](https://commons.wikimedia.org/wiki/File:Chicken_Shawarma_preparation_in_Thiruvananthapuram_21_37_03_246000.jpeg).
 Both concentrate supplies at the point of use.
+
+At 20:12 the cook has two takeaway orders in the rail. Order 47 at
+20:09 calls for a doner wrap without tomato, chips and a canned drink.
+Order 48 at 20:11 is a falafel box with sauce on the side. Both use
+items from the backlit price board. The orders are fictional. The
+[printer specification](https://star-emea.com/products/mc-print3/)
+gives the 80 mm roll width and the
+[kitchen ticket guide](https://squareup.com/help/gb/en/article/5194-print-order-tickets)
+explains numbers, items and special requests. The two slips are 116
+and 82 mm long. Their top 3 mm sit in the metal rail, leaving the
+lower ends free to curl towards the cook. Both use the existing
+paper texture sheet without emission. Expect a few lines of type at
+street distance. Read the order details up close.
+
+Compare the [flat handles on a delivery bag](https://www.biopak.com/uk/bags/paper-bags)
+with the folded tops behind the till. Two bundles of gusseted bags
+lean back beside four flared, lidded cartons. The three stacks all
+begin at y 1.530 m, the top of the shelf. The leading edge clears the
+front by 25 mm and the nearest rear handle clears the splashback by
+about 4 mm.
 
 The rear wall steps back 900 mm below the menu. A 680 mm worktop
 against the old wall would have left only 140 mm to stand in.
@@ -335,15 +362,20 @@ the guard. A [615 × 400 mm plate](https://www.nisbets.co.uk/lincat-lynx-400-dou
 serves the grilled items. The two baskets beside it are sized for a
 [560 × 505 mm fryer](https://www.nisbets.co.uk/buffalo-countertop-electric-fryer-with-timer-2x8ltr/cu621).
 The vertical spit has a lower support, a heater guard and a catch tray.
+The cut flank and uneven layers narrow towards the base and sit on
+the plate at y 1.085 m. The nearest edge clears the horizontal heater
+guard by 31 mm. The stainless hood runs over the whole hot line.
 Compare the space for slicing above the [tray in Aleppo](https://commons.wikimedia.org/wiki/File:Shawarma_preparation_in_central_Aleppo%2C_Syria.jpg).
 Follow the hood across all three appliances and the duct to the ceiling.
 The model ends there. See the [HSE ventilation guide](https://www.hse.gov.uk/pubns/cais10.htm)
 for the engineering considerations outside this scene.
 
-The loaded crop gained 6,218 triangles, from 21,791 to 28,009, using
-the existing material batches. This count includes all triangles crossing
-x 21.55–33.33, z 25.20–31.50 and y 0.10–3.40 m. Projecting the 22,984
-triangles crossing y 0.17–1.94 m onto a 10 mm grid and a 5 mm grid
+The first kitchen extension took the loaded crop from 21,791 to 28,009
+triangles. The revised food, utensils and packing added 2,820 to reach
+30,829 with the same material batches. This count includes all triangles
+crossing x 21.55–33.33, z 25.20–31.50 and y 0.10–3.40 m.
+Projecting the 25,804 triangles crossing y 0.17–1.94 m onto a 10 mm grid
+and a 5 mm grid
 left a path for a 660 mm circle between the doorway and all 13 other
 test positions. The chiller doors are static. In a separate clearance
 check, swinging the door hinged at x 23.80 m in 5° increments reduced
@@ -480,6 +512,10 @@ In the full Tideway glass pass, both cooler doors had previously been
 unreachable. The repeat hit, shattered and restored all 932 panes.
 Sight and through-shot checks agreed on 895 openings. The other 37
 had backing. No disabled hosts or cut openings remained after reset.
+One movement boundary still carried the material of a removed seaward
+windbreak. It now uses the rail's metal finish. The assembled level
+check finds no unmatched glass colliders. At 0.40, 1.005, 1.67 and
+8.20 m above the quay, shots clear both overlapping movement boundaries.
 
 The ticket-control wall, tram-link wall and locked front enclose the
 staff floor. Their corners in (x, z) are (11.52, 4.62), (11.52, 9.80)
@@ -565,7 +601,7 @@ views kept their camera settings. Exposure and some lighting changed.
   stronger reflections. Lighting and packaging differ. The shadow
   under the recessed cola still reads weakly against the pale shelf.
 
-### The grill with the kitchen in use
+### The grill before refining the food and packing
 
 All five standing views ran at native 1920 × 1080 in night rain with the
 mirrorless camera. Draw counts ranged from 77 at the till to 142 looking
@@ -593,6 +629,11 @@ the original pixels unless a smaller size is specified.
   The meat has a smooth outline and the hood's finish looks mottled.
   At (839, 457)–(1590, 860), the service shelf hides part of the hot
   line. The fryer is easier to distinguish by its handles than its face.
+
+For a repeat, look at the same crops for the cut flank of the spit,
+the tucked edges of the short and long orders and the two pairs of tongs
+lying against the rear lip. Check the shelf contact in the pale fridge
+separately. The food and packing changes leave the cabinet untouched.
 
 ```sh
 node tools/qa/workplaces.mjs tideway grillWells grillCounter grillGlass grillChiller grillHot --rain --native=1080 --camera=mirrorless

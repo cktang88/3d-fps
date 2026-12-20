@@ -7,7 +7,7 @@ import { streetcar } from './TidewayTram.js';
 import { hallFrontage, litterBins, stopBays, stopFurniture, streetLayers, tramStop, tramStreet } from './TidewayStreet.js';
 import { BOARD, booth, doorLeafClips, hallClips, hallDetail, infoDesk, islandAt, quayGlass } from './TidewayHall.js';
 import { forecourtCars } from './TidewayCars.js';
-import { harbourDetail, parapetMaterial, skyline, windbreakGlass } from './TidewayHarbour.js';
+import { harbourDetail, skyline } from './TidewayHarbour.js';
 import { STOP, edgeStone, gateOffset, hallFloor, officeWindows, platform, platformPosts, stopFloor, ticketIslands } from './TidewayFinish.js';
 import { platformPrint } from './TidewayPrint.js';
 import { drawLineMap, marksFor } from './TidewayArtwork.js';
@@ -342,12 +342,10 @@ export function build(level) {
   edge(platform(level,'planks'), 0, 0, -21.4, 57, 0.015, 8.8);
   const towers = ['facadeA', 'facadeB'].map(key => officeWindows(level, key));
 
-  // Seaward boundary. The quay reads as an open berth: a galvanised
-  // railing on the cope (TidewayHarbour), with the edge, fenders, lines
-  // and hull beyond it. The old parapet and windbreak stay as invisible
-  // colliders, so the playable edge and its height are unchanged.
-  box(parapetMaterial(level), 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false, clip: true });
-  box(windbreakGlass(level), 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false, clip: true });
+  // Open berth. Keep both seaward player clips behind the galvanised
+  // rail. Shots can pass them, and neither clip represents a glass pane.
+  box(silver, 0, 0.505, -25.85, 82, 1.01, 0.3, { render: false, clip: true });
+  box(silver, 0, 4.65, -25.85, 82, 7.3, 0.06, { render: false, clip: true });
   edge(gold, 0, 0.013, -25.1, 82, 0.009, 0.11);
   for (const s of sides) {
     // One open lobby per team. Recessing both exits at the wings of
@@ -387,10 +385,6 @@ export function build(level) {
       } else {
         (level.hallPrints ??= []).push(['plan',s*33.292,1.52,z,.42,.84,s*halfPi,true]);
       }
-      // The entrance mats inside both doors are laid in TidewayHall. It is
-      // raining: a wet-floor sign stands off each mat's inner corner, clear
-      // of the walking line, with no collider or nav change.
-      prop('wetSign', s*34.35, k*6.7, s*0.6 + k*0.3, { collide: false, nav: false });
     }
     shade(s * 36.8, 0, 8.3, 52, 5.25);
     // Solid service wings replace the outer waiting bays. The route

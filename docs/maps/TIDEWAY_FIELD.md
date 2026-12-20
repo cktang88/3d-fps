@@ -145,3 +145,26 @@ node --test tools/qa/tideway_fittings.test.mjs
 node tools/qa/workplaces.mjs tideway --overlap
 node tools/qa/workplaces.mjs tideway ringFront lifeRing ringBracket --native=1080 --camera=mirrorless
 ```
+
+## Walking to a gate, a locker or the photo booth
+
+The Plymouth and Lysekil photographs above separate the name visible on arrival from instructions read at the machine. Test each face from where a customer would stand. A label visible in a drawing of the building may face a wall or repeat a message already in view.
+
+- [x] Walk the line of sight through the six hall exits and four lobby exits. Six 420 × 158 mm signs pointed sideways above clear openings. All ten now show the same 370 × 159 mm straight-through escape pictogram. The arrow applies to the doorway under it. The three overhead service plates for lifts, stairs and toilets measure 720 × 180, 600 × 150 and 840 × 140 mm. The second WC plate and the yellow underline are gone. The stair notice has readable instructions.
+- [x] Check both ends of the luggage bank. A customer saw the same service identified at four heights or positions, all facing the same way. Keep the upper fascia, 83 numbered doors and 460 × 345 mm screen. Put card and phone payment information beside the prices and free count. Two 1660 × 320 mm signs and one 740 × 143 mm sign contributed 1.168 m² of redundant lit area. At the help desk a plain 45 mm line sets the queue back. The small display states which sailing has closed check-in.
+- [x] Look along both normals of the two former 1420 × 220 mm photo signs. From 2.2 m out the east approach met a solid obstruction after 1.064 m. Only the concourse side carries a printed sign. At 504 × 184 mm it gives the 126 × 46 texel crop equal scale in both directions. The previous letters stretched to 2.36 times their intended width.
+- [x] Inspect the quay window from outside. The first and last rails ran 35 mm into each 60 mm jamb. The coincident faces showed up near (−5.22, 3.57, −10.19). Both rails and their seals now terminate at the inside edges of the jambs. Sixteen short rays, 3 mm either side of the four joints at the two section heights, each hit one front face.
+- [x] Compare both lobbies at the entrance. A bright freestanding wet-floor sign occupied the same corner of every approach. Each centre stood roughly 530 mm beyond the edge of its 2300 × 3540 mm mat. Water on the ribs, the umbrella stand and the shoe marks already show where rain enters. All four stands and eight repeated notices at the far ends of the lobbies are gone. Each central portal retains a 150 × 200 mm no-smoking notice on one side and a 300 × 240 mm reminder about unattended luggage on the other.
+- [x] Match street numbers above the glass to their thresholds. Doors 47, 45, 43 and 37 had floor mosaics reading 45, 45, 43 and 45. The 1040 × 750 mm mosaics now have plain tiled borders with each address given once in 89 mm numerals higher up. The same [street builder](../../src/world/maps/TidewayStreet.js) sampled a common background for 9 hall windows. The fictitious ticket centre, direction arrow and departure board repeated in those crops. The background now contains the wall finishes. The timetable and ticket information remain at the working counters and platform cases.
+
+[Station checks](../../tools/qa/tideway_station.test.mjs) use the assembled sign meshes and independent door centres. From a 1.67 m eye, 1.75 m inside, verify three clear paths per doorway, a clear sightline to the sign, its front normal and three UV samples across the pictogram. The station test also checks the four portal notices, entrance walls and shared artwork. The service test checks the locker tally and that the correct notices leave with a broken ticket pane. These are checks on a fictional terminal. The dimensions describe the model.
+
+- [ ] Compare the changed areas on an ordinary walk and against the payment close-up after rebuilding lighting. Look back across the queue from the transfer and out through the repaired window.
+
+```sh
+node --test --test-concurrency=1 tools/qa/tideway_station.test.mjs tools/qa/tideway_service.test.mjs
+node tools/qa/workplaces.mjs tideway luggage lockerPay lockerTurn assistQueue --native=1080 --camera=mirrorless
+node tools/qa/workplaces.mjs tideway frontages lobbyTicket --native=1080 --camera=mirrorless
+node tools/qa/map_photo.mjs tideway westSpawn eastSpawn --native=1080 --camera=mirrorless
+node tools/qa/map_photo.mjs tideway ticketexit uppertransfer --study --native=1080 --camera=mirrorless
+```

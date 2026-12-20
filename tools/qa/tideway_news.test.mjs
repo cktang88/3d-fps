@@ -188,6 +188,19 @@ test('The newsagent closes behind plate glass and the hours notice leaves with t
   const game=await loadMap('tideway');
   t.after(()=>game.physics.world.free());
   const glass=new GlassBreak(game);
+  await t.test('all glass links to panes, and the open quay clips stop players without stopping shots',()=>{
+    const ph=game.physics, sea=new Vector3(0,0,-1);
+    assert.equal(glass.unlinked,0);
+    ph.step(1/60);
+    for (const y of [.4,1.005,1.67,8.2]) {
+      const start=new Vector3(-1.65,y,-25.3);
+      const barrier=ph.raycast(start,sea,.9,G.WORLD);
+      assert.equal(barrier?.data.clip,true);
+      assert.equal(barrier.data.surface,'metal');
+      assert.ok(!barrier.data.glassPanes);
+      assert.equal(ph.raycast(start,sea,.9,G.WORLD,undefined,true),null);
+    }
+  });
   const paneAt=(x,z,y)=>glass.panes.find(p=>p.c.distanceTo(new Vector3(x,y,z))<.004);
   const upper=paneAt(7.329,7.555,1.546), window=paneAt(6.224,8.35,1.52);
   assert.equal(upper.type,'plate');

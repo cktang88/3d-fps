@@ -622,10 +622,15 @@ function quayGlazing(d, level) {
     // Glazing bead lines either side of each mullion.
     if (!edge) for (const e of sides) d.box(u + e * 0.031, ym, z + 0.012, 0.012, H, 0.02, 0x2a2e31, 'laminate');
     if (k === lights) continue;
-    const c = u + step / 2, span = step - 0.05;
+    // Each end jamb sits entirely inside the opening. Interior mullions
+    // and their 12 mm beads straddle the dividing line between panes.
+    const left = u + (k === 0 ? .06 : .025);
+    const right = u + step - (k + 1 === lights ? .06 : .025);
+    const beadLeft = left + (k === 0 ? 0 : .012);
+    const beadRight = right - (k + 1 === lights ? 0 : .012);
     for (const y of rails) {
-      d.box(c, y, z + 0.055, span, 0.05, 0.1, anodised, 'laminate');
-      d.box(c, y - 0.031, z + 0.012, span - 0.024, 0.012, 0.02, 0x2a2e31, 'laminate');
+      d.box((left + right) / 2, y, z + .055, right - left, .05, .1, anodised, 'laminate');
+      d.box((beadLeft + beadRight) / 2, y - .031, z + .012, beadRight - beadLeft, .012, .02, 0x2a2e31, 'laminate');
     }
   }
   // Head channel under the fascia.
@@ -795,16 +800,6 @@ function hallAtlas() {
     text('CLOSED', 213, 29, 12, '#ffd2c8', 'center', 'bold', 64);
   });
   // ISO style safe-condition and fire signs.
-  // E002 (right) and its mirror E001 (left): the arrow, then the man
-  // running into the doorway (jambs and head, open at the floor).
-  for (const [id, x, left] of [['exitR', 0, false], ['exitL', 256, true]]) cell(id, x, 736, 256, 96, (w) => {
-    if (left) { c.translate(w, 0); c.scale(-1, 1); }
-    rect(0, 0, w, 96, '#0e9a48');
-    rect(160, 8, 80, 80, '#ffffff');
-    rect(168, 16, 64, 72, '#0e9a48');
-    runner(98, 6, 86, '#ffffff');
-    arrow(8, 24, 48, 0, '#ffffff');
-  });
   cell('fire', 512, 736, 96, 96, (w) => {
     rect(0, 0, w, w, '#c8202a');
     path([[38, 30], [58, 30], [62, 40], [62, 84], [34, 84], [34, 40]], '#ffffff');
@@ -941,9 +936,9 @@ function serviceAtlas() {
     c.moveTo(x + 0.48 * s, y + 0.2 * s); c.lineTo(x + 0.42 * s, y + 0.4 * s); c.lineTo(x + 0.54 * s, y + 0.48 * s);
     c.moveTo(x + 0.42 * s, y + 0.4 * s); c.lineTo(x + 0.3 * s, y + 0.5 * s); c.stroke(); c.lineCap = 'butt';
   };
-  // Wayfinding panels as in the hall: black, white type, white pictogram tiles.
+  // The three lobby services share a plain plate above each opening.
   const panel = (id, y, x0, w, title, sub, icons) => cell(id, x0, y, w, 128, (cw) => {
-    rect(0, 0, cw, 128, '#111315'); rect(0, 122, cw, 6, '#ffb21f');
+    rect(0, 0, cw, 128, '#111315');
     icons.forEach((draw, i) => { rect(16 + i * 100, 18, 88, 88, '#ffffff'); draw(22 + i * 100, 22, 76, '#111315', '#ffffff'); });
     const x = 30 + icons.length * 100;
     text(title, x, 66, 44, '#ffffff'); text(sub, x, 100, 22, '#b7bfc6', 'left', 'normal', cw - x - 10);
@@ -951,11 +946,7 @@ function serviceAtlas() {
   panel('lifts', 0, 0, 512, 'Lifts', 'Level 1 · Car park · Offices', [lift]);
   panel('stairs', 0, 512, 512, 'Stairs', 'Level 1 · Escape route', [stairs]);
   panel('toilets', 128, 0, 768, 'Toilets', 'Baby change · Accessible WC', [man, woman, wheelchair]);
-  // Door plates and the blue mandatory fire-door disc.
-  cell('wcPlate', 768, 128, 256, 64, () => {
-    rect(0, 0, 256, 64, '#e9ecec');
-    man(14, 6, 52, '#111315'); woman(78, 6, 52, '#111315'); rect(140, 6, 52, 52, '#1a5aa8'); wheelchair(142, 8, 48, '#ffffff', '#1a5aa8');
-  });
+  // The fire door disc is read at arm's length.
   cell('fireShut', 768, 192, 128, 64, () => {
     rect(0, 0, 128, 64, '#ffffff'); disc(32, 32, 28, '#1a5aa8');
     text('FIRE', 32, 28, 13, '#ffffff', 'center'); text('DOOR', 32, 42, 13, '#ffffff', 'center');
@@ -966,25 +957,20 @@ function serviceAtlas() {
     rect(0, 0, 128, 64, '#050607'); text('0', 46, 52, 50, '#ffad2a', 'center');
     poly([[94, 14], [110, 32], [78, 32]], '#ffad2a'); poly([[78, 38], [110, 38], [94, 56]], '#3a2a10');
   });
-  // Floor vinyl at the help desk: a yellow wait line and its legend.
-  cell('queue', 0, 256, 1024, 64, (w) => {
-    rect(0, 0, w, 64, '#f2c21b');
-    for (let x = -40; x < w; x += 48) poly([[x, 64], [x + 24, 64], [x + 48, 0], [x + 24, 0]], '#1a1a1a');
-    rect(300, 6, 424, 52, '#f2c21b'); text('PLEASE WAIT HERE', 512, 44, 34, '#1a1a1a', 'center');
-  });
   cell('lockers', 0, 320, 512, 64, () => {
     rect(0, 0, 512, 64, '#1d2227'); rect(10, 10, 44, 44, '#ffd23a');
     poly([[36, 14], [22, 34], [32, 34], [28, 50], [44, 28], [34, 28]], '#1d2227');
     text('Phone charging lockers', 68, 32, 22, '#ffffff'); text('Free · 30 minutes · set your own code', 68, 54, 15, '#b7bfc6', 'left', 'normal');
   });
   cell('serving', 512, 320, 256, 64, () => {
-    rect(0, 0, 256, 64, '#050607'); text('PIER 06    CHECK-IN', 12, 24, 15, '#acb6b8');
-    text('Closed', 12, 54, 27, '#ffad2a'); text('Dune Pier', 244, 54, 19, '#d9e8e7', 'right');
+    rect(0, 0, 256, 64, '#050607'); text('Pier 06  ·  Dune Pier', 12, 24, 16, '#acb6b8');
+    text('Check-in closed', 12, 52, 22, '#ffbf60');
   });
-  // Fire action notice, A3: red head, numbered instructions.
+  // Fire action notice on the stair approach.
   cell('fireAction', 768, 320, 128, 192, () => {
     rect(0, 0, 128, 192, '#f6f6f2'); rect(0, 0, 128, 34, '#c8202a'); text('FIRE ACTION', 64, 23, 15, '#ffffff', 'center');
-    for (let i = 0; i < 5; i++) { rect(8, 44 + i * 28, 14, 14, '#c8202a'); for (let j = 0; j < 2; j++) rect(28, 45 + i * 28 + j * 8, 88 - j * 26, 4, '#5b6166'); }
+    ['Raise the alarm', 'Leave by the nearest', 'safe exit', 'Do not use the lifts', 'Follow staff directions'].forEach((line, i) =>
+      text(line, 64, 59 + i * 26, 11, '#303434', 'center', 'bold', 112));
   });
   cell('notice', 896, 320, 128, 192, () => {
     rect(0, 0, 128, 192, '#f6f6f2'); rect(0, 0, 128, 34, '#1d6b3d'); text('SAFETY', 64, 23, 15, '#ffffff', 'center');
@@ -1103,26 +1089,20 @@ function serviceAtlas() {
   // Each key top on its own, for the 3D keys (drawKeypad's 4 x 4 grid).
   for (let i = 0; i < 16; i++) cells['tvmKey' + i] = [356 + (i % 4) * 60, 516 + Math.floor(i / 4) * 50, 52, 42];
   cell('tvmReader', 592, 512, 100, 130, (w, h) => drawReader(c, 0, 0, w, h));
-  // Left-luggage lockers (luggageLockers): the lit bank header and the pay
-  // station's screen.
-  cell('luggageHead', 692, 512, 332, 64, () => {
-    rect(0, 0, 332, 64, '#1b2733'); rect(8, 8, 48, 48, '#ffffff');
-    rect(18, 22, 28, 26, '#1b2733'); rect(25, 15, 14, 9, '#1b2733'); rect(28, 18, 8, 6, '#ffffff');
-    text('Self-service lockers', 66, 30, 21, '#ffffff'); text('Open 24 hours · card or phone', 66, 52, 14, '#b7c3cc', 'left', 'normal');
-  });
+  // The fascia identifies the bank. The terminal shows payment methods.
   cell('lockerUI', 692, 576, 192, 144, () => {
     rect(0, 0, 192, 144, '#0f2a44'); rect(0, 0, 192, 24, '#173a5c');
-    text('Left luggage', 8, 17, 13, '#ffffff'); text('Online', 184, 17, 12, '#9fb7cc', 'right', 'normal');
+    text('Left luggage', 8, 17, 13, '#ffffff'); text('Card or phone', 184, 17, 11, '#d6e0ea', 'right', 'normal', 81);
     [['Store a bag', '#3adf8a'], ['Collect a bag', '#ffd23a']].forEach(([t, col], i) => {
       rect(10, 34 + i * 38, 172, 30, '#ffffff'); rect(10, 34 + i * 38, 8, 30, col); text(t, 26, 54 + i * 38, 14, '#0f2a44');
     });
     text('S £5 · M £7 · L £9 per 24 h', 96, 126, 11, '#c9d6e0', 'center', 'normal');
     text(luggage.summary, 96, 139, 10, '#7fd0a8', 'center', 'normal');
   });
-  // The photo booth (photoBooth): its lit header and the sample portraits.
+  // The photo booth (photoBooth): a printed header and the sample portraits.
   cell('photoHead', 640, 464, 128, 48, () => {
-    rect(0, 0, 128, 48, '#f6c500'); text('PHOTOS', 64, 26, 22, '#111315', 'center');
-    text('Passport · ID · Fun', 64, 42, 11, '#3a3218', 'center', 'normal');
+    rect(0, 0, 128, 48, '#1b2733'); text('Photos', 64, 24, 22, '#fff1cc', 'center');
+    text('Passport · ID', 64, 40, 11, '#e6e6dc', 'center', 'normal');
   });
   cell('photoSide', 692, 720, 192, 48, () => {
     rect(0, 0, 192, 48, '#111315');
@@ -1317,9 +1297,8 @@ function shopfronts(d, level, P, svc) {
 // Unit E is the left luggage: a wall of self-service lockers in three
 // sizes, open all night, either side of a pay station. Powder-coated doors
 // each with a lock module, a status LED (red where a bag is in) and a
-// number plate; the dark carcass shows in the joints. A lit header on a
-// navy bulkhead names the bank, and a linear light along its foot washes
-// the doors. The unit's box behind stays the collider.
+// number plate. The Left luggage sign sits above this bank. A linear
+// light along the plain bulkhead washes the doors below it.
 function luggageLockers(d, P, svc, m, run) {
   const part = (w, h, depth, px, py, pz, color, kind) =>
     d.add(new THREE.BoxGeometry(w, h, depth).translate(px, py, pz).applyMatrix4(m), color, kind);
@@ -1350,7 +1329,6 @@ function luggageLockers(d, P, svc, m, run) {
         if (rh > 0.5) for (let v = 0; v < 4; v++) part(cw * 0.5, 0.006, 0.002, x, y - h / 2 + 0.05 + v * 0.018, 0.059, 0x2a2d30, 'powder');
       }
     }
-    svc('luggageHead', 1.66, 0.32, at(bx, y1 + 0.22, 0.0605), { glow: true });
   });
   // Bulkhead and light lip over the whole run.
   part(run, 0.37, 0.06, 0, y1 + 0.235, 0.03, 0x1b2733, 'laminate');
@@ -1368,7 +1346,6 @@ function luggageLockers(d, P, svc, m, run) {
   part(0.18, 0.012, 0.006, -0.14, 1.14, 0.063, 0x050506, 'laminate');
   d.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 20).rotateX(halfPi).translate(-0.14, 1.0, 0.066).applyMatrix4(m), 0x2f6fd6, 'powder');
   d.add(new THREE.RingGeometry(0.03, 0.037, 20).translate(-0.14, 1.0, 0.0605).applyMatrix4(m), 0xb9bec2, 'stainless');
-  svc('luggageHead', 0.74, 0.143, at(0, 1.86, 0.0605), { glow: true });
 }
 
 // ------------------------------------------------------------------ closing time
@@ -2336,12 +2313,12 @@ function afterHours(d) {
 // pocket and the 2.8 m doorway clears 2.09 m (doorLeafClips).
 const pocketLeaf = 0.36;
 const exitDoors = [
-  { axis: 'x', c: -20, at: 5.9, inward: 1, w: 3.46, top: 3.65, half: 0.19, type: 'parked', sign: 'exitL' },
-  { axis: 'x', c: -20, at: -6.4, inward: 1, w: 2.84, top: 3.15, half: 0.19, type: 'parked', sign: 'exitR' },
-  { axis: 'x', c: 20, at: -5.9, inward: -1, w: 3.46, top: 3.65, half: 0.19, type: 'parked', sign: 'exitL' },
-  { axis: 'z', c: -10, at: gateOffset, inward: 1, w: 2.8, top: 3.35, half: 0.2, type: 'pocket', sign: 'exitR', canopy: false },
-  { axis: 'z', c: -10, at: -15.6, inward: 1, w: 2.8, top: 3.15, half: 0.2, type: 'pocket', sign: 'exitL' },
-  { axis: 'z', c: 10, at: -gateOffset, inward: -1, w: 2.8, top: 3.35, half: 0.2, type: 'pocket', sign: 'exitR', canopy: false },
+  { axis: 'x', c: -20, at: 5.9, inward: 1, w: 3.46, top: 3.65, half: 0.19, type: 'parked' },
+  { axis: 'x', c: -20, at: -6.4, inward: 1, w: 2.84, top: 3.15, half: 0.19, type: 'parked' },
+  { axis: 'x', c: 20, at: -5.9, inward: -1, w: 3.46, top: 3.65, half: 0.19, type: 'parked' },
+  { axis: 'z', c: -10, at: gateOffset, inward: 1, w: 2.8, top: 3.35, half: 0.2, type: 'pocket', canopy: false },
+  { axis: 'z', c: -10, at: -15.6, inward: 1, w: 2.8, top: 3.15, half: 0.2, type: 'pocket' },
+  { axis: 'z', c: 10, at: -gateOffset, inward: -1, w: 2.8, top: 3.35, half: 0.2, type: 'pocket', canopy: false },
 ];
 
 // Right-handed basis: X along the wall, Y up, Z into the hall.
@@ -2472,8 +2449,10 @@ function exits(d, level, quad, P) {
     }
     // Exit sign above the head on the inside face.
     const sy = top + (e.w > 3 ? 0.12 : 0.15);
-    part(0.46, 0.18, 0.05, 0, sy, half + 0.025, 0xe9eded, 'laminate');
-    quad(e.sign, 0.42, 0.158, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, sy, half + 0.0505)));
+    // The clear way is straight through the opening. Keep the figure
+    // and upward arrow on the approach side of the header.
+    part(0.4, 0.19, 0.05, 0, sy, half + 0.025, 0xe9eded, 'laminate');
+    quad('exitDoor', 0.37, 0.159, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, sy, half + 0.0505)));
     // Entrance matting: 2.5 m of aluminium profiles on a dark textile base.
     const mw = w + 0.1, md = 2.5;
     P.add(P.mat, uvPlane(mw - 0.06, md - 0.06, 0.4, 0.032).rotateX(-halfPi).translate(0, 0.0138, half + md / 2 + 0.02).applyMatrix4(m));
@@ -2494,11 +2473,10 @@ function exits(d, level, quad, P) {
 
 // Running-man exit box, 400 x 200 mm: white housing, lit green face.
 // `m` places it with its back on the local z = 0 plane, facing +z.
-function exitBox(d, quad, m, id, depth = 0.06) {
+function exitBox(d, quad, m, depth = 0.06) {
   d.add(new THREE.BoxGeometry(0.4, 0.2, depth).translate(0, 0, depth / 2).applyMatrix4(m), 0xe9ecec, 'laminate');
   d.add(new THREE.PlaneGeometry(0.384, 0.184).translate(0, 0, depth + 0.001).applyMatrix4(m), glow(0x0e9a48, 0.9), 'light');
-  const [w, h] = id === 'exitDoor' ? [0.37, 0.159] : [0.38, 0.143];
-  quad(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, depth + 0.002)));
+  quad('exitDoor', 0.37, 0.159, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, depth + 0.002)));
 }
 
 // Lobby entrances. A draught-lobby frame stands in each 4 m opening (50 mm
@@ -2545,7 +2523,7 @@ function lobbyDoors(d, level, quad) {
     part(0.14, 0.05, 0.07, 0, lobbyLeaf.top - 0.016, half + 0.115, black, 'laminate');
     part(0.012, 0.012, 0.004, 0.03, lobbyLeaf.top - 0.03, half + 0.1515, glow(0x3cff6a, 2), 'light');
     // The exit sign stands on the header, centred over the opening.
-    exitBox(d, quad, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, lobbyLeaf.top + 0.275, half + 0.05)), 'exitDoor');
+    exitBox(d, quad, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, lobbyLeaf.top + 0.275, half + 0.05)));
     for (const j of sides) part(0.02, 0.016, 0.05, j * 0.14, lobbyLeaf.top + 0.168, half + 0.075, alu, 'glass');
     for (const j of sides) {
       lobbyLeaf.tracks.forEach((off, t) => {
@@ -2805,18 +2783,13 @@ function domes(d) {
   }
 }
 
-// Safety notices where people wait: no smoking and keep your luggage with
-// you, on both lobby end walls and on the concrete portals.
+// Each concrete portal has a separate notice on either side. The lobby
+// end walls carry only the service information for that entrance.
 function notices(d, svc) {
   const plate = (id, w, h, m) => {
     d.add(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.003).translate(0, 0, 0.0015).applyMatrix4(m), 0xe3e6e6, 'laminate');
     svc(id, w, h, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0032)));
   };
-  for (const s of sides) for (const k of sides) {
-    const z = k * (lobby.z - 0.02), yaw = k > 0 ? Math.PI : 0;
-    plate('noSmoke', 0.15, 0.2, faceMatrix(38.2 * s, 1.55, z, yaw));
-    plate('luggage', 0.3, 0.24, faceMatrix(39.0 * s, 1.55, z, yaw));
-  }
   for (const s of sides) {
     const z = 1.4 * s;
     plate('noSmoke', 0.15, 0.2, faceMatrix(s * 11.49, 1.55, z, -s * halfPi));
@@ -3529,7 +3502,7 @@ export const booth = { x: 10.3, z: -0.38, w: 1.5, depth: 0.85, h: 1.95 };
 // Photo booth (east hall): white enamel cabin on a dark plinth, its
 // curtain drawn across the seat opening on the face to the concourse, the
 // pay panel and sample portraits beside it, the photo delivery slot, a
-// yellow band and a lit header on both long faces. Local x runs along the
+// slim colour band and a sign above the curtain. Local x runs along the
 // booth (world +z), z out of its concourse face (world -x).
 function photoBooth(d, svc) {
   const { x, z, w, depth, h } = booth, m = faceMatrix(x - depth / 2, 0, z, -halfPi);
@@ -3537,7 +3510,7 @@ function photoBooth(d, svc) {
   const at = (px, py, pz, yaw = 0) => m.clone().multiply(new THREE.Matrix4().makeTranslation(px, py, pz)).multiply(new THREE.Matrix4().makeRotationY(yaw));
   part(w - 0.04, 0.08, depth - 0.04, 0, 0.04, -depth / 2, 0x1a1c1e, 'powder');
   d.add(roundBox(w, h - 0.08, depth, 0.02).translate(0, 0.08 + (h - 0.08) / 2, -depth / 2).applyMatrix4(m), 0xdfe1de, 'powder');
-  part(w + 0.004, 0.09, depth + 0.004, 0, 1.78, -depth / 2, 0xf2c400, 'powder');
+  part(w + 0.004, 0.024, depth + 0.004, 0, 1.78, -depth / 2, 0xb99537, 'powder');
   // Seat opening and its curtain, drawn across: a dark reveal, the rail
   // and 11 folds of a heavy red cloth that stops 280 mm off the floor.
   const c0 = -0.68, c1 = 0.02;
@@ -3558,13 +3531,13 @@ function photoBooth(d, svc) {
   part(0.14, 0.012, 0.008, px + 0.12, 1.16, 0.004, 0x050506, 'laminate');
   part(0.22, 0.05, 0.02, px, 0.74, 0.01, 0x8d9397, 'stainless');
   part(0.18, 0.014, 0.004, px, 0.74, 0.021, 0x050506, 'laminate');
-  // Lit header over both long faces.
+  // A single printed face identifies the seat from the concourse.
   part(w, 0.26, depth, 0, h + 0.13, -depth / 2, 0x16181a, 'powder');
-  for (const k of sides) svc('photoHead', w - 0.08, 0.22, at(0, h + 0.13, k > 0 ? 0.001 : -depth - 0.001, k > 0 ? 0 : Math.PI), { glow: true });
+  svc('photoHead', .504, .184, at(0, h + .13, .001));
 }
 
 // The two islands differ. East: the help desk, two staffed positions with
-// leaflet racks, a ticket-number display, an overhead sign and a yellow
+// leaflet racks, a service display, an overhead sign and a single
 // wait line on the floor. West: two standing charging tables over the same
 // colliders, oak on a steel pedestal with a power spine of UK sockets and
 // USB ports, and four stools tucked under each top.
@@ -3682,10 +3655,9 @@ function helpDesks(d, P, level, svc) {
   d.box(sx, y - .25, island.z, .50, .14, .05, 0x16181a, 'laminate');
   for (const k of sides) d.rod([sx + k*.18, y - .18, island.z], [sx + k*.18, y - .108, island.z], .006, alu, 'glass', 8);
   svc('serving', .46, .115, m.clone().multiply(new THREE.Matrix4().makeTranslation(0, y - .25, 0.0005)), { glow: true });
-  // Wait line and lanes on the floor, 1 m clear of the desks.
-  const floor = new THREE.Matrix4().makeRotationX(-halfPi), f = island.z + island.half[1];
-  svc('queue', 2.5, 0.156, floor.clone().setPosition(sx, 0.0125, f + 1.0));
-  for (const k of [-0.62, 0.62]) d.box(sx + k, 0.0118, f + 0.5, 0.05, 0.0016, 0.9, 0xf2c21b, 'laminate');
+  // A plain 45 mm wait line leaves 1 m clear for the current customer.
+  const line = island.z + island.half[1] + 1;
+  d.box(sx, 0.0118, line, 1.83, 0.0016, 0.045, 0xb6a56f, 'laminate');
 }
 
 // Help desk bodies: perforated stainless front in a 30 mm frame, laminate
@@ -3935,8 +3907,8 @@ function liftCore(d, P, svc) {
     piece(mc, 0.03, 0.022, 0.002, 0, 1.22, face + 0.0115, 0xd9dcdd, 'laminate');
   });
   const mc = wall((core.lifts[0] + core.lifts[1]) / 2);
-  piece(mc, 1.24, 0.34, 0.012, 0, 2.66, face + 0.006, 0x111315, 'laminate');
-  svc('lifts', 1.2, 0.3, at(mc, 0, 2.66, face + 0.0125));
+  piece(mc, .74, .20, 0.012, 0, 2.66, face + 0.006, 0x111315, 'laminate');
+  svc('lifts', .72, .18, at(mc, 0, 2.66, face + 0.0125));
   // Single doors in a steel frame, with kick and push plates and a sign.
   const door = (z, leaf, kind, [id, sw, sh]) => {
     const m = wall(z), w = 1.0, h = 2.1;
@@ -3946,16 +3918,15 @@ function liftCore(d, P, svc) {
     piece(m, w - 0.04, 0.25, 0.003, 0, 0.14, face + 0.0115, 0xb9bec2, 'stainless');
     piece(m, 0.1, 0.32, 0.003, w / 2 - 0.12, 1.15, face + 0.0115, 0xb9bec2, 'stainless');
     for (const y of [0.25, 1.05, 1.85]) piece(m, 0.014, 0.1, 0.012, -w / 2 + 0.004, y, face + 0.016, 0x8d9397, 'stainless');
-    piece(m, sw + 0.04, sh + 0.04, 0.012, 0, h + 0.32, face + 0.006, 0x111315, 'laminate');
+    piece(m, sw + 0.02, sh + 0.02, 0.012, 0, h + 0.32, face + 0.006, 0x111315, 'laminate');
     svc(id, sw, sh, at(m, 0, h + 0.32, face + 0.0125));
     return m;
   };
-  const ms = door(core.stairs, 0x55616b, 'powder', ['stairs', 1.0, 0.25]);
+  const ms = door(core.stairs, 0x55616b, 'powder', ['stairs', .60, .15]);
   piece(ms, 0.17, 0.92, 0.004, -0.15, 1.4, face + 0.0115, 0xb9bec2, 'stainless');
   piece(ms, 0.13, 0.88, 0.003, -0.15, 1.4, face + 0.0125, 0x10161a, 'glass');
   svc('fireShut', 0.2, 0.1, at(ms, 0.25, 1.6, face + 0.0108));
-  const mt = door(core.toilets, 0xb48c60, 'laminate', ['toilets', 1.2, 0.2]);
-  svc('wcPlate', 0.3, 0.075, at(mt, 0, 1.55, face + 0.0108));
+  door(core.toilets, 0xb48c60, 'laminate', ['toilets', .84, .14]);
   // Fire action notice in a clip frame.
   const mn = wall(core.notice);
   piece(mn, 0.31, 0.45, 0.008, 0, 1.5, face + 0.004, 0xd9dcdd, 'stainless');
