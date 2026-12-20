@@ -19,6 +19,18 @@ const skies = {
   rain: { wet: 1, cloud: 0.83, fog: 0.008, tint: 0x8096b4 },
 };
 
+// Horizontal daylight on an 18% card, including the PMREM and hemisphere
+// terms. Shift some of the sky into the direct beam at constant full light.
+// Keep the colder balance on snow and the warm ground return on limestone.
+// tools/qa/daylight_gl.mjs measures the result before the camera response.
+const yard = { sun: 0xfffcf0, energy: 4.26, sky: [.337,.416,.609] };
+const clearNoon = {
+  depot: yard, caldera: yard,
+  keel:    { sun: 0xf2f8ff, energy: 4.13, sky: [.414,.530,.771] },
+  saffron: { sun: 0xfff6e6, energy: 6.38, sky: [.415,.446,.598] },
+  orchard: { sun: 0xfff1db, energy: 6.99, sky: [.436,.451,.571] },
+};
+
 export function chooseConditions(settings, previous, random = Math.random) {
   const choose = (options, key, last) => {
     if (Object.hasOwn(options, key)) return key;
@@ -136,14 +148,17 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     scene.fog.density = sky.fog + (cold ? 0.002 : 0);
     scene.fog.color.setHex(sky.tint).lerp(new Color(time.sky), 0.32).multiplyScalar(current.time === 'dusk' ? 0.55 : 1);
     const clearDay = current.time === 'day' && current.weather === 'clear';
+    const noon = clearDay && clearNoon[level.mapId];
+    if (noon) {
+      sun.color.setHex(noon.sun);
+      sun.intensity = noon.energy;
+    }
     if (level.mapId === 'saffron' && clearDay) {
       // Limewash and pale flagstones return sunlight into the arcade.
       // Keep cool sky fill on the canopies and warmer light underneath.
       hemi.color.setHex(0xe1edff);
       hemi.groundColor.setHex(0xffd4a3);
       hemi.intensity = 1.12;
-      sun.color.setHex(0xffebd0);
-      sun.intensity = 5.85;
       scene.fog.color.setHex(0xe0d5c5);
     } else if (level.mapId === 'orchard' && clearDay) {
       // The sky panorama has no vineyard floor. Return warm light from
@@ -152,8 +167,6 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
       hemi.color.setHex(0xffe8ce);
       hemi.groundColor.setHex(0xffc27d);
       hemi.intensity = 1.05;
-      sun.color.setHex(0xffe5c1);
-      sun.intensity = 6.55;
       level.sky.material.color.setRGB(1.12, 1.47, 1.92);
       scene.fog.color.setHex(0xe0d6c4);
     } else {
@@ -170,7 +183,7 @@ export function matchConditions(level, info, hemi, shafts, dust, skyParams) {
     dir.toArray(atmosphere);
     const scatter = (.34 - .15 * dir.y) * (1 - .93 * sky.cloud);
     sun.color.clone().multiplyScalar(scatter).toArray(atmosphere, 4);
-    setDaylight(sun, level.mapId, current.time, sky.cloud, diffuse);
+    setDaylight(sun, level.mapId, current.time, sky.cloud, diffuse, noon?.sky);
     Materials.unify.uWet.value = sky.wet;
     gradeSkyReflection(level, local, sky.cloud);
     g.ambience?.weather?.setPrecipitation(current.weather === 'rain');

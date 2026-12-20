@@ -30,7 +30,7 @@ export async function loadDaylight(id, budget = 6000) {
   daylight.uDayGrid.value = grid;
 }
 
-export function setDaylight(sun, id, time, cloud, scattered = 0) {
+export function setDaylight(sun, id, time, cloud, scattered = 0, clearFill) {
   const day = time === 'day', dawn = time === 'dawn';
   const cold = id === 'keel';
   daylight.uDayPhase.value.set(+dawn,+day,+(time === 'dusk'));
@@ -38,6 +38,10 @@ export function setDaylight(sun, id, time, cloud, scattered = 0) {
   daylight.uDaySun.value.set(r,g,b).multiplyScalar(sun.intensity / Math.PI);
   // Skylight is bluer than the sun in clear air. Clouds bring the two closer.
   const sky = daylight.uDaySky.value;
+  if (clearFill) {
+    sky.fromArray(clearFill);
+    return;
+  }
   if (day) sky.set(.54,.69,.92);
   else if (dawn) sky.set(.44,.46,.59);
   else sky.set(.27,.34,.51);
