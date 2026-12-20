@@ -131,7 +131,7 @@ test('Keel working routes', async t => {
 
   await t.test('the steam scale sits behind the needle and the shutter legends fit their buttons', () => {
     const hardware=game.level.group.children.filter(m=>
-      /^(lvl_shipyard@|detail-paint|detail-metal)/.test(m.name));
+      /^(lvl_shipyard@|detail-powder|detail-metal)/.test(m.name));
     const isInk=h=>h.object.name.startsWith('lvl_shipyard@');
     function surface(x,y,z,gap) {
       const ray=new Raycaster(new Vector3(x-.08,y,z),new Vector3(1,0,0),0,.1);
@@ -153,6 +153,36 @@ test('Keel working routes', async t => {
     // Every corner of the legend should have a button directly underneath.
     for(const [y,w] of [[1.376,.027],[1.447,.018],[1.518,.018]]) {
       for(const a of sides) for(const b of sides) surface(4.542,y+w*.24*a,12.56+w*.49*b,.001);
+    }
+  });
+
+  await t.test('meter scales retain fine graduations and the drum has its own finish', () => {
+    const cells=new Set();
+    let faces=0;
+    for(const mesh of game.level.group.children) {
+      if(!mesh.name.startsWith('lvl_shipyard@')) continue;
+      const {position:p,uv}=mesh.geometry.attributes;
+      const {width,height}=mesh.material.map.image;
+      for(let i=0;i<p.count;i+=4) {
+        // The four panel meters and the pressure scale use 99 mm faces.
+        const span=f=>Math.max(...[0,1,2,3].map(k=>Math.abs(f(i+k)-f(i))));
+        if(Math.abs(span(k=>p.getY(k))-.099)>.0001 ||
+           Math.abs(span(k=>p.getZ(k))-.099)>.0001) continue;
+        assert(span(k=>uv.getX(k))*width>=180 && span(k=>uv.getY(k))*height>=180);
+        cells.add([uv.getX(i),uv.getY(i)].join());
+        faces++;
+      }
+    }
+    assert.equal(faces,5);
+    assert.equal(cells.size,4,'Only the two voltmeters repeat a reading');
+    const reel=berthGates[1]-5.394;
+    for(let i=0;i<8;i++) {
+      const angle=(i+.5)*Math.PI/4;
+      const eye=new Vector3(-37.6,1.534+.216*Math.cos(angle),reel+.216*Math.sin(angle));
+      const ray=new Raycaster(eye,new Vector3(1,0,0),0,.45);
+      const [face]=ray.intersectObjects(game.level.group.children,true);
+      assert.equal(face?.object.name,'detail-powder','A wall rib crossed the drum');
+      assert(Math.abs(face.point.x+37.244)<.001,'Pressed drum should sit ahead of its bracket');
     }
   });
 

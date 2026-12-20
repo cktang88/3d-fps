@@ -37,6 +37,31 @@ function drift(d,x,y,z,length,width,height,alongZ=false) {
   d.add(g,0xffffff,'stone');
 }
 
+// People see the bottom of the windbreaks and motor cases at arm's
+// length. Curl the skirt into the ground on all four edges and darken
+// the toe where slush mixes with grit. Use the same contours on both
+// sides of a strip so a gust cannot fold the triangles back on themselves.
+function skirt(d,x,y,z,length,width,height,alongZ=false) {
+  const nx=18, nz=alongZ ? 8 : 18;
+  const g=new THREE.PlaneGeometry(1,1,nx,nz), p=g.attributes.position;
+  const colors=[];
+  for(let i=0;i<p.count;i++) {
+    const a=2*(i%(nx+1))/nx-1, b=2*Math.floor(i/(nx+1))/nz-1;
+    const u=a*length*.5*(1-.125*b*b+.085*variation(x+b*3,z));
+    const v=b*width*.5*(1-.136*a*a+.16*variation(z+a*3,x));
+    const ripple=variation(x+2.5*u,z+2.6*v);
+    const edge=Math.max(Math.abs(a),Math.abs(b));
+    const apron=1-THREE.MathUtils.smoothstep(alongZ?.06:.55,1,edge);
+    const h=height*apron*(.97+.41*ripple+.45*variation(x+u,z+v));
+    const shade=(.22+.59*THREE.MathUtils.smoothstep(.006,.094,h))*(1+.23*ripple);
+    p.setXYZ(i,x+(alongZ?v:u),y+h-.008,z+(alongZ?-u:v));
+    colors.push(.86*shade,.95*shade,shade);
+  }
+  g.computeVertexNormals();
+  g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  d.add(g,0xffffff,'stone');
+}
+
 // Under the cap the short tapers form clusters where melt runs off.
 // One open pyramid per spike. The wide end always intersects the lip.
 function fringe(d,x,y,z,length,alongZ=false) {
@@ -90,11 +115,11 @@ function gantry(d,x) {
 // looms curl back into the kick plate, clear of the walking surface.
 function switchbox(d,x,z,s,glands=false) {
   d.box(x,1.586,z,.126,.61,.452,iron,'metal');
-  d.box(x+.066*s,1.59,z,.061,.569,.428,oxide,'paint',.014);
+  d.box(x+.066*s,1.59,z,.061,.569,.428,oxide,'powder',.014);
   d.box(x+.098*s,1.563,z,.014,.193,.294,zinc,'metal');
   for(const t of sides) {
-    d.box(x+.108*s,1.566,z+t*.07,.014,.145,.113,iron);
-    d.box(x+.126*s,1.563,z+t*.07,.043,.079,.04,amber,'paint',0,0,t*.35);
+    d.box(x+.108*s,1.566,z+t*.07,.014,.145,.113,iron,'powder');
+    d.box(x+.126*s,1.563,z+t*.07,.043,.079,.04,amber,'powder',0,0,t*.35);
   }
   // A plate marks the cable entry on the berth wall. The tails must
   // turn normal to the wall before they pass through their brass glands.
@@ -158,7 +183,7 @@ export function winterYard(d,plate) {
     stair(d,plate,s);
     for(const i of [3.6,18]) gantry(d,i*s);
     const x=3.6*s,{z,depth}=deckHousing(s);
-    drift(d,x,3.409,z,3.12,depth+1.12,0.19);
+    skirt(d,x,3.409,z,3.23,depth+1.12,.19);
     drift(d,x,6.04,z,2.49,depth+0.03,0.13);
     drift(d,10.24*s,3.04,-1.28*s,7.45,1.101,0.14);
     drift(d,6*s,4.04,-4.27*s,8.56,1.26,0.137,true);
@@ -193,7 +218,7 @@ export function winterYard(d,plate) {
       }
       for(const z of berthGates) {
         const v=s*33.84,q=screenZ(z);
-        drift(d,v,0.01,q+1.64*t,2.9,0.92,0.215,true);
+        skirt(d,v,0,q+1.64*t,2.9,.92,.215,true);
         fringe(d,v,4.685,q+5.84*t,0.17,true);
         // Bring the service conduit into the top of the vent box.
         d.pipe([[v,2.95,q+t*1.81],[v+s*0.117,2.49,q+t*1.89],[v+s*0.155,1.61,q+t*1.96],[v,1.18,q+t*1.46]],.016,iron,'metal',4,7);
@@ -299,48 +324,61 @@ function stopValve(d,plate,a,s,z) {
   across(0.118,0.147,1.49,z,0.09,zinc);
   across(0.147,0.232,1.49,z,0.027,brass,8);
   const x=a+s*0.211;
-  d.add(new THREE.TorusGeometry(0.127,0.015,6,18).rotateY(s*Math.PI/2)
-    .translate(x,1.49,z),0xb72e1e);
-  for(let i=0;i<3;i++) d.box(x,1.49,z,0.017,0.259,0.019,oxide,'paint',0,0,i*Math.PI/3+0.21);
+  d.add(new THREE.TorusGeometry(0.127,0.013,7,28).rotateY(s*Math.PI/2)
+    .translate(x,1.49,z),0xb72e1e,'powder');
+  for(let i=0;i<3;i++) d.box(x,1.49,z,0.017,0.259,0.019,oxide,'powder',0,0,i*Math.PI/3+0.21);
   d.bolt(x,1.49,z,0.035,casting,s,0,0);
 
   const b=z-0.226*s, y=2.025;
   d.pipe([[a,1.776,z],[a,1.776,b+s*0.036],[a,1.815,b],[a,y,b]],0.014,brass,'metal',6,7);
   d.rod([a,1.842,b],[a,1.903,b],0.027,brass,'metal',6);
-  across(-0.025,0.041,y,b,0.081,iron,16);
-  d.rod([a+s*0.037,y,b],[a+s*0.043,y,b],0.066,0xf6f0df,'paint',16);
+  // A pressed bezel returns over the edge of the dial. Give the sweep
+  // enough room to clear both the scale and the crimp on the case.
+  across(-.025,.041,y,b,.079,iron,40);
+  const bezel=new THREE.LatheGeometry([
+    [.079,.036],[.080,.041],[.076,.047],[.067,.047],[.064,.042],
+  ].map(([r,h])=>new THREE.Vector2(r,h)),40);
+  d.add(bezel.rotateZ(-s*Math.PI/2).translate(a,y,b),0x939994,'metal');
+  d.rod([a+s*.037,y,b],[a+s*.043,y,b],.066,0xf6f0df,'powder',40);
   plate('pressure',a+s*.0445,y,b,.099,s*Math.PI/2);
-  d.box(a+s*0.046,y+0.008,b-s*0.008,0.007,0.079,0.009,iron,'metal',0,0,-s*0.77);
-  d.bolt(a+s*0.046,y,b,0.012,iron,s,0,0);
+  const needle=a+s*.0485;
+  d.rod([needle,y,b],[needle,y+.032,b-s*.032],.0016,iron,'metal',6,.00058);
+  // The broad end is a flattened counterweight, clear of the scale.
+  d.rod([needle,y,b],[needle,y-.013,b+s*.013],.0016,iron,'metal',5,.0048)
+    .translate(-needle,0,0).scale(.24,1,1).translate(needle,0,0);
+  across(.042,.051,y,b,.0062,iron,12);
+  across(.051,.052,y,b,.0032,zinc,10);
 }
 
 // Pressed sheet drum with a rolled perimeter and a radial web. The
 // supply goes to the swivel. The wound side ends at a clipped nozzle.
+// The drum is powder coated. Projecting the corrugated sheet finish
+// onto it copies the ribs of the wall directly across the pressed disc.
 function drainReel(d,a,z) {
   const red=0xb63222, hose=0x1e2025, y=1.534;
-  d.rod([a,y,z],[a-0.123,y,z],0.311,hose,'paint',20);
+  d.rod([a,y,z],[a-0.123,y,z],0.311,hose,'powder',20);
   for(const t of sides) {
     d.add(new THREE.TorusGeometry(0.309,0.027,5,20)
-      .rotateY(Math.PI/2).translate(a-0.064+t*0.026,y,z),hose);
+      .rotateY(Math.PI/2).translate(a-0.064+t*0.026,y,z),hose,'powder');
   }
-  d.rod([a-0.12,y,z],[a-0.147,y,z],0.343,red,'paint',24);
-  d.add(new THREE.TorusGeometry(0.333,0.017,6,24)
-    .rotateY(Math.PI/2).translate(a-0.141,y,z),0xdd4b32);
+  d.rod([a-0.12,y,z],[a-0.147,y,z],0.343,red,'powder',40);
+  d.add(new THREE.TorusGeometry(0.333,0.017,6,40)
+    .rotateY(Math.PI/2).translate(a-0.141,y,z),0xdd4b32,'powder');
   for(let i=0;i<8;i++) {
     const angle=i*Math.PI/4;
     d.box(a-0.148,y+0.205*Math.cos(angle),z+0.205*Math.sin(angle),
-      0.015,0.208,0.023,0xcc3c23,'paint',0,0,angle);
+      0.015,0.208,0.023,0xcc3c23,'powder',0,0,angle);
     if(i%2) d.bolt(a-0.185,y+0.077*Math.cos(angle),z+0.077*Math.sin(angle),0.012,zinc,-1,0,0);
   }
   d.rod([a-0.144,y,z],[a-0.185,y,z],0.108,iron,'metal',14);
   d.rod([a-0.179,y,z],[a-0.217,y,z],0.037,zinc,'metal',8);
   const b=z+0.387;
   d.pipe([[a-0.202,y,z],[a-0.211,1.232,z+0.01],[a-0.174,0.996,z-0.093],
-    [a-0.097,1.007,z-0.236],[a-0.072,1.204,z-0.28],[a,1.254,z-0.28]],0.02,hose,'paint',6,16);
+    [a-0.097,1.007,z-0.236],[a-0.072,1.204,z-0.28],[a,1.254,z-0.28]],0.02,hose,'powder',7,24);
   d.rod([a,1.254,z-0.28],[a-0.045,1.254,z-0.28],0.035,zinc,'metal',8);
   d.pipe([[a-0.037,1.411,z+0.28],[a-0.047,1.251,z+0.234],[a-0.074,1.147,z+0.287],
-    [a-0.08,1.181,b],[a-0.072,1.327,b]],0.016,hose,'paint',5,9);
-  d.box(a-0.029,1.528,b,0.093,0.063,0.078,iron);
+    [a-0.08,1.181,b],[a-0.072,1.327,b]],0.016,hose,'powder',6,15);
+  d.box(a-0.029,1.528,b,0.093,0.063,0.078,iron,'metal');
   d.rod([a-0.073,1.321,b],[a-0.073,1.584,b],0.033,zinc,'metal',8);
   d.rod([a-0.073,1.577,b],[a-0.073,1.676,b],0.036,0xbb9459,'metal',8,0.018);
 }
@@ -484,7 +522,7 @@ function berth(d,plate,s) {
     d.box(x+s*.094,3.68,b,.144,.234,.083,iron);
     d.bolt(x+s*.164,3.611,b,.014,0x99846b,s,0,0);
   }
-  d.box(x+s*.135,1.53,reel,.135,.826,.822,iron);
+  d.box(x+s*.135,1.53,reel,.135,.826,.822,iron,'metal');
   for(const t of sides) for(const u of sides)
     d.bolt(x+s*.2,1.53+t*.371,reel+u*.352,.011,zinc,s,0,0);
   if(s<0) {

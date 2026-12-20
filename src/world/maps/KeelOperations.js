@@ -86,24 +86,26 @@ function feeder(d,plate,x,z) {
   plate('shock',edge+.052*s,1.907,z,.095,s*half);
   // One hand spans the isolator. The nominal 96 mm instruments and
   // 24 mm indicators are read at arm's length on separate leaves.
-  part(.057,1.419,0,.018,.143,.143,0xdbac49);
+  part(.057,1.419,0,.018,.143,.143,0xdbac49,'powder');
   const hub=[edge+.066*s,1.419,z];
-  d.rod(hub,[edge+.091*s,1.419,z],.051,iron,'paint',12);
-  part(.104,1.439,0,.036,.103,.024,0xad3522);
+  d.rod(hub,[edge+.091*s,1.419,z],.051,iron,'powder',20);
+  part(.104,1.439,0,.036,.103,.024,0xad3522,'powder');
   for(const i of sides) {
     const y=1.61, a=z-s*(i*1.237);
-    part(.059,y,1.237*i,.022,.114,.114,iron);
+    d.box(edge+s*.059,y,a,.022,.114,.114,iron,'powder',.003);
     plate(i<0?'volts':'rpm'+name(-s),edge+.072*s,y,a,.099,s*half);
+    for(const t of sides) for(const u of sides)
+      d.bolt(edge+s*.070,y+.0517*t,a+.0517*u,.0023,zinc,s,0,0);
     if(i<0) {
       // A rotary phase selector belongs below the voltmeter.
-      d.rod([edge+.046*s,1.412,a],[edge+.075*s,1.412,a],.03,iron,'paint',10);
+      d.rod([edge+.046*s,1.412,a],[edge+.075*s,1.412,a],.03,iron,'powder',16);
       part(.081,1.423,1.237*i,.029,.064,.019,zinc,'metal');
     } else for(const q of [-.051,.051]) {
       const lens=a+s*q;
       plate(q>0?'RUN':'TRIP',edge+.051*s,y+.211,lens,.042,s*half);
-      d.rod([edge+.046*s,y+.165,lens],[edge+.065*s,y+.165,lens],.019,iron,'paint',8);
+      d.rod([edge+.046*s,y+.165,lens],[edge+.065*s,y+.165,lens],.019,iron,'powder',14);
       d.rod([edge+.063*s,y+.165,lens],[edge+.072*s,y+.165,lens],.012,
-        q>0?0x64b770:0x732322,q>0?'light':'paint',8);
+        q>0?0x64b770:0x732322,q>0?'light':'powder',14);
     }
     const f=edge+s*.039;
     d.rod([f,0,z-i*.483],[f,.38,z-i*.483],.022,iron,'paint',6);
@@ -152,15 +154,15 @@ function shutterDrive(d,plate) {
   // A surface-mounted station with two 24 mm buttons and a larger
   // stop head. Its back plate turns into the existing transfer wall.
   d.box(4.65,1.47,z,.091,.362,.194,iron);
-  d.box(4.597,1.47,z,.037,.328,.168,0x5d7780,'paint',.009);
+  d.box(4.597,1.47,z,.037,.328,.168,0x5d7780,'powder',.009);
   d.box(4.58,1.445,z,.02,.232,.082,zinc,'metal');
   for(const [i,key] of ['STOP','CLOSE','OPEN'].entries()) {
     const y=1.376+i*.071;
-    d.rod([4.574,y,z],[4.559,y,z],.022,iron,'paint',10);
-    d.rod([4.562,y,z],[4.543,y,z],i?.012:.019,i?iron:0x994730,'paint',10);
+    d.rod([4.574,y,z],[4.559,y,z],.022,iron,'powder',20);
+    d.rod([4.562,y,z],[4.543,y,z],i?.012:.019,i?iron:0x994730,'powder',20);
     plate(key,4.542,y,z,i?.018:.027,-half);
   }
-  d.box(4.576,1.592,z,.018,.026,.106,ochre);
+  d.box(4.576,1.592,z,.018,.026,.106,ochre,'powder');
   d.rod([4.636,1.64,z],[4.636,4.083,z],.017,zinc,'metal',7);
   d.rod([4.636,4.08,z],[4.636,4.08,13.585],.017,zinc,'metal',7);
   d.rod([4.636,4.08,13.585],[2.425,4.08,13.585],.02,zinc,'metal',7);

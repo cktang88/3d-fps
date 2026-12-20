@@ -14,6 +14,10 @@ Follow a salvage worker from either crew room, through the yard, to the raised i
 - [x] Check the deck, lift, ice and workshop views against the original cameras.
 - [x] Check both ends of the dry freight boxes from the yard.
 - [x] Check what the dials actually measure. Confirm the buttons, the pressure graduations and the position of the needle at arm’s length.
+- [x] Separate the indoor equipment finish from the ribbed wall scan. Check each space between spokes.
+- [x] Check the toe of the snow at the windbreaks and the foot of the deck lifts.
+- [x] Trace the rectangular reflection on the west gangway and retest the same eye and projection in the material probe.
+- [ ] Inspect the next lit capture of the wet deck after the renderer update.
 - [x] Compare the ends of the concrete slipway with the ground around the freight boxes.
 - [x] Look for obstructions at the corners and lower edges of the warning plates.
 - [x] Study the first set of relocated signs from three incoming aisles before deciding what to remove.
@@ -46,7 +50,9 @@ The [dock 30 photograph](https://commons.wikimedia.org/wiki/File:Loading_dock.jp
 
 The yard has 82 individual markings. Of these, 26 belong to the six freight units, 16 identify individual lockers, 12 are gauges and control legends, 11 identify electrical hazards and 17 identify machines, fuel or fluid. All are unlit. At service distance a 197 × 83 mm diesel sticker and a 129 × 65 mm hydraulic oil label distinguish the outdoor fill points from the indoor stores. The electrical triangles are 78–95 mm across. The two yellow lights formerly hung below the mill signs are gone.
 
-The [WIKA 232.50 pressure gauge](https://www.wika.com/en-gb/232_50_233_50.WIKA) shows a 270° sweep, numbered in steps of 2 bar. At the steam valve the separate black needle points to about 6.6 bar on a 0–10 bar dial. The feeder voltmeters read 400 V. The tachometers show 5.83 and 4.58 rpm, calculated from the rotation of each drum in radians per second. The two identical dark buttons on the shutter station now read OPEN and CLOSE. The red button reads STOP. The print on each fits a width of 18 mm, or 27 mm on the red cap. These are fixed industrial controls in the scenery. They do not operate the shutter during play.
+The [WIKA 232.50 pressure gauge](https://www.wika.com/en-gb/232_50_233_50.WIKA) shows a 270° sweep, numbered in steps of 2 bar. At the steam valve the separate black needle points to about 6.7 bar on a 0–10 bar dial. A rolled rim returns over the cream face. The 45 mm pointer tapers from 3.2 to 1.16 mm across, with a short flat counterweight behind the pivot. The feeder voltmeters read 400 V. The tachometers show 5.83 and 4.58 rpm, calculated from the rotation of each drum in radians per second. A 99 mm dial can span 200 pixels at arm’s length in 1080p. The four distinct faces now each have a 192 × 192 slot in the sheet. Each has a two-pixel margin around the usable area.
+
+The two identical dark buttons on the shutter station read OPEN and CLOSE. The red button reads STOP. The print on each fits a width of 18 mm, or 27 mm on the red cap. These are fixed industrial controls in the scenery. They do not operate the shutter during play.
 
 Width and range give the face-on angular width as `2 atan(width / (2 × range))`. The pixel estimate puts the item in the centre of a 1,088 px image with a horizontal field of view of 95°. The 64° close cameras and angled faces change that estimate.
 
@@ -67,7 +73,7 @@ The two dry boxes have steel sides pressed 42 mm deep. Their four long sides and
 
 - [Kee Safety's guide, pp. 4–5](https://www.keesafety.co.uk/media/uqwce4xn/2024-11-kee-klamp-components-guide.pdf#page=4) lists outside tube diameters of 33.7 and 42.4 mm. Its stair assembly uses a 42.4 mm top rail. The [US Access Board's grip range, §505.7.1](https://www.access-board.gov/ada/#ada-505) gives a second check of 32–51 mm. The two main flights have 42.4 mm handrails and posts, a 33.7 mm lower tube and small sockets on shoes fixed through the side of the tread. The rib stair keeps its 44 mm steel top rail. Overhead guardrails on the gantry also use round tube.
 - The lift and power cabinets have 18 mm pulls. The lift allows 27 mm of free space behind a pull. Each hinge pin is 16 mm across. In the [industrial switchgear photograph](https://commons.wikimedia.org/wiki/File:IndustrialSwitchgear.JPG), the lamp bezels are roughly a quarter of the width of the square instruments. Keel uses 24 mm lenses with 38 mm bezels and 99 mm faces in 114 mm housings. The 194 × 362 mm shutter station has two 24 mm buttons and a larger stop head.
-- The port hose reel is 700 mm across. The valve rim measures 284 mm across, with its centre 1.49 m above the floor. The pressure gauge stands above the valve. The starboard side has a distribution box where the heater cable branches. The 1,180 × 79 mm crew diffusers have matching short reflections on the floor. Each 1,180 × 108 mm deck diffuser sits under a metal hood. Inside the mill a 28 mm drop supports each hanging light.
+- The port hose reel is 700 mm across. The valve rim measures 280 mm across, with its centre 1.49 m above the floor. The pressure gauge stands above the valve. The starboard side has a distribution box where the heater cable branches. The 1,180 × 79 mm crew diffusers have matching short reflections on the floor. Each 1,180 × 108 mm deck diffuser sits under a metal hood. Inside the mill a 28 mm drop supports each hanging light.
 - The raised ribs have 30 mm webs and 36 mm flanges. Short brackets connect the surviving sheet to the frame. The long ceiling beams have 31 mm webs and 32 mm flanges. The crane has two 83 × 96 mm chords per side with diagonal bracing. The boom can be seen through from below.
 - Each drum has a continuous 54-turn winding. The 52 mm pitch leaves a shallow groove between turns. The tray has a 3.66 × 1.72 m opening and the lowest point on the flange clears the bed. The two working drums turn independently in the mill. The four parked winches use the same bearing and tray dimensions. The central run of each lifting line stays clear of both sides of the boom.
 - Comparing the bounds of the individual pieces before batching revealed a 115 mm gap between the hoists and their runways. Both trolleys now have four 222 mm wheels on the lower flange, two side plates, a transverse winding drum and four lines supporting the lower block. Each mill beam has a 26 mm web. The web stiffeners clear the wheels by 46 mm. The yard cranes gained a high tie under the stay at the heel of each boom. On the deck the snow draped over each parapet cap had a 9 mm gap underneath. The revised snow now laps into the cap.
@@ -81,10 +87,10 @@ A small sign at the end of a path can fill the frame while entering a doorway. T
 | Total area of marked faces | 169.10 m² | 15.31 m² | 5.19 m² |
 | Individual markings | 160 | 122 | 82 |
 | Median footprint, 12 route views | 1.162% | 0.140% | 0.003% |
-| Total, 12 route views | 137,185 px | 20,114 px | 4,451 px |
+| Total, 12 route views | 137,185 px | 20,114 px | 4,454 px |
 | Total, 33 field views | 856,149 px | 134,778 px | 23,010 px |
 | Total, six freight views | 203,775 px | 183,563 px | 146,145 px |
-| `crew` | 18,854 px | 2,456 px | 32 px |
+| `crew` | 18,854 px | 2,456 px | 35 px |
 | `deckentry` | 29,065 px | 2,626 px | 7 px |
 | `hall` | 5,789 px | 61 px | 28 px |
 | `northTurn` | 47,331 px | 8,581 px | 0 px |
@@ -93,17 +99,17 @@ A small sign at the end of a path can fill the frame while entering a doorway. T
 
 These comparisons use the camera records for the 12 route views listed under cost below, the 20 field poses, ten close views, three header poses and six dry freight poses. Across all 51 camera frames the projection sampled 32,852,736 pixels. The initial geometry is from `841f452`. The intermediate pass kept route boards, some 25.6° wide on the approach. The installed markings cover 4.87 m² on cargo and 0.32 m² on all other equipment combined. The largest remaining view on the usual routes is the ridge facing two refrigerated containers. Both codes there are stencils.
 
-For a closer estimate I drew the same sheet with Liberation Sans Bold and measured the area passing the 0.31 alpha threshold inside each cell. Applied to the physical surfaces, this gives about 1.21 m² of opaque paint and plates, 0.96 m² on cargo. Next I projected the 388 ink triangles through the same 51 cameras, depth tested against the 254,286 other triangles and sampled the atlas with mipmaps and 8× anisotropy in OpenGL ES 3.2. Rasterization of the full patches differed from the geometric projection by 15 pixels across the entire set. Character edges can vary by font and GPU.
+For a closer estimate I drew the same sheet with Liberation Sans Bold and measured the area passing the 0.31 alpha threshold inside each cell. Applied to the physical surfaces, this gives about 1.21 m² of opaque paint and plates, 0.96 m² on cargo. Next I projected the 388 ink triangles through the same 51 cameras, depth tested against the 259,920 other triangles and sampled the atlas with mipmaps and 8× anisotropy in OpenGL ES 3.2. Rasterization of the full patches differed from the geometric projection by 15 pixels across the entire set. Character edges can vary by font and GPU.
 
 | Camera group | Total image pixels | Opaque marking pixels | Percentage |
 | --- | ---: | ---: | ---: |
-| 12 route cameras | 6,884,352 | 2,237 | 0.0325% |
-| 33 field cameras | 21,973,248 | 17,648 | 0.0803% |
+| 12 route cameras | 6,884,352 | 2,242 | 0.0326% |
+| 33 field cameras | 21,973,248 | 17,644 | 0.0803% |
 | Six freight inspections | 3,995,136 | 31,434 | 0.787% |
 
-At the crew exit, 32 pixels of the new gauge patch are in frame. None pass the cutoff at that distance. From arm’s length the same dial occupies about 100 × 100 px in a 1088 × 612 frame with a 64° horizontal field of view. The needle and the printed scale then read separately. This test isolates coverage before lighting and postprocessing.
+At the crew exit, 35 pixels of the new gauge patch are in frame. One passes the cutoff at that distance. From arm’s length the same dial occupies about 100 × 100 px in a 1088 × 612 frame with a 64° horizontal field of view. The needle and the printed scale then read separately. This test isolates coverage before lighting and postprocessing.
 
-I also replayed the 232 eye positions from `1797740278387_graphics_keeldriveWalk` against the installed geometry. Projection of 254,674 opaque triangles at 960 × 540 found 31,764 marked pixels in 120,268,800 samples. The median frame had 10 marked pixels. The largest had 1,840, or 0.355% of the frame, mostly the refrigerated box at the upper left. The drive plate was visible through frame 51 and its warning through frame 43. Minimum forward depth across all frames was 65 cm, rising to 1.51 m within the central 279 × 179 pixels.
+I also replayed the 232 eye positions from `1797740278387_graphics_keeldriveWalk` against the installed geometry. Projection of 260,308 opaque triangles at 960 × 540 found 31,764 marked pixels in 120,268,800 samples. The median frame had 10 marked pixels. The largest had 1,840, or 0.355% of the frame, mostly the refrigerated box at the upper left. The drive plate was visible through frame 51 and its warning through frame 43. Minimum forward depth across all frames was 65 cm, rising to 1.51 m within the central 279 × 179 pixels.
 
 The depth images showed the view at frames 99 and 108 held on the ice without revealing the landing. A second projection kept the timing, azimuth and path fixed and tilted down 44° on approach and 53° over the edge. The rim, lower snow and prints become visible in sequence. These are geometric checks. The recording of the lit walk is separate.
 
@@ -111,7 +117,54 @@ The field tests check the clear openings at 1.67 and 4.11 m, both turns past the
 
 Checked all 82 marks at their centres and four corners inset 9% of each dimension. The steam gauge has a mechanical spindle covering the centre, so its fifth point was the unit inscription. All 410 rays found a solid support within 8 mm. For the visibility check, search positions on the navigation mesh at eight distances from 0.68 to 10.7 m and five lateral offsets. Require standing clearance and an unobstructed view to all five points. All 56 equipment marks and 22 of the 26 freight markings passed. The door code and mass table on two high refrigerated units remain out of sight at the sampled positions, facing the ice and the shop. The side codes are visible. The two legends above the feeder lamps project to about 15 pixels high even from 68 cm away. Small plates are for the operator who steps up to the equipment.
 
-All 17 field tests and 12 route tests passed with the revised shipping files. Eighteen rays check the clearance of the needle and spindle, the 1.5 mm spacing between the graduations and the dial, and the ink over the three shutter buttons. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. The contact atlas has 9,970 patches on 80 meshes and 52 charted triangles on the main stone mesh. The lighting and visibility checks passed with contact key `daf6c849e5a085b2d1862632fbf39994`, daylight key `5b9bd52a5a48cdc8390abbb7bd58d1d5` and 131 visibility targets.
+All 18 field tests and 12 route tests passed after the contact bake. Eighteen rays check the clearance of the needle and spindle, the 1.5 mm spacing between the graduations and the dial, and the ink over the three shutter buttons. Eight more pass between the raised spokes of the drum and find its satin finish. The meter check verifies the four distinct images and the resolution available on each face. The route check includes 48 walks to three objectives, 19,904 standing positions at ground level, 841 on the deck and 14 doorways in both directions. The contact atlas has 9,966 patches on 81 meshes and 52 charted triangles on the main stone mesh. Its key is `280e1d268f67c0217e436372497082c8`. The daylight key is `17798b07612a0d1cd590038a2c418690`. The [visibility build](../../tools/perf/bake_pvs.mjs) merges static shadow casters and prepares draw ranges before collecting the targets. Repeating both steps produced 131 targets and key `54814f6a`, matching the shipping file.
+
+### Close views after removing the boards
+
+I inspected the 11 views in `1797744119987_maps_keelField` at 1088 × 612. In eight cases the camera, aim, settings, light and weather matched an earlier capture. Each crop below is the box around the largest old sign. It includes the surface behind the sign. The table reports the percentage of horizontal and vertical neighbouring pixel pairs that differ in luminance by at least 35 on a 0–255 scale. A large reduction suggests that the old board attracted more attention than the same area of the wall. This measure includes the changes in the material, exposure and tone curve between builds.
+
+| Earlier Keel field job | View | Top left to bottom right | Before | Unmarked |
+| --- | --- | --- | ---: | ---: |
+| `1797738287093` | `westHeader` | (351,196) to (736,255) | 7.03% | 0.00% |
+| `1797738287093` | `eastHeader` | (351,196) to (736,255) | 10.22% | 1.69% |
+| `1797738287093` | `underpass` | (391,126) to (696,180) | 11.47% | 0.17% |
+| `1797734601093` | `northExit` | (568,275) to (727,344) | 11.18% | 0.12% |
+| `1797734601093` | `northTurn` | (383,179) to (654,401) | 4.62% | 0.34% |
+| `1797737615361` | `walk` | (698,247) to (819,289) | 19.45% | 0.58% |
+| `1797737615361` | `grille` | (710,0) to (1087,436) | 0.46% | 0.10% |
+| `1797734601093` | `cabinet` | (371,97) to (638,285) | 9.55% | 0.49% |
+
+The two backlit lintels and the underpass showed bare supports and no leftover frames. On the blue intake the small coolant label names the refrigerant. At the door the electrical warning and the isolator label remain on the leaf with the red handle. The `bend` and `millEntry` angles showed an unmarked corner and a shut, slatted roller door. A person facing that door has open aisles on either side.
+
+At `hose` the vertical ribs and rust marks continued from the wall across the circular reel. Both had sampled the same wall finish at the same coordinates. The drum, valve wheel and switchgear now use the satin finish. The backing is steel. In `northTurn`, near (220,566), and `walk`, near (734,578), rays hit straight snow skirts around the screens and drive. The replacement snow tapers into dirty slush at the ground. The 3,600 new triangles all face up, with a minimum vertical normal component of 0.676.
+
+### Reflection at the west gangway
+
+In the [walk view](../../tools/qa/keel_field.mjs) of `1797744119987_maps_keelField`, a rectangular dark patch cuts across the wet deck beside the left edge of the drive. The two sides are on triangle 8,260 of `lvl_snow@E~`, at 3.409 m. I ran the [deck material](../../src/world/maps/KeelWeather.js) and the [reflection occlusion calculation](../../src/render/OccField.js) on OpenGL ES 3.2 at the original eye and resolution. At row 449 between columns 440 and 444, the green channel of the diffuse material varied by one level in 255. Roughness stayed at 37. Reflection occlusion jumped from 0 to 255. The shader looked up the height of an overhead object from a single cell. Moving across a cell boundary put an entire roof into the reflection at once.
+
+Two observations from [GPUs prefer premultiplication](https://www.realtimerendering.com/blog/gpus-prefer-premultiplication/) and [Alpha Compositing](https://ciechanow.ski/alpha-compositing/) apply here. A partly covered texel contributes in proportion to its coverage. Filtering a value independently of coverage lets empty texels pollute the result. In the prototype, each cell holds coverage times the heights of the upper solid. Empty cells contribute zero. Filter all three values together and divide the heights by the coverage where it is positive. This uses the same texture as the ground and eliminates a separate nearest lookup. Reject the floor the ray starts from. Test the height travelled during each step so a thin slab can register between samples. The footprint across the ray uses the larger of 23% of the step length and the width of the reflection lobe. [Epic's reflection guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/reflections-environment-in-unreal-engine) describes the distinction between mirror-like and rough materials. The test keeps that distinction by sampling the deck roughness at each pixel.
+
+The proposed [field test](../../tools/qa/occ_field.test.mjs) puts a single 400 mm slab above a flat yard. A partly occupied mip cell on the edge of the slab must still decode to heights of 3.0 and 3.4 m, within 10 mm. Test every level, including those with very little coverage. Empty cells have zero height weights. The existing CPU query still reports open space above them.
+
+To check accuracy, compare predicted occlusion to [Rapier ray casts](../../src/core/Physics.js) against world colliders, excluding clip barriers. Use the same 18 m range limit, 3.2 m limit on vertical rise and fade from 8 to 18 m. Sample 16,384 upward directions in each of four areas, on the deck, beneath it, over the whole yard and near the hull. Start at 3.429 m on the deck and 20 mm above ground elsewhere. Exclude starts inside solids. The vertical component is uniform over 0.095–0.968. One ray in four samples a damp film with roughness 0.35 and three steps. The others sample a pool with roughness 0.146 and the step count for each [quality preset](../../src/render/Renderer.js).
+
+For the camera comparison, use 1088 × 612, a horizontal field of view of 95°, eye (−7.61, 5.07, −21.58), aim (8, 4.2, −21.94). Reflect across a flat deck normal at the visible points with roughness below 0.3. Within the camera crop from (235,397) to (599,593), this produced 23,542 rays. The table gives the mean absolute difference in occlusion on a 0–1 scale, before lighting. The smaller 2,917-ray crop covers columns 410–504 and rows 429–465.
+
+| Steps | Yard, earlier | Yard, filtered | Deck, earlier | Deck, filtered | Small crop, earlier | Small crop, filtered |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 0.3371 | 0.1700 | 0.1881 | 0.0831 | 0.3662 | 0.2041 |
+| 8 | 0.3155 | 0.1483 | 0.1678 | 0.0813 | 0.3836 | 0.1555 |
+| 12 | 0.2811 | 0.1275 | 0.1066 | 0.0762 | 0.1042 | 0.1137 |
+
+For the movement test, hold the wet points fixed in world space and move the eye 12 cm either way along the camera’s right axis in steps of 15 mm. The slightly wider crop includes 23,751 wet points, with 380,016 comparisons across 17 eye positions. Count changes of more than 100 levels in the 8-bit occlusion channel.
+
+| Steps | Earlier jumps | Filtered jumps | Earlier 99.9th percentile | Filtered 99.9th percentile | Earlier mean change | Filtered mean change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 829 | 0 | 255 | 46 | 0.640 | 0.927 |
+| 8 | 1,183 | 0 | 255 | 62 | 0.793 | 1.222 |
+| 12 | 1,867 | 0 | 255 | 72 | 1.275 | 1.369 |
+
+The filtered reflection changes more often in smaller steps. Its mean change is higher. It still misses some reflected objects and slightly increases the error in the small crop at 12 steps. Adjacent roofs of different heights can blend into an intermediate height. The reference uses physical colliders and an ideal mirror direction. These probes isolate the reflection mask from the final sky, shading, screen reflections and tone mapping.
 
 ### Ice at the entrance to the cut
 
@@ -262,13 +315,13 @@ For a retake, supply the same view names in the same order. Run `node tools/qa/c
 
 | Measured by `map_detail.mjs --profile keel` | Starting build | Freight and crew update | First reduction | Installed |
 | --- | ---: | ---: | ---: | ---: |
-| Static meshes | 119 | 119 | 119 | 117 |
-| Primary triangles | 255,862 | 272,402 | 269,262 | 283,878 |
-| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,318,626 |
-| Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 528,384 |
-| Detail triangles in four batches | 138,012 | 149,450 | 147,038 | 139,514 |
+| Static meshes | 119 | 119 | 119 | 118 |
+| Primary triangles | 255,862 | 272,402 | 269,262 | 289,512 |
+| Vertex and index bytes | 12,234,908 | 13,321,256 | 13,116,786 | 13,421,154 |
+| Canvas pixels | 1,183,744 | 1,560,576 | 1,167,360 | 724,992 |
+| Detail triangles | 138,012 | 149,450 | 147,038 | 145,148 |
 
-The marking sheet now measures 1,024 × 512 pixels, down from 1,024 × 1,520. Four static detail batches have 175,493 vertices, with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total.
+The marking sheet now measures 1,024 × 704 pixels, down from 1,024 × 1,520. The satin finish adds one draw to the previous four detail batches when that equipment is visible. The five batches have 178,569 vertices with zero invalid normals. The moving parts occupy three separate meshes with 11,344 triangles. The stopped winch windings, overhead trolleys, shared dry freight profile, plated ribs and associated brackets are in the static triangle total.
 
 At the 20 matched cameras the original median was 96.5 draws, with a range of 46–132. The first retake with invalidated visibility data reached 131.5, range 47–161. After the visibility rebuild the median was 105, range 46–139. This measurement precedes the final stringer brackets and snow edge change. It also includes concurrent changes to the shared renderer. Software render times do not predict hardware frame times.
 

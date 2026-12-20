@@ -8,7 +8,7 @@ const trim = { collide:false, map:false, nav:false, cast:false };
 // metal around a cargo stencil, with no backing board or self-lighting.
 export function equipmentMarkings(level) {
   const sheet=document.createElement('canvas');
-  sheet.width=1024; sheet.height=512;
+  sheet.width=1024; sheet.height=704;
   const ctx=sheet.getContext('2d'), cells={};
   const white='#deded2', ink='#18212a';
   const fill=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
@@ -110,48 +110,55 @@ export function equipmentMarkings(level) {
     fill('#d3cabc',0,0,128,64);
     text(ink,'HYDRAULIC OIL',10,26,14,107);text(ink,'ISO VG 32',11,49,19,107);
   });
-  // Printed graduations sit behind a physical needle and spindle. Leave
-  // the cream face of the steam gauge visible between the ticks.
-  cell('pressure',920,408,96,96,()=>{
-    ctx.translate(48,48);
+  for(const [i,key] of ['STOP','CLOSE','OPEN'].entries()) cell(key,640+i*128,448,112,56,()=>{
     ctx.textAlign='center';
-    for(let j=0;j<=50;j++) {
-      const a=Math.PI*(.75+1.5*j/50);
-      ctx.save();ctx.rotate(a);
-      fill(ink,j%5?39:34,-.85,j%5?5:10,1.7);
-      ctx.restore();
-      if(j%10===0) text(ink,String(j/5),Math.cos(a)*29.5,Math.sin(a)*29.5+4,10,12);
-    }
-    text(ink,'bar',0,36,10,18);
+    text(white,key,56,40,36,96);
   });
-  for(const [i,key] of ['STOP','CLOSE','OPEN'].entries()) cell(key,960,i*32,64,32,()=>{
-    text(white,key,6,24,22,52);
+  for(const [i,key] of ['RUN','TRIP'].entries()) cell(key,768+i*128,512,112,56,()=>{
+    ctx.textAlign='center';
+    text(white,key,56,40,36,96);
+  });
+  // A 99 mm dial can cover 200 pixels at arm's length. Reserve the final
+  // row for the four faces, keeping the same texture density on the yard.
+  const sweep=v=>Math.PI*(.75+1.5*v);
+  function scale(unit,limit,divisions,major,step) {
+    ctx.textAlign='center';
+    for(let j=0;j<=divisions;j++) {
+      const a=sweep(j/divisions);
+      const big=j%major===0;
+      ctx.save();ctx.rotate(a);
+      fill(ink,big?67:74,big?-1.5:-.9,big?14:7,big?3:1.8);
+      ctx.restore();
+      if(j%step===0)
+        text(ink,String(j*limit/divisions),Math.cos(a)*53,Math.sin(a)*53+6,17,32);
+    }
+    text(ink,unit,0,65,18,48);
+  }
+  // The pressure gauge has a separate metal needle and a cream dial.
+  cell('pressure',576,512,192,192,()=>{
+    ctx.translate(96,96);
+    scale('bar',10,50,5,10);
   });
   const meters=[['volts',400,500,'V']];
   for(const [x,,speed] of millDrums)
     meters.push([x<0?'rpmWest':'rpmEast',Math.abs(speed)*30/Math.PI,20,'RPM']);
   for(const [i,[key,value,limit,unit]] of meters.entries()) {
-    cell(key,640+i*64,448,64,64,()=>{
-      fill(ink,0,0,64,64);ctx.translate(32,32);ctx.fillStyle=white;
-      ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);ctx.fill();
-      const sweep=v=>Math.PI*(.78+1.44*v);
-      const ticks=unit==='V'?25:20;
-      ctx.textAlign='center';
-      for(let j=0;j<=ticks;j++) {
-        const a=sweep(j/ticks);
-        ctx.save();ctx.rotate(a);
-        fill(ink,j%5?21:17,-.68,j%5?3:7,1.36);ctx.restore();
-        if(j%5===0)
-          text(ink,String(j*limit/ticks),Math.cos(a)*13,Math.sin(a)*13+2,6,10);
-      }
-      text(ink,unit,0,18,8,17);
+    cell(key,i*192,512,192,192,()=>{
+      const disc=(r,color)=>{
+        ctx.fillStyle=color;
+        ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.fill();
+      };
+      fill('#232d32',0,0,192,192);
+      ctx.translate(96,96);
+      disc(92,'#637178'); disc(89,ink); disc(87,'#ece6d8');
+      if(unit==='V') scale(unit,limit,25,5,5);
+      else scale(unit,limit,40,5,10);
       ctx.rotate(sweep(value/limit));
-      fill('#b52c19',-3,-1,26,2);fill(ink,-3,-3,6,6);
+      ctx.fillStyle='#951f14';ctx.beginPath();
+      ctx.moveTo(-10,-3);ctx.lineTo(81,-.8);ctx.lineTo(81,.8);ctx.lineTo(-10,3);ctx.fill();
+      disc(11,ink);disc(7,'#8f8063');disc(3,'#414147');
     });
   }
-  for(const [i,key] of ['RUN','TRIP'].entries()) cell(key,832,448+32*i,64,32,()=>{
-    text(white,key,7,24,22,50);
-  });
   const atlas=signMaterial(sheet,'shipyard',0,.68);
   atlas.alphaTest=.31;
   return (key,x,y,z,w,yaw=0,profile=null) => {
