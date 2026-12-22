@@ -898,8 +898,15 @@ export class Renderer {
     const outPR = Math.max(Math.min(ratio, cap), 1 / w, 1 / h);
     // setPixelRatio calls setSize itself. Use a single canvas write for a real
     // viewport or DPR change and leave it untouched on internal scale steps.
-    if (size.x !== w || size.y !== h || r.getPixelRatio() !== outPR) r.setDrawingBufferSize(w, h, outPR);
+    const resize = size.x !== w || size.y !== h || r.getPixelRatio() !== outPR;
+    if (resize) r.setDrawingBufferSize(w, h, outPR);
     const out = r.getDrawingBufferSize(size);
+    if (resize) {
+      // The canvas floors w * outPR, but three r188 rounds the screen viewport (r186 floored it).
+      // At a fractional size the final pass would cover one pixel more than the buffers behind it.
+      r.setViewport(0, 0, out.x / outPR, out.y / outPR);
+      r.setScissor(0, 0, out.x / outPR, out.y / outPR);
+    }
     const target = this._scaleTarget(outPR);
     // Floors for dynamic resolution: 50% of the output with FSR (33% on Retina-class outputs), 55% without.
     this._effFloor = fsrOn ? (outPR >= 1.5 ? 0.33 : 0.5) : 0.55;
