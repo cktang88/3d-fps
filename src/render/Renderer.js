@@ -339,6 +339,17 @@ export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0
   else console.info('[render] Point-light patch skipped (three lighting chunk changed)');
 }
 
+// Three r188 gives hemisphere lights a GGX reflection, about 35 ALU per light on every standard
+// fragment. The viewmodel crossfades two of them and the lightning fill idles at zero, so skip a
+// dark one as above. The branch is uniform across the draw.
+{
+  const k = 'lights_pars_begin', src = THREE.ShaderChunk[k];
+  const from = 'radiance += getHemisphereLightRadiance( hemisphereLights[ i ], radianceVec, roughness );';
+  if (src.includes(from)) THREE.ShaderChunk[k] = src.replace(from,
+    `if ( hemisphereLights[ i ].skyColor + hemisphereLights[ i ].groundColor != vec3( 0.0 ) ) ${from}`);
+  else console.info('[render] Hemisphere reflection patch skipped (three lighting chunk changed)');
+}
+
 // Guard against non-finite values. A single NaN or Inf pixel in the HDR buffer turns into a black
 // (or white) block once the bloom mip chain spreads it, so lit materials write only finite, bounded radiance.
 {

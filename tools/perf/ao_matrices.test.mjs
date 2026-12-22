@@ -361,6 +361,11 @@ test('AO drops only its private targets once and recomputes the first restored f
   ao.render(renderer, input, output);
   ao.render(renderer, input, output);
   assert.ok(ao.frame > 0);
+  // N8AO 2.1 builds its depth-mip atlas on the first draw.
+  const atlas = ao.depthMipAtlas.target;
+  assert.ok(atlas);
+  targets.push(atlas);
+  atlas.addEventListener('dispose', () => released.push(atlas));
   ao.releaseTargets();
   assert.equal(released.length, 0, 'skip release while the output can be borrowed');
   ao.reuseWorld = false;
