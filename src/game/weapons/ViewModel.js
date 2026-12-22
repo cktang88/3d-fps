@@ -283,7 +283,9 @@ export class ViewModel {
     }
     // Ambient: hemisphere until the local light probe has data, then the probe takes over.
     this.vmHemi = new THREE.HemisphereLight(0xbcc8d6, 0x4a4036, 0.35);
-    this.vmProbe = new THREE.LightProbe(undefined, 0);
+    // The local probe's L0 + L1 irradiance as a hemisphere light (see the update below): three r188
+    // no longer renders LightProbe, and its hemisphere light now adds a matching glossy term.
+    this.vmProbe = new THREE.HemisphereLight(0x000000, 0x000000, 0);
     // Rim: grazing back-light from upper-left-front so silhouettes separate from dark backgrounds.
     this.vmRim = new THREE.DirectionalLight(0xbcd2ff, 0);
     this.vmRim.position.set(-0.9, 0.7, -1.1);
@@ -2766,14 +2768,22 @@ export class ViewModel {
       const k = 1 - Math.exp(-dt / 0.3);
       const cw = this.shWorld.coefficients, ct = this.shTarget.coefficients;
       for (let i = 0; i < 4; i++) cw[i].lerp(ct[i], k);
-      const cv = this.vmProbe.sh.coefficients;
-      cv[0].copy(cw[0]);
+      // L0 + L1 irradiance is a + b·n per channel; a hemisphere light gives (S + G)/2 + (S - G)/2 (n·d).
+      // Put d on the luminance-weighted L1 axis (exact when the channels share it) and read S and G off
+      // it, with three's SH irradiance constants (shGetIrradianceAt).
+      const l1 = (this._probeL1 ??= [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
       for (let ch = 0; ch < 3; ch++) {
         // three's SH order: [1]=y, [2]=z, [3]=x.
-        _v.set(cw[3].getComponent(ch), cw[1].getComponent(ch), cw[2].getComponent(ch)).applyQuaternion(camQi);
-        cv[3].setComponent(ch, _v.x); cv[1].setComponent(ch, _v.y); cv[2].setComponent(ch, _v.z);
+        l1[ch].set(cw[3].getComponent(ch), cw[1].getComponent(ch), cw[2].getComponent(ch)).applyQuaternion(camQi);
       }
-      for (let i = 4; i < 9; i++) cv[i].set(0, 0, 0);
+      _v.copy(l1[0]).multiplyScalar(0.2126).addScaledVector(l1[1], 0.7152).addScaledVector(l1[2], 0.0722);
+      if (_v.lengthSq() < 1e-12) _v.set(0, 1, 0);
+      _v.normalize();
+      const sky = this.vmProbe.color, ground = this.vmProbe.groundColor;
+      const a = (ch) => 0.886227 * cw[0].getComponent(ch), b = (ch) => 1.023328 * l1[ch].dot(_v);
+      sky.setRGB(Math.max(0, a(0) + b(0)), Math.max(0, a(1) + b(1)), Math.max(0, a(2) + b(2)));
+      ground.setRGB(Math.max(0, a(0) - b(0)), Math.max(0, a(1) - b(1)), Math.max(0, a(2) - b(2)));
+      this.vmProbe.position.copy(_v);
       this.probeLum = cw[0].x * 0.2126 + cw[0].y * 0.7152 + cw[0].z * 0.0722;
       this.probeLumRef = Math.max(this.probeLumRef * (1 - dt * 0.02), this.probeLum); // slow-decaying "outdoor" reference
       this.vmProbe.intensity = damp(this.vmProbe.intensity, 0.8, 3, dt);
