@@ -45,6 +45,7 @@ export const BENCH_STEPS = [
   { name: 'SMAA off', o: { smaa: false } },
   { name: 'Transparent particles off', o: { particles: false } },
   { name: 'Data-texture upload ring ON (A/B)', o: { uploadRing: true } },
+  { name: 'N8AO depth mips ON (A/B)', o: { aoDepthMips: true } },
   { name: 'Low preset features', o: { ...QUALITY_PRESETS[0] } },
   { name: 'Everything above off', o: ALL_OFF },
 ];

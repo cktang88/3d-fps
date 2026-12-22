@@ -626,6 +626,10 @@ export class Renderer {
     Object.assign(this.aoPass.configuration, {
       aoRadius: .58, distanceFalloff: 1.85, intensity: 2.1, halfRes: true, depthAwareUpsampling: true,
       gammaCorrection: false, color: new THREE.Color(0x0d0a08),
+      // N8AO 2.1 reads far samples from a depth-mip atlas: less bandwidth, more ALU per
+      // sample. Under SwiftShader it cost about 16% of an Ultra frame. Opt-in until the
+      // benchmark's A/B step shows a win on real GPUs.
+      depthMips: false,
     });
     this.aoPass.setQualityMode('Medium');
     this.composer.addPass(this.aoPass);
@@ -818,6 +822,7 @@ export class Renderer {
     if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
+    if (this.aoPass.configuration.depthMips !== (f.aoDepthMips === true)) this.aoPass.configuration.depthMips = f.aoDepthMips === true;
     // Reflection occlusion march steps (OccField.js): a uniform, no program change.
     occUniforms.uOccSteps.value = f.unify === 'full' ? (f.occ ?? 6) : 0;
     if (this.ssrPass) {
