@@ -46,9 +46,8 @@ export function examine() {
   daylight.uDaySky.value.set(0.54, 0.69, 0.92);
   daylight.uDayStrength.value = 0;
   setupProbes([{ min: [-2, -1, -2], max: [2, 3, 2], pos: [0, 1, 0.5], interior: true }], 128);
-  scene.environment = new T.DataTexture(new Uint8Array(384 * 512 * 4), 384, 512);
-  scene.environment.mapping = T.CubeUVReflectionMapping;
-  scene.environment.needsUpdate = true;
+  // A black PMREM (three r187+ prefilters into a mip-mapped cube): the probe code needs an environment map.
+  scene.environment = new T.PMREMGenerator(renderer).fromScene(new T.Scene(), 0, 0.1, 100, { size: 256 }).texture;
   probeUniforms.uProbeAtlas.value = new T.DataTexture(new Uint8Array([64, 64, 64, 255]), 1, 1);
   probeUniforms.uProbeAtlas.value.needsUpdate = true;
   const mats = new Materials({});

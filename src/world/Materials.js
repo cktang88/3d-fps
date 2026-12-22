@@ -842,7 +842,8 @@ export class Materials {
               if (occ > 0.0) {
                 // Typical paint, concrete and steel reflect about a quarter
                 // of the ambient light they receive.
-                vec3 occL = 0.22 * ((irradiance + iblIrradiance) * RECIPROCAL_PI * ik + uIndoorFillC * fillK + bakeE * RECIPROCAL_PI);
+                // three r187+ adds the environment's irradiance into irradiance (r186 kept it in iblIrradiance).
+                vec3 occL = 0.22 * (irradiance * RECIPROCAL_PI * ik + uIndoorFillC * fillK + bakeE * RECIPROCAL_PI);
                 vec3 occS = occL * EnvironmentBRDF(normal, geometryViewDir, material.specularColorBlended, material.specularF90, material.roughness);
                 reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, min(occS, reflectedLight.indirectSpecular), occ);
               }

@@ -327,7 +327,7 @@ Settings, loadout and career XP are stored in `localStorage` (`ironline.settings
 
 ## Code map
 
-The game uses three.js r186, Rapier physics, Recast/Detour navigation, pmndrs/postprocessing, N8AO and AMD FSR 1.
+The game uses three.js r188, Rapier physics, Recast/Detour navigation, pmndrs/postprocessing, N8AO and AMD FSR 1.
 
 ```
 src/main.js             boot, main loop, pointer lock

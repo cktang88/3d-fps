@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { copyToSlot } from './LightPool.js';
+import { CubeUVPMREMGenerator, CUBE_UV_GLSL } from './CubeUVPMREM.js';
 
 /**
  * Scene-captured reflection probes. A night map is lit by its own lamps, so a
  * sky panorama is the wrong thing for its glass, paint and wet ground to
  * reflect. Each probe renders the lit level once into a cube from a point in
- * its region. PMREM prefilters it into the same cube-UV layout the panorama
- * uses, and all probes are packed into one atlas, so a material gains a single
- * sampler. Fragments inside a probe's box sample it, with the reflected ray
+ * its region. PMREM prefilters it into the cube-UV layout (three r186's, which
+ * CubeUVPMREM.js keeps: r187+ prefilters into cube maps), and all probes are
+ * packed into one atlas, so a material gains a single sampler. Fragments inside a probe's box sample it, with the reflected ray
  * parallax-corrected against the box, and blend to the panorama outside.
  *
  * Level contract: `level.probes = [{ pos: [x, y, z], min: [...], max: [...],
@@ -94,22 +95,30 @@ const PROBE_VERT = /* glsl */`
 }`;
 
 // The atlas lookup shared by lit materials and the screen-space pass:
-// probeSample(cell, dir, roughness), with the cube-UV helpers in scope.
+// probeSample(cell, dir, roughness), with its own copy of r186's cube-UV
+// helpers (cuv*: three r187+ dropped them and defines its own roughnessToMip).
 function atlasGlsl(L) {
   const f = (v) => Number(v).toFixed(1);
   return /* glsl */`
 #define PROBE_MAX_MIP ${f(L.maxMip)}
+#ifndef ENVMAP_TYPE_CUBE_UV
+#define ENVMAP_TYPE_CUBE_UV
+#endif
+#define CUBEUV_TEXEL_WIDTH 1.0
+#define CUBEUV_TEXEL_HEIGHT 1.0
+#define CUBEUV_MAX_MIP PROBE_MAX_MIP
+${CUBE_UV_GLSL}
 uniform sampler2D uProbeAtlas;
 uniform float uProbeOn; uniform int uProbeCount; uniform float uProbeGain; uniform float uProbeDiffuse;
 uniform vec3 uProbeSky; uniform float uProbeOut[${MAX_PROBES}];
 uniform vec3 uProbeMin[${MAX_PROBES}]; uniform vec3 uProbeMax[${MAX_PROBES}];
 uniform vec3 uProbePos[${MAX_PROBES}]; uniform vec4 uProbeParam[${MAX_PROBES}];
 vec3 probeBilinear(vec2 cell, vec3 direction, float mipInt) {
-  float face = getFace(direction);
+  float face = cuvGetFace(direction);
   float filterInt = max(cubeUV_minMipLevel - mipInt, 0.0);
   mipInt = max(mipInt, cubeUV_minMipLevel);
   float faceSize = exp2(mipInt);
-  highp vec2 uv = getUV(direction, face) * (faceSize - 2.0) + 1.0;
+  highp vec2 uv = cuvGetUV(direction, face) * (faceSize - 2.0) + 1.0;
   if (face > 2.0) { uv.y += faceSize; face -= 3.0; }
   uv.x += face * faceSize;
   uv.x += filterInt * 3.0 * cubeUV_minTileSize;
@@ -119,7 +128,7 @@ vec3 probeBilinear(vec2 cell, vec3 direction, float mipInt) {
   return textureGrad(uProbeAtlas, uv, vec2(0.0), vec2(0.0)).rgb;
 }
 vec3 probeSample(vec2 cell, vec3 dir, float roughness) {
-  float mip = clamp(roughnessToMip(roughness), cubeUV_m0, PROBE_MAX_MIP);
+  float mip = clamp(cuvRoughnessToMip(roughness), cubeUV_m0, PROBE_MAX_MIP);
   float mipF = fract(mip), mipInt = floor(mip);
   vec3 c0 = probeBilinear(cell, dir, mipInt);
   if (mipF == 0.0) return c0;
@@ -131,7 +140,7 @@ function probeGlsl(L) {
   const f = (v) => Number(v).toFixed(1);
   return /* glsl */`
 varying vec3 vPrbW;
-#if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+#if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
 ${atlasGlsl(L)}
 float probeWeight(int i, vec3 P) {
   vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
@@ -212,11 +221,11 @@ vec3 probeSkyFill(vec3 P, vec3 wn) {
 vec4 probeIrradianceCube(vec3 wn) {
   // The capture sees the lamps themselves, whose direct light the lamp bake
   // already gives: keep about the bounce share of its irradiance.
-  vec3 irr = probeBlend(vPrbW, wn, 1.0, textureCubeUV(envMap, envMapRotation * wn, 1.0).rgb, uProbeDiffuse, probeNorm(wn, 1.0));
+  vec3 irr = probeBlend(vPrbW, wn, 1.0, textureLod(envMap, envMapRotation * wn, ENVMAP_MAX_LOD).rgb, uProbeDiffuse, probeNorm(wn, 1.0));
   return vec4(irr + probeSkyFill(vPrbW, wn), 1.0);
 }
 vec4 probeRadianceCube(vec3 R, float roughness, vec3 wn) {
-  vec3 g = textureCubeUV(envMap, envMapRotation * R, roughness).rgb;
+  vec3 g = textureLod(envMap, envMapRotation * R, roughnessToMip(roughness)).rgb;
   // A rough lobe gathers light much as the diffuse does: it follows the bake
   // too. A glossy one mirrors the lamps themselves and keeps the capture.
   vec2 nrm = probeNorm(wn, smoothstep(0.45, 0.9, roughness));
@@ -270,11 +279,6 @@ export function probeEstimateGlsl(cam = 'cameraPosition') {
   const L = layout;
   if (!L) return 'vec3 probeEstimate(vec3 P, vec3 R, float roughness) { return vec3(0.0); }';
   return /* glsl */`
-#define ENVMAP_TYPE_CUBE_UV
-#define CUBEUV_TEXEL_WIDTH 1.0
-#define CUBEUV_TEXEL_HEIGHT 1.0
-#define CUBEUV_MAX_MIP ${L.maxMip.toFixed(1)}
-#include <cube_uv_reflection_fragment>
 ${atlasGlsl(L)}
 float probeWeightEst(int i, vec3 P) {
   vec3 d = min(P - uProbeMin[i], uProbeMax[i] - P);
@@ -338,7 +342,7 @@ export function probeGlass(mat, { f0 = 0.04, strength = 1, side = 0.35 } = {}) {
       vec3 gRw = reflect(-gV, gN);
       // Schlick with the roughness cap at grazing (rough glass stays milder).
       float gF = ${f0.toFixed(3)} + (max(1.0 - gR, ${f0.toFixed(3)}) - ${f0.toFixed(3)}) * pow(1.0 - gCos, 5.0);
-      vec3 gEnv = textureCubeUV(envMap, envMapRotation * gRw, gR).rgb * envMapIntensity;
+      vec3 gEnv = textureLod(envMap, envMapRotation * gRw, roughnessToMip(gR)).rgb * envMapIntensity;
       gEnv = probeBlend(vPrbW + gN * ${side.toFixed(2)}, gRw, gR, gEnv, envMapIntensity, vec2(0.0));
       reflectedLight.indirectSpecular = gEnv * gF * ${strength.toFixed(3)};
     }
@@ -356,8 +360,8 @@ let patchedChunk = null;
 function physicalChunk() {
   if (patchedChunk) return patchedChunk;
   const src = THREE.ShaderChunk.envmap_physical_pars_fragment;
-  const irr = 'textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )';
-  const rad = 'textureCubeUV( envMap, envMapRotation * reflectVec, roughness )';
+  const irr = 'textureLod( envMap, envMapRotation * worldNormal, ENVMAP_MAX_LOD )';
+  const rad = 'textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) )';
   if (!src.includes(irr) || !src.includes(rad)) return null;
   patchedChunk = src.replace(irr, 'probeIrradianceCube( worldNormal )').replace(rad, 'probeRadianceCube( reflectVec, roughness, transformDirectionByInverseViewMatrix( normal, viewMatrix ) )');
   return patchedChunk;
@@ -471,7 +475,7 @@ export function probeCapture(game, { passes = 2, warm = false, size } = {}) {
   const cam = new THREE.CubeCamera(0.05, warm ? 4000 : 400, cube);
   cam.coordinateSystem = r.coordinateSystem;
   cam.updateCoordinateSystem();
-  const pmrem = new THREE.PMREMGenerator(r);
+  const pmrem = new CubeUVPMREMGenerator(r);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial());
   quad.frustumCulled = false;
   const blit = new THREE.Scene(); blit.add(quad);

@@ -28,7 +28,7 @@
     "@recast-navigation/three": "^0.43.1",
     "n8ao": "2.0.1",
     "postprocessing": "^6.39.5",
-    "three": "^0.186.1"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",
@@ -36,5 +36,10 @@
     "playwright": "^1.64.0",
     "vite": "^8.3.4"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "postprocessing": {
+      "three": "$three"
+    }
+  }
 }
