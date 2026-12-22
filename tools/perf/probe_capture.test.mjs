@@ -5,6 +5,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { mergeFlatTransparent, stableShaderSource } from '../../src/render/BootCompile.js';
 import { probeCapture, setupProbes, probeUniforms, setupLevelProbes, probeEstimateGlsl } from '../../src/render/SceneProbes.js';
+import { CubeUVPMREMGenerator } from '../../src/render/CubeUVPMREM.js';
 import { probeCacheKey } from '../../src/render/ProbeCache.js';
 
 globalThis.window ??= {};
@@ -71,7 +72,7 @@ test('the capture job stops at a pass boundary, slices between frames and leaves
   const pvs = { enabled: true, during: [], disable() { this.enabled = false; }, enable() { this.enabled = true; } };
   const game = { renderer: { renderer: r, scene }, level, lightPool: pool, pvs };
   // PMREM needs a GL context; stand in for it with a texture.
-  const pmrem = THREE.PMREMGenerator.prototype;
+  const pmrem = CubeUVPMREMGenerator.prototype;
   const original = pmrem.fromCubemap;
   pmrem.fromCubemap = () => { renders.push('pmrem'); return { texture: new THREE.Texture(), dispose() {} }; };
   const realNow = performance.now;

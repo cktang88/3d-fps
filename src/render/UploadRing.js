@@ -61,8 +61,13 @@ function dataTextureLike(src, data) {
 
 // ---- BatchedMesh indirect (instance id) textures
 {
-  const P = THREE.BatchedMesh.prototype, before = P.onBeforeRender, dispose = P.dispose;
-  P.onBeforeRender = function (...a) {
+  // three r187+ culls and writes the IDs in _updateDrawParameters, which both onBeforeRender and
+  // onBeforeShadow call (r186's onBeforeShadow went through onBeforeRender): wrap it so shadow passes
+  // use the ring too. An explicit indirect texture (a 5th argument) is three's own business.
+  const P = THREE.BatchedMesh.prototype, dispose = P.dispose;
+  const key = typeof P._updateDrawParameters === 'function' ? '_updateDrawParameters' : 'onBeforeRender', before = P[key];
+  P[key] = function (...a) {
+    if (key === '_updateDrawParameters' && a.length > 4) return before.apply(this, a);
     const it = this._indirectTexture;
     // Only rewrite when three is about to (it returns early otherwise and the bound texture stays valid).
     if (!(it && (this._visibilityChanged || this.perObjectFrustumCulled || this.sortObjects))) return before.apply(this, a);

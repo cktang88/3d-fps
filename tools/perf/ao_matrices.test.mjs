@@ -23,7 +23,7 @@ function fixture(Pass = WorldAOPass) {
   const passes = [world, ao], draws = [];
   let updates = 0, binding = [null, 0, 0], alpha = 0.42;
   const renderer = {
-    xr: { enabled: true }, info: { render: {} }, capabilities: {}, shadowMap: {},
+    xr: { enabled: true }, info: { render: {} }, capabilities: {}, shadowMap: {}, extensions: { has: () => true },
     autoClearColor: true, autoClearDepth: true, clear() {}, setRenderTarget(target, face = 0, mip = 0) { binding = [target, face, mip]; },
     getRenderTarget: () => binding[0], getActiveCubeFace: () => binding[1], getActiveMipmapLevel: () => binding[2],
     getClearColor(c) { return c.copy(color); }, getClearAlpha: () => alpha, setClearColor(c, a) { color.set(c); alpha = a; },
@@ -143,6 +143,9 @@ test('half-resolution AO uses both color attachments without a separate depth bu
     assert.equal(depth.type, T.FloatType);
     assert.equal(normal.format, T.RGBAFormat);
     assert.equal(normal.type, T.HalfFloatType);
+    // three r188's setupRenderTarget reads target.texture.mipmaps without a guard.
+    assert.equal(target.texture, depth);
+    assert(Array.isArray(target.texture.mipmaps));
     assert.equal(ao.effectShaderQuad.material.uniforms.sceneDepth.value, depth);
     assert.equal(ao.effectShaderQuad.material.uniforms.sceneNormal.value, normal);
     assert.equal(ao.poissonBlurQuad.material.uniforms.sceneDepth.value, depth);
@@ -163,37 +166,28 @@ test('half-resolution AO uses both color attachments without a separate depth bu
   check(ao.depthDownsampleTarget);
 });
 
-test('full-size AO needs only red when renderable and keeps the same target between draws', () => {
-  for (const supported of [false, true]) {
-    const { ao, draw } = fixture();
-    ao.canRenderR16F = supported;
-    const rt = ao.accumulationRenderTarget, disposed = [];
-    rt.addEventListener('dispose', () => disposed.push(rt.texture.format));
-    for (const half of [true, false, true, false]) {
-      const format = half || !supported ? T.RGBAFormat : T.RedFormat;
-      ao.configuration.halfRes = half;
-      assert.deepEqual(disposed.splice(0), [format]);
-      const m = ao.effectCompositerQuad.material;
-      assert.equal(m.fragmentShader.includes('#define HALFRES'), half);
-      const edge = m.fragmentShader.indexOf('p = clamp(p, ivec2(0), textureSize(downsampledDepth, 0) - 1)');
-      assert.equal(edge >= 0, half);
-      if (half) {
-        for (const use of ['vec2 pUv =', 'texelFetch(downsampledDepth', 'texelFetch(tDiffuse'])
-          assert(m.fragmentShader.indexOf(use) > edge, use);
-      }
-      assert.match(m.fragmentShader, /normalSample = sampleInfo\.gba/);
-      assert.match(m.fragmentShader, /finalAo = pow\(texel\.r,/);
-      assert.equal(rt.texture.type, T.HalfFloatType);
-      assert.equal(rt.texture.format, format);
-      draw();
-      draw();
-      assert.equal(ao.accumulationRenderTarget, rt);
-      assert.equal(m.uniforms.tDiffuse.value, rt.texture);
-      assert.equal(disposed.length, 0);
-      assert.equal(ao.readTargetInternal.texture.format, T.RGBAFormat);
-      assert.equal(ao.writeTargetInternal.texture.format, T.RGBAFormat);
-    }
+test('AO composites from its write target without binding the accumulation target', () => {
+  // N8AO 2.1 skips the accumulation copy unless `accumulate` is on (the game
+  // leaves it off), so that full-size target is never allocated on the GPU.
+  const { ao, draw, renderer } = fixture();
+  assert.equal(ao.configuration.accumulate, false);
+  const bound = [], set = renderer.setRenderTarget;
+  renderer.setRenderTarget = (target, ...rest) => { bound.push(target); return set(target, ...rest); };
+  for (const half of [true, false, true]) {
+    ao.configuration.halfRes = half;
+    const m = ao.effectCompositerQuad.material;
+    assert.equal(m.fragmentShader.includes('#define HALFRES'), half);
+    // 2.1 clamps its own half-resolution window to valid texels.
+    if (half) assert.match(m.fragmentShader, /ivec2 p = clamp\(base \+ ivec2\(x, y\), ivec2\(0\), halfSize - 1\)/);
+    assert.match(m.fragmentShader, /texel\.r = clamp\(texel\.r, 0\.0, 1\.0\)/);
+    draw();
+    draw();
+    assert.equal(m.uniforms.tDiffuse.value, ao.writeTargetInternal.texture);
+    assert.equal(ao.readTargetInternal.texture.format, T.RGBAFormat);
+    assert.equal(ao.writeTargetInternal.texture.format, T.RGBAFormat);
   }
+  assert(bound.length > 0);
+  assert(!bound.includes(ao.accumulationRenderTarget), 'the accumulation target was bound');
 });
 
 test('a failed AO depth copy restores the incoming render target, cube face and mip', () => {
@@ -367,6 +361,11 @@ test('AO drops only its private targets once and recomputes the first restored f
   ao.render(renderer, input, output);
   ao.render(renderer, input, output);
   assert.ok(ao.frame > 0);
+  // N8AO 2.1 builds its depth-mip atlas on the first draw.
+  const atlas = ao.depthMipAtlas.target;
+  assert.ok(atlas);
+  targets.push(atlas);
+  atlas.addEventListener('dispose', () => released.push(atlas));
   ao.releaseTargets();
   assert.equal(released.length, 0, 'skip release while the output can be borrowed');
   ao.reuseWorld = false;

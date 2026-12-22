@@ -26,6 +26,9 @@ function supports(mesh, level, alias) {
   }
   for (const [name, attr] of Object.entries(a)) {
     if (attr.isInterleavedBufferAttribute || attr.count !== a.position.count) return false;
+    // three r187+ keeps half floats in a Float32Array where the runtime has no
+    // Float16Array. Only the tint and wire radius channels take half floats.
+    if (attr.isFloat16BufferAttribute && name !== 'color' && name !== 'wireRadius') return false;
     switch (name) {
       case 'position': case 'uv': case 'aRib':
         if (!(attr.array instanceof Float32Array) ||
@@ -64,7 +67,9 @@ function describe(meshes, level) {
       // Extra vertex channels may be absent on a shadow proxy only.
       if (Object.keys(first).length !== Object.keys(g.attributes).length) return;
       for (const [name,a] of Object.entries(g.attributes)) {
-        if (a.array.constructor !== first[name]?.array.constructor) return;
+        // Half and full float tints can share Float32Array storage (see supports).
+        if (a.array.constructor !== first[name]?.array.constructor ||
+            !!a.isFloat16BufferAttribute !== !!first[name].isFloat16BufferAttribute) return;
       }
       vertices += g.attributes.position.count;
     }

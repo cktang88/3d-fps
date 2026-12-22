@@ -22,6 +22,8 @@ Object.assign(r.renderer, {
     size.set(w, h);
     pr = p;
   },
+  setViewport() {},
+  setScissor() {},
 });
 const pass = () => ({ ...unit(), getDepthTexture() {}, setDepthTexture() {} });
 Object.assign(r, {

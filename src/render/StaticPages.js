@@ -1,3 +1,4 @@
+import { DataUtils } from 'three';
 // A repeated extrusion has the same pattern of corners at many different
 // sizes. Share the pattern and the individual columns of values separately.
 // The element buffer addresses a page and one of its 128 original vertices.
@@ -171,6 +172,19 @@ function topology(index, ids, ends) {
   }
   spans.push(index.length, 0, 0);
   return { spans:Uint32Array.from(spans), local:bytes.finish() };
+}
+
+/**
+ * A Float16BufferAttribute's values as raw half-float bits, the form packPages
+ * stores. three r186 kept those bits in a Uint16Array; r187+ holds the values
+ * in a Float16Array, or a Float32Array where the runtime has none.
+ */
+export function halfBits(array) {
+  if (array instanceof Uint16Array) return array.slice();
+  if (array.BYTES_PER_ELEMENT === 2) return new Uint16Array(array.buffer.slice(array.byteOffset, array.byteOffset + array.byteLength));
+  const out = new Uint16Array(array.length);
+  for (let i = 0; i < array.length; i++) out[i] = DataUtils.toHalfFloat(array[i]);
+  return out;
 }
 
 export function packPages(attributes, index, ends) {

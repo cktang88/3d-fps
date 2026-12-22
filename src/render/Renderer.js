@@ -339,6 +339,17 @@ export const UPSCALING = { off: 1, quality: 0.77, balanced: 0.67, performance: 0
   else console.info('[render] Point-light patch skipped (three lighting chunk changed)');
 }
 
+// Three r188 gives hemisphere lights a GGX reflection, about 35 ALU per light on every standard
+// fragment. The viewmodel crossfades two of them and the lightning fill idles at zero, so skip a
+// dark one as above. The branch is uniform across the draw.
+{
+  const k = 'lights_pars_begin', src = THREE.ShaderChunk[k];
+  const from = 'radiance += getHemisphereLightRadiance( hemisphereLights[ i ], radianceVec, roughness );';
+  if (src.includes(from)) THREE.ShaderChunk[k] = src.replace(from,
+    `if ( hemisphereLights[ i ].skyColor + hemisphereLights[ i ].groundColor != vec3( 0.0 ) ) ${from}`);
+  else console.info('[render] Hemisphere reflection patch skipped (three lighting chunk changed)');
+}
+
 // Guard against non-finite values. A single NaN or Inf pixel in the HDR buffer turns into a black
 // (or white) block once the bloom mip chain spreads it, so lit materials write only finite, bounded radiance.
 {
@@ -408,7 +419,7 @@ class ViewModelPass extends RenderPass {
 function skipCopy() {}
 
 // Check the depth-copy uniforms and mask parity in ao_matrices.test.mjs before upgrading N8AO.
-// N8AO 2.0.1 keeps its visibility map private and restores it only on
+// N8AO 2.1 keeps its visibility map private and restores it only on
 // success. Keep its masks and depth copies, but restore state even if a
 // draw throws. Reuse scratch space and release object references each pass.
 export class WorldAOPass extends N8AOPostPass {
@@ -418,29 +429,14 @@ export class WorldAOPass extends N8AOPostPass {
   _count = 0;
   _clearColor = new THREE.Color();
 
-  configureEffectCompositer(depthType, ortho) {
-    super.configureEffectCompositer(depthType, ortho);
-    if (!this.configuration.halfRes || !this.configuration.depthAwareUpsampling) return;
-    // N8AO 2.0.1 reads a 3x3 half-resolution window. texelFetch ignores
-    // wrap modes. Keep its depth, normal and position at the same valid
-    // texel, including when the half-size target rounded an odd size down.
-    const m = this.effectCompositerQuad.material;
-    m.fragmentShader = m.fragmentShader.replace('vec2 pUv =',
-      'p = clamp(p, ivec2(0), textureSize(downsampledDepth, 0) - 1);\n                vec2 pUv =');
-  }
-
   configureHalfResTargets() {
     super.configureHalfResTargets();
-    // N8AO 2.0.1 writes sampled depth and normals to two color textures.
+    // N8AO 2.1 writes sampled depth and normals to two color textures.
     // Its depthBuffer flags on the textures leave the target's depth buffer enabled.
     const target = this.depthDownsampleTarget, m = this.depthDownsampleQuad?.material;
     if (target && !target.depthTexture && m?.depthTest === false && m.depthWrite === false) target.depthBuffer = false;
-
-    // The full-size composite samples only red. Half-size upsampling reads
-    // normals from GBA. N8AO resizes the same target after this mode change.
-    if (this.canRenderR16F) {
-      this.accumulationRenderTarget.texture.format = this.configuration.halfRes ? THREE.RGBAFormat : THREE.RedFormat;
-    }
+    // N8AO 2.1 composites straight from its write target unless `accumulate`
+    // is on, so the accumulation target is never bound and never allocated.
   }
 
   _mask = o => {
@@ -458,7 +454,7 @@ export class WorldAOPass extends N8AOPostPass {
     if (!this._usedTargets || this.reuseWorld) return;
     for (const target of [this.readTargetInternal, this.writeTargetInternal, this.accumulationRenderTarget,
       this.depthDownsampleTarget, this.transparencyRenderTargetDWFalse, this.transparencyRenderTargetDWTrue,
-      this.outputTargetInternal]) target?.dispose();
+      this.outputTargetInternal, this.depthMipAtlas?.target]) target?.dispose();
     this._usedTargets = false;
     this.firstFrame();
   }
@@ -467,7 +463,7 @@ export class WorldAOPass extends N8AOPostPass {
     this._usedTargets = true;
     const xr = renderer.xr.enabled, auto = renderer.autoClear;
     const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
-    // N8AO 2.0.1 normally composites to a private image then samples it
+    // N8AO 2.1 normally composites to a private image then samples it
     // unchanged into output. Matching HDR targets can skip that extra filtering step.
     // Keep the final copy's depth state and never sample the bound target.
     const stage = this.outputTargetInternal, copy = this.copyQuad, draw = copy.render;
@@ -527,7 +523,7 @@ export class WorldAOPass extends N8AOPostPass {
         // Three only skips explicit false. Material arrays can yield undefined.
         if (o.visible !== false) empty = false;
       }
-      // N8AO 2.0.1 compares scene depth for exact equality with this mask.
+      // N8AO 2.1 compares scene depth for exact equality with this mask.
       // An empty mask copies min(depth + 1e-5, 1) into D24 with zero alpha.
       // Clearing to far depth and zero alpha gives the same match only at 1.
       const clearOnly = empty && this.reuseWorld && this.configuration.depthBufferType === DepthType.Default &&
@@ -627,10 +623,13 @@ export class Renderer {
     this.composer.addPass(this.worldPass);
 
     this.aoPass = new WorldAOPass(this.scene, this.camera, 1, 1);
-    this.aoPass.canRenderR16F = r.extensions.has('EXT_color_buffer_float');
     Object.assign(this.aoPass.configuration, {
       aoRadius: .58, distanceFalloff: 1.85, intensity: 2.1, halfRes: true, depthAwareUpsampling: true,
       gammaCorrection: false, color: new THREE.Color(0x0d0a08),
+      // N8AO 2.1 reads far samples from a depth-mip atlas: less bandwidth, more ALU per
+      // sample. Under SwiftShader it cost about 16% of an Ultra frame. Opt-in until the
+      // benchmark's A/B step shows a win on real GPUs.
+      depthMips: false,
     });
     this.aoPass.setQualityMode('Medium');
     this.composer.addPass(this.aoPass);
@@ -823,6 +822,7 @@ export class Renderer {
     if (s.quality === 0 && !f.ao && !this.benchRunning) this.aoPass.releaseTargets();
     if (f.ao && previous?.ao !== f.ao) this.aoPass.setQualityMode(f.ao);
     if (f.ao && this.aoPass.configuration.halfRes !== !!f.aoHalf) this.aoPass.configuration.halfRes = !!f.aoHalf;
+    if (this.aoPass.configuration.depthMips !== (f.aoDepthMips === true)) this.aoPass.configuration.depthMips = f.aoDepthMips === true;
     // Reflection occlusion march steps (OccField.js): a uniform, no program change.
     occUniforms.uOccSteps.value = f.unify === 'full' ? (f.occ ?? 6) : 0;
     if (this.ssrPass) {
@@ -903,8 +903,15 @@ export class Renderer {
     const outPR = Math.max(Math.min(ratio, cap), 1 / w, 1 / h);
     // setPixelRatio calls setSize itself. Use a single canvas write for a real
     // viewport or DPR change and leave it untouched on internal scale steps.
-    if (size.x !== w || size.y !== h || r.getPixelRatio() !== outPR) r.setDrawingBufferSize(w, h, outPR);
+    const resize = size.x !== w || size.y !== h || r.getPixelRatio() !== outPR;
+    if (resize) r.setDrawingBufferSize(w, h, outPR);
     const out = r.getDrawingBufferSize(size);
+    if (resize) {
+      // The canvas floors w * outPR, but three r188 rounds the screen viewport (r186 floored it).
+      // At a fractional size the final pass would cover one pixel more than the buffers behind it.
+      r.setViewport(0, 0, out.x / outPR, out.y / outPR);
+      r.setScissor(0, 0, out.x / outPR, out.y / outPR);
+    }
     const target = this._scaleTarget(outPR);
     // Floors for dynamic resolution: 50% of the output with FSR (33% on Retina-class outputs), 55% without.
     this._effFloor = fsrOn ? (outPR >= 1.5 ? 0.33 : 0.5) : 0.55;

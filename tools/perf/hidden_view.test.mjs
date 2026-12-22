@@ -450,11 +450,14 @@ test('a stationary eye reuses the world probe while a turn rotates its lighting'
   frames(1);
   const world = vm.shTarget.coefficients[3].clone();
   assert(world.x > 0.7);
-  assert(vm.vmProbe.sh.coefficients[3].equals(world));
+  // The probe's hemisphere light points at the lit +X face.
+  const axis = () => vm.vmProbe.position.clone().normalize();
+  assert(axis().x > 0.99);
+  assert(vm.vmProbe.color.r > vm.vmProbe.groundColor.r);
   camera.rotateY(Math.PI);
   camera.position.y += 0.03;
   assert.equal(frames(100).probe, 0, 'a turn or idle bob caused a fresh capture');
-  assert(vm.vmProbe.sh.coefficients[3].distanceTo(world.negate()) < 1e-6);
+  assert(axis().x < -0.99, 'the turn rotates the probe lighting');
   assert.equal(reads, 1);
   assert.equal(frames(32).probe, 6, 'local scene lights should eventually refresh');
   await new Promise(resolve => setImmediate(resolve));

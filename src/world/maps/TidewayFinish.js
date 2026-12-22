@@ -644,7 +644,8 @@ export function hallFloor(level, key, route) {
       vec3 ssD = vec3(0.), msD = vec3(0.), ssM = vec3(0.), msM = vec3(0.);
       computeMultiscattering(material.dfg, material.specularColor, material.specularF90, ssD, msD);
       computeMultiscattering(material.dfg, material.diffuseColor, material.specularF90, ssM, msM);
-      vec3 ss = mix(ssD, ssM, material.metalness);
+      // three r188 reflects radiance * (single + multiple scattering): replace the same share.
+      vec3 ss = mix(ssD + msD, ssM + msM, material.metalness);
       float ssPk = max(max(ss.r, ss.g), max(ss.b, 1e-4));
       reflectedLight.indirectSpecular += polishRad * envMapIntensity * ss * min(1., .5 / ssPk) - radiance * ss;
     }

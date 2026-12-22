@@ -26,9 +26,14 @@ function fixture(settings = {}, width = 1000, height = 600) {
     shadowMap: {}, capabilities: { maxTextureSize: 8192 },
     getSize: v => v.copy(size), getPixelRatio: () => ratio,
     getDrawingBufferSize: v => v.copy(size).multiplyScalar(ratio).floor(),
-    setDrawingBufferSize(w, h, p) { writes.push([w, h, p]); ratio = p; size.set(w, h); },
+    setDrawingBufferSize(w, h, p) { writes.push([w, h, p]); ratio = p; size.set(w, h); this.setViewport(0, 0, w, h); this.setScissor(0, 0, w, h); },
     setPixelRatio(p) { this.setDrawingBufferSize(size.x, size.y, p); },
     setSize(w, h) { this.setDrawingBufferSize(w, h, ratio); },
+    // Like three r188: CSS pixels, rounded to device pixels for the canvas.
+    viewport: new Vector2(), scissor: new Vector2(),
+    setViewport(x, y, w, h) { this.viewport.set(w, h); },
+    setScissor(x, y, w, h) { this.scissor.set(w, h); },
+    screenViewport() { return this.viewport.clone().multiplyScalar(ratio).round(); },
   };
   const target = () => new WebGLRenderTarget(1, 1, { depthTexture: new DepthTexture(1, 1) });
   const pass = () => ({ setSize() {}, getDepthTexture() { return this.depth; }, setDepthTexture(t) { this.depth = t; } });
@@ -769,4 +774,15 @@ for (const qualityAuto of [true, false]) test(`${qualityAuto ? 'Auto' : 'Manual'
   r.applySettings();
   assert.ok(r.aoPass.enabled);
   assert.equal(release.mock.callCount(), 1);
+});
+
+test('the screen viewport covers exactly the floored canvas at fractional sizes', () => {
+  // 1366 x 650 at the Low cap of 0.75 is 1024.5 x 487.5: three r188 rounds the viewport, the canvas floors.
+  const { engine: r } = fixture({ quality: 0, upscaling: 'off' }, 1366, 650);
+  Object.assign(globalThis, { devicePixelRatio: 1 });
+  r.resize();
+  const canvas = r.renderer.getDrawingBufferSize(new Vector2());
+  assert.deepEqual(canvas.toArray(), [1024, 487]);
+  assert.deepEqual(r.renderer.screenViewport().toArray(), canvas.toArray());
+  assert.deepEqual(r.renderer.scissor.clone().multiplyScalar(r.renderer.getPixelRatio()).round().toArray(), canvas.toArray());
 });

@@ -17,7 +17,8 @@ export function pageFormat(a) {
   const flags = [];
   if (a.normal.array instanceof Float32Array) flags.push('FULL_NORMAL');
   if (!a.color) flags.push('NO_TINT');
-  else if (a.color.array instanceof Float32Array) flags.push('FULL_TINT');
+  // A half-float tint is packed as half bits, whatever three stores it in.
+  else if (!a.color.isFloat16BufferAttribute && a.color.array instanceof Float32Array) flags.push('FULL_TINT');
   if (!a.uv) flags.push('NO_UV');
   if (a.aRib) flags.push('RIB');
   if (a.wireRadius) flags.push('CABLE');
