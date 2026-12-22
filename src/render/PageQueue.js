@@ -2,6 +2,7 @@ import { Box3, BufferAttribute, BufferGeometry, Sphere, Vector3 } from 'three';
 import { TaskBudget } from '../core/TaskBudget.js';
 import { pageTextures, pageFormat, readPages } from './PageShader.js';
 import { pageSources } from './PageSources.js';
+import { halfBits } from './StaticPages.js';
 import { pageArena } from './PageIndices.js';
 
 function createWorker() {
@@ -36,7 +37,7 @@ async function encode(worker, {parts}, budget) {
     if (base === sources.length) {
       attributes = {};
       for (const [name, a] of Object.entries(g.attributes)) {
-        attributes[name] = a.array.slice();
+        attributes[name] = a.isFloat16BufferAttribute ? halfBits(a.array) : a.array.slice();
         transfer.push(attributes[name].buffer);
         if (budget.spent) await budget.pause();
       }

@@ -95,3 +95,15 @@ test('reject incomplete or out-of-range parts instead of drawing aliases', () =>
   assert.throws(() => packPages(attrs, [0, 5, 1], [5]));
   assert.throws(() => packPages({...attrs,wireRadius:new Uint16Array(5)}, ix, [5]));
 });
+
+test('half-float attributes reach the pages as raw half bits on three r187+', async () => {
+  const { Float16BufferAttribute, DataUtils } = await import('three');
+  const { halfBits } = await import('../../src/render/StaticPages.js');
+  const values = [0.5, 0.25, 0.75, -1, 0, 1024];
+  const attr = new Float16BufferAttribute(values.length, 1);
+  values.forEach((v, i) => attr.setX(i, v));
+  // r186: Uint16Array of bits; r187+: Float16Array, or Float32Array where the runtime lacks it
+  assert.deepEqual([...halfBits(attr.array)], values.map(v => DataUtils.toHalfFloat(v)));
+  const bits = new Uint16Array(values.map(v => DataUtils.toHalfFloat(v)));
+  assert.deepEqual([...halfBits(bits)], [...bits]);
+});
