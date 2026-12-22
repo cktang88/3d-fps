@@ -107,3 +107,33 @@ test('half-float attributes reach the pages as raw half bits on three r187+', as
   const bits = new Uint16Array(values.map(v => DataUtils.toHalfFloat(v)));
   assert.deepEqual([...halfBits(bits)], [...bits]);
 });
+
+test('half-float tints keep the half-float page format and group on three r187+', async () => {
+  // Node has no Float16Array, so three stores these half floats in a Float32Array.
+  globalThis.window ??= {};
+  const T = await import('three');
+  const { pageFormat } = await import('../../src/render/PageShader.js');
+  const { pageSources } = await import('../../src/render/PageSources.js');
+  const normal = new T.BufferAttribute(new Int16Array(9), 3, true);
+  const half = new T.Float16BufferAttribute(9, 3), full = new T.BufferAttribute(new Float32Array(9), 3);
+  assert.doesNotMatch(pageFormat({ normal, color: half }), /PAGE_FULL_TINT/);
+  assert.match(pageFormat({ normal, color: full }), /PAGE_FULL_TINT/);
+  // One material, one half and one full tint: never joined into a single page source.
+  const material = new T.MeshStandardMaterial(), group = new T.Group();
+  for (const color of [half, full]) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(9 * 400), 3));
+    g.setAttribute('normal', new T.BufferAttribute(new Int16Array(9 * 400), 3, true));
+    g.setAttribute('color', color.constructor === T.Float16BufferAttribute ? new T.Float16BufferAttribute(9 * 400, 3) : new T.BufferAttribute(new Float32Array(9 * 400), 3));
+    const mesh = new T.Mesh(g, material);
+    mesh.userData.chunk = true;
+    group.add(mesh);
+  }
+  const sources = pageSources({ group, mapId: 'tideway' });
+  for (const { parts } of sources) {
+    const kinds = new Set(parts.map(p => !!p.original.attributes.color.isFloat16BufferAttribute));
+    assert.equal(kinds.size, 1);
+  }
+  // Mixed storage is left to ordinary draws rather than paged.
+  assert.equal(sources.length, 0);
+});
